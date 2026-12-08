@@ -1,0 +1,6 @@
+[
+  {
+    "path": "Library/Caches/ms-playwright",
+    "reason": "daemon/tests/integration/test_web_browser_integration.py launches Playwright's Chromium, which lives in this browser cache; under the gate's own HOME the cache is absent and every browser test fails on setup."
+  }
+]

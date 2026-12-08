@@ -230,3 +230,5 @@ docs/work/*/journal.jsonl
 docs/work/*/.journal.checksum
 docs/work/*/results/
 docs/work/*/shape/
+docs/work/*/.step.lock
+*.ember-stage

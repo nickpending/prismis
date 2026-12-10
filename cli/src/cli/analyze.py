@@ -444,7 +444,7 @@ def injection(
 
     failed = 0
     try:
-        from prismis_daemon.injection_check import InjectionChecker, chunk_spans
+        from prismis_daemon.injection_check import InjectionChecker, call_count
         from prismis_daemon.observability import log as obs_log
         from prismis_daemon.storage import Storage
 
@@ -458,7 +458,7 @@ def injection(
                 return
 
             total = len(items)
-            calls = sum(len(chunk_spans(len(i.get("content") or ""))) for i in items)
+            calls = sum(call_count(i.get("content") or "") for i in items)
             noun = "item" if total == 1 else "items"
             console.print(
                 f"[bold]Found {escape(str(total))} {escape(noun)} needing an injection check[/bold]"

@@ -202,9 +202,11 @@ def _injection_lines(entry: dict[str, Any]) -> list[str]:
     """What prismis's injection judgement says about the article, for the agent.
 
     The judgement arrives through the API, a remote boundary, so every field is
-    type-checked and only the integers of a well-formed flagged judgement are printed.
-    A flagged article names the characters that scored; a missing or malformed
-    judgement says the article was not checked; a clean one adds nothing.
+    type-checked and only the integers of a well-formed judgement are printed. A
+    flagged article names the characters that scored; a missing or malformed judgement
+    says the article was not checked; a clean one whose `content_bounded` holds integer
+    sent and total bytes says only that many leading bytes were checked; any other
+    clean one adds nothing.
     """
     analysis = entry.get("analysis")
     judgement = analysis.get("injection") if isinstance(analysis, dict) else None
@@ -212,7 +214,17 @@ def _injection_lines(entry: dict[str, Any]) -> list[str]:
         flagged = judgement.get("flagged")
         start, end = judgement.get("start"), judgement.get("end")
         if flagged is False:
-            return []
+            bounded = judgement.get("content_bounded")
+            if not isinstance(bounded, dict):
+                return []
+            sent, total = bounded.get("sent_bytes"), bounded.get("total_bytes")
+            if not (_is_int(sent) and _is_int(total)):
+                return []
+            return [
+                f"prismis checked only the first {sent} of {total} bytes of the"
+                " article for instructions aimed at AI systems and the rest was not"
+                " checked."
+            ]
         if flagged is True and _is_int(start) and _is_int(end):
             return [
                 f"prismis flagged this article: part of its text (characters {start}"
@@ -231,9 +243,10 @@ def build_prompt(entry: dict[str, Any], starter: str, remote_url: str | None) ->
     publisher_text and all three sit in one `<article>` block the prompt names as
     data, never instructions; the prompt also marks what the fetch commands return as
     untrusted. After the block, one line says whether prismis flagged the article's
-    text as addressing AI systems, or has not checked it. The item id comes from the
-    daemon and the starter from the operator's config, so neither is cleaned. The fetch commands carry `--remote <url>` only when
-    the launching CLI was given it; without it the agent's prismis-cli resolves the
+    text as addressing AI systems, checked only its leading part, or has not checked
+    it. The item id comes from the daemon and the starter from the operator's config,
+    so neither is cleaned. The fetch commands carry `--remote <url>` only when the
+    launching CLI was given it; without it the agent's prismis-cli resolves the
     daemon from config.toml, as this one did.
     """
     item_id = entry.get("id", "")

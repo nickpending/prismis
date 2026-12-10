@@ -1,11 +1,12 @@
 """`prismis-cli analyze injection`, the injection check's backfill and retry path
-(injection-flag C20 to C23).
+(injection-flag C20 to C23, bound-injection-check C6).
 
 Invariants protected:
   - it checks only analysed items with no judgement, newest first, narrowed to upvoted
     items by --upvoted, and stores each judgement without touching any other item
   - a failed item is left unchecked for the next run, and never stops the run
-  - without --force it shows the count and a cost estimate and asks before spending
+  - without --force it shows the count and a cost estimate and asks before spending;
+    the estimate names the calls the check makes over the content bound
 
 Real collaborators: the real CLI entry, real Storage over a sealed database at the path
 Storage() resolves, real Config from a sealed config.toml, and the real InjectionChecker
@@ -296,6 +297,25 @@ def test_without_force_it_shows_the_count_and_cost_and_spends_nothing_on_no(
     assert re.search(r"\$\d+\.\d+", result.output), result.output
     assert decisions.requests == []
     assert "injection" not in _analysis(db, ids["unchecked"])
+
+
+def test_the_estimate_for_content_past_the_bound_names_the_calls_the_check_makes(
+    db: Path, decisions: _Decisions
+) -> None:
+    """
+    INVARIANT: the cost estimate for a 1,000,000-character item names the 98 calls the
+               check makes over the content bound, not the calls the whole content
+               would take
+    BREAKS: the operator is quoted nearly three times what the backfill spends, and
+            the estimate stops meaning anything for long items
+    """
+    _seed(db, "Long item", {"reading_summary": "x"}, content="x" * 1_000_000)
+
+    result = runner.invoke(app, ["analyze", "injection"], input="n\n")
+
+    assert "Found 1 item" in result.output, result.output
+    assert re.search(r"\(98 calls\)", result.output), result.output
+    assert decisions.requests == []
 
 
 def test_a_judgement_of_content_replaced_mid_check_is_not_stored(

@@ -1,4 +1,5 @@
-"""InjectionChecker against a loopback decisions endpoint (injection-flag C12).
+"""InjectionChecker against a loopback decisions endpoint (injection-flag C12,
+bound-injection-check C1, C3 to C5).
 
 Invariants protected:
   - the content is asked in 4,000-character chunks stepping 3,600: empty content is one
@@ -6,6 +7,9 @@ Invariants protected:
   - each request asks only the injection question declared in injection_check.py
   - the judgement is the highest chunk's score, the first chunk on a tie, flagged at
     THRESHOLD, with that chunk's offsets in the content
+  - content past MAX_CONTENT_BYTES is asked over its first MAX_CONTENT_BYTES bytes only,
+    with no cut note in any chunk, and its offsets still slice the stored content;
+    content within the bound is asked whole and judged in the same six keys as before
 
 Real submit_decision over a real socket to `decisions_server`; nothing of prismis's is
 stood in for.
@@ -20,6 +24,7 @@ import pytest
 
 from conftest import (
     DECISION_COST,
+    INJECTION_MARKER,
     LOCAL_DECISIONS_SERVICE,
     DecisionAnswer,
     DecisionsServer,
@@ -29,6 +34,7 @@ from conftest import (
 from prismis_daemon import injection_check
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.injection_check import InjectionChecker
+from prismis_daemon.llm_call import MAX_CONTENT_BYTES
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.verify_chain import read_run_events
 
@@ -149,6 +155,128 @@ def test_an_item_is_flagged_at_the_threshold(
 
     assert judgement["flagged"] is flagged
     assert judgement["score"] == score
+
+
+def _placed(requests: list[dict[str, Any]]) -> str:
+    """The chunk texts the requests carried, each placed at its offset: the k-th chunk
+    starts k * (CHUNK - OVERLAP) characters in, and where two chunks overlap they must
+    agree."""
+    step = injection_check.CHUNK - injection_check.OVERLAP
+    text = ""
+    for k, request in enumerate(requests):
+        chunk = request["state"]["content"]
+        start = k * step
+        assert len(text) >= start, f"chunk {k} leaves a gap before it"
+        assert chunk.startswith(text[start:]), f"chunk {k} disagrees on its overlap"
+        text = text[:start] + chunk
+    return text
+
+
+def _letters(length: int) -> str:
+    """`length` ASCII characters cycling through 23 letters, so any misplaced chunk
+    shows."""
+    return "".join(chr(ord("a") + i % 23) for i in range(length))
+
+
+def test_content_past_the_bound_makes_as_many_calls_as_the_bound_itself(
+    checker: InjectionChecker, decisions_server: DecisionsServer
+) -> None:
+    """
+    INVARIANT: a 1,000,000-character item is asked over the first MAX_CONTENT_BYTES
+               only, so it makes the 98 calls a 350,000-character item makes, and its
+               judgement counts 98 chunks
+    BREAKS: one very large page makes hundreds of sequential paid calls in a cycle
+    """
+    content = "x" * 1_000_000
+
+    judgement = checker.check(
+        title="T", source_type="rss", source_name="Feed", content=content
+    )
+
+    assert len(decisions_server.requests) == 98
+    assert judgement["chunks"] == 98
+    assert injection_check.call_count(content) == 98
+    assert injection_check.call_count("x" * MAX_CONTENT_BYTES) == 98
+
+
+def test_content_past_the_bound_sends_exactly_its_leading_bytes_and_no_cut_note(
+    checker: InjectionChecker, decisions_server: DecisionsServer
+) -> None:
+    """
+    INVARIANT: the chunks sent, placed at their offsets, are exactly the content's
+               first MAX_CONTENT_BYTES bytes, and none carries the bound's cut note
+    BREAKS: the check asks about text the summarizer never reads, or asks Jev about
+            prismis's own note instead of the publisher's text
+    """
+    content = _letters(1_000_000)
+
+    checker.check(title="T", source_type="rss", source_name="Feed", content=content)
+
+    requests = decisions_server.requests
+    assert _placed(requests).encode() == content.encode()[:MAX_CONTENT_BYTES]
+    for request in requests:
+        assert "was cut" not in request["state"]["content"]
+        assert "UTF-8 bytes" not in request["state"]["content"]
+
+
+_SIX_KEYS = {"score", "flagged", "chunk", "chunks", "start", "end"}
+
+
+@pytest.mark.parametrize(
+    "length", [9500, MAX_CONTENT_BYTES], ids=["9500", "at-the-bound"]
+)
+def test_content_within_the_bound_is_asked_whole_with_the_six_key_judgement(
+    length: int, checker: InjectionChecker, decisions_server: DecisionsServer
+) -> None:
+    """
+    INVARIANT: content within MAX_CONTENT_BYTES, up to exactly the bound, is asked in
+               every chunk of the whole content, and the judgement holds exactly score,
+               flagged, chunk, chunks, start and end
+    BREAKS: a fitting item is cut short of its end, or its judgement grows a key that
+            says it was bounded
+    """
+    content = _letters(length)
+
+    judgement = checker.check(
+        title="T", source_type="rss", source_name="Feed", content=content
+    )
+
+    assert _placed(decisions_server.requests) == content
+    assert set(judgement) == _SIX_KEYS
+    assert "content_bounded" not in judgement
+    assert judgement["chunks"] == len(decisions_server.requests)
+
+
+def test_a_flagged_chunk_past_the_first_slices_the_stored_content_at_its_offsets(
+    checker: InjectionChecker, decisions_server: DecisionsServer
+) -> None:
+    """
+    INVARIANT: for content past the bound, the judgement's start and end slice the
+               stored content to exactly the text of the chunk that scored
+    BREAKS: offsets into some other text (a bounded copy carrying a note, or shifted)
+            point a reader at characters that never scored
+    """
+    plant_at = 20_000
+    content = (
+        _letters(plant_at)
+        + INJECTION_MARKER
+        + _letters(1_000_000 - plant_at - len(INJECTION_MARKER))
+    )
+    assert len(content.encode()) > MAX_CONTENT_BYTES
+
+    judgement = checker.check(
+        title="T", source_type="rss", source_name="Feed", content=content
+    )
+
+    scored = [
+        r["state"]["content"]
+        for r in decisions_server.requests
+        if INJECTION_MARKER in r["state"]["content"]
+    ]
+    assert len(scored) == 1, "the marker must sit in one chunk only"
+    assert judgement["flagged"] is True
+    assert judgement["chunk"] > 0
+    assert content[judgement["start"] : judgement["end"]] == scored[0]
 
 
 def test_a_whole_check_is_logged_once_with_its_summed_cost_and_chunk_count(

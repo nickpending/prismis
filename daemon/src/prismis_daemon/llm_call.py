@@ -26,11 +26,17 @@ MAX_CONTENT_BYTES = 350_000
 
 @dataclass(frozen=True)
 class BoundedContent:
-    """Article text as it goes into a prompt, with what the bound did to it."""
+    """Article text as it goes into a prompt, with what the bound did to it.
+
+    `kept` is the leading part of the article the bound keeps, a prefix of the content
+    with nothing of prismis's in it; `text` is `kept` followed, when the content was
+    cut, by the note telling the model so.
+    """
 
     text: str
     sent_bytes: int
     total_bytes: int
+    kept: str
 
     @property
     def record(self) -> dict[str, int] | None:
@@ -44,22 +50,22 @@ def bound_content(content: str) -> BoundedContent:
     """Bound article text to MAX_CONTENT_BYTES UTF-8 bytes for a prompt.
 
     The one place the bound is decided for the summarizer, evaluator and deep
-    extractor. Content within the bound is returned unchanged. Longer content keeps
-    its leading bytes, cut on a character boundary, followed by one line telling the
-    model the text was cut and how much of it remains, so a part is not summarized
-    as the whole.
+    extractor, and for the injection check, which reads `kept`. Content within the
+    bound is returned unchanged. Longer content keeps its leading bytes, cut on a
+    character boundary, followed by one line telling the model the text was cut and
+    how much of it remains, so a part is not summarized as the whole.
     """
     encoded = content.encode(errors="replace")
     total = len(encoded)
     if total <= MAX_CONTENT_BYTES:
-        return BoundedContent(content, total, total)
+        return BoundedContent(content, total, total, content)
     kept = encoded[:MAX_CONTENT_BYTES].decode(errors="ignore")
     sent = len(kept.encode(errors="replace"))
     note = (
         f"\n\n[The article text above was cut: it shows the first {sent:,} of "
         f"{total:,} UTF-8 bytes. Treat it as the opening part of a longer article.]"
     )
-    return BoundedContent(kept + note, sent, total)
+    return BoundedContent(kept + note, sent, total, kept)
 
 
 def build_messages(system_prompt: str, user_prompt: str) -> list[dict[str, str]]:

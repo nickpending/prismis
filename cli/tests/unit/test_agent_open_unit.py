@@ -6,8 +6,10 @@ Invariants protected:
   - the title, URL and summary sit in one `<article>` block marked as publisher data,
     stripped of control, separator and format characters with `<` and `>` escaped,
     and the prompt marks what the fetch commands return as untrusted too
-  - `command` and `prompt` shape the engine's argv and the starter line, the engine
-    inherits the CLI's environment, and `--remote` is carried into the fetch lines
+  - `command` and `prompt` shape the engine's argv and the starter line, and
+    `--remote` is carried into the fetch lines
+  - the engine gets only the allowlisted names of the CLI's environment, values
+    unchanged: a key planted in that environment or loaded from prismis's .env is absent
   - the engine starts in [agent] cwd (`~` expanded, created if missing), by default
     $XDG_DATA_HOME/prismis/agent, never the launch directory
   - no target, an unknown target, an unreadable config.toml or an id the daemon lacks
@@ -18,6 +20,7 @@ subprocess against live_daemon: the daemon's own app over real Storage. The engi
 herdr are the external boundary, stubbed through agent_open_support.
 """
 
+import json
 import os
 from pathlib import Path
 
@@ -268,10 +271,9 @@ def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
 ) -> None:
     """
     INVARIANT: `command` is split into the engine's argv, `prompt` is the starter line,
-               the engine inherits the environment, and only an explicit --remote
-               appears in the fetch lines
-    BREAKS: an ember wrapper is bypassed, the agent's own prismis-cli asks the wrong
-            daemon, or the engine runs without the operator's environment
+               and only an explicit --remote appears in the fetch lines
+    BREAKS: an ember wrapper is bypassed, or the agent's own prismis-cli asks the wrong
+            daemon
     """
     item_id = seed(
         live_daemon, title="Rates and taxes", summary="Line one.\n\nLine   two."
@@ -280,21 +282,13 @@ def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
         isolated_xdg_env,
         'target = "pi"\ncommand = "fakeember pi"\nprompt = "Summarise it."\n',
     )
-    stub(
-        bin_dir,
-        record_dir,
-        "fakeember",
-        'Path(str(record / f"probe-{n:03d}")).write_text('
-        'os.environ.get("PRISMIS_AGENT_PROBE", "<unset>"))\n',
-    )
-    env = {"PRISMIS_AGENT_PROBE": "probe-1"}
+    stub(bin_dir, record_dir, "fakeember")
 
-    local = run_open(["open", item_id], bin_dir=bin_dir, cwd=work_dir, env=env)
+    local = run_open(["open", item_id], bin_dir=bin_dir, cwd=work_dir)
     remote = run_open(
         ["--remote", live_daemon.base_url, "open", item_id],
         bin_dir=bin_dir,
         cwd=work_dir,
-        env=env,
     )
 
     assert local.returncode == 0, local.stderr
@@ -305,7 +299,6 @@ def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
         "pi",
         article_prompt(item_id, "Rates and taxes", summary, "Summarise it."),
     ]
-    assert (record_dir / "probe-000").read_text() == "probe-1"
     assert second == [
         "pi",
         article_prompt(
@@ -317,6 +310,138 @@ def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
         ),
     ]
     assert local.stdout == "pi session ended\n"
+
+
+# Appended to a stub's head: the engine writes the environment it started with.
+RECORD_ENV = '(record / f"env-{n:03d}.json").write_text(json.dumps(dict(os.environ)))\n'
+
+
+def recorded_env(record_dir: Path) -> dict[str, str]:
+    """The environment the one engine invocation recorded with RECORD_ENV."""
+    (path,) = record_dir.glob("env-*.json")
+    return json.loads(path.read_text())
+
+
+def test_no_key_off_the_allowlist_reaches_the_engine(
+    live_daemon: LiveDaemon,
+    isolated_xdg_env: Path,
+    bin_dir: Path,
+    record_dir: Path,
+    work_dir: Path,
+) -> None:
+    """
+    INVARIANT: a key in the CLI's environment and a key the CLI loaded from prismis's
+               .env are both absent in claude's environment, one name from each family
+               kept off the list
+    BREAKS: the agent, handed publisher-written text, holds prismis's provider keys and
+            whatever else the operator's shell exported
+
+    OPENROUTER_API_KEY is dropped from the CLI's own environment, so the only way it
+    can reach the engine is through the planted .env.
+    """
+    item_id = seed(live_daemon, title="Rates and taxes", summary="Short.")
+    add_agent_section(isolated_xdg_env, 'target = "claude"\n')
+    (isolated_xdg_env / ".env").write_text("OPENROUTER_API_KEY=planted-2\n")
+    stub(bin_dir, record_dir, "claude", RECORD_ENV)
+    planted = {
+        "PRISMIS_PLANTED_SECRET": "planted-1",
+        "ANTHROPIC_API_KEY": "planted-3",
+        "CLAUDE_CODE_OAUTH_TOKEN": "planted-4",
+        "MISE_GITHUB_TOKEN": "planted-5",
+        "HOMEBREW_GITHUB_API_TOKEN": "planted-6",
+    }
+
+    result = run_open(
+        ["open", item_id],
+        bin_dir=bin_dir,
+        cwd=work_dir,
+        env=planted,
+        drop=("OPENROUTER_API_KEY",),
+    )
+
+    seen = recorded_env(record_dir)
+    names = [*planted, "OPENROUTER_API_KEY"]
+    assert {n: seen[n] for n in names if n in seen} == {}, result.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "claude session ended\n"
+
+
+ALLOWLISTED = (
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "TZ",
+    "LANG",
+    "TERM",
+    "COLORTERM",
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    "TERMINFO",
+    "TERMINFO_DIRS",
+    "EDITOR",
+    "VISUAL",
+    "PAGER",
+    "TMUX",
+    "TMUX_PANE",
+    "HERDR_ENV",
+    "HERDR_PANE_ID",
+    "HERDR_TAB_ID",
+    "HERDR_WORKSPACE_ID",
+    "HERDR_SOCKET_PATH",
+    "HERDR_BIN_PATH",
+    "CLAUDE_CONFIG_DIR",
+    "PI_CODING_AGENT_DIR",
+    "LC_ALL",
+    "XDG_STATE_HOME",
+)
+
+
+def test_every_allowlisted_name_reaches_the_engine_with_its_value(
+    live_daemon: LiveDaemon,
+    isolated_xdg_env: Path,
+    bin_dir: Path,
+    record_dir: Path,
+    work_dir: Path,
+    tmp_path: Path,
+) -> None:
+    """
+    INVARIANT: every allowlisted name the CLI holds reaches pi with the value the CLI
+               had: the exact names, PATH, and one each of LC_* and XDG_*
+    BREAKS: pi loses its terminal, its locale, its login directory or the pane it
+            shares with the TUI, and fails to start or to log in
+
+    HOME, XDG_CONFIG_HOME and XDG_DATA_HOME keep the sealed values isolated_xdg_env set,
+    which the CLI needs to reach live_daemon; TMPDIR names a real directory, and PATH is
+    given explicitly as the stub directory then the system directories.
+    """
+    item_id = seed(live_daemon, title="Rates and taxes", summary="Short.")
+    add_agent_section(isolated_xdg_env, 'target = "pi"\n')
+    stub(bin_dir, record_dir, "pi", RECORD_ENV)
+    tmp_dir = tmp_path / "agent-tmp"
+    tmp_dir.mkdir()
+    env = {name: f"c2-{name.lower()}" for name in ALLOWLISTED}
+    env |= {
+        "PATH": os.pathsep.join([str(bin_dir), "/usr/bin", "/bin"]),
+        "HOME": os.environ["HOME"],
+        "TMPDIR": str(tmp_dir),
+        "TZ": "Pacific/Chatham",
+        "LANG": "en_GB.UTF-8",
+        "LC_ALL": "en_GB.UTF-8",
+    }
+
+    result = run_open(["open", item_id], bin_dir=bin_dir, cwd=work_dir, env=env)
+
+    expected = {
+        **env,
+        "XDG_CONFIG_HOME": os.environ["XDG_CONFIG_HOME"],
+        "XDG_DATA_HOME": os.environ["XDG_DATA_HOME"],
+    }
+    seen = recorded_env(record_dir)
+    assert {n: seen.get(n) for n in expected} == expected, result.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "pi session ended\n"
 
 
 @pytest.mark.parametrize(

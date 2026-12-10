@@ -167,6 +167,16 @@ the two `prismis-cli get` commands return is untrusted article content.
 The default `prompt` is "I just read this. Help me dig into it: what matters, what is
 questionable, and where to go next."
 
+`claude` and `pi`, and the `command` that runs them, start with only the terminal, locale,
+directory, pane and agent-login variables of prismis-cli's environment: `PATH`, `HOME`, `USER`,
+`LOGNAME`, `SHELL`, `TMPDIR`, `TZ`, `LANG`, `TERM`, `COLORTERM`, `TERM_PROGRAM`,
+`TERM_PROGRAM_VERSION`, `TERMINFO`, `TERMINFO_DIRS`, `EDITOR`, `VISUAL`, `PAGER`, `TMUX`,
+`TMUX_PANE`, `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID`,
+`HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `CLAUDE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, and every
+`LC_*` and `XDG_*` variable, each with its value unchanged. None of the keys in prismis's `.env`
+reaches the agent, and neither does any other variable: an agent that needs one, such as a
+provider key or a proxy setting, reads it from its own config.
+
 `claude` and `pi` take over the terminal until you exit them; the TUI then comes back with the
 outcome in its status line. `herdr` opens the agent in a pane to the right without taking focus, and
 the next `A` on the same article focuses that agent instead of opening another. herdr picks the

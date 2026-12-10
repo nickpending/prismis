@@ -368,11 +368,15 @@ class DaemonOrchestrator:
 
         Implements two-path deduplication:
         - Normal operation: Check existing external_ids, only process new items
-        - Force refetch: Process all items, updating existing metadata
+        - Force refetch: Process all of this source's own items, updating
+          existing metadata
+
+        Either path skips an item whose row another source, or no source, owns.
 
         Args:
             source: Source dict with id, url, name, type
-            force_refetch: If True, process all items regardless of existence
+            force_refetch: If True, process every item this source owns or no
+                source has stored, whether or not it is already stored
 
         Returns:
             Dict with processing stats: items_fetched, items_processed, items_new, items_updated
@@ -418,26 +422,34 @@ class DaemonOrchestrator:
             # content hash and can't distinguish a title-only retry from a new
             # item the way the other three fetchers' stable external_ids can.
             #
-            # force_refetch means every item is re-extracted AND re-analysed
-            # (its own long-standing meaning here, "then" clause of SC-4): an
-            # empty known_readable_ids is passed to the fetcher itself so none
-            # of the three skip paths (RSS's trafilatura fetch, Reddit's
+            # elsewhere_ids is every external_id whose row another source, or
+            # no source, owns. external_id is the one key storage writes under,
+            # so every skip set below includes them: this source neither
+            # extracts, analyses nor rewrites a row it does not own (#118).
+            #
+            # force_refetch means every item of this source's own is
+            # re-extracted AND re-analysed (its own long-standing meaning
+            # here, "then" clause of SC-4): the fetcher is handed only
+            # elsewhere_ids, none of the source's own ids, so none of the
+            # three skip paths (RSS's trafilatura fetch, Reddit's
             # article-fetch-and-comment-read, YouTube's transcript download)
-            # substitute a placeholder for an item already stored readably.
-            # Without this, forcing a refetch of a healthy source silently
-            # degrades every already-readable item back to title_only=true.
+            # substitute a placeholder for an item of its own already stored
+            # readably. Without this, forcing a refetch of a healthy source
+            # silently degrades every already-readable item back to
+            # title_only=true.
             existing_ids = self.storage.get_existing_external_ids(source["id"])
+            elsewhere_ids = self.storage.get_external_ids_stored_elsewhere(source["id"])
             if source_type == "file":
                 all_items = fetcher.fetch_content(source)
-                known_readable_ids = existing_ids
+                known_readable_ids = existing_ids | elsewhere_ids
             elif force_refetch:
-                known_readable_ids = set()
+                known_readable_ids = elsewhere_ids
                 all_items = fetcher.fetch_content(
                     source, known_readable_ids=known_readable_ids
                 )
             else:
-                known_readable_ids = self.storage.get_readable_external_ids(
-                    source["id"]
+                known_readable_ids = (
+                    self.storage.get_readable_external_ids(source["id"]) | elsewhere_ids
                 )
                 all_items = fetcher.fetch_content(
                     source, known_readable_ids=known_readable_ids
@@ -457,31 +469,27 @@ class DaemonOrchestrator:
                 f"  📰 Fetched {len(all_items)} items from {source['name'] or source['url']}"
             )
 
-            # Step 2: Apply deduplication filtering. Only items already stored
-            # readably are dropped here -- a stored title-only item stays in
-            # items_to_process so its fresh content gets a chance to become
-            # readable (SC-4); force_refetch still processes every item.
+            # Step 2: Apply deduplication filtering. Only items in
+            # known_readable_ids are dropped here -- a stored title-only item of
+            # this source's own stays in items_to_process so its fresh content
+            # gets a chance to become readable (SC-4). Under force_refetch that
+            # set holds only other owners' ids, so every item of this source's
+            # own is still processed.
+            items_to_process = [
+                item for item in all_items if item.external_id not in known_readable_ids
+            ]
+
+            filtered_count = len(all_items) - len(items_to_process)
             if force_refetch:
-                items_to_process = all_items
                 self.console.print(
-                    f"  🔄 Force refetch: processing all {len(items_to_process)} items"
+                    f"  🔄 Force refetch: skipping {filtered_count} items stored by other sources, processing {len(items_to_process)}"
+                )
+            elif filtered_count > 0:
+                self.console.print(
+                    f"  ⏭️  Skipping {filtered_count} existing items, processing {len(items_to_process)} new"
                 )
             else:
-                items_to_process = [
-                    item
-                    for item in all_items
-                    if item.external_id not in known_readable_ids
-                ]
-
-                filtered_count = len(all_items) - len(items_to_process)
-                if filtered_count > 0:
-                    self.console.print(
-                        f"  ⏭️  Skipping {filtered_count} existing items, processing {len(items_to_process)} new"
-                    )
-                else:
-                    self.console.print(
-                        f"  🆕 All {len(items_to_process)} items are new"
-                    )
+                self.console.print(f"  🆕 All {len(items_to_process)} items are new")
 
             stats["items_processed"] = len(items_to_process)
 
@@ -491,7 +499,8 @@ class DaemonOrchestrator:
                 # still not readable is left alone rather than re-analysed
                 # (SC-4) -- nothing changed, so re-running the LLM pass would
                 # only spend money to store the same title_only=true result.
-                # force_refetch bypasses this too: it processes every item.
+                # force_refetch bypasses this too: it processes every item of
+                # this source's own.
                 if (
                     not force_refetch
                     and item.external_id in existing_ids
@@ -630,7 +639,8 @@ class DaemonOrchestrator:
         """Run one fetch-analyze-store cycle with deduplication.
 
         Args:
-            force_refetch: If True, process all items regardless of existence
+            force_refetch: If True, each source processes all of its own items
+                whether or not they are already stored
 
         Returns:
             Dict with stats: total_items, total_analyzed, total_new, total_updated, errors

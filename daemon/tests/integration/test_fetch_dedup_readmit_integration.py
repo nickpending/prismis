@@ -1,4 +1,6 @@
-"""Integration tests for the known-readable skip/readmit dedup cycle (SC-4).
+"""Integration tests for the fetch cycle's skip sets: the known-readable
+skip/readmit dedup cycle (SC-4), and the skip of an item whose row another
+source, or no source, already owns (#118).
 
 Drives the real orchestrator, a real RSSFetcher, and real Storage over two fetch
 cycles against a local HTTP server standing in for both the feed and the articles
@@ -454,3 +456,296 @@ def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     stored_after = storage.get_content_by_id(row_after["id"])
     assert stored_after is not None
     assert stored_after["analysis"]["title_only"] is True
+
+
+_OTHER_COPY_HTML = (
+    b"<!doctype html><html><body><article>"
+    b"<h1>The Same Story, Syndicated</h1>"
+    b"<p>This is a second publisher's copy of the shared story, its body long "
+    b"enough for trafilatura's extraction heuristics to keep it as the main "
+    b"content, and worded differently from the first copy so a rewrite shows.</p>"
+    b"</article></body></html>"
+)
+
+# Each feed lists (guid, article path) pairs. item-shared is the one guid two
+# feeds carry, which RSSFetcher turns into one external_id and so one row.
+_SHARED_FEEDS: dict[str, list[tuple[str, str]]] = {
+    "/feed-a.xml": [("item-shared", "/a/shared")],
+    "/feed-a-wall.xml": [("item-shared", "/a/shared-wall")],
+    "/feed-a-new.xml": [("item-new", "/a/new")],
+    "/feed-b.xml": [("item-shared", "/b/shared"), ("item-b-own", "/b/own")],
+}
+
+_SHARED_ARTICLES: dict[str, bytes] = {
+    "/a/shared": _ARTICLE_HTML,
+    "/a/shared-wall": _JS_WALL_HTML,
+    "/a/new": _ARTICLE_HTML,
+    "/b/shared": _OTHER_COPY_HTML,
+    "/b/own": _ARTICLE_HTML,
+}
+
+
+class _SharedFeedServer:
+    """Serves the feeds in _SHARED_FEEDS and the articles they link to,
+    counting hits per path, so a test can see whether a source's fetch
+    extracted an article at all."""
+
+    def __init__(self) -> None:
+        self.hits: dict[str, int] = {}
+        outer = self
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                outer.hits[self.path] = outer.hits.get(self.path, 0) + 1
+                if self.path in _SHARED_FEEDS:
+                    base = f"http://{self.headers.get('Host', '127.0.0.1')}"
+                    items = "".join(
+                        f"<item><title>Title of {guid}</title>"
+                        f"<link>{base}{path}</link>"
+                        f"<description>fallback</description>"
+                        f'<guid isPermaLink="false">{guid}</guid></item>'
+                        for guid, path in _SHARED_FEEDS[self.path]
+                    )
+                    body = (
+                        '<?xml version="1.0" encoding="UTF-8"?>'
+                        '<rss version="2.0"><channel><title>Shared Test Feed</title>'
+                        f"<link>{base}/</link><description>local</description>"
+                        f"{items}</channel></rss>"
+                    ).encode()
+                    self._send(body, "application/rss+xml")
+                elif self.path in _SHARED_ARTICLES:
+                    self._send(_SHARED_ARTICLES[self.path], "text/html")
+                else:
+                    self.send_error(404)
+
+            def _send(self, body: bytes, content_type: str) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        host, port = self._server.server_address[0], self._server.server_address[1]
+        assert isinstance(host, str)
+        self.base_url = f"http://{host}:{port}"
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+
+    def shutdown(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=2.0)
+
+
+@pytest.fixture
+def shared_server() -> Iterator[_SharedFeedServer]:
+    server = _SharedFeedServer()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+
+
+def _add_rss_source(storage: Storage, url: str, name: str) -> dict:
+    source_id = storage.add_source(url, "rss", name)
+    return {"id": source_id, "url": url, "type": "rss", "name": name, "active": True}
+
+
+def _stored_row(storage: Storage, external_id: str) -> dict:
+    row = storage.conn.execute(
+        "SELECT * FROM content WHERE external_id = ?", (external_id,)
+    ).fetchone()
+    assert row is not None, f"no row stored for {external_id}"
+    return dict(row)
+
+
+def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    shared_server: _SharedFeedServer,
+) -> None:
+    """
+    C1 (#118): source B's feed lists an item source A already stored readably.
+    B's cycle makes no LLM call for it, does not extract B's copy of its
+    article, and leaves every column of A's row as A's cycle stored it.
+    BREAKS: A skip set built from B's own rows alone lets B analyse the item
+    again and create_or_update_content rewrite A's row with B's copy.
+    """
+    config = _real_config(llm_stub.base_url)
+    storage = Storage(test_db)
+    fetcher = RSSFetcher(max_items=10, config=config)
+    orchestrator = _build_orchestrator(storage, config, fetcher)
+    source_a = _add_rss_source(storage, f"{shared_server.base_url}/feed-a.xml", "A")
+    source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
+
+    orchestrator.fetch_source_content(source_a)
+    assert llm_stub.call_count == 2, "A analyses item-shared once"
+    row_before = _stored_row(storage, "item-shared")
+    assert row_before["source_id"] == source_a["id"]
+
+    orchestrator.fetch_source_content(source_b)
+
+    assert llm_stub.call_count == 4, (
+        "B's cycle must analyse only its own item-b-own (+2), nothing for "
+        "item-shared, which A owns"
+    )
+    assert shared_server.hits.get("/b/shared") is None, (
+        "B's fetcher must not extract an item another source already stored"
+    )
+    assert _stored_row(storage, "item-shared") == row_before
+    assert _stored_row(storage, "item-b-own")["source_id"] == source_b["id"]
+
+
+def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_own(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    shared_server: _SharedFeedServer,
+) -> None:
+    """
+    C2 (#118): a forced fetch of source B re-extracts and re-analyses B's own
+    stored item, and still makes no LLM call for the item A owns, leaving
+    A's row unchanged.
+    BREAKS: A forced fetch that hands the fetcher an empty skip set and
+    processes every fetched item re-analyses A's item and rewrites its row.
+    """
+    config = _real_config(llm_stub.base_url)
+    storage = Storage(test_db)
+    fetcher = RSSFetcher(max_items=10, config=config)
+    orchestrator = _build_orchestrator(storage, config, fetcher)
+    source_a = _add_rss_source(storage, f"{shared_server.base_url}/feed-a.xml", "A")
+    source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
+
+    orchestrator.fetch_source_content(source_a)
+    row_before = _stored_row(storage, "item-shared")
+    orchestrator.fetch_source_content(source_b)
+    assert shared_server.hits.get("/b/own") == 1
+    calls_before_force = llm_stub.call_count
+
+    orchestrator.fetch_source_content(source_b, force_refetch=True)
+
+    assert llm_stub.call_count == calls_before_force + 2, (
+        "a forced fetch of B must re-analyse item-b-own (+2) and make no "
+        "call for item-shared, which A owns"
+    )
+    assert shared_server.hits.get("/b/own") == 2, (
+        "a forced fetch must still re-extract the source's own stored item"
+    )
+    assert shared_server.hits.get("/b/shared") is None
+    assert _stored_row(storage, "item-shared") == row_before
+
+
+def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readable_copy(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    shared_server: _SharedFeedServer,
+) -> None:
+    """
+    C3 (#118): source A stored the item title-only; source B serves it
+    readably. B's cycle makes no LLM call for it and A's row stays as A
+    stored it, still title-only.
+    BREAKS: An item missing from both of B's per-source sets is analysed from
+    B's readable copy and overwrites A's title-only row.
+    """
+    config = _real_config(llm_stub.base_url)
+    storage = Storage(test_db)
+    fetcher = RSSFetcher(max_items=10, config=config)
+    orchestrator = _build_orchestrator(storage, config, fetcher)
+    source_a = _add_rss_source(
+        storage, f"{shared_server.base_url}/feed-a-wall.xml", "A"
+    )
+    source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
+
+    orchestrator.fetch_source_content(source_a)
+    row_before = _stored_row(storage, "item-shared")
+    assert _json.loads(row_before["analysis"])["title_only"] is True
+    calls_after_a = llm_stub.call_count
+
+    orchestrator.fetch_source_content(source_b)
+
+    assert llm_stub.call_count == calls_after_a + 2, (
+        "B's cycle must analyse only item-b-own, nothing for A's title-only item-shared"
+    )
+    row_after = _stored_row(storage, "item-shared")
+    assert row_after == row_before
+    assert _json.loads(row_after["analysis"])["title_only"] is True
+
+
+def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    shared_server: _SharedFeedServer,
+) -> None:
+    """
+    C4 (#118): a favorited row whose source was deleted keeps source_id NULL.
+    Source B's feed lists the same item; B's cycle makes no LLM call for it and
+    the favorite's row is unchanged, its source_id still NULL.
+    BREAKS: An elsewhere query written `source_id != ?` drops NULL owners, so
+    B analyses the item and rewrites the favorite's summary and analysis.
+    """
+    config = _real_config(llm_stub.base_url)
+    storage = Storage(test_db)
+    fetcher = RSSFetcher(max_items=10, config=config)
+    orchestrator = _build_orchestrator(storage, config, fetcher)
+    source_a = _add_rss_source(storage, f"{shared_server.base_url}/feed-a.xml", "A")
+    source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
+
+    orchestrator.fetch_source_content(source_a)
+    content_id = _stored_row(storage, "item-shared")["id"]
+    assert storage.update_content_status(content_id, favorited=True)
+    assert storage.remove_source(source_a["id"])
+    row_before = _stored_row(storage, "item-shared")
+    assert row_before["source_id"] is None
+    calls_before_b = llm_stub.call_count
+
+    orchestrator.fetch_source_content(source_b)
+
+    assert llm_stub.call_count == calls_before_b + 2, (
+        "B's cycle must analyse only item-b-own, nothing for the orphaned "
+        "favorite item-shared"
+    )
+    row_after = _stored_row(storage, "item-shared")
+    assert row_after == row_before
+    assert row_after["source_id"] is None
+
+
+def test_shared_item_never_seen_item_is_analysed_once_and_stored_under_its_source(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    shared_server: _SharedFeedServer,
+) -> None:
+    """
+    C6 (#118): with another source's rows already stored, an item no source
+    has stored is analysed once by the first source that lists it and stored
+    under that source; its next cycle does not analyse it again.
+    """
+    config = _real_config(llm_stub.base_url)
+    storage = Storage(test_db)
+    fetcher = RSSFetcher(max_items=10, config=config)
+    orchestrator = _build_orchestrator(storage, config, fetcher)
+    source_a = _add_rss_source(storage, f"{shared_server.base_url}/feed-a-new.xml", "A")
+    source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
+
+    orchestrator.fetch_source_content(source_b)
+    calls_after_b = llm_stub.call_count
+
+    stats = orchestrator.fetch_source_content(source_a)
+
+    assert stats["items_new"] == 1, stats
+    assert llm_stub.call_count == calls_after_b + 2, "item-new analysed once"
+    assert _stored_row(storage, "item-new")["source_id"] == source_a["id"]
+
+    orchestrator.fetch_source_content(source_a)
+
+    assert llm_stub.call_count == calls_after_b + 2, (
+        "A's own readable item-new must not be analysed again"
+    )
+    assert shared_server.hits.get("/a/new") == 1

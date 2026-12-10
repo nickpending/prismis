@@ -842,6 +842,37 @@ class Storage:
         except sqlite3.Error as e:
             raise sqlite3.Error(f"Failed to get readable external_ids: {e}") from e
 
+    def get_external_ids_stored_elsewhere(self, source_id: str) -> set[str]:
+        """external_ids whose row belongs to any source but `source_id`, or to
+        no source at all (a deleted source's kept favorite, source_id NULL).
+
+        external_id is unique across the whole content table, so an item
+        another source already stored is the same row this source would
+        write. The orchestrator folds this set into every skip set it builds,
+        so a source never re-analyses or rewrites a row it does not own (#118).
+
+        Args:
+            source_id: UUID of the fetching source
+
+        Returns:
+            Set of external_id strings stored under another source or none
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        try:
+            # IS NOT, not !=: a NULL source_id must count as another owner.
+            cursor = self.conn.execute(
+                "SELECT external_id FROM content WHERE source_id IS NOT ?",
+                (source_id,),
+            )
+            return {row[0] for row in cursor.fetchall()}
+
+        except sqlite3.Error as e:
+            raise sqlite3.Error(
+                f"Failed to get external_ids stored elsewhere: {e}"
+            ) from e
+
     def get_unreadable_content(
         self,
         source_type: str,

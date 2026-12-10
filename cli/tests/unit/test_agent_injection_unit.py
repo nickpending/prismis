@@ -1,11 +1,15 @@
-"""The agent handoff names a flagged or unchecked article (injection-flag C15 to C17).
+"""The agent handoff names a flagged, unchecked or partly checked article
+(injection-flag C15 to C17, bound-injection-check C7).
 
 Invariants protected:
   - a flagged article's prompt says which characters may hold instructions aimed at AI
     systems, on the line after `</article>`
   - an article with no judgement, or a judgement whose fields are not the types prismis
     writes, is named as not checked, and none of its remote fields is printed
-  - a clean article's prompt carries no extra line
+  - a clean article whose judgement records content_bounded is named as checked only
+    over its first sent_bytes of total_bytes
+  - a clean article's prompt otherwise carries no extra line, including when
+    content_bounded is not two integers
 
 build_prompt is pure: the entry is the dict the API returns for an item.
 """
@@ -20,6 +24,10 @@ _FLAGGED_LINE = (
 )
 _NOT_CHECKED_LINE = (
     "prismis has not checked this article for instructions aimed at AI systems."
+)
+_PARTLY_CHECKED_LINE = (
+    "prismis checked only the first 350000 of 1000000 bytes of the article for "
+    "instructions aimed at AI systems and the rest was not checked."
 )
 
 
@@ -118,3 +126,55 @@ def test_a_clean_article_gets_no_check_line() -> None:
 
     assert "prismis flagged this article" not in prompt
     assert "prismis has not checked this article" not in prompt
+
+
+def _clean(**extra: object) -> dict[str, Any]:
+    return {
+        "injection": {
+            "score": 0.02,
+            "flagged": False,
+            "chunk": 0,
+            "chunks": 98,
+            "start": 0,
+            "end": 4000,
+            **extra,
+        }
+    }
+
+
+_MALFORMED_BOUNDS: list[Any] = [
+    {"sent_bytes": "350000<x>", "total_bytes": 1000000},
+    {"sent_bytes": 350000, "total_bytes": True},
+    {"sent_bytes": 350000},
+    "350000 of 1000000<x>",
+]
+
+
+def test_a_clean_article_is_named_partly_checked_only_by_a_well_formed_bound() -> None:
+    """
+    INVARIANT: a clean judgement whose content_bounded holds two integers is named,
+               after `</article>`, as covering only its first sent_bytes of
+               total_bytes; without content_bounded, or with one that is not two
+               integers, it adds no line and prints none of the remote fields
+    BREAKS: a clean judgement over the leading part of a long article vouches to the
+            agent for text nobody checked, or a remote value forged into
+            content_bounded reaches the agent as text
+    """
+    bounded = build_prompt(
+        _entry(_clean(content_bounded={"sent_bytes": 350000, "total_bytes": 1000000})),
+        "Summarize it.",
+        None,
+    )
+
+    assert _after_article(bounded) == _PARTLY_CHECKED_LINE
+
+    for prompt in [
+        build_prompt(_entry(_clean()), "Summarize it.", None),
+        *(
+            build_prompt(_entry(_clean(content_bounded=b)), "Summarize it.", None)
+            for b in _MALFORMED_BOUNDS
+        ),
+    ]:
+        assert _after_article(prompt) == "", prompt
+        assert "prismis checked only" not in prompt
+        assert "<x>" not in prompt

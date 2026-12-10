@@ -7,6 +7,8 @@ Invariants protected:
 - SC-2: content within the bound reaches each prompt unchanged, with no cut line
 - SC-5: all three prompt builders go through the one `bound_content` helper in
   llm_call.py, and MAX_CONTENT_BYTES is defined once
+- `kept` is the leading text the bound keeps with no cut note, the whole content within
+  the bound, while `text` is still `kept` followed by the note
 
 Nothing is faked: the real prompt builders run on real strings.
 """
@@ -124,6 +126,38 @@ def test_the_record_carries_sent_and_total_bytes() -> None:
     record = bound_content(content).record
 
     assert record == {"sent_bytes": 349_998, "total_bytes": 600_000}
+
+
+def test_kept_is_the_leading_text_without_the_cut_note() -> None:
+    """
+    `kept` is the article text the bound keeps, with nothing of prismis's appended;
+    `text` is still that part followed by the cut note.
+    BREAKS: a reader of `kept` (the injection check) asks about prismis's own note, or
+    the prompts lose the line telling the model the text was cut.
+    """
+    content = "lorem ipsum dolor sit amet. " * 15_000
+
+    bounded = bound_content(content)
+
+    assert bounded.kept == content[:MAX_CONTENT_BYTES]
+    assert _CUT_LINE not in bounded.kept
+    assert bounded.text.startswith(bounded.kept)
+    note = bounded.text[len(bounded.kept) :]
+    assert note.startswith(_CUT_LINE)
+    assert f"{MAX_CONTENT_BYTES:,} of {len(content):,}" in note
+
+
+def test_kept_is_the_content_itself_within_the_bound() -> None:
+    """
+    Within the bound `kept` and `text` are both the content, unchanged.
+    BREAKS: content that fits is annotated or trimmed on its way to a reader of `kept`.
+    """
+    content = "Plain article text. " * 100
+
+    bounded = bound_content(content)
+
+    assert bounded.kept == content
+    assert bounded.text == content
 
 
 def test_every_prompt_builder_uses_the_one_helper() -> None:

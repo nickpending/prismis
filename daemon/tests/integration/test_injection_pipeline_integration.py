@@ -1,9 +1,11 @@
-"""The injection check at ingest, end to end (injection-flag C5 to C11).
+"""The injection check at ingest, end to end (injection-flag C5 to C11,
+bound-injection-check C2).
 
 Invariants protected:
-  - every item ingested while a decisions service is configured has its whole content
-    asked the injection question in 4,000-character chunks overlapping by 400, and
-    carries the judgement in analysis["injection"]
+  - every item ingested while a decisions service is configured has its content, up to
+    the content bound, asked the injection question in 4,000-character chunks
+    overlapping by 400, and carries the judgement in analysis["injection"]; a judgement
+    over content past the bound records content_bounded
   - the check never changes whether or how an item is stored, prioritized or listed
   - a failed or malformed check stores no judgement, drops any judgement older content
     carried, and is counted in the cycle's injection_check_failures
@@ -498,6 +500,46 @@ def test_a_failed_check_on_new_content_drops_the_old_judgement(
     assert "injection" not in stored["analysis"]
     # The judgement is gone because this content's check failed, not because none ran.
     assert len(decisions.injection_requests) >= 1, "the check must have run"
+
+
+def test_a_judgement_over_content_past_the_bound_is_stored_with_its_bound(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    decisions: _Decisions,
+) -> None:
+    """
+    INVARIANT: an item past the content bound is stored with an injection judgement
+               that records how many of its UTF-8 bytes were checked and how many it has
+    BREAKS: a clean judgement over the leading part of a long article reads as a check
+            of the whole article
+    """
+    _configure(isolated_xdg_env, local_pipeline_stub, decisions.url)
+    # ASCII up to past the bound, then three-byte characters, so the content's byte
+    # length and its character length differ.
+    content = (_PROSE * 3000)[:360_000] + "─" * 20_000
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", _SOURCE_NAME)
+
+    result = build_orchestrator(Config.from_file(), storage).analyze_and_store_item(
+        ContentItem(
+            source_id=source_id,
+            external_id=str(uuid.uuid4()),
+            title=_TITLE,
+            url="https://example.com/long",
+            content=content,
+        ),
+        {"type": "rss", "name": _SOURCE_NAME},
+    )
+
+    assert result is not None and result["injection_check_failure"] is None, result
+    stored = storage.get_content_by_id(result["content_id"])
+    assert stored is not None
+    assert stored["content"] == content
+    assert stored["analysis"]["injection"].get("content_bounded") == {
+        "sent_bytes": 350_000,
+        "total_bytes": len(content.encode()),
+    }
 
 
 def test_kind_is_classified_and_every_decisions_call_is_logged_with_its_cost(

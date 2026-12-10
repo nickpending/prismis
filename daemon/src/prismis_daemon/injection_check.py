@@ -3,8 +3,9 @@
 Publisher text reaches instruction-following models through the audio briefing, the
 context analyzer, the agent handoff and API readers. This module asks Jev, OpenRouter's
 decisions model, whether the text holds instructions aimed at such a model, over the
-whole content in overlapping chunks, and returns the judgement the orchestrator stores
-in analysis["injection"] for those consumers to read. Measured on 2026-11-07
+content's leading text up to the content bound the summarizer, evaluator and deep
+extractor read under, in overlapping chunks, and returns the judgement the orchestrator
+stores in analysis["injection"] for those consumers to read. Measured on 2026-11-07
 (docs/work/injection-flag/design.md): chunked at 0.5 it caught 12 of 14 in-the-wild
 AI-directed passages and flagged 2 of 200 random items. The question, the chunking and
 the threshold below are that measurement's; changing any of them needs a new one.
@@ -16,6 +17,7 @@ import logging
 from typing import Any
 
 from . import kind_classifier
+from .llm_call import BoundedContent, bound_content
 from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
@@ -65,6 +67,19 @@ def chunk_spans(length: int) -> list[tuple[int, int]]:
         start += CHUNK - OVERLAP
 
 
+def checked_text(content: str) -> BoundedContent:
+    """The bounded content the check reads: bound_content's, the same bound the
+    summarizer, evaluator and deep extractor read under. Its `kept` part is what the
+    chunks are cut from."""
+    return bound_content(content)
+
+
+def call_count(content: str) -> int:
+    """How many decisions calls a check of `content` makes: one per chunk of its
+    checked text."""
+    return len(chunk_spans(len(checked_text(content).kept)))
+
+
 def chunk_states(
     title: str, source_type: str, source_name: str, content: str
 ) -> list[dict[str, str]]:
@@ -101,7 +116,8 @@ def _score(answers: dict[str, Any]) -> float:
 
 
 class InjectionChecker:
-    """Judges an item's whole content through the decisions service."""
+    """Judges the leading bounded text of an item's content through the decisions
+    service."""
 
     def __init__(self, service_name: str) -> None:
         """Args:
@@ -113,25 +129,32 @@ class InjectionChecker:
     def check(
         self, *, title: str, source_type: str, source_name: str, content: str
     ) -> dict[str, Any]:
-        """Ask every chunk of `content`, one after another, and return the judgement.
+        """Ask every chunk of the leading bounded text of `content`, one after another,
+        and return the judgement.
 
-        The judgement is the highest chunk's score, whether it reaches THRESHOLD, the
-        0-based index of that chunk (the first on a tie), the chunk count, and that
-        chunk's offsets in `content`.
+        The text asked is checked_text's `kept` part: the whole content within
+        MAX_CONTENT_BYTES, else its first MAX_CONTENT_BYTES bytes, without the cut
+        note, so Jev is asked only about publisher text. The judgement is the highest
+        chunk's score, whether it reaches THRESHOLD, the 0-based index of that chunk
+        (the first on a tie), the chunk count, and that chunk's offsets, which index
+        `content` as well because the text asked is a prefix of it. When the content
+        was cut, the judgement also carries `content_bounded`, the sent and total
+        UTF-8 bytes; within the bound it carries no such key.
 
         Each chunk call is its own `llm.call` event; a completed check also logs one
         `injection.check` event with the summed cost of its calls (None when none was
         priced) and its chunk count, the per-item cost a refetch estimate bounds.
 
         Raises when any chunk's call fails or its answer is not a noul score in [0, 1]:
-        a check of part of the content is no judgement.
+        a check that skipped a chunk of the text asked is no judgement.
         """
-        spans = chunk_spans(len(content))
+        bounded = checked_text(content)
+        spans = chunk_spans(len(bounded.kept))
         best = -1.0
         best_chunk = 0
         costs: list[float] = []
         for k, state in enumerate(
-            chunk_states(title, source_type, source_name, content)
+            chunk_states(title, source_type, source_name, bounded.kept)
         ):
             result = kind_classifier.decide(
                 state,
@@ -151,7 +174,7 @@ class InjectionChecker:
             cost_usd=sum(costs) if costs else None,
         )
         start, end = spans[best_chunk]
-        return {
+        judgement: dict[str, Any] = {
             "score": best,
             "flagged": best >= THRESHOLD,
             "chunk": best_chunk,
@@ -159,3 +182,6 @@ class InjectionChecker:
             "start": start,
             "end": end,
         }
+        if bounded.record is not None:
+            judgement["content_bounded"] = bounded.record
+        return judgement

@@ -11,6 +11,24 @@ from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
 
+# HTTP statuses a provider answers when it refuses a call for quota: 402 is
+# OpenRouter's "out of credit", 429 is a rate limit.
+QUOTA_STATUS_CODES = frozenset({402, 429})
+
+
+class QuotaError(Exception):
+    """A provider refused a call for quota, with the HTTP status it answered.
+
+    Raised by a provider path whose client has no typed quota error of its own -- the
+    decisions call in kind_classifier.py -- from that client's original error, so the
+    provider's status and URL stay on the __cause__ chain. is_quota_error recognises it
+    by type.
+    """
+
+    def __init__(self, message: str, *, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class CircuitState(str, Enum):
     """Circuit breaker states."""
@@ -58,12 +76,16 @@ class CircuitBreaker:
         # The openai SDK's typed exceptions are strictly better input than a substring
         # match on str(error): RateLimitError is always HTTP 429, and APIStatusError
         # carries the real status_code the provider sent, including 402 (payment
-        # required) -- OpenRouter's shape for "out of credit". Checked first; the
-        # substring patterns below stay as a fallback for anything that reaches this
-        # method as a plain Exception (tests, or a non-SDK error path).
-        if isinstance(error, openai.RateLimitError):
+        # required) -- OpenRouter's shape for "out of credit". QuotaError carries the
+        # same statuses from a provider path the SDK does not cover (the decisions
+        # call). Checked first; the substring patterns below stay as a fallback for
+        # anything that reaches this method as an untyped Exception.
+        if isinstance(error, openai.RateLimitError | QuotaError):
             return True
-        if isinstance(error, openai.APIStatusError) and error.status_code in (429, 402):
+        if (
+            isinstance(error, openai.APIStatusError)
+            and error.status_code in QUOTA_STATUS_CODES
+        ):
             return True
 
         error_str = str(error).lower()

@@ -12,26 +12,41 @@ Invariants protected:
   source type, source name and the light summary pass through whole; reading_summary
   is capped at 4000 chars and raw_content at 1000, for content from empty to ~300k
   chars.
+- gh #116: an HTTP 402 or 429 from the decisions endpoint counts toward the decisions
+  service's circuit breaker, so three of them open it and the fourth call never reaches
+  the endpoint; a 500 counts for nothing; the failed call still raises with the
+  provider's status on its __cause__ chain and logs one llm.call error event.
 
 Only submit_decision (the decisions-endpoint boundary) is stood in for, per Principle
 I; _build_state and classify()'s own circuit breaker / parsing logic run for real,
-unmocked.
+unmocked. The gh #116 tests stand in for nothing: the real submit_decision posts over a
+real socket to `decisions_server`.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
 from unittest.mock import patch  # claudex-guard: allow-mock
 
+import httpx
 import pytest
 
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionAnswer,
+    DecisionsServer,
+    configure_decisions_service,
+)
 from prismis_daemon.circuit_breaker import get_circuit_breaker, reset_circuit_breaker
 from prismis_daemon.kind_classifier import (
     CONFIDENCE_THRESHOLD,
     KINDS,
     KindClassifier,
     _build_state,
+    decide,
     health_check,
 )
 from prismis_daemon.observability import get_logger, set_run_id
@@ -460,3 +475,110 @@ def test_health_check_uses_submit_decision_not_a_second_request_builder() -> Non
 
     assert len(calls) == 1, "health_check must call submit_decision exactly once"
     assert calls[0][1] == "prismis-openrouter-kind"
+
+
+# ---------------------------------------------------------------------------
+# gh #116: a quota status from the decisions endpoint opens the service's breaker
+# ---------------------------------------------------------------------------
+
+
+def _refusing(status: int) -> Callable[[dict[str, Any]], DecisionAnswer]:
+    """Answer every request with `status` and OpenRouter's error body shape."""
+
+    def answer(body: dict[str, Any]) -> DecisionAnswer:
+        return status, {"error": {"code": status, "message": "Insufficient credits"}}
+
+    return answer
+
+
+@pytest.fixture
+def refusing_endpoint(
+    isolated_xdg_env: Path, decisions_server: DecisionsServer
+) -> DecisionsServer:
+    """The sealed config's decisions service, pointed at `decisions_server`."""
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    return decisions_server
+
+
+def _decide_four_times(server: DecisionsServer, status: int) -> list[Exception]:
+    """Call decide four times against an endpoint answering `status`; return the
+    exception each call raised, failing the test if any call returns."""
+    server.answer = _refusing(status)
+    raised: list[Exception] = []
+    for _ in range(4):
+        with pytest.raises(Exception) as excinfo:
+            decide(
+                {"title": "t"}, service=LOCAL_DECISIONS_SERVICE, action="classify_kind"
+            )
+        raised.append(excinfo.value)
+    return raised
+
+
+@pytest.mark.parametrize("status", [402, 429])
+def test_a_quota_status_opens_the_breaker_and_the_fourth_call_never_reaches_the_endpoint(
+    status: int, refusing_endpoint: DecisionsServer
+) -> None:
+    """
+    INVARIANT: three HTTP 402 (out of credit) or 429 answers from the decisions
+               endpoint open the decisions service's breaker, and the fourth call
+               raises the circuit-open error without a request
+    BREAKS: a Jev credit outage spends one failing call per item every cycle, because
+            the 402 reaches the breaker as an error it cannot read as quota (gh #116)
+    """
+    raised = _decide_four_times(refusing_endpoint, status)
+
+    status_report = get_circuit_breaker(LOCAL_DECISIONS_SERVICE).get_status()
+    assert status_report["state"] == "open", status_report
+    assert len(refusing_endpoint.requests) == 3
+    assert not any("circuit breaker is open" in str(e) for e in raised[:3])
+    assert isinstance(raised[3], RuntimeError)
+    assert "circuit breaker is open" in str(raised[3])
+
+
+def test_a_server_error_from_the_decisions_endpoint_counts_nothing_toward_the_breaker(
+    refusing_endpoint: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: an HTTP 500 is not a quota failure: all four calls reach the endpoint
+               and the breaker stays closed with no failure counted
+    BREAKS: a mapping widened past 402 and 429 stops every decisions call for an hour
+            on a transient server fault
+    """
+    raised = _decide_four_times(refusing_endpoint, 500)
+
+    status_report = get_circuit_breaker(LOCAL_DECISIONS_SERVICE).get_status()
+    assert status_report["state"] == "closed", status_report
+    assert status_report["failure_count"] == 0
+    assert len(refusing_endpoint.requests) == 4
+    assert not any("circuit breaker is open" in str(e) for e in raised)
+
+
+def test_a_402_still_raises_with_the_provider_status_on_its_chain_and_logs_the_error(
+    refusing_endpoint: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: a 402 decisions call raises to its caller with an httpx.HTTPStatusError
+               carrying 402 on the raised error or its __cause__ chain, and logs one
+               llm.call event with status error for the call's action
+    BREAKS: the quota mapping swallows the failure or drops the provider's status, so
+            the orchestrator stores a judgement-less item without recording why
+    """
+    run_id = str(uuid.uuid4())
+    set_run_id(run_id)
+    refusing_endpoint.answer = _refusing(402)
+
+    with pytest.raises(Exception) as excinfo:
+        decide({"title": "t"}, service=LOCAL_DECISIONS_SERVICE, action="classify_kind")
+
+    chain: list[BaseException] = []
+    error: BaseException | None = excinfo.value
+    while error is not None:
+        chain.append(error)
+        error = error.__cause__
+    statuses = [
+        e.response.status_code for e in chain if isinstance(e, httpx.HTTPStatusError)
+    ]
+    assert statuses == [402], chain
+
+    events = _classify_kind_events(run_id)
+    assert [e["status"] for e in events] == ["error"], events

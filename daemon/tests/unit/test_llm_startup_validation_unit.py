@@ -15,7 +15,12 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 from prismis_daemon.__main__ import validate_llm_config
 from prismis_daemon.config import Config
 
-from conftest import unreachable_service_error
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionsServer,
+    configure_decisions_service,
+    unreachable_service_error,
+)
 
 # llm_validator.py IS the wrapper around llm_client — mocking through it is correct
 _HEALTH_CHECK_MOCK = (
@@ -537,3 +542,24 @@ def test_kind_service_and_deep_service_unreachable_warnings_describe_what_actual
         import shutil
 
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def test_a_kind_service_out_of_credit_at_startup_degrades_instead_of_crashing(
+    capsys, isolated_xdg_env: Path, decisions_server: DecisionsServer
+) -> None:
+    """
+    INVARIANT: a kind service answering HTTP 402 at startup is reported unreachable
+               and startup carries on, like any other failed kind health check
+    BREAKS: the decisions call's quota error escapes the validator's handler and the
+            daemon refuses to start while OpenRouter is out of credit (gh #116)
+    """
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    decisions_server.answer = lambda body: (402, {"error": {"code": 402}})
+    config = Config.from_file(isolated_xdg_env / "config.toml")
+
+    with patch(_HEALTH_CHECK_MOCK, return_value=None):
+        validate_llm_config(config)
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert f"Kind service: {LOCAL_DECISIONS_SERVICE} unreachable" in out
+    assert len(decisions_server.requests) == 1

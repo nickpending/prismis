@@ -21,6 +21,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from . import kind_classifier, llm_client
+from .circuit_breaker import QuotaError
 from .config import Config, default_config_path
 from .context_parser import check_context_md
 from .database import init_db
@@ -854,7 +855,7 @@ def verify(
             console.print(
                 f"[green]✓ kind service reachable ({escape(str(config.llm_kind_service))})[/green]"
             )
-        except (llm_client.ConfigError, ValueError, httpx.HTTPError) as e:
+        except (llm_client.ConfigError, ValueError, httpx.HTTPError, QuotaError) as e:
             console.print(
                 f"[red]✗ kind service unreachable ({escape(str(config.llm_kind_service))}): {escape(str(e))}[/red]"
             )

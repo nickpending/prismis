@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from .circuit_breaker import get_circuit_breaker
+from .circuit_breaker import QUOTA_STATUS_CODES, QuotaError, get_circuit_breaker
 from .llm_client import load_api_key, resolve_service
 from .observability import log as obs_log
 
@@ -134,6 +134,9 @@ def submit_decision(
 
     Raises on anything that means the call itself failed -- unresolvable service,
     missing key, unreachable endpoint, non-2xx status, a body that isn't even JSON.
+    A quota status (402 out of credit, 429 rate limited) raises QuotaError from the
+    original httpx.HTTPStatusError, the type the service's circuit breaker counts;
+    any other non-2xx status raises the httpx.HTTPStatusError itself.
     A response that parses as JSON but doesn't carry the shape the caller expects is
     not this function's problem: it is handed back as-is for the caller to judge.
     """
@@ -163,7 +166,12 @@ def submit_decision(
     response = httpx.post(
         svc.base_url, json=payload, headers=headers, timeout=_TIMEOUT_SECONDS
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code in QUOTA_STATUS_CODES:
+            raise QuotaError(str(e), status_code=e.response.status_code) from e
+        raise
     body = response.json()
     duration_ms = int((time.monotonic() - start) * 1000)
 

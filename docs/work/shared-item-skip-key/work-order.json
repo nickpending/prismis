@@ -1,0 +1,110 @@
+{
+  "workOrder": "shared-item-skip-key",
+  "what": "Make the fetch cycle skip every item whose row another source (or no source) owns, over the same global external_id the row is stored under, so no source re-analyses or rewrites another source's row.",
+  "why": "Every cycle in which two sources share an item pays the model calls again and silently replaces a stored analysis with one made from another source's copy (#118). Design: docs/work/shared-item-skip-key/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "source A's fetch cycle has stored item X readably, and source B's feed also lists X under the same external_id",
+      "when": "source B's normal fetch cycle runs",
+      "then": "fetch_source_content makes no model call for X, and every column of A's row for X (source_id, content, summary, analysis, priority, updated_at) is exactly what A's cycle stored",
+      "reproduces": true,
+      "atBase": "At base B's skip set holds only B's own ids, so X is summarized and evaluated again (the stub LLM counts calls for it) and create_or_update_content rewrites A's row's summary, analysis and updated_at; the change folding get_external_ids_stored_elsewhere into known_readable_ids removes that.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_shared_item_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    },
+    {
+      "id": "C2",
+      "given": "source A has stored item X readably and source B's feed lists X",
+      "when": "source B's fetch runs with force_refetch",
+      "then": "fetch_source_content makes no model call for X and A's row for X is unchanged, while B's own items are still re-analysed",
+      "atBase": "At base a forced fetch passes an empty skip set and processes every fetched item, so X is re-analysed and A's row rewritten; the change keeping the elsewhere ids in the forced skip set and filtering by it under force removes that.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_shared_item_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    },
+    {
+      "id": "C3",
+      "given": "source A has stored item X as title-only, and source B's feed lists X with readable content",
+      "when": "source B's normal fetch cycle runs",
+      "then": "fetch_source_content makes no model call for X and A's row for X is unchanged, still title-only",
+      "atBase": "At base X is in neither of B's per-source sets, so B analyses its readable copy and overwrites A's title-only row; the change adding every id another source owns to B's skip set removes that.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_shared_item_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    },
+    {
+      "id": "C4",
+      "given": "a favorited row for item X whose source was deleted (source_id NULL), and source B's feed lists X",
+      "when": "source B's normal fetch cycle runs",
+      "then": "fetch_source_content makes no model call for X and the favorited row is unchanged, its source_id still NULL",
+      "atBase": "At base B's per-source sets never hold a NULL-owner id, so X is analysed and the favorite's summary and analysis rewritten; the elsewhere query's source_id IS NOT ? predicate, which includes NULL owners, removes that.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_shared_item_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/storage.py"
+    },
+    {
+      "id": "C5",
+      "given": "source A has stored item X as title-only and A's feed later serves X with readable content",
+      "when": "source A's next normal fetch cycle runs",
+      "then": "X is analysed again and A's row becomes readable, and while A's copy is still unreadable no model call is made for it (the owner's SC-4 retry)",
+      "holds": true,
+      "atBase": "Base already retries an owner's title-only item and skips it while still unreadable; the existing readmit integration test passes at base and must still pass.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_dedup_readmit_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    },
+    {
+      "id": "C6",
+      "given": "no source has stored item Y, and source A's feed lists it",
+      "when": "source A's normal fetch cycle runs",
+      "then": "Y is analysed once and stored with source_id A",
+      "holds": true,
+      "atBase": "Base already analyses and stores a never-seen item under the source that first lists it.",
+      "proof": [
+        "daemon/tests/integration/test_fetch_shared_item_integration.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    }
+  ],
+  "issues": [
+    118
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A title-only row stored by one source is never upgraded from another source's readable copy of the same item; only its owner's fetch or the refetch backfill can make it readable.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where json_extract(analysis, '$.title_only')=1; select count(*) from content\"",
+        "records": "production prismis.db on <host>, read 2026-12-10: title-only rows, the upper bound on rows this can leave title-only, out of all content rows",
+        "count": 139,
+        "total": 45719
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "Every fetch of every source reads every stored external_id once (about 19 ms over 45,719 rows on production, about 1 s per cycle over 52 sources).",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from sources where active=1\"; time sqlite3 -readonly prismis.db \"select external_id from content\"",
+        "records": "production prismis.db on <host>, read 2026-12-10: active sources, each of which pays the read once per cycle",
+        "count": 52,
+        "total": 52
+      }
+    }
+  ],
+  "stakes": [
+    "The skip key is the stored key: every skip set fetch_source_content builds covers the whole global external_id space, split by owner, never one source's slice of it.",
+    "A row belongs to the source that stored it; only that source's fetch, forced or not, reaches analyze_and_store_item for its external_id.",
+    "The owner's SC-4 behaviour is unchanged: its stored title-only item is retried, skipped while still unreadable, and analysed once readable.",
+    "An id held by another source is also handed to the fetcher in known_readable_ids, so the fetcher does not extract its article either.",
+    "No schema change: the additive-change rule for the SQLite schema holds."
+  ]
+}

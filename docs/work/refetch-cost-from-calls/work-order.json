@@ -1,0 +1,82 @@
+{
+  "workOrder": "refetch-cost-from-calls",
+  "what": "Refetch reports the spend it sums, through a ContextVar meter at llm_client.complete and kind_classifier.submit_decision, from the cost each call returns as the run makes it; _real_cost_since is deleted; verify_chain.read_run_events also reads the previous day's file.",
+  "why": "docs/work/refetch-cost-from-calls/design.md — a refetch run's reported cost is scraped from the one observability file named for the moment of reading, so a run crossing midnight, or one whose events were not written, under-reports its spend.",
+  "criteria": [
+    {
+      "id": "C1",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/refetch.py",
+      "given": "one stored not-readable RSS item whose URL now serves a readable article; the light and deep chat-completions services on a local stub that answers every request with usage.cost 0.0004, and a kind service (with the injection check) on the conftest decisions_server answering usage.cost 0.00005; the observability directory made read-only before the run, so no event the run logs reaches any file",
+      "when": "run_refetch(orchestrator, \"rss\", limit=10) runs a real run",
+      "then": "Failing first, on the defect: at base the report's real_cost is 0.0, because no llm.call event was written. After the fix: the item is recovered and report.real_cost equals 0.0004 times the number of requests the chat stub received plus 0.00005 times the number the decisions stub received, both counts at least 1.",
+      "atBase": "At base run_refetch takes real_cost from _real_cost_since, which reads today's events file; with the directory read-only no event file exists and it returns 0.0. The production change whose absence fails it is the meter fed by complete() and submit_decision and read by run_refetch.",
+      "proof": ["daemon/tests/integration/test_refetch_integration.py"]
+    },
+    {
+      "id": "C2",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/refetch.py",
+      "given": "the same priced stubs, the observability directory writable, and one priced complete() call made in the test process before run_refetch starts",
+      "when": "run_refetch runs a real run over one recoverable RSS item",
+      "then": "report.real_cost equals the run's own priced requests times their costs, counted from the stubs' requests after the run started, and excludes the call made before the run.",
+      "atBase": "Base already excludes it: _real_cost_since counts only events stamped with the run's id, and the earlier call's event carries none.",
+      "proof": ["daemon/tests/integration/test_refetch_integration.py"]
+    },
+    {
+      "id": "C3",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/refetch.py",
+      "given": "local_pipeline_stub, whose chat-completions answers carry no usage.cost, and no kind service configured",
+      "when": "run_refetch runs a real run that recovers one RSS item and leaves one still title-only",
+      "then": "report.real_cost is exactly 0.0.",
+      "atBase": "Base already reports 0.0 here: no priced llm.call event is logged (test_refetch_rss_recovers_readable_items_and_patches_still_unreadable_ones asserts it today).",
+      "proof": ["daemon/tests/integration/test_refetch_integration.py"]
+    },
+    {
+      "id": "C4",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/refetch.py",
+      "given": "the priced chat stub answering the summarize request with text that is not JSON, so the summarizer returns nothing after a paid call",
+      "when": "run_refetch runs a real run over one recoverable RSS item",
+      "then": "The item's outcome is failed with detail 'summarization returned nothing', and report.real_cost equals 0.0004 times the chat requests the stub received (at least 1).",
+      "atBase": "Base already counts it: call_llm_with_circuit_breaker logs the summarize llm.call success event with its cost before the summarizer parses the reply, and _real_cost_since sums it.",
+      "proof": ["daemon/tests/integration/test_refetch_integration.py"]
+    },
+    {
+      "id": "C5",
+      "unit": "daemon/src/prismis_daemon/verify_chain.py",
+      "given": "an observability directory whose previous-day file holds an event A with run_id r, and whose today file holds an event B with run_id r and an event C with another run id",
+      "when": "read_run_events(directory, r) runs",
+      "then": "It returns [A, B], in that order.",
+      "atBase": "At base read_run_events opens only today's file and returns [B]; the production change whose absence fails it is the read of the previous day's file.",
+      "proof": ["daemon/tests/unit/test_verify_chain_events_unit.py"]
+    }
+  ],
+  "issues": [115],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A run longer than one full day would still miss events written two or more days before verify's read in its chain report; refetch is unaffected, since it reads no file.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "prismis-daemon verify runs one source's fetch and analysis once and reports (verify_chain.py, __main__.py's verify command); no use runs it for a day."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A paid call a future caller makes on a plain worker Thread inside a metered run is not counted, because a ContextVar does not follow a new Thread.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "No such call exists: `grep -rnI 'Thread\\|concurrent.futures\\|asyncio.to_thread\\|run_in_executor' daemon/src/prismis_daemon` finds thread use only in observability's docstring and api.py's request handlers, none in the refetch or analyze_and_store_item path."
+      }
+    }
+  ],
+  "stakes": [
+    "The reported refetch cost is the sum of the costs the provider responses returned to complete() and submit_decision during the run, and reads no observability file.",
+    "Every paid call inside the run counts, including one whose reply a caller later discards (a summarize reply that fails to parse).",
+    "A call made outside the run's context adds nothing to the run's meter: the meter lives in a ContextVar, and nothing in the analysis path hands work to another thread.",
+    "A call that returns no cost (a non-OpenRouter service) adds nothing, and a run with no priced call reports 0.",
+    "verify's chain report reads the previous day's file and today's for its run's events."
+  ]
+}

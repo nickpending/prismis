@@ -416,11 +416,13 @@ class DaemonOrchestrator:
                 fetcher = self.rss_fetcher
 
             # Step 2: Fetch all items from source using the appropriate fetcher.
-            # existing_ids is every stored external_id; known_readable_ids is the
-            # subset stored readably (title_only false or absent, SC-4) -- file
-            # sources keep the two equal, since their external_id embeds the
-            # content hash and can't distinguish a title-only retry from a new
-            # item the way the other three fetchers' stable external_ids can.
+            # existing_ids is this source's own stored external_ids; the own
+            # part of known_readable_ids is the subset of them stored settled
+            # (title_only false or absent, or a `model:` title-only reason,
+            # SC-4) -- file sources keep the two own parts equal, since their
+            # external_id embeds the content hash and can't distinguish a
+            # title-only retry from a new item the way the other three
+            # fetchers' stable external_ids can.
             #
             # elsewhere_ids is every external_id whose row another source, or
             # no source, owns. external_id is the one key storage writes under,

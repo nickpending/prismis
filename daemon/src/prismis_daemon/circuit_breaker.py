@@ -5,6 +5,7 @@ import time
 from datetime import datetime
 from enum import Enum
 
+import httpx
 import openai
 
 from .observability import log as obs_log
@@ -78,8 +79,10 @@ class CircuitBreaker:
         # carries the real status_code the provider sent, including 402 (payment
         # required) -- OpenRouter's shape for "out of credit". QuotaError carries the
         # same statuses from a provider path the SDK does not cover (the decisions
-        # call). Checked first; the substring patterns below stay as a fallback for
-        # anything that reaches this method as an untyped Exception.
+        # call). An httpx.HTTPStatusError is decided by its status alone: its text
+        # holds the request URL, whose port can contain "429". Checked first; the
+        # substring patterns below stay as a fallback for anything that reaches this
+        # method as an untyped Exception.
         if isinstance(error, openai.RateLimitError | QuotaError):
             return True
         if (
@@ -87,6 +90,8 @@ class CircuitBreaker:
             and error.status_code in QUOTA_STATUS_CODES
         ):
             return True
+        if isinstance(error, httpx.HTTPStatusError):
+            return error.response.status_code in QUOTA_STATUS_CODES
 
         error_str = str(error).lower()
 

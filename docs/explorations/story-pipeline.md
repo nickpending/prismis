@@ -1,0 +1,304 @@
+---
+type: exploration
+date: 2026-12-10
+title: "Stories, not items: grouping, a mechanical ladder and composite writing"
+description: "Redesigns prismis's order of operations: rank and group same-story articles before writing anything, place each story on a mechanical ladder, and write one composite per story"
+purpose: "Records what was tested, rejected and chosen, and why, so the candidate features can be shaped from evidence rather than memory"
+producer: skill
+---
+
+# Stories, not items: grouping, a mechanical ladder and composite writing
+
+## Problem
+
+prismis takes in about 120 items a day. Every item is fetched, summarized and scored on its own, then shown on its own. Duplicates are collapsed only at display time, by fuzzy title, on the web page only.
+
+Reading a blind side-by-side of four days' HIGH lists (Dec 3–6, 2026), rudy saw two things:
+
+- **The volume is unreadable.** It would take about two hours a day to scan.
+- **Duplication is massive.** In one day's list, 8 of 18 items were the same story: the NSA asking labs to pause cryptography research and move to post-quantum cryptography. That story arrived 35 times in a week, from 13 sources.
+
+Some sources, Reddit above all, add noise out of proportion to their value. Yet a story that many sources carry deserves to be seen.
+
+The open question: what order of operations turns this stream into a short list of stories rudy actually reads? What is grouped, what is ranked and by whom, what is written and by which model, and what stays searchable? All of it within what prismis's surfaces can carry.
+
+## Journey
+
+### How the question arose
+
+It started as a cost question. The OpenRouter account ran about $43 a month, and the plan's monthly API credit might cover a Claude model instead. Haiku 5.5 (thinking disabled, effort low) beat gpt-5.4-nano on blind summary judging (34–14) and on stability (48/50 against 38/50 self-agreement). Two attempts to rate priority with Jev followed. The first used a single choice over the 38 context bullets. The second used 63 questions "compiled" from context.md.
+
+Both were scored by agreement with nano, Haiku and stored production. rudy pointed out that agreement says nothing about who is right. The compiled list was also poor in a nameable way: it transcribed context.md literally, with negations and cross-references Jev never sees.
+
+The redo did three things differently:
+
+- It rebuilt 21 positive yes/no questions, six of them drawn from what rudy actually favorites, upvotes and reads (offensive-security research write-ups, attacks on AI, among others).
+- It produced a blind sheet of only the items the two raters disagreed on.
+- It had rudy judge that sheet.
+
+On Dec 3 the Jev list was the worse one. It let through Reddit chatter rudy called "absolutely not high" (a doctor using ChatGPT, usage-limit rants). Judging the sheet surfaced the real problem: volume and duplication, not which rater.
+
+### Grouping: what "same story" is and how to detect it
+
+- **Measured.** Grouping a week (715 items) by the stored summary embeddings (MiniLM, cosine ≥ 0.75, single link) gave 47 groups holding 145 items. Most were real same-story clusters: the NSA chain (35), the Poincaré disproof (6), Chrome's P-256 distrust (5), the TeamViewer RCE (4), and r/netsec / r/cybersecurity cross-posts. A few were same topic rather than same story: five "how's your Dot?" posts and four Reachy Mini releases.
+- **Rejected: grouping by text that exists before summarizing.** Raw article text over-merges: 21 unrelated r/ChatGPT posts glued together on shared Reddit boilerplate, and Poincaré chained into Reachy Mini. Titles alone under-merge: the NSA story split into two groups of 8.
+- **Chosen: similarity proposes, Jev confirms.** A generous similarity cut (title ≥ 0.55 or raw ≥ 0.65) gave 1,336 candidate pairs, covering 205 of the 213 pairs the summary grouping found. Jev then answered one yes/no question per pair, reading title, source and opening text, with YouTube using its summary. A worker labelled 304 pairs blind. The first wording ("same story") scored 91% precision and 65% recall at 0.7. Reworded to count follow-ups as the same story, it scored 96% / 76%. That second figure is in-sample. Jev kept apart exactly the same-topic cases the summary grouping merged.
+- **Definition (rudy).** Same story means the same real-world event or announcement, including its direct follow-ups.
+- **Story lifetime.** A new item joins a story if Jev confirms it against any member, and the story stays open 7 days after its newest member. Measured gaps between consecutive copies: median 2 h, 90th percentile 22 h, maximum 94 h; 126 of 131 were under 48 h. A longer window costs almost nothing: the similarity step is local, and Jev runs about 2 cents a day at 7 days.
+- **Rejected: matching new items only against a story's first copies** (proposed to stop drift). It split the NSA chain from 45 into 31, 6 and more, because later developments match later copies. Processed in arrival order within the 7-day window, drift stayed mild: a ChatGPT usage-complaint cluster held 13 items.
+
+### Noise: per source, not per platform
+
+Over a week:
+
+| Source | Items | HIGH | Unprioritized |
+|---|---|---|---|
+| r/ChatGPT | 64 | 0 | 56 |
+| r/OpenAI | 58 | 0 | 42 |
+| r/netsec | 21 | 15 | — |
+
+So the noise is two subreddits, not Reddit. Their useful posts were mostly copies of stories RSS already carried, so they count as corroboration (votes on a story), not as items to read.
+
+**Rejected: inferring weak sources from past HIGH rates.** Those rates are nano's old judgments. They would rank Lcamtuf (0 of 20) and Ars Technica (3%) as weak, and Ars carried the NSA story.
+
+**Chosen: rudy marks sources** as demoted or strong, with each source's record shown to inform the choice. A dry run with r/ChatGPT and r/OpenAI demoted removed 18 interest-flagged stories over four days, including all three rudy had rejected.
+
+### Ranking: a mechanical ladder
+
+rudy wanted the ranking mechanical: models produce signals, and plain code places each story. The rungs:
+
+| Rung | Rule |
+|---|---|
+| 1 | Matches an interest, and has 3+ independent sources or a strong source |
+| 2 | Matches an interest, single source |
+| 3 | No interest match, from a strong source |
+| 4 | Everything else: folded away, counted as votes |
+
+A story from demoted sources only reaches you when a non-demoted source carries it.
+
+On Dec 3–6, rung 1 held 2–4 stories a day, which can be read in minutes.
+
+**The dry run exposed an interest gap.** The NSA story (25 copies, 13 sources) matched no Jev question and fell to rung 3. rudy added "AI-driven cryptanalysis and post-quantum cryptography migration" to context.md's High section on <host>.
+
+**Breakout rule.** rudy decided a story this widely carried should reach him even when it is off-interest. A breakout bar of 8 independent sources lets it surface at rung 1. Only the NSA story cleared it that week. His thumbs-up then feeds `:context suggest`, so the list learns from what broke out.
+
+**Corroboration alone does not lift an off-interest story below the breakout bar.**
+
+### What gets written, by which model, from what
+
+**Can Jev rank without summaries?** Run on title plus the first ~1,500 characters (Reddit chrome stripped), Jev agreed with its summary-based answers on 417 of 463 items, against a 457/463 run-to-run noise floor.
+
+- **RSS and Reddit.** Over 4 days it lost about 3 real items and let through about 26 extra, and an extra costs only one more write.
+- **YouTube.** It missed on-interest talks: Machine Trust and Docker Sandboxes. Talks open on warm-up, so YouTube is summarized as today (about 7 a day).
+
+**Writing happens only for stories on rungs 1–2.** For a grouped story, one **story composite** replaces the per-item summary and deep pass. rudy rejected a per-source list in favour of one composite, with sources named inline only where they add a distinct angle, and the full source list one key away.
+
+**Model.**
+
+| Model | Per day | Per month | Notes |
+|---|---|---|---|
+| Haiku composites | $0.08 | ~$2 | — |
+| Sonnet 5.5 composites | $1.60 | ~$48 | Clearer: separates confirmed from inferred, attributes claims precisely |
+
+Both models invented names. Haiku named the Poincaré blogger wrongly in 2 of 6 runs; Sonnet named someone in 6 of 6, with 3 of those wrong. So a code check for names absent from the sources is needed whichever model writes. rudy chose Sonnet 5.5. Writing volume drops from about 135 calls a day to about 25–35, which is what makes it affordable.
+
+**One-shot vs two-stage.** The one-shot composite reads at most 8 raw articles. On the NSA story the cap filled with a 49k newsletter and long Reddit threads, and it lost the Dec 7 developments. rudy proposed two stages: a per-article "regular" extract, then a "deep" composite across all of them. He worried a weaker model condensing first would lose signal. A three-arm test compared:
+
+| Arm | Signal | Cost | Invented names |
+|---|---|---|---|
+| Sonnet one-shot | baseline | baseline | — |
+| Haiku condense → Sonnet write | recovered what the one-shot never read (Reuters' restriction plans, the NYT pause request, UK NCSC's 2031 timeline, FT's "RSA-2048 not compromised", Cloudflare moving to 2027) | same as one-shot on typical stories | 0 of 6 |
+| Sonnet condense → Sonnet write | no more signal than Haiku condensing | 4× | invented "Kevin Morrison" |
+
+Condensing did drop single-source specifics: exact numbers, and "Google's post never says P-256 is broken". The fix is a condense prompt that keeps every exact number and everything a source says someone did not claim. This is untested and is proven in the build.
+
+### Surfaces: one projection, not two
+
+A survey of every surface found all of them treat one stored article as one row. That covers the web page, the TUI (over the API and through its own SQLite queries), CLI list/report/get/open/search/analyze, and the menu bar. Behind them sit three query builders in the daemon plus the TUI's own copy, and four copies of the priority logic: the daemon's reports, the CLI report, the web page's top 3, and the TUI's filter. Read, favorite, thumbs and archive state all live on the article row.
+
+A separate "stories" view would have meant rewriting all of them. **Chosen: a story is its lead row.**
+
+- The first article stays the visible row and carries the story's rung (mapped to priority), its composite and its source count.
+- Later copies get a story link and are hidden like rung 4.
+- Read, favorite and votes on the lead act on the story.
+- Old articles are leads of a story of one: no backfill.
+
+**Rung → priority:** rung 1 → high, 2 → medium, 3 → low, 4 → hidden. The menu bar's HIGH count, the audio briefing, must-reads, the web page and the CLI keep working.
+
+The web page's title-matching dedup becomes redundant.
+
+### Search
+
+Search embeds summaries today. Without summaries for most items it would degrade. The embedding model (all-MiniLM-L6-v2) reads only 256 tokens, about 200 words.
+
+**Chosen (rudy):** semantic search over the whole raw article, local and free. Each article is cut into roughly 200-word pieces with one vector per piece, a search matches the best piece, and a hit maps to its story's lead.
+
+| | Pieces | Time on <host> (2 cores) | Storage |
+|---|---|---|---|
+| Per day | ~720 | ~20 s | — |
+| Back catalog (45,755 articles, 273M characters) | ~300,000 | ~2 h once | ~0.5 GB |
+
+### What a code review of this design found, and how each is settled
+
+A review read the design against the code: orchestrator, storage, schema, api, reports, audio, drift, kind and injection checks, the CLI's analyze commands, the TUI's direct SQLite queries and the macOS poller. It found that "a story is its lead row" still touches more than the first survey counted. Each finding is settled below, and the reasoning goes with it. The context.md tiers remain rudy's call.
+
+**Where story state lives, and how a row is hidden.** Today NULL priority means "unprioritized" and those rows are shown. Hiding needs its own marker.
+
+- Each row gets a `story_id` (the lead's id; a lead points at itself) and a `rung`.
+- A row is visible only when it is a lead on rung 1–3. That one condition goes into the three daemon query builders (`iter_content_list`, `get_content_since`, `get_flagged_items`), into `search_content`'s row mapping, and into the TUI's copy in `tui/internal/db/queries.go`. The TUI copy gets the missing-column fallback it already uses for schema lag.
+- The lead's `summary` column holds the composite, so every reader of `summary` (lists, the agent prompt, context suggest, audio) gets it unchanged. `analysis.story` holds the rung, the source count and member ids. Each member keeps its condensed extract in `analysis.extract`.
+- The source count fills `duplicate_count` / `duplicate_sources`, so the web page's "xN sources" badge keeps its contract, and the title-matching dedup is deleted.
+- An endpoint lists a story's members, for "the full source list one key away" and for the agent handoff. The agent prompt for a multi-member story carries the composite plus the member links.
+
+**When the per-story steps run.** Steps 3–5 (group, ladder, write) run in an end-of-cycle pass, after every source has been fetched. Running them inline would write and rewrite a story whose copies all arrive in one cycle. Promotion into rungs 1–2, whether by a new member or a breakout, triggers the first write. Refresh covers stories already written.
+
+**Which copy is the lead.** The first arrival from a non-demoted source; source processing order is arbitrary (`get_active_sources` orders by UUID). A story with only demoted copies is hidden anyway. When its first non-demoted copy joins, that copy becomes the lead. No user state exists yet at that point, so nothing moves. File sources bypass grouping and the ladder and stay high, as today.
+
+**Surfacing a promoted story.** Promotion or rewrite sets a `surfaced_at` on the lead. The since-window readers (daily report and audio, web page, CLI report, the menu bar's "new since last look") and the list sort use `surfaced_at` instead of `fetched_at`. A read lead returns to unread when it rises a rung, and not when its count merely grows.
+
+The menu bar shows a count and an icon state; it posts no notifications. This doc's earlier "menu-bar alerts" means that count.
+
+**Re-analysis paths.** These paths would otherwise write one article's result over a lead, because `create_or_update_content` overwrites summary, analysis and priority wholesale:
+
+- the title-only retry
+- `force_refetch`
+- `refetch.py`
+- `analyze repair`
+
+All four go through the new order: interest, grouping, ladder. None of them writes `summary` or `priority` on a story row directly. Composites change only through promotion or refresh.
+
+`analyze priority` (today's "context.md changed" rescore) is rebuilt as a re-rank. It re-asks the interest questions and reruns the ladder over open stories and recent items, then writes any composites the change promotes.
+
+**Removal, prune and archival become story-aware.**
+
+- `remove_source` deletes that source's members. A lead from a removed source hands the lead to its next non-demoted member.
+- `delete_unprioritized` never deletes rows of a story still open.
+- Archival keys on the story's newest member. A newcomer can never join a story whose lead is archived, because closed (7-day) stories take no newcomers.
+
+**Drift.** The drift check measures the share of new items with NULL priority, which is the evaluator signal this design removes. It is retired and replaced by a check on the rung distribution of new stories. Hidden rows are excluded from its counts.
+
+**Jev becomes required.** Interest and grouping decide visibility, so `llm.kind_service` becomes required config. An item whose interest or same-story call fails (breaker open, quota, malformed answer) is stored as pending: not grouped, not shown. It is retried next cycle, the way title-only items are retried today. Below-threshold answers are ordinary "no".
+
+**Title-only items.** These have no opening text, only placeholders like "Link post to: <url>". They stay pending until readable, so placeholders are never compared for grouping.
+
+The summarizer's substantive verdict, the only stop for readable junk, becomes one more Jev question in the interest batch: "does this item carry substantive content?"
+
+**Injection.** Every member is checked before it is condensed. A story is withheld from audio, context suggest and agent handoff when any member is flagged or unchecked, because the composite mixes every member's text.
+
+**Kind.** For a written story, kind is classified from the composite. An unwritten row is classified from title plus opening text. The 89% accuracy (gh #77) was measured on summaries, so kind on opening text is re-measured before it ships. Kind filters apply to the lead.
+
+**Interest output.** Jev's yes answers are written as `analysis.matched_interests`. That keeps feeding the must-reads ranking in reports and on the web page, and vote topics in feedback statistics. Rung-1 stories order by source count, then interests matched.
+
+The "record" shown next to demote and strong is each source's count of stories it led on rungs 1–2, plus votes on them, over 90 days.
+
+**Independent sources.**
+
+- Distinct `source_id` counts.
+- Cross-posts of the same link count once.
+- Demoted sources count toward the 3- and 8-source bars. Counting as corroboration is the reason to keep them.
+
+**Grouping inputs.** Each new item stores a title vector and an opening vector, kept for its story's open window. The Reddit chrome stripper used in the experiments (AutoModerator blocks, comment chrome) becomes code.
+
+**Search storage.** A new piece table holds the chunk vectors; `vec_content` stays one vector per row, for leads. Every writer and orphan cleanup that targets `vec_content` also targets the piece table. KNN runs deeper over pieces (enough to yield the top 100 distinct stories). Priority and authority are scored from the lead. Query latency at 300k vectors on <host> is measured before the backfill.
+
+**The name check.** A personal name the output contains is accepted only if it appears verbatim in a source. On a miss, the call is retried once with the rejected names listed. On a second miss, the sentences carrying them are removed. Names are detected by a capitalised multi-word rule, checked against the full source text including each item's own URL. In the experiments that caught every invention once the URL counted as text.
+
+**Claude spend and billing.** `llm_client` speaks only the OpenAI wire format, takes keys as `env:NAME`, and records cost only when OpenRouter returns it. The plan's monthly API credit is spent only through a direct Anthropic key.
+
+- **Settled:** an Anthropic adapter alongside the OpenAI one.
+- **Settled:** cost computed from returned token usage and a per-model price table for the two Claude models. This is a recorded exception to `llm_client`'s no-pricing-table rule, because otherwise the largest line of spend would be invisible to the #115 meter and the refetch estimate.
+- **Settled:** `complete()` gains the thinking and effort settings the tests used.
+
+**Switchover.** Pre-switch rows stay leads of a story of one and are not join candidates, so new stories never attach to an unladdered row. Existing unread HIGH rows age out under today's archival rules.
+
+**Retired config.** `auto_extract`, `deep_extract_exclude` and `llm.deep_service` are replaced by the condense and composite services. `POST /api/entries/{id}/extract` returns the composite for a lead, and runs a one-article condense-and-write for an unwritten row.
+
+**Call volume, restated for the chosen path.** The week's data had about 10 grouped stories a day, averaging 3.6 members (median 2), plus singletons on rungs 1–2.
+
+| Step | Per day |
+|---|---|
+| Haiku condense, one per member of a ranked story | ~40–60 |
+| Sonnet composite, one per story written or refreshed | ~25–35 |
+| Jev, interest batch per item | ~120 |
+| Jev, candidate-pair checks | ~450 |
+| Jev, "adds facts" per newcomer | — |
+
+Projected writing spend is about $8–23 a month, from the two-stage test's per-story costs.
+
+**How context.md's tiers map onto the ladder (rudy).** context.md has High, Medium, Low and Not Interested sections. The evaluator maps the first three to levels and Not Interested to null. Every bullet becomes a yes/no question, and each tier caps the rung it can reach:
+
+| Tier match | Rung reachable |
+|---|---|
+| High | 1–2 |
+| Medium only | capped at 2 |
+| Low only | capped at 3 |
+| Not Interested | forced to 4, unless the story breaks out |
+
+**Not Interested overrules only when no High or Medium question also matched.** Jev reads literally and said yes to near-misses in testing, so an unconditional veto would bury wanted stories.
+
+Two costs come with this:
+
+- **Spend.** About 60 questions per item instead of 21, roughly 5 cents a day.
+- **Gaps.** The tiers inherit context.md's gaps (the NSA case). The breakout rule and the thumbs-up loop into `:context suggest` are the backstops.
+
+### Spend of the experiments
+
+About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening $0.12; same-story $0.14; composites $0.05; Sonnet side-by-side $0.44; two-stage $1.87. Anthropic calls used the `sable-anthropic` key directly. Jev went through OpenRouter.
+
+## Decisions
+
+- **Order of operations:**
+  1. Fetch.
+  2. Jev interest questions on title plus opening text, with YouTube summarized as today.
+  3. Similarity candidates plus a Jev same-story confirmation.
+  4. Ladder.
+  5. Write only rung 1–2 stories.
+- **Same story** means the same real-world event including follow-ups. A new item joins when Jev confirms it against any member (the reworded question, ≥ 0.7). A story stays open 7 days after its newest member.
+- **Interest** is judged by Jev yes/no questions built from every context.md bullet (positive phrasing, one condition each, no cross-references), with yes at ≥ 0.7. Tier caps:
+  - High reaches rungs 1–2.
+  - Medium alone caps at rung 2.
+  - Low alone caps at rung 3.
+  - Not Interested forces rung 4 unless the story breaks out, and only when no High or Medium question matched.
+- **Pending items.** An item whose Jev calls fail, or which is still title-only, is pending: not grouped, not shown, and retried next cycle.
+- **Steps 3–5 run in an end-of-cycle pass.** The lead is the first non-demoted arrival. Promotion sets `surfaced_at` and returns a read lead to unread when it rises a rung.
+- **Story state and visibility:**
+  - Story state lives in `story_id`, `rung` and `analysis.story`; the composite lives in the lead's `summary`.
+  - Visibility is "lead on rung 1–3", applied in the three daemon query builders, search and the TUI's queries.
+  - Re-analysis, prune, archival, source removal and drift are story-aware, as settled above.
+  - A members endpoint serves the source list and the agent handoff.
+  - File sources bypass the ladder.
+- **Claude calls** go through a direct Anthropic adapter, with cost computed from token usage and a per-model price table. This is a recorded exception to `llm_client`'s rule.
+- **The ladder is plain code over model-made signals.** Rungs as above:
+  - 3 independent sources lift an on-interest story to rung 1.
+  - A breakout bar of 8 sources surfaces an off-interest story at rung 1.
+  - Corroboration alone does not otherwise lift off-interest stories.
+- **Demoted and strong sources** are per-source flags rudy sets, with each source's record shown. Demoted sources count as votes and surface only through a non-demoted copy.
+- **Writing:**
+  - Haiku 5.5 condenses each member of a ranked story into a grounded extract: claims with who asserts them, verbatim quotes, links, what the source adds, every exact number, and what a source says was not claimed.
+  - Sonnet 5.5 writes one composite from all extracts, with no cap: headline from confirmed facts only, sources named inline only for a distinct angle, unconfirmed claims marked.
+  - Every quote, URL, tool and personal name in the output must appear in a source, or it is removed and the call retried.
+  - Single-item stories go through the same path.
+- **Refresh.** A newcomer joining a written story triggers a rewrite only when Jev judges it adds facts the composite lacks. Otherwise the count rises.
+- **Projection.** A story is its lead row. Rung 1 → high, 2 → medium, 3 → low, 4 → hidden. Existing articles are leads of a story of one, with no backfill. The web page's title dedup is dropped.
+- **Search** is local MiniLM over ~200-word pieces of the full article, and hits map to the story lead.
+- **Applied already:** context.md on <host> gained the cryptanalysis/PQC High bullet (backup `context.md.bak-20261207`).
+
+## Candidate features
+
+1. **Same-story copies are stored, paid for and shown as separate items.** The same event arrives from many sources: one story 45 times from 13 sources in a week. prismis summarizes and scores each copy, and every surface lists each one. Nothing persists that copies belong together. The only grouping is a display-time title match on the web page.
+2. **Priority comes from one model's per-item verdict, with no notion of corroboration or source quality.** Noisy sources reach rudy as freely as strong ones. A story many independent sources carry gets no lift, and rudy has no way to mark a source as noise or as trusted. The result is unreadable volume (roughly 30 HIGH a day under the stronger raters) while widely covered stories off the interest list are never seen.
+3. **Every item is fully summarized before anyone knows whether it will be shown.** Most writing is spent on items rudy never sees. Grouped stories get no combined write-up, so he reads the same event several times or not at all. The writing path also cannot spend the plan's Claude API credit: it speaks only the OpenAI wire format through OpenRouter, and it records cost only when OpenRouter returns it.
+4. **Semantic search sees only a 200-word window of each item's summary.** Once most items are no longer summarized, search would cover only their openings. Even today, the full text of an article is never searchable.
+5. **Interest questions are not derived from context.md.** Jev judges interest only through questions someone writes by hand. When rudy edits context.md, nothing turns the edit into the yes/no questions Jev asks, so the ranking silently drifts from what he wrote.
+
+## Deferred
+
+- Per-item labels from rudy as ground truth for interest. The blind sheet was judged per day, and only Dec 3 was completed.
+- Backfilling stories or composites for existing articles. They stay leads of a story of one.
+- The condense prompt's numbers-and-negations rule is untested. It is proven in the build, not here.
+- Frame choices filed separately and not part of this design:
+  - #120 — which context.md scored an item
+  - #121 — typed deep-extraction failure
+  - #122 — re-ask with the rejection reason
+  - #123 — spend in step results
+- A credit-outage warning and quote cleanup: earlier proposals still unanswered, outside this exploration.

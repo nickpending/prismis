@@ -1,7 +1,9 @@
 """`prismis-cli open`: start the configured agent with a prompt naming one article.
 
 The [agent] read, the prompt, and every launch live here and nowhere else; the TUI's
-`A` and `:agent` run this command and show the one outcome line it writes.
+`A` and `:agent` run this command and show the one outcome line it writes. claude and
+pi start with only the allowlisted part of the CLI's environment (agent_env), so no key
+the CLI holds or loaded from prismis's .env reaches an agent reading publisher text.
 """
 
 import dataclasses
@@ -10,6 +12,7 @@ import os
 import subprocess
 import time
 import unicodedata
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -28,6 +31,49 @@ NOT_CONFIGURED = (
     'No agent configured: set [agent] target = "claude", "pi" or "herdr" in config.toml'
 )
 
+# What claude and pi need to run in the operator's terminal and use their own login,
+# and nothing more. The families: where programs and the user's files are (PATH, HOME,
+# USER, LOGNAME, SHELL, TMPDIR); time and language (TZ, LANG, and every LC_ name); the
+# terminal and the programs an agent hands text to (TERM and its kin, TERMINFO,
+# EDITOR, VISUAL, PAGER); the pane the agent shares with the TUI (TMUX and the HERDR
+# names); the per-user directories (every XDG_ name); and where each agent keeps its
+# own login (CLAUDE_CONFIG_DIR, PI_CODING_AGENT_DIR). The MISE_, HOMEBREW_ and CLAUDE_
+# families are named one variable at a time or not at all, never as a prefix: each
+# holds tokens (a GitHub token for mise or Homebrew, Claude Code's OAuth token) beside
+# its settings.
+AGENT_ENV_NAMES = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TMPDIR",
+        "TZ",
+        "LANG",
+        "TERM",
+        "COLORTERM",
+        "TERM_PROGRAM",
+        "TERM_PROGRAM_VERSION",
+        "TERMINFO",
+        "TERMINFO_DIRS",
+        "EDITOR",
+        "VISUAL",
+        "PAGER",
+        "TMUX",
+        "TMUX_PANE",
+        "HERDR_ENV",
+        "HERDR_PANE_ID",
+        "HERDR_TAB_ID",
+        "HERDR_WORKSPACE_ID",
+        "HERDR_SOCKET_PATH",
+        "HERDR_BIN_PATH",
+        "CLAUDE_CONFIG_DIR",
+        "PI_CODING_AGENT_DIR",
+    }
+)
+AGENT_ENV_PREFIXES = ("LC_", "XDG_")
+
 # Covers herdr's own 30 s waits inside one call: `agent start` for the agent to be ready
 # for input, `agent prompt --timeout` for it to take the prompt.
 HERDR_TIMEOUT_SECONDS = 45
@@ -41,6 +87,15 @@ START_RETRY_SECONDS = 0.5
 # How long `agent wait` gives the operator to answer a first-launch startup question
 # (Claude Code's folder trust) in the new pane.
 STARTUP_QUESTION_SECONDS = 120
+
+
+def agent_env(environ: Mapping[str, str]) -> dict[str, str]:
+    """The entries of `environ` an agent starts with: every allowlisted name, unchanged."""
+    return {
+        name: value
+        for name, value in environ.items()
+        if name in AGENT_ENV_NAMES or name.startswith(AGENT_ENV_PREFIXES)
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -424,8 +479,9 @@ def _open(entry_id: str) -> tuple[int, str]:
         # shell ever sees the article's text.
         argv = [*config.command, prompt]
         proc = subprocess.run(
-            argv,  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args -- the only environment value here is XDG_DATA_HOME, which picks cwd; argv is the configured command and the prompt, a list no shell parses
+            argv,  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args -- the environment is the agent_env allowlist of the CLI's own; argv is the configured command and the prompt, a list no shell parses
             cwd=config.cwd,
+            env=agent_env(os.environ),
         )
         code = proc.returncode
     except FileNotFoundError:

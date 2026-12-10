@@ -1,0 +1,21 @@
+walk C2 at a5345ca, 2026-12-10T15:25:53Z
+$ XDG_CONFIG_HOME=<copy of operator config, [agent] command = "claude -p"> prismis-cli open ebff51a7-99e3-4c3c-8018-6f9ef1cbc58c </dev/null
+- Can the host's SSH be reached from outside?
+- Is the network storage mounted at its root or per tenant?
+- Is there leftover image cache from earlier tenants?
+
+Running those against a fresh container takes about five minutes, but only on infrastructure you're authorized to test.
+
+One cleanup note: prismis has this article twice (`ebff51a7` and `13d87017`), so your duplicate detection missed this pair.
+claude session ended
+exit: 0
+$ XDG_CONFIG_HOME=<copy of operator config, [agent] command = "pi -p"> prismis-cli open ebff51a7-99e3-4c3c-8018-6f9ef1cbc58c </dev/null
+
+1. **Read the primary source** if you haven't: lava.security/blog/runpod-security-vulnerability (this Reddit post is just their TL;DR + summary). Check whether Runpod published its own postmortem — I'd look for a Runpod status/blog post to compare claims.
+2. **Check for independent corroboration** — other researchers reproducing this, or CVE assignment. A tenant-isolation escape of this severity would normally get a CVE; its absence in the write-up is notable.
+3. **The interesting research thread**: neocloud tenant isolation as a class. This isn't Runpod-specific — Lava's pitch is that it's systemic. Look at prior work: the 2025-ish wave of papers on GPU side channels and shared-inference leaks, and whether anyone has a taxonomy of neocloud isolation failures.
+4. **If you run anything on Runpod or similar**: audit what's in your persistent volumes right now. Rotate anything that has ever touched one. Assume provider-side VM compromise was possible during the exposure window.
+
+Want me to fetch the Lava blog post directly and compare it against what Runpod has said publicly, or dig into prior neocloud isolation research?
+claude session ended
+exit: 0

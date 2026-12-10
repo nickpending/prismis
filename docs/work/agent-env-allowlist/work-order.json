@@ -1,0 +1,73 @@
+{
+  "workOrder": "agent-env-allowlist",
+  "what": "prismis-cli open starts claude or pi with env=agent_env(os.environ), an explicit allowlist of terminal, locale, directory, pane and agent-login variables, instead of the CLI's whole environment, and docs/configuration.md says which variables reach the agent.",
+  "why": "docs/work/agent-env-allowlist/design.md — the agent, handed publisher-written article text, inherits every variable in the CLI's environment, including the keys the CLI loaded from ~/.config/prismis/.env.",
+  "criteria": [
+    {
+      "id": "C1",
+      "reproduces": true,
+      "unit": "cli/src/cli/agent.py",
+      "given": "live_daemon with one seeded item; `[agent] target = \"claude\"` with `command` naming a stub engine on PATH that records its own environment; the CLI's environment holding PRISMIS_PLANTED_SECRET=planted-1; and $XDG_CONFIG_HOME/prismis/.env holding OPENROUTER_API_KEY=planted-2",
+      "when": "`prismis-cli open <id>` runs",
+      "then": "Failing first, on the defect: at base the stub's recorded environment holds PRISMIS_PLANTED_SECRET=planted-1 and OPENROUTER_API_KEY=planted-2. After the fix it holds neither name, and the run exits 0 with `claude session ended`.",
+      "atBase": "At base _open calls subprocess.run with no env, so the stub inherits the CLI's environment, including what _load_ambient_env loaded from the planted .env; the production change whose absence fails it is env=agent_env(os.environ) on that call.",
+      "proof": ["cli/tests/unit/test_agent_open_unit.py"]
+    },
+    {
+      "id": "C2",
+      "holds": true,
+      "unit": "cli/src/cli/agent.py",
+      "given": "the same setup with `[agent] target = \"pi\"`, and the CLI's environment holding a distinct value for each allowlisted exact name the test can set (every name in the design's list but PATH, which run_open sets to the stub directory first), plus LC_ALL and XDG_STATE_HOME",
+      "when": "`prismis-cli open <id>` runs",
+      "then": "The stub's recorded environment holds every one of those names with the value the CLI had, and PATH equal to the CLI's PATH.",
+      "atBase": "Base already passes every name through, since the stub inherits the whole environment; the job must keep every allowlisted name and value while dropping the rest.",
+      "proof": ["cli/tests/unit/test_agent_open_unit.py"]
+    },
+    {
+      "id": "C3",
+      "holds": true,
+      "unit": "cli/src/cli/agent.py",
+      "given": "the existing herdr-target tests in cli/tests/unit/test_agent_open_herdr_unit.py",
+      "when": "they run against the change",
+      "then": "They pass with their recorded herdr invocations and outcomes unchanged.",
+      "atBase": "Base passes them; the herdr branch and run_herdr are not changed.",
+      "proof": ["cli/tests/unit/test_agent_open_herdr_unit.py"]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C2",
+      "when": "After merge, with a copy of the operator's config.toml under a temporary XDG_CONFIG_HOME whose [agent] command is `claude -p`, then `pi -p`, `prismis-cli open <a real item id>` runs from the merged checkout against the operator's daemon, its stdin closed",
+      "then": "Each agent logs in with its own stored login and prints a reply to the article prompt, and the run exits 0.",
+      "by": "driver"
+    }
+  ],
+  "issues": [117],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "An agent that relied on a variable off the list when started from prismis, such as a provider key exported in the operator's shell for pi's env-key login, a proxy setting or SSH_AUTH_SOCK, no longer sees it there and must read it from its own config.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 -I docs/work/agent-env-allowlist/shape/envprobe.py claude -p / pi -p (allowlist-launch-probe.txt), plus a scan of ~/.pi/agent/auth.json and models.json for env-named apiKey fields",
+        "records": "this machine's agent logins: claude's, and pi's two providers (openrouter by OAuth in auth.json, ai-<host> by a key in models.json)",
+        "count": 0,
+        "total": 3
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The agent still runs as the operator and can read ~/.config/prismis/.env from disk; the allowlist removes the keys from its environment, not from its reach.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A standing property of any agent run as the operator, not an event that occurs some of the time: keeping the agent from the file would take a sandbox around the agent process, which this work order does not build."
+      }
+    }
+  ],
+  "stakes": [
+    "claude and pi start with exactly the allowlisted names present in the CLI's environment, values unchanged, and nothing else.",
+    "No key the CLI loaded from prismis's .env reaches the agent, whatever its name, unless that name is on the allowlist.",
+    "The list keeps claude's and pi's own login and the operator's terminal working: both answered a prompt when started with it (allowlist-launch-probe.txt).",
+    "The herdr target's launch is unchanged."
+  ]
+}

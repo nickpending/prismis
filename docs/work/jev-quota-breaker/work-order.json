@@ -1,0 +1,59 @@
+{
+  "workOrder": "jev-quota-breaker",
+  "what": "kind_classifier.submit_decision turns an HTTP 402 or 429 from the decisions endpoint into a typed quota error defined in circuit_breaker.py, and CircuitBreaker.is_quota_error recognises that type, so a Jev credit outage opens the decisions service's circuit breaker.",
+  "why": "docs/work/jev-quota-breaker/shape/problem.json — three HTTP 402 answers through kind_classifier.decide leave the breaker closed with failure_count 0, because submit_decision lets the status escape as httpx.HTTPStatusError, a type is_quota_error cannot read.",
+  "criteria": [
+    {
+      "id": "C1",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/kind_classifier.py",
+      "given": "a decisions service in config.toml whose base_url is a local HTTP server that answers every POST with HTTP 402 and an OpenRouter-shaped error body, counting the requests it receives, and a fresh circuit breaker registry",
+      "when": "kind_classifier.decide is called four times for that service, each call's exception caught",
+      "then": "Failing first, on the defect: at 90c6f9d all four calls reach the server and the service's breaker reports state closed with failure_count 0. After the fix: the first three calls reach the server and raise; the service's breaker then reports state open; the fourth call raises the breaker's circuit-open RuntimeError and the server's request count stays 3.",
+      "atBase": "At 90c6f9d submit_decision raises httpx.HTTPStatusError, which is_quota_error returns False for, so record_failure counts nothing: the test sees state closed and a request count of 4. The production change whose absence fails it is the 402 mapping in submit_decision together with is_quota_error's isinstance check of the new type.",
+      "proof": ["daemon/tests/integration/test_kind_quota_breaker_integration.py"]
+    },
+    {
+      "id": "C2",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/kind_classifier.py",
+      "given": "the same local server answering every POST with HTTP 429",
+      "when": "kind_classifier.decide is called four times for that service, each call's exception caught",
+      "then": "The breaker reports state open after the third call, and the fourth call raises the circuit-open RuntimeError without reaching the server (request count 3).",
+      "atBase": "Base already opens the breaker on a 429: httpx's message \"Client error '429 Too Many Requests'\" matches is_quota_error's \"429\" substring. The job must keep this while moving the recognition to the type.",
+      "proof": ["daemon/tests/integration/test_kind_quota_breaker_integration.py"]
+    },
+    {
+      "id": "C3",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/kind_classifier.py",
+      "given": "the same local server answering every POST with HTTP 500",
+      "when": "kind_classifier.decide is called four times for that service, each call's exception caught",
+      "then": "All four calls reach the server and raise, and the breaker reports state closed with failure_count 0.",
+      "atBase": "Base already leaves the breaker closed on a 500: no quota pattern matches \"500 Internal Server Error\". The job must not widen the mapping past 402 and 429.",
+      "proof": ["daemon/tests/integration/test_kind_quota_breaker_integration.py"]
+    },
+    {
+      "id": "C4",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/kind_classifier.py",
+      "given": "the same local server answering a POST with HTTP 402",
+      "when": "kind_classifier.decide is called once",
+      "then": "The call raises to its caller, the raised exception or one on its __cause__ chain is an httpx.HTTPStatusError whose response.status_code is 402, and one llm.call event with status error is logged for the call's action.",
+      "atBase": "Base already raises httpx.HTTPStatusError(402) from decide and logs an llm.call error event; the job keeps the failure raised, with the provider's status on the chain, so callers store the item without a judgement and record the failure as before.",
+      "proof": ["daemon/tests/integration/test_kind_quota_breaker_integration.py"]
+    }
+  ],
+  "issues": [116],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "is_quota_error's substring fallback list is left as it is: the typed check is added beside it, and no pattern is added or removed.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "No usage case runs differently: the list still answers only for errors that reach the breaker as untyped exceptions, and no provider path in daemon/src/prismis_daemon feeds the breaker one after this change (sweep.txt: llm_call and deep_extractor raise openai SDK types, decide raises the new type or a non-quota httpx error)."
+      }
+    }
+  ],
+  "stakes": []
+}

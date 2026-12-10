@@ -1,0 +1,106 @@
+{
+  "workOrder": "bound-injection-check",
+  "what": "Bound the injection check to the leading text prismis's content bound gives the models that read an item, record in the judgement when that text was cut, make the CLI backfill estimate the same call count, and have the agent handoff name a partly covered clean judgement.",
+  "why": "One very large page makes hundreds to thousands of sequential paid Jev calls inside a daemon cycle, while the models whose output the judgement guards read only the first 350,000 bytes (#119). Design: docs/work/bound-injection-check/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an item whose content is 1,000,000 ASCII characters, past MAX_CONTENT_BYTES",
+      "when": "InjectionChecker.check runs over it against the decisions endpoint",
+      "then": "it makes exactly as many decisions calls as a 350,000-character item makes (98), and its judgement's chunks is 98",
+      "reproduces": true,
+      "atBase": "At base check chunks the whole 1,000,000 characters and makes 278 calls, judgement chunks 278; reading the content through bound_content's kept part removes that.",
+      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "unit": "daemon/src/prismis_daemon/injection_check.py"
+    },
+    {
+      "id": "C2",
+      "given": "an item whose content is past MAX_CONTENT_BYTES, with the injection checker configured",
+      "when": "the orchestrator's analyze_and_store_item analyses and stores it",
+      "then": "the stored analysis's injection judgement carries content_bounded with sent_bytes 350000 and total_bytes the content's UTF-8 length",
+      "atBase": "At base the stored judgement has no content_bounded key; the check adding bounded.record to its judgement when cut supplies it.",
+      "proof": ["daemon/tests/integration/test_injection_pipeline_integration.py"],
+      "unit": "daemon/src/prismis_daemon/orchestrator.py"
+    },
+    {
+      "id": "C3",
+      "given": "an item whose content is past MAX_CONTENT_BYTES",
+      "when": "InjectionChecker.check runs over it",
+      "then": "the chunk texts it sends, joined over their offsets, are exactly the content's first 350,000 bytes, and no chunk contains bound_content's cut note",
+      "atBase": "At base the chunks cover the whole content, past the first 350,000 bytes; chunking bound_content's kept part rather than its text (which carries the note) gives exactly the leading bytes.",
+      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "unit": "daemon/src/prismis_daemon/injection_check.py"
+    },
+    {
+      "id": "C4",
+      "given": "an item whose content is within MAX_CONTENT_BYTES",
+      "when": "InjectionChecker.check runs over it",
+      "then": "every chunk of the whole content is asked and the judgement holds exactly the keys score, flagged, chunk, chunks, start and end, with no content_bounded",
+      "holds": true,
+      "atBase": "Base already checks every chunk of content within the bound and returns exactly those six keys.",
+      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "unit": "daemon/src/prismis_daemon/injection_check.py"
+    },
+    {
+      "id": "C5",
+      "given": "a flagged chunk past the first chunk of a content past MAX_CONTENT_BYTES",
+      "when": "InjectionChecker.check returns its judgement",
+      "then": "the stored content sliced at the judgement's start and end is exactly the text of the chunk that scored",
+      "holds": true,
+      "atBase": "Base already returns offsets into the content it chunks, which is the stored content; the bounded text being a prefix of it must keep that.",
+      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "unit": "daemon/src/prismis_daemon/injection_check.py"
+    },
+    {
+      "id": "C6",
+      "given": "one item needing an injection check whose content is 1,000,000 ASCII characters",
+      "when": "prismis-cli analyze injection runs without --force",
+      "then": "its cost estimate names 98 calls, the number the check then makes",
+      "atBase": "At base the estimate sums chunk_spans over the whole content and names 278 calls; summing call_count instead gives 98.",
+      "proof": ["cli/tests/unit/test_analyze_injection_unit.py"],
+      "unit": "cli/src/cli/analyze.py"
+    },
+    {
+      "id": "C7",
+      "given": "an entry whose injection judgement is clean (flagged false) and carries content_bounded with sent_bytes 350000 and total_bytes 1000000",
+      "when": "the agent handoff builds its prompt",
+      "then": "the prompt carries the line saying prismis checked only the first 350000 of 1000000 bytes of the article for instructions aimed at AI systems and the rest was not checked; a clean judgement without content_bounded, or with a non-integer one, adds no such line",
+      "atBase": "At base a clean judgement adds no line whatever it carries; _injection_lines rendering content_bounded adds it.",
+      "proof": ["cli/tests/unit/test_agent_injection_unit.py"],
+      "unit": "cli/src/cli/agent.py"
+    }
+  ],
+  "issues": [119],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The text of an item past the first 350,000 bytes is never checked for instructions aimed at AI systems; a clean judgement on such an item vouches only for its leading part.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 -I measure.py inj.jsonl over <host>'s observability events (docs/work/bound-injection-check/shape/measure.txt): checks over 98 chunks",
+        "records": "successful injection.check events on production, 2026-11-09 to 2026-12-10",
+        "count": 1,
+        "total": 4926
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "Judgements stored before this change on items past the bound keep their whole-content coverage and carry no content_bounded record; they are not re-checked.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 -I measure.py inj.jsonl over <host>'s observability events (docs/work/bound-injection-check/shape/measure.txt): checks over 98 chunks",
+        "records": "successful injection.check events on production, 2026-11-09 to 2026-12-10, each a stored judgement",
+        "count": 1,
+        "total": 4926
+      }
+    }
+  ],
+  "stakes": [
+    "One bound: the injection check reads the content through bound_content, the same function and MAX_CONTENT_BYTES the summarizer, evaluator and deep extractor use; no new limit.",
+    "The check asks about publisher text only; prismis's own cut note never reaches Jev.",
+    "A judgement over a cut content records content_bounded {sent_bytes, total_bytes}; one within the bound is byte-for-byte the judgement base returns.",
+    "The call count is computed in one place, call_count, which both the check's chunking and the CLI estimate derive from.",
+    "The agent handoff names a clean but partly covered judgement as partly covered, keeping its existing lines for flagged, unchecked and fully clean.",
+    "The chunking, threshold and question measured on 2026-11-07 are unchanged."
+  ]
+}

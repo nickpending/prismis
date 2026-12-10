@@ -6,6 +6,7 @@ import httpx
 import openai
 
 from . import kind_classifier, llm_client
+from .circuit_breaker import QuotaError
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ def validate_llm_services(
         try:
             kind_classifier.health_check(service=kind_service)
             result["kind"] = "ok"
-        except (llm_client.ConfigError, ValueError, httpx.HTTPError) as e:
+        except (llm_client.ConfigError, ValueError, httpx.HTTPError, QuotaError) as e:
             logger.warning(
                 f"Kind service '{kind_service}' unreachable: {e}. "
                 f"Each classify call will fail at runtime: the item is stored "

@@ -27,7 +27,12 @@ from prismis_daemon import llm_client
 from prismis_daemon.__main__ import verify
 from prismis_daemon.storage import Storage
 
-from conftest import strip_ansi, unreachable_service_error
+from conftest import (
+    DecisionsServer,
+    configure_decisions_service,
+    strip_ansi,
+    unreachable_service_error,
+)
 
 # External API boundary -- llm_client.health_check is a third-party network call.
 # Patched where verify() looks it up (module attribute, not the imported symbol) --
@@ -510,6 +515,31 @@ def test_verify_kind_service_unreachable_counts_failure_and_exits_1(
         import shutil
 
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def test_verify_kind_service_out_of_credit_counts_failure_and_exits_1(
+    isolated_xdg_env: Path, decisions_server: DecisionsServer, test_db, capsys
+) -> None:
+    """
+    INVARIANT: a kind service answering HTTP 402 is reported unreachable with its
+               status, counted as a failure, and fails the rollup
+    BREAKS: the decisions call's quota error escapes verify's handler as a traceback
+            instead of a reported check (gh #116)
+    """
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    decisions_server.answer = lambda body: (402, {"error": {"code": 402}})
+    _seed_source(test_db)
+
+    with patch(_HEALTH_CHECK_MOCK, return_value=None):
+        with pytest.raises(SystemExit) as exc_info:
+            verify()
+
+    # Rich wraps to the terminal width: collapse whitespace so a wrapped line still
+    # reads as one phrase.
+    out = " ".join(strip_ansi(capsys.readouterr().out).split())
+    assert exc_info.value.code == 1
+    assert "kind service unreachable" in out
+    assert "402 Payment Required" in out
 
 
 def test_verify_kind_service_answer_names_no_kind_counts_as_failure(

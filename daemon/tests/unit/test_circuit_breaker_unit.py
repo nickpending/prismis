@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+import httpx
 import httpx2
 import openai
 import pytest
@@ -73,6 +74,29 @@ def test_is_quota_error_typed_status_error_other_code_falls_through() -> None:
     cb = CircuitBreaker()
     err = _status_error(500)
     assert cb.is_quota_error(err) is False
+
+
+def test_is_quota_error_reads_an_httpx_status_error_by_status_not_by_its_url() -> None:
+    """
+    INVARIANT: an httpx.HTTPStatusError is a quota error exactly when its status is
+               402 or 429, whatever its text says
+    BREAKS: a 500 from an endpoint whose port contains "429" reads as quota through
+            the substring fallback over the error's URL, and opens the breaker
+    """
+    cb = CircuitBreaker()
+
+    def status_error(status: int) -> httpx.HTTPStatusError:
+        request = httpx.Request("POST", "http://127.0.0.1:44291/api/v1/decisions")
+        response = httpx.Response(status, request=request)
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as e:
+            return e
+        raise AssertionError(f"HTTP {status} did not raise")
+
+    assert cb.is_quota_error(status_error(500)) is False
+    assert cb.is_quota_error(status_error(402)) is True
+    assert cb.is_quota_error(status_error(429)) is True
 
 
 def test_different_service_names_return_different_instances() -> None:

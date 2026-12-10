@@ -8,7 +8,8 @@ path's outbound article fetch goes through a real local HTTP server; the
 YouTube recovery path runs a real subprocess stand-in for yt-dlp (mirrors
 test_youtube_fetcher_unit.py's own pattern); only the LLM is faked, via the
 same `local_pipeline_stub` every other real-orchestrator integration test in
-this suite uses.
+this suite uses, a priced chat-completions server where a test needs billed
+answers, and the decisions endpoint via conftest's `decisions_server`.
 """
 
 from __future__ import annotations
@@ -31,8 +32,11 @@ from prismis_daemon.config import Config
 from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.fetchers.youtube import YouTubeFetcher
-from prismis_daemon.llm_client import CompleteResult, TokenUsage
+from prismis_daemon.injection_check import InjectionChecker
+from prismis_daemon.kind_classifier import KindClassifier
+from prismis_daemon.llm_client import CompleteResult, TokenUsage, complete
 from prismis_daemon.models import ContentItem
+from prismis_daemon.observability import get_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.readability import (
     RSS_NO_CONTENT_FALLBACK,
@@ -42,7 +46,33 @@ from prismis_daemon.refetch import run_refetch
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import configure_local_services
+from conftest import (
+    DECISION_COST,
+    LOCAL_LIGHT_SERVICE,
+    DecisionsServer,
+    _completion_payload,
+    configure_decisions_service,
+    configure_local_services,
+)
+
+# The usage.cost the priced chat stub reports on every answer.
+_CHAT_COST = 0.0004
+
+# The JSON reply prismis's summarize and evaluate steps both parse: the fields each
+# requires, with nothing worth deep-extracting (priority low).
+_CANNED_ANALYSIS: dict[str, Any] = {
+    "summary": "A stubbed summary.",
+    "reading_summary": "A stubbed reading summary.",
+    "alpha_insights": [],
+    "patterns": [],
+    "entities": [],
+    "quotes": [],
+    "tools": [],
+    "urls": [],
+    "priority": "low",
+    "matched_interests": [],
+    "reasoning": "stubbed",
+}
 
 # complete() -- the LLM provider boundary tests-prove-logic permits faking (it backs
 # every "complete" attribute the internal-mock guard allowlists), patched at
@@ -107,6 +137,58 @@ def article_server() -> Iterator[_ArticleServer]:
         server.shutdown()
 
 
+class _PricedChatServer:
+    """A chat-completions endpoint that bills every answer the way OpenRouter does:
+    each reply carries usage.cost _CHAT_COST. Every answer's text is `reply`, the
+    canned analysis JSON until a test replaces it; `requests` lists each request body
+    in arrival order, so a test computes what the provider billed."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.reply = jsonlib.dumps(_CANNED_ANALYSIS)
+        outer = self
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:
+                if not self.path.endswith("/chat/completions"):
+                    self.send_error(404)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                outer.requests.append(jsonlib.loads(self.rfile.read(length)))
+                payload = _completion_payload(outer.reply, "stub-model")
+                payload["usage"]["cost"] = _CHAT_COST
+                raw = jsonlib.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        host, port = self._server.server_address[0], self._server.server_address[1]
+        assert isinstance(host, str)
+        self.base_url = f"http://{host}:{port}"
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+
+    def shutdown(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=2.0)
+
+
+@pytest.fixture
+def priced_chat_server() -> Iterator[_PricedChatServer]:
+    server = _PricedChatServer()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+
+
 @pytest.fixture(autouse=True)
 def clean_circuit_registry() -> Iterator[None]:
     reset_circuit_breaker()
@@ -125,15 +207,22 @@ class _NullFetcher:
         raise AssertionError("this test's selection carries no reddit rows")
 
 
-def _real_config(base_url: str) -> Config:
+def _real_config(base_url: str, decisions_url: str | None = None) -> Config:
+    """The sealed config with the light and deep services on `base_url` and, when
+    `decisions_url` is given, the kind service on it."""
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, base_url)
+    if decisions_url is not None:
+        configure_decisions_service(cfg_home, decisions_url)
     return Config.from_file()
 
 
 def _build_orchestrator(
     config: Config, storage: Storage, youtube_fetcher=None, rss_fetcher=None
 ) -> DaemonOrchestrator:
+    # A configured kind service wires the classifier and the injection check on it,
+    # as the daemon's own build_orchestrator in __main__.py does.
+    kind_service = config.llm_kind_service
     return DaemonOrchestrator(
         storage=storage,
         rss_fetcher=rss_fetcher or _NullFetcher(),
@@ -143,6 +232,22 @@ def _build_orchestrator(
         summarizer=ContentSummarizer(config.llm_light_service),
         evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
+        kind_classifier=KindClassifier(kind_service) if kind_service else None,
+        injection_checker=InjectionChecker(kind_service) if kind_service else None,
+    )
+
+
+def _seed_recoverable(storage: Storage, article_server: _ArticleServer) -> None:
+    """One stored, not-readable RSS item whose URL now serves a readable article."""
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    storage.add_content(
+        ContentItem(
+            source_id=source_id,
+            external_id="recoverable-rss",
+            title="Recoverable RSS Item",
+            url=f"{article_server.base_url}/recoverable",
+            content=RSS_NO_CONTENT_FALLBACK,
+        )
     )
 
 
@@ -184,12 +289,10 @@ def test_refetch_rss_recovers_readable_items_and_patches_still_unreadable_ones(
 
     real_cost here is exactly 0.0, not merely proven non-negative: local_
     pipeline_stub's /v1/chat/completions response carries no usage.cost field
-    (conftest.py), and llm_client.complete() only requests OpenRouter's cost
-    extension for an openrouter.ai host, so every call this test makes really
-    does report no cost -- this is what the stub actually guarantees, not a
-    placeholder for "some number >= 0". The run_id/status/event filtering
-    _real_cost_since applies to arrive at a nonzero sum is proven separately,
-    with a known per-call cost, by
+    (conftest.py) and no kind service is configured, so every call this test makes
+    returns no cost and the run's meter adds nothing -- this is what the stub
+    actually guarantees, not a placeholder for "some number >= 0". A nonzero sum,
+    with a known per-call cost, is proven separately by
     test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls below.
     """
     config = _real_config(local_pipeline_stub)
@@ -360,21 +463,8 @@ def _fake_complete_result(cost: float) -> CompleteResult:
     """A CompleteResult carrying a known cost -- stands in for complete()
     itself (the LLM provider boundary), not for prismis's own summarize/
     evaluate logic, which still runs for real against this canned JSON."""
-    payload = {
-        "summary": "A stubbed summary.",
-        "reading_summary": "A stubbed reading summary.",
-        "alpha_insights": [],
-        "patterns": [],
-        "entities": [],
-        "quotes": [],
-        "tools": [],
-        "urls": [],
-        "priority": "low",
-        "matched_interests": [],
-        "reasoning": "stubbed",
-    }
     return CompleteResult(
-        text=jsonlib.dumps(payload),
+        text=jsonlib.dumps(_CANNED_ANALYSIS),
         model="stub-model",
         provider="stub",
         tokens=TokenUsage(input=10, output=10),
@@ -385,43 +475,119 @@ def _fake_complete_result(cost: float) -> CompleteResult:
 
 
 def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
-    test_db: Path, isolated_xdg_env: Path, article_server: _ArticleServer
+    test_db: Path,
+    isolated_xdg_env: Path,
+    priced_chat_server: _PricedChatServer,
+    decisions_server: DecisionsServer,
+    article_server: _ArticleServer,
 ) -> None:
     """
-    SC-3 (review finding F-2-2): a real run's reported cost is the sum of
-    THIS run's own llm.call cost_usd events -- proved with a known per-call
-    cost (complete(), the one LLM boundary faked here) so the expected total
-    is independently computable, unlike local_pipeline_stub's stub (which
-    reports no cost at all and so cannot tell correct run_id/status/event
-    filtering in _real_cost_since apart from broken filtering -- both give 0).
-    BREAKS: a run_id mismatch, a missing status=="success" check, or summing
-    every llm.call ever logged instead of just this run's, each produce a
-    total other than 2 * per_call_cost here.
+    SC-3 / refetch-cost-from-calls C2: a real run's reported cost is the sum of the
+    costs its own calls returned -- every chat completion the priced server answered
+    during the run at _CHAT_COST, and every decisions call (kind and injection check)
+    at DECISION_COST -- and excludes a priced call the same process made before the
+    run started, whose answer carries a cost like every other.
+    BREAKS: a meter that outlives the run, or one fed by every call the process makes,
+    counts the earlier call too and reports _CHAT_COST more than the run spent.
     """
-    config = Config.from_file()
+    config = _real_config(priced_chat_server.base_url, decisions_server.url)
     storage = Storage(test_db)
     orchestrator = _build_orchestrator(config, storage)
+    _seed_recoverable(storage, article_server)
 
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
-    storage.add_content(
-        ContentItem(
-            source_id=source_id,
-            external_id="recoverable-rss",
-            title="Recoverable RSS Item",
-            url=f"{article_server.base_url}/recoverable",
-            content=RSS_NO_CONTENT_FALLBACK,
-        )
-    )
+    before = complete("A priced call outside any run.", service=LOCAL_LIGHT_SERVICE)
+    assert before.cost == pytest.approx(_CHAT_COST)
+    chat_before = len(priced_chat_server.requests)
+    decisions_before = len(decisions_server.requests)
 
-    per_call_cost = 0.00042
-    fake = _fake_complete_result(per_call_cost)
-    with patch(_PATCH_COMPLETE, return_value=fake):
-        report = run_refetch(orchestrator, "rss", limit=10)
+    report = run_refetch(orchestrator, "rss", limit=10)
 
     assert report.recovered == 1
-    # summarize_with_analysis + evaluate_content each make exactly one
-    # complete() call for the one recovered item.
-    assert report.real_cost == pytest.approx(per_call_cost * 2)
+    chat_in_run = len(priced_chat_server.requests) - chat_before
+    decisions_in_run = len(decisions_server.requests) - decisions_before
+    assert chat_in_run >= 1
+    assert decisions_in_run >= 1
+    assert report.real_cost == pytest.approx(
+        _CHAT_COST * chat_in_run + DECISION_COST * decisions_in_run
+    )
+
+
+def test_refetch_real_cost_needs_no_observability_file(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    priced_chat_server: _PricedChatServer,
+    decisions_server: DecisionsServer,
+    article_server: _ArticleServer,
+) -> None:
+    """
+    refetch-cost-from-calls C1: with the observability directory read-only, so no
+    event the run logs reaches any file, the run still recovers its item and reports
+    the sum of the costs its chat and decisions calls returned.
+    BREAKS: a cost read back from the events file reports 0.0 for a run whose events
+    were not written -- the same under-report a run crossing midnight gets.
+    """
+    config = _real_config(priced_chat_server.base_url, decisions_server.url)
+    storage = Storage(test_db)
+    orchestrator = _build_orchestrator(config, storage)
+    _seed_recoverable(storage, article_server)
+
+    # Read-only directory and files: the logger can neither create today's file nor
+    # append to one setup already wrote; it reports the failure and carries on.
+    obs_dir = get_logger().base_dir
+    written = {path: path.read_bytes() for path in obs_dir.iterdir()}
+    modes = {path: path.stat().st_mode for path in [obs_dir, *written]}
+    for path in written:
+        path.chmod(0o400)
+    obs_dir.chmod(0o500)
+    try:
+        report = run_refetch(orchestrator, "rss", limit=10)
+    finally:
+        for path, mode in modes.items():
+            path.chmod(mode)
+
+    assert {path: path.read_bytes() for path in obs_dir.iterdir()} == written, (
+        "no event the run logs may reach any file"
+    )
+    chat_requests = len(priced_chat_server.requests)
+    decision_requests = len(decisions_server.requests)
+    assert report.recovered == 1
+    assert chat_requests >= 1
+    assert decision_requests >= 1
+    assert report.real_cost == pytest.approx(
+        _CHAT_COST * chat_requests + DECISION_COST * decision_requests
+    )
+
+
+def test_refetch_counts_a_paid_summarize_whose_reply_fails_to_parse(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    priced_chat_server: _PricedChatServer,
+    article_server: _ArticleServer,
+) -> None:
+    """
+    refetch-cost-from-calls C4: the priced server answers the summarize request with
+    text that is not JSON, so the summarizer returns nothing after a call that was
+    billed; the item fails and the run still reports what that call cost.
+    BREAKS: a cost taken from the parsed result, not the call, reports 0.0 for spend
+    the provider already charged.
+    """
+    priced_chat_server.reply = (
+        "This reply is prose, not the JSON the summarizer asked for."
+    )
+    config = _real_config(priced_chat_server.base_url)
+    storage = Storage(test_db)
+    orchestrator = _build_orchestrator(config, storage)
+    _seed_recoverable(storage, article_server)
+
+    report = run_refetch(orchestrator, "rss", limit=10)
+
+    assert [(o.status, o.detail) for o in report.outcomes] == [
+        ("failed", "summarization returned nothing")
+    ]
+    assert len(priced_chat_server.requests) >= 1
+    assert report.real_cost == pytest.approx(
+        _CHAT_COST * len(priced_chat_server.requests)
+    )
 
 
 def _seed_upvote_with_topic(
@@ -524,8 +690,9 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
 # the live fetch would have built it. Every HTTP exchange (the article, HN's API) is
 # replayed from a cassette (`http_cassette`, conftest.py); the cassettes are
 # hand-written in the API's shape, so a re-record would replace them. The LLM is the
-# one faked collaborator, at complete() as above (a loopback stub is not reachable
-# while a cassette is active).
+# one faked collaborator, patched at complete() (a loopback stub is not reachable
+# while a cassette is active); the patch replaces the call that feeds the spend
+# meter, so these tests assert nothing about cost.
 # ---------------------------------------------------------------------------
 
 

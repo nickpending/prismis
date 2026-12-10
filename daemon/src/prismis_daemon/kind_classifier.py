@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 
 from .circuit_breaker import get_circuit_breaker
-from .llm_client import load_api_key, resolve_service
+from .llm_client import load_api_key, record_cost, resolve_service
 from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
@@ -172,6 +172,7 @@ def submit_decision(
 
     usage = body.get("usage")
     cost = usage.get("cost") if isinstance(usage, dict) else None
+    record_cost(cost)
 
     return DecisionCall(
         answers=body.get("answers") or {},

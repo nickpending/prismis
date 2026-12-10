@@ -2,6 +2,8 @@
 
 Invariants protected:
   - read_run_events returns only lines carrying this run's id
+  - It reads the previous day's file and then today's, so a run crossing midnight
+    keeps the events it wrote before it, in the order they were written
   - A line written by another run (a different id) is excluded
   - A line written with no run id at all — the shape every event the long-running
     daemon emits has, since nothing sets an id in its process — is excluded
@@ -15,8 +17,9 @@ Real collaborators: a real ObservabilityLogger writing a real JSONL file, and th
 set_run_id path — the file is written the same way production writes it.
 """
 
+import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -98,6 +101,30 @@ def test_an_unknown_run_id_selects_nothing(seeded_log) -> None:
     base_dir, _ = seeded_log
 
     assert read_run_events(base_dir, str(uuid.uuid4())) == []
+
+
+def test_a_run_crossing_midnight_reads_the_previous_days_events_first(
+    tmp_path: Path,
+) -> None:
+    """
+    INVARIANT: the previous day's file is read before today's, and only this run's
+               events are kept from either.
+    BREAKS: a chain run that started before midnight reports only the links that ran
+            after it, and its cost is short by everything the earlier day's file holds.
+    """
+    run_id = str(uuid.uuid4())
+    now = datetime.now()
+    event_a = {"event": "llm.call", "run_id": run_id, "action": "summarize"}
+    event_b = {"event": "llm.call", "run_id": run_id, "action": "evaluate"}
+    event_c = {"event": "llm.call", "run_id": "a-different-run", "action": "evaluate"}
+    previous_day = (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    today = now.strftime("%Y-%m-%d")
+    (tmp_path / f"{previous_day}_events.jsonl").write_text(json.dumps(event_a) + "\n")
+    (tmp_path / f"{today}_events.jsonl").write_text(
+        json.dumps(event_b) + "\n" + json.dumps(event_c) + "\n"
+    )
+
+    assert read_run_events(tmp_path, run_id) == [event_a, event_b]
 
 
 def test_a_missing_log_file_reads_as_no_events(tmp_path: Path) -> None:

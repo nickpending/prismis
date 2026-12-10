@@ -4,7 +4,8 @@ All six prismis services speak one wire format -- OpenAI's chat-completions API,
 the host is api.openai.com or openrouter.ai -- so this module owns the whole LLM surface:
 a [services.<name>] resolver over prismis's own config.toml, an environment-variable key
 read, complete(), health_check() and a JSON extractor. No other prismis module talks to
-the openai SDK or resolves a service.
+the openai SDK or resolves a service. It also owns the spend meter: inside a
+`metered_spend` block, every priced call's returned cost is summed as it is made.
 
 A service's `api_key` is always `env:NAME`: the key is read from the process environment
 at call time and never lives in a config file. A service with no `api_key` is keyless
@@ -19,6 +20,9 @@ import logging
 import os
 import re
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -66,6 +70,48 @@ class CompleteResult:
     finish_reason: str  # "stop" | "max_tokens"
     duration_ms: int
     cost: float | None
+
+
+@dataclass
+class SpendMeter:
+    """The summed cost the priced calls inside one `metered_spend` block returned."""
+
+    total: float = 0.0
+
+
+# The meter of the innermost enclosing `metered_spend` block, or None outside one. A
+# ContextVar follows the calling context, so a call made outside the block -- or on a
+# plain worker Thread started inside it, which begins with a fresh context -- adds to
+# no meter.
+_spend_meter: ContextVar[SpendMeter | None] = ContextVar("_spend_meter", default=None)
+
+
+@contextmanager
+def metered_spend() -> Generator[SpendMeter]:
+    """Meter the cost of every priced call this context makes inside the block.
+
+    Yields a fresh SpendMeter that `record_cost` adds to; on exit the enclosing block's
+    meter, if any, is current again.
+    """
+    meter = SpendMeter()
+    token = _spend_meter.set(meter)
+    try:
+        yield meter
+    finally:
+        _spend_meter.reset(token)
+
+
+def record_cost(cost: float | None) -> None:
+    """Add one provider call's returned cost to the current meter.
+
+    Adds nothing outside a `metered_spend` block, or when the call returned no cost (a
+    service that does not price its answers). The cost comes from a provider's JSON, so
+    a value that is not a number is no cost rather than an error in a call that
+    succeeded.
+    """
+    meter = _spend_meter.get()
+    if meter is not None and isinstance(cost, int | float):
+        meter.total += cost
 
 
 _ENV_PREFIX = "env:"
@@ -254,6 +300,7 @@ def complete(
         output=usage.completion_tokens if usage is not None else 0,
     )
     cost = getattr(usage, "cost", None) if usage is not None else None
+    record_cost(cost)
 
     duration_ms = int((time.monotonic() - start) * 1000)
 

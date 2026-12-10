@@ -14,7 +14,7 @@ import dataclasses
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -105,27 +105,34 @@ def setup_isolated_run(url: str, source_type: str) -> tuple[Storage, dict[str, A
 
 
 def read_run_events(base_dir: Path, run_id: str) -> list[dict[str, Any]]:
-    """Return every event in today's JSONL file carrying this run's id.
+    """Return every event carrying this run's id in the previous day's JSONL file and
+    then today's, in that order.
+
+    The logger writes each event to the file named for the day it was written, so a run
+    that crossed midnight left its earlier events in the previous day's file. A missing
+    file holds no events.
 
     Events written without a run id — every event the long-running daemon emits, since
     nothing sets one in its process — carry no run_id key and are therefore excluded by
     construction, not by a timestamp window.
     """
-    log_file = base_dir / f"{datetime.now().strftime('%Y-%m-%d')}_events.jsonl"
-    if not log_file.exists():
-        return []
+    now = datetime.now()
 
     events: list[dict[str, Any]] = []
-    for line in log_file.read_text().splitlines():
-        line = line.strip()
-        if not line:
+    for day in (now - timedelta(days=1), now):
+        log_file = base_dir / f"{day.strftime('%Y-%m-%d')}_events.jsonl"
+        if not log_file.exists():
             continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(entry, dict) and entry.get("run_id") == run_id:
-            events.append(entry)
+        for line in log_file.read_text().splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry, dict) and entry.get("run_id") == run_id:
+                events.append(entry)
     return events
 
 

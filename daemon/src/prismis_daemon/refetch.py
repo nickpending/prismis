@@ -21,8 +21,12 @@ with no LLM call.
 `--dry-run` reports the selection count and an upper-bound cost estimate
 derived from the 99th-percentile real summarize/evaluate/classify_kind cost in the
 observability log, making no extraction, LLM call or write. A real run reports
-each item's outcome and ends with the counts and the summed real cost of the
-calls it actually made.
+each item's outcome and ends with the counts and the real cost of the calls it
+actually made: the sum of the costs those calls returned, metered by
+`llm_client.metered_spend` as each chat completion and decisions call is made, so it
+reads no observability file. A call that returns no cost adds nothing, and a paid
+call made on a plain worker Thread started inside the run is not counted, since the
+meter follows the calling context and a new Thread starts without it.
 """
 
 from __future__ import annotations
@@ -32,13 +36,13 @@ import math
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from .analysis import title_only_reason
 from .article_extractor import extract_article
 from .hackernews import find_story_id, is_item_link
+from .llm_client import metered_spend
 from .models import ContentItem
 from .observability import get_logger as get_obs_logger
 from .observability import log as obs_log
@@ -74,7 +78,10 @@ class RefetchOutcome:
 @dataclass
 class RefetchReport:
     """What one `run_refetch` call did, for `__main__.py`'s refetch command
-    to print and for tests to assert on."""
+    to print and for tests to assert on.
+
+    `real_cost` is a real run's sum of the costs its calls returned (None on a dry
+    run); `estimated_cost` is a dry run's upper bound (None on a real run)."""
 
     source_type: str
     dry_run: bool
@@ -161,38 +168,6 @@ def upper_bound_injection_check_cost(base_dir: Path) -> float:
 def _percentile_99(values: list[float]) -> float:
     ordered = sorted(values)
     return ordered[math.ceil(0.99 * len(ordered)) - 1]
-
-
-def _real_cost_since(base_dir: Path, run_id: str) -> float:
-    """Sum every successful llm.call cost_usd event stamped with this
-    refetch run's id (SC-3's "summed real cost of the calls it made").
-
-    Only today's file can carry this run's events -- `set_run_id` stamps them
-    as they're written during this same process's run, and
-    `ObservabilityLogger.log` always writes to today's date-named file.
-    """
-    today = datetime.now().strftime("%Y-%m-%d")
-    log_file = base_dir / f"{today}_events.jsonl"
-    if not log_file.exists():
-        return 0.0
-
-    total = 0.0
-    for line in log_file.read_text().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (
-            entry.get("run_id") == run_id
-            and entry.get("event") == "llm.call"
-            and entry.get("status") == "success"
-            and isinstance(entry.get("cost_usd"), (int, float))
-        ):
-            total += float(entry["cost_usd"])
-    return total
 
 
 def _reextract_item(
@@ -364,19 +339,20 @@ def run_refetch(
     set_run_id(run_id)
     try:
         outcomes = []
-        for row in rows:
-            outcome = _refetch_one(
-                orchestrator, row, naughty.get(row["source_id"], False)
-            )
-            outcomes.append(outcome)
-            obs_log(
-                "refetch.item",
-                source_type=source_type,
-                external_id=outcome.external_id,
-                status=outcome.status,
-                detail=outcome.detail,
-            )
-        real_cost = _real_cost_since(get_obs_logger().base_dir, run_id)
+        with metered_spend() as spend:
+            for row in rows:
+                outcome = _refetch_one(
+                    orchestrator, row, naughty.get(row["source_id"], False)
+                )
+                outcomes.append(outcome)
+                obs_log(
+                    "refetch.item",
+                    source_type=source_type,
+                    external_id=outcome.external_id,
+                    status=outcome.status,
+                    detail=outcome.detail,
+                )
+        real_cost = spend.total
     finally:
         set_run_id(None)
 

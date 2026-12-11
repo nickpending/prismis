@@ -1,0 +1,25 @@
+# git grep -nE 'evaluate_content\(|update_priority\(|_UPDATE_PRIORITY_SQL|"priority": priority|"priority": "high"|item\.priority,|create_or_update_content\(|analyze_and_store_item\(' -- daemon/src cli/src ':!*test*'
+# run 2026-12-11T16:56:41Z at d0932fc: every site that computes or writes content.priority
+cli/src/cli/analyze.py:192:                    evaluation = evaluator.evaluate_content(
+cli/src/cli/analyze.py:248:                    storage.create_or_update_content(item_dict)
+cli/src/cli/analyze.py:649:                    evaluation = evaluator.evaluate_content(
+cli/src/cli/analyze.py:692:                storage.update_priority(item["id"], new_priority, analysis)
+daemon/src/prismis_daemon/api.py:1092:                        "priority": priority,
+daemon/src/prismis_daemon/evaluator.py:44:    def evaluate_content(
+daemon/src/prismis_daemon/evaluator.py:98:  "priority": "high" | "medium" | "low" | null,
+daemon/src/prismis_daemon/orchestrator.py:210:    def analyze_and_store_item(
+daemon/src/prismis_daemon/orchestrator.py:264:        evaluation = self.evaluator.evaluate_content(
+daemon/src/prismis_daemon/orchestrator.py:369:                "priority": priority,
+daemon/src/prismis_daemon/orchestrator.py:411:        content_id, is_new = self.storage.create_or_update_content(item_dict)
+daemon/src/prismis_daemon/orchestrator.py:441:            "priority": priority,
+daemon/src/prismis_daemon/orchestrator.py:636:                                "priority": "high",
+daemon/src/prismis_daemon/orchestrator.py:641:                        content_id, is_new = self.storage.create_or_update_content(
+daemon/src/prismis_daemon/orchestrator.py:669:                    result = self.analyze_and_store_item(item, source)
+daemon/src/prismis_daemon/refetch.py:272:            result = orchestrator.analyze_and_store_item(item, source)
+daemon/src/prismis_daemon/storage.py:60:_UPDATE_PRIORITY_SQL = (
+daemon/src/prismis_daemon/storage.py:440:                item.priority,
+daemon/src/prismis_daemon/storage.py:643:    def create_or_update_content(
+daemon/src/prismis_daemon/storage.py:685:                        item.priority,
+daemon/src/prismis_daemon/storage.py:797:    def update_priority(
+daemon/src/prismis_daemon/storage.py:815:                _UPDATE_PRIORITY_SQL,
+daemon/src/prismis_daemon/storage.py:987:        This is used internally by create_or_update_content() for single

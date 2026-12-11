@@ -1,0 +1,31 @@
+# sqlite3 -readonly <host>'s ~/.local/share/prismis/prismis.db < the SQL below, run 2026-12-11T16:56:57Z
+```sql
+.headers on
+SELECT date(fetched_at) AS day, COUNT(*) AS items, SUM(priority='high') AS high, SUM(priority='medium') AS medium, SUM(priority='low') AS low, SUM(priority IS NULL) AS unprioritized FROM content WHERE fetched_at >= date('now','-7 days') GROUP BY 1 ORDER BY 1;
+SELECT s.name, s.type, COUNT(*) AS items, SUM(c.priority='high') AS high, SUM(c.priority IS NULL) AS unprioritized FROM content c JOIN sources s ON s.id=c.source_id WHERE c.fetched_at >= date('now','-7 days') GROUP BY s.id ORDER BY items DESC LIMIT 12;
+SELECT COUNT(*) AS laddered_rows FROM content WHERE rung IS NOT NULL;
+```
+day|items|high|medium|low|unprioritized
+2026-12-04|128|18|38|4|68
+2026-12-05|92|11|23|6|52
+2026-12-06|120|16|38|5|61
+2026-12-07|131|16|35|12|68
+2026-12-08|143|16|33|8|86
+2026-12-09|132|34|28|6|64
+2026-12-10|138|21|43|5|69
+2026-12-11|77|14|23|5|35
+name|type|items|high|unprioritized
+Hacker News|rss|274|29|159
+r/ChatGPT|reddit|91|0|79
+r/cybersecurity|reddit|82|18|29
+Bleepingcomputer|rss|78|9|27
+r/OpenAI|reddit|76|1|57
+Ars Tecnica|rss|73|0|65
+r/ClaudeAI|reddit|71|5|31
+r/netsec|reddit|37|28|1
+r/hacking|reddit|29|9|14
+Simon Willison|rss|28|0|13
+@aiDotEngineer|youtube|18|11|0
+Latent Space|rss|15|4|3
+laddered_rows
+0

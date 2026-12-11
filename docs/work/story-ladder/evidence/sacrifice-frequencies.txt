@@ -1,0 +1,30 @@
+# python3 -I ladder_freq.py <host>'s ~/.local/share/prismis/prismis.db (read-only), run 2026-12-11T17:04:38Z; the script follows the output
+rows with interest answers: 9
+rows matching a High question: 1 placed: 1 of which members (hidden): 1
+rows holding story vectors (grouped since #124, story still open): 44
+stories led with a grouped member: 41
+visible leads fetched in the last 7 days: 957
+
+```python
+"""Frequencies for story-ladder's out-of-scope costs, read-only over prismis.db."""
+import json, sqlite3, sys
+db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+db.row_factory = sqlite3.Row
+tiers = {}
+for r in db.execute("SELECT context_hash, key, tier FROM interest_questions"):
+    tiers.setdefault(r["context_hash"], {})[r["key"]] = r["tier"]
+rows = db.execute("SELECT id, story_id, analysis FROM content WHERE json_extract(analysis,'$.interest.answers') IS NOT NULL").fetchall()
+high = [r for r in rows if any(tiers.get(json.loads(r["analysis"])["interest"]["set"], {}).get(k) == "high" and v >= 0.7
+        for k, v in json.loads(r["analysis"])["interest"]["answers"].items())]
+placed_high = [r for r in high if r["story_id"] is not None]
+members_high = [r for r in placed_high if r["story_id"] != r["id"]]
+print("rows with interest answers:", len(rows))
+print("rows matching a High question:", len(high), "placed:", len(placed_high), "of which members (hidden):", len(members_high))
+grouped = db.execute("SELECT COUNT(*) FROM story_vectors").fetchone()[0]
+open_leads = db.execute("""SELECT COUNT(*) FROM content l WHERE l.story_id = l.id
+  AND EXISTS (SELECT 1 FROM story_vectors v JOIN content m ON m.id = v.content_id WHERE m.story_id = l.id)""").fetchone()[0]
+print("rows holding story vectors (grouped since #124, story still open):", grouped)
+print("stories led with a grouped member:", open_leads)
+visible = db.execute("SELECT COUNT(*) FROM content c WHERE c.story_id = c.id AND c.fetched_at >= datetime('now','-7 days')").fetchone()[0]
+print("visible leads fetched in the last 7 days:", visible)
+```

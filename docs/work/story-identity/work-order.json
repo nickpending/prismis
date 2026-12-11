@@ -97,10 +97,10 @@
   },
   {
    "id": "C9",
-   "given": "a database with the story columns holding an unprioritized lead, an unprioritized member, an archived lead, an archived member, a favorited lead and a pending favorited row",
-   "when": "the unprioritized, archived and favorites counts are read",
+   "given": "a database with the story columns holding an unprioritized lead, an unprioritized member, an archived lead, an archived member, a favorited lead, a pending favorited row, an upvoted lead and an upvoted member",
+   "when": "the unprioritized, archived, favorites and upvoted counts are read",
    "then": "each count is 1",
-   "atBase": "At base the counts read every row, so the unprioritized and archived counts are 2 and the favorites count 2; the condition makes each 1.",
+   "atBase": "At base the counts read every row, so each of the four counts is 2; the condition makes each 1.",
    "proof": [
     "tui/internal/db/queries_story_test.go"
    ],
@@ -325,6 +325,28 @@
     "daemon/tests/unit/test_config_kind_service_unit.py"
    ],
    "unit": "daemon/src/prismis_daemon/config.py"
+  },
+  {
+   "id": "C30",
+   "given": "a story with a lead and a member",
+   "when": "GET /api/entries/{content_id}/members is called without the API key",
+   "then": "the request is refused with 401 and no row is returned",
+   "atBase": "No members endpoint exists at base, so the request is answered 404 rather than 401; the endpoint behind verify_api_key makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_api_story_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/api.py"
+  },
+  {
+   "id": "C31",
+   "given": "a lead of kind news and its member of kind tool, and a pending row of kind research",
+   "when": "get_distinct_kinds reads the kinds",
+   "then": "it returns exactly ['news']",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the condition in get_distinct_kinds make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
   }
  ],
  "walks": [
@@ -439,9 +461,9 @@
   "A story takes no newcomer once its newest member is more than 7 days old, and a closed story's vectors are deleted.",
   "Title-only rows and rows whose same-story ask failed stay pending, are retried every cycle, and a failed ask is recorded on the row so it is told apart from a row not yet tried.",
   "Every pre-switch row is the lead of its own story, keeps today's visibility, and is never a join candidate.",
-  "The daemon's list, count, report, flagged, search and drift reads and the TUI's list and count queries apply the one visibility condition; the TUI still lists items on a database without the story columns.",
+  "The daemon's list, count, report, flagged, kinds, search and drift reads and the TUI's list and count queries apply the one visibility condition; the TUI still lists items on a database without the story columns.",
   "A lead's duplicate_count and duplicate_sources are its story's independent sources, cross-posts of one link counted once, on every /api/entries read; the title-matching dedup no longer exists.",
-  "GET /api/entries/{content_id}/members returns the row's story, lead first.",
+  "GET /api/entries/{content_id}/members returns the row's story, lead first, and only to a request carrying the API key.",
   "No analysis path writes story_id or rung, and every analysis rewrite keeps the row's analysis.story.",
   "No delete leaves a story without a lead, prune never deletes a row of an open story, and archival judges a story by its newest member and takes its members with its lead.",
   "The daemon refuses to start without llm.kind_service."

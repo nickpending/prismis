@@ -215,6 +215,28 @@
    "proof": [
     "macos/Tests/PrismisCoreTests/PollTests.swift"
    ]
+  },
+  {
+   "id": "C20",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open rung-4 story led by a demoted source's row, joined by an unflagged source's row that takes the lead, with answers that place the story on rung 2",
+   "when": "rank_stories runs with now T",
+   "then": "the new lead has rung 2 and surfaced_at T",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C21",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "an unread medium-priority lead whose story's newest member was fetched 40 days ago and which surfaced an hour ago, beside an unread medium lead fetched 40 days ago never surfaced, with medium_unread 30",
+   "when": "archive_old_content runs",
+   "then": "the surfaced lead is not archived and the other is",
+   "atBase": "At base archival ages by the newest member's fetched_at alone (and no surfaced_at column exists): the test's stamp of surfaced_at raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage.py"
+   ]
   }
  ],
  "walks": [
@@ -262,6 +284,7 @@
   "When a story rises a rung, its lead is unread; a story whose rung holds keeps its lead's read state and surfaced_at, however many sources join it.",
   "The daily report and its audio, the web page, the CLI report, the kind list and the menu bar's new count window a surfaced story by its surfaced_at and every other story by its fetched_at.",
   "The daemon's list sorts, the daily report's order and the TUI's sorts, local and remote, place a surfaced story by its surfaced_at and every other story by its published_at.",
-  "The API serves surfaced_at on every listed item, and the menu bar's last-looked mark and new test read the same time the daemon's window reads."
+  "The API serves surfaced_at on every listed item, and the menu bar's last-looked mark and new test read the same time the daemon's window reads.",
+  "Archival ages a lead from the later of its story's newest member's arrival and its surfaced_at."
  ]
 }

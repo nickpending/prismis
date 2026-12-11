@@ -1,0 +1,13 @@
+$ rg -n "context=self\.context|config\.context|parse_context\(|evaluate_content\(" daemon/src cli/src
+cli/src/cli/analyze.py:186:                    evaluation = evaluator.evaluate_content(
+cli/src/cli/analyze.py:190:                        context=config.context,
+cli/src/cli/analyze.py:614:                    evaluation = evaluator.evaluate_content(
+cli/src/cli/analyze.py:618:                        context=config.context,
+daemon/src/prismis_daemon/context_analyzer.py:57:            existing_topics = parse_context(context_text).topics()
+daemon/src/prismis_daemon/evaluator.py:44:    def evaluate_content(
+daemon/src/prismis_daemon/api.py:1886:        context_text = config.context
+daemon/src/prismis_daemon/context_parser.py:65:def parse_context(content: str) -> ParsedContext:
+daemon/src/prismis_daemon/context_parser.py:128:    parsed = parse_context(content)
+daemon/src/prismis_daemon/orchestrator.py:101:        self.context = config.context
+daemon/src/prismis_daemon/orchestrator.py:200:        evaluation = self.evaluator.evaluate_content(
+daemon/src/prismis_daemon/orchestrator.py:204:            context=self.context,

@@ -1,0 +1,33 @@
+"""Build a lead per item: raw content, de-chromed by a fixed rule per source type, whitespace-normalized, first 1500 chars."""
+import json, re, sys
+
+N = 1500
+
+def reddit(c):
+    # Comments arrive as "**u/name:**\n> text" blocks after "## Discussion"; drop AutoModerator blocks and the chrome.
+    body, sep, disc = c.partition("## Discussion")
+    blocks = re.split(r"\n(?=\*\*u/[^*]+:\*\*)", disc)
+    kept = [b for b in blocks if not b.lstrip().startswith("**u/AutoModerator:**")]
+    disc = "\n".join(kept)
+    disc = re.sub(r"\*\*u/[^*]+:\*\*", " ", disc)
+    disc = re.sub(r"(?m)^\s*>\s?", "", disc)
+    return body + (" Comments: " + disc if sep and disc.strip() else "")
+
+def changelog(c):
+    # A unified diff of CHANGELOG.md: drop the ---/+++/@@ header lines and the leading "+" on added lines.
+    lines = [l for l in c.splitlines() if not re.match(r"^(---|\+\+\+|@@) ", l)]
+    return "\n".join(l[1:] if l.startswith("+") else l for l in lines)
+
+def build(content, source_type):
+    c = content or ""
+    if source_type == "reddit":
+        c = reddit(c)
+    elif source_type == "file" and c.startswith("--- "):
+        c = changelog(c)
+    return re.sub(r"\s+", " ", c).strip()[:N]
+
+if __name__ == "__main__":
+    raw = json.load(open(sys.argv[1]))
+    items = json.load(open(sys.argv[2]))
+    out = [{"id": i["id"], "title": i["title"], "lead": build(raw[i["id"]]["content"], raw[i["id"]]["source_type"])} for i in items]
+    json.dump(out, open(sys.argv[3], "w"))

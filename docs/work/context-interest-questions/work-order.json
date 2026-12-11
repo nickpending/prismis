@@ -1,248 +1,335 @@
 {
-  "workOrder": "context-interest-questions",
-  "what": "Compile context.md into tiered Jev interest questions with Haiku 5.5 through a direct Anthropic adapter, store and show the set, recompile when the bullets change, and ask every analysed item the set over its title and stripped lead, writing the yes answers as matched_interests.",
-  "why": "The redesign's ladder (#125) places stories from per-bullet, per-tier interest signals; today interest is one opaque evaluator verdict, and context.md edits never become inspectable questions, so ranking drifts silently from what rudy wrote. Design: docs/work/context-interest-questions/design.md.",
-  "issues": [128],
-  "criteria": [
-    {
-      "id": "C1",
-      "given": "a reddit item whose content is a post body, then the discussion block with one u/AutoModerator comment and one comment from u/alice",
-      "when": "the lead is built for it",
-      "then": "the lead holds the body and alice's comment text after ' Comments: ', holds none of the AutoModerator comment's text, no '**u/' marker and no line-leading '>', has its whitespace collapsed, and is at most 1,500 characters",
-      "atBase": "No interest module exists at base, so the test's import of the lead builder fails; the new lead function in daemon/src/prismis_daemon/interest.py makes it pass.",
-      "proof": ["daemon/tests/unit/test_interest_lead_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C2",
-      "given": "a youtube item whose content is a transcript and whose summary is a different text",
-      "when": "the lead is built for it",
-      "then": "the lead is the summary's text, whitespace collapsed, and holds none of the transcript",
-      "atBase": "No lead builder exists at base, so the import fails; the youtube branch of the new lead function makes it pass.",
-      "proof": ["daemon/tests/unit/test_interest_lead_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C3",
-      "given": "a file item whose content is a unified diff starting '--- ' with ---, +++ and @@ header lines and '+'-prefixed added lines",
-      "when": "the lead is built for it",
-      "then": "the lead holds the added lines' text without their leading '+' and none of the ---, +++ or @@ header lines",
-      "atBase": "No lead builder exists at base, so the import fails; the file-diff branch of the new lead function makes it pass.",
-      "proof": ["daemon/tests/unit/test_interest_lead_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C4",
-      "given": "a context.md with two High bullets, one Medium, one Low and one Not Interested, and a stubbed compile provider answering with questions that name bullet ids, one High bullet split into two questions",
-      "when": "the questions are compiled",
-      "then": "the compiled set has one question per answered entry, each keyed by code in order (q1..qn), each carrying the tier of its bullet's section (high, medium, low, not_interested) and that bullet's text verbatim, and the set's hash is the same for a second context.md that differs only in prose outside the bullets",
-      "atBase": "No compiler exists at base, so the import fails; compile_questions in the new interest module makes it pass.",
-      "proof": ["daemon/tests/unit/test_interest_compile_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C5",
-      "given": "a stubbed compile provider whose answer leaves one counted bullet with no question",
-      "when": "the questions are compiled",
-      "then": "the compile raises a refusal naming the uncovered bullet, and no set is returned",
-      "atBase": "No compiler exists at base, so the import fails; the coverage check in compile_questions makes it pass, and removing that check lets the partial set through.",
-      "proof": ["daemon/tests/unit/test_interest_compile_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C6",
-      "given": "a stubbed compile provider whose answer covers every bullet but one question's false criterion names another bullet's id (\"covered by b3\")",
-      "when": "the questions are compiled",
-      "then": "the compile raises a refusal naming the question that refers to a bullet id, and no set is returned",
-      "atBase": "No compiler exists at base, so the import fails; the cross-reference check over the ids the prompt issued makes it pass.",
-      "proof": ["daemon/tests/unit/test_interest_compile_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C7",
-      "given": "an orchestrator over a real database holding a compiled set for context.md's current bullets, with a stubbed compile provider that counts its calls",
-      "when": "one cycle runs with context.md unchanged on disk, then a bullet is added to context.md on disk and a second cycle runs",
-      "then": "the first cycle makes no compile call, the second makes exactly one, and after it the latest stored set's hash is the hash of the edited bullets and its rows include a question for the new bullet",
-      "atBase": "At base run_once never compiles and no interest_questions table exists, so the stored-set read fails; the compile-on-change step after refresh_context makes it pass, and removing the hash comparison makes the first cycle compile too.",
-      "proof": ["daemon/tests/integration/test_interest_cycle_integration.py"],
-      "unit": "daemon/src/prismis_daemon/orchestrator.py"
-    },
-    {
-      "id": "C8",
-      "given": "an orchestrator over a real database holding a compiled set S1, context.md edited on disk so its bullets differ, and a compile provider that raises",
-      "when": "a cycle runs and analyses one new item",
-      "then": "the cycle's stats carry an interest compile failure, the latest stored set is still S1, and the new item's analysis.interest.set is S1's hash",
-      "atBase": "At base no compile or interest step exists, so the stats and analysis keys are absent; keeping the last set on a failed compile makes it pass.",
-      "proof": ["daemon/tests/integration/test_interest_cycle_integration.py"],
-      "unit": "daemon/src/prismis_daemon/orchestrator.py"
-    },
-    {
-      "id": "C9",
-      "given": "a stored set with a High question scoring 0.9, a Medium question scoring 0.69, a Low question scoring 0.7 and a Not Interested question scoring 0.95, from a stubbed decisions provider, and an evaluator stub whose matched_interests is ['evaluator topic']",
-      "when": "analyze_and_store_item stores the item",
-      "then": "the stored analysis.interest.answers holds a score for every question key and for the substantive question, and analysis.matched_interests is exactly the High and Low questions' source bullets in context.md order, without 'evaluator topic'",
-      "atBase": "At base the stored matched_interests is the evaluator's ['evaluator topic'] and no interest key exists; the interest step in analyze_and_store_item and evaluation_fields no longer writing matched_interests make it pass.",
-      "proof": ["daemon/tests/integration/test_interest_ask_integration.py"],
-      "unit": "daemon/src/prismis_daemon/orchestrator.py"
-    },
-    {
-      "id": "C10",
-      "given": "a compiled set whose rendered questions serialize to more than 32,000 bytes, and a stubbed decisions provider that records each request",
-      "when": "the set is asked of one item",
-      "then": "it is sent as two or more requests, each request's serialized questions and state under 32,000 bytes, together asking every question once, and the returned answers hold every question's score",
-      "atBase": "No ask exists at base, so the import fails; packing the question map by request size makes it pass, and sending one request fails the per-request bound.",
-      "proof": ["daemon/tests/unit/test_interest_ask_unit.py"],
-      "unit": "daemon/src/prismis_daemon/interest.py"
-    },
-    {
-      "id": "C11",
-      "given": "a stored set and a decisions provider that raises on the interest request",
-      "when": "a cycle analyses one new item",
-      "then": "the item is stored, its analysis.interest records the set's hash and a failure reason with no answers, it has no matched_interests key, and the cycle's stats list one interest failure for it",
-      "atBase": "At base no interest step runs, so no interest key or stat exists; recording the failed ask in analyze_and_store_item makes it pass.",
-      "proof": ["daemon/tests/integration/test_interest_ask_integration.py"],
-      "unit": "daemon/src/prismis_daemon/orchestrator.py"
-    },
-    {
-      "id": "C12",
-      "given": "a stored item with an earlier analysis.interest and matched_interests, a newer stored set, a stubbed decisions provider and a stubbed evaluator",
-      "when": "prismis-cli analyze priority runs over it",
-      "then": "the item's analysis.interest.set is the newer set's hash, its matched_interests are recomputed from the new answers, and its priority is the evaluator's",
-      "atBase": "At base analyze priority writes the evaluator's matched_interests and leaves analysis.interest untouched; re-asking the latest set in the command makes it pass.",
-      "proof": ["cli/tests/integration/test_analyze_priority_interest_integration.py"],
-      "unit": "cli/src/cli/analyze.py"
-    },
-    {
-      "id": "C13",
-      "given": "a stored item with no analysis, a stored set, a stubbed summarizer and evaluator and a stubbed decisions provider",
-      "when": "prismis-cli analyze repair --force runs over it",
-      "then": "the repaired item's analysis carries interest answers for the stored set and matched_interests from them",
-      "atBase": "At base repair stores the evaluator's matched_interests and no interest key; asking the set after the summarize makes it pass.",
-      "proof": ["cli/tests/integration/test_analyze_repair_interest_integration.py"],
-      "unit": "cli/src/cli/analyze.py"
-    },
-    {
-      "id": "C14",
-      "given": "a database at user_version 4 holding content rows",
-      "when": "the daemon's database is initialised",
-      "then": "user_version is 5, an interest_questions table exists with context_hash, key, position, tier, bullet, question, criteria_true, criteria_false and compiled_at, and every content row is unchanged",
-      "atBase": "At base the migration list ends at 4, so user_version stays 4 and no interest_questions table exists; migration 5 makes it pass.",
-      "proof": ["daemon/tests/integration/test_migration_interest_questions_integration.py"],
-      "unit": "daemon/src/prismis_daemon/database.py"
-    },
-    {
-      "id": "C15",
-      "given": "a database with two compiled sets stored at different times",
-      "when": "GET /api/context/questions is requested",
-      "then": "the response's data is the later set: its hash, compile time and each question's key, tier, bullet, question and true and false criteria in order, plus the substantive question; before any set is stored the data is null",
-      "atBase": "At base the route does not exist and returns 404; the endpoint over latest_interest_set makes it pass.",
-      "proof": ["daemon/tests/integration/test_api_context_questions_integration.py"],
-      "unit": "daemon/src/prismis_daemon/api.py"
-    },
-    {
-      "id": "C16",
-      "given": "a daemon API answering /api/context/questions with a set of High and Not Interested questions",
-      "when": "prismis-cli context questions runs",
-      "then": "its output lists each tier's bullets under the tier's heading with each bullet's questions beneath it, and the substantive question",
-      "atBase": "At base the context command has only bootstrap, so the command exits with a usage error; the questions command makes it pass.",
-      "proof": ["cli/tests/integration/test_context_questions_integration.py"],
-      "unit": "cli/src/cli/context.py"
-    },
-    {
-      "id": "C17",
-      "given": "a [services.claude] table with adapter = \"anthropic\" and model claude-haiku-5-5, and the Anthropic provider stubbed at its HTTP boundary to return 2,000 input and 3,000 output tokens",
-      "when": "complete() is called on that service with effort \"medium\"",
-      "then": "the request sent to the Messages endpoint carries thinking {type: adaptive} and output_config.effort medium, and the result's cost is 2000 x 0.10 / 1e6 + 3000 x 0.50 / 1e6 = 0.0017 and is added to an open metered_spend",
-      "atBase": "At base complete() sends every service through the openai SDK's chat-completions call, so no Messages request is made and cost is None; the anthropic branch and its price table make it pass.",
-      "proof": ["daemon/tests/unit/test_llm_client_anthropic_unit.py"],
-      "unit": "daemon/src/prismis_daemon/llm_client.py"
-    },
-    {
-      "id": "C18",
-      "given": "an anthropic-adapter service whose model is not in the price table, and one on claude-haiku-5-5 answering a 120,000-token prompt",
-      "when": "complete() is called on each",
-      "then": "the unlisted model's result has cost None, and the long prompt's cost uses the $0.50 / $2.50 per MTok rate",
-      "atBase": "At base no anthropic branch exists and both calls go through the openai SDK; the price table's model and prompt-size lookup makes it pass.",
-      "proof": ["daemon/tests/unit/test_llm_client_anthropic_unit.py"],
-      "unit": "daemon/src/prismis_daemon/llm_client.py"
-    },
-    {
-      "id": "C19",
-      "given": "an anthropic-adapter service whose provider answers HTTP 429",
-      "when": "call_llm_with_circuit_breaker calls it",
-      "then": "the raised error is the breaker's QuotaError carrying status 429, and the service's breaker records a quota failure",
-      "atBase": "At base the call goes through the openai SDK and never reaches the Anthropic endpoint; mapping the anthropic SDK's quota statuses to QuotaError makes it pass.",
-      "proof": ["daemon/tests/unit/test_llm_client_anthropic_unit.py"],
-      "unit": "daemon/src/prismis_daemon/llm_call.py"
-    },
-    {
-      "id": "C20",
-      "given": "an observability log holding classify_kind, summarize and evaluate calls and interest.ask events with summed costs",
-      "when": "the refetch dry run estimates its cost",
-      "then": "the per-item upper bound includes the 99th-percentile interest.ask cost beside the other steps'",
-      "atBase": "At base the estimate sums only summarize, evaluate and classify_kind, so it is lower by the interest ask's cost; adding the interest ask to the estimate makes it pass.",
-      "proof": ["daemon/tests/unit/test_refetch_interest_estimate_unit.py"],
-      "unit": "daemon/src/prismis_daemon/refetch.py"
-    }
-  ],
-  "walks": [
-    {
-      "criterion": "C4",
-      "when": "after merge, with a direct Anthropic key in the environment, the compile runs once against a copy of <host>'s context.md through a [services] table naming claude-haiku-5-5",
-      "then": "the compile is accepted (every bullet covered, no cross-reference refusal), the question count and the call's recorded cost are reported, and the cost is about a cent",
-      "by": "driver"
-    }
-  ],
-  "outOfScope": [
-    {
-      "kind": "cost",
-      "summary": "An install without both llm.kind_service and llm.compile_service stores no matched_interests, so its must-reads order by date alone and its vote topics stop counting new items.",
-      "frequency": {
-        "kind": "measured",
-        "command": "ssh <host> grep -c compile_service ~/.config/prismis/config.toml",
-        "records": "production config.toml on <host>, read 2026-12-10: the one install, which sets llm.kind_service and does not yet set llm.compile_service, so it bites from deploy until compile_service is configured",
-        "count": 1,
-        "total": 1
-      }
-    },
-    {
-      "kind": "cost",
-      "summary": "The substantive answer is asked and paid for on every item while deciding nothing until #126.",
-      "frequency": {
-        "kind": "measured",
-        "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where created_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-7 days')\"",
-        "records": "production prismis.db on <host>, read 2026-12-10: items stored in the last 7 days, every one of which is asked the substantive question",
-        "count": 892,
-        "total": 892
-      }
-    },
-    {
-      "kind": "cost",
-      "summary": "The first cycle after a bullet edit waits on the compile call (75 s in the experiment) before it fetches.",
-      "frequency": {
-        "kind": "measured",
-        "command": "ssh <host> ls -l ~/.config/prismis/context.md* ~/.config/prismis/context_backups",
-        "records": "context.md and its backups on <host>, read 2026-12-10: distinct edit dates (2026-09-26, 2026-09-30, 2026-12-07/08) out of the 75 days since 2026-09-26",
-        "count": 3,
-        "total": 75
-      }
-    },
-    {
-      "kind": "cost",
-      "summary": "The tier caps, the ladder, story grouping and the pending state for failed Jev calls are not built here: priority still comes from the evaluator, and an item whose interest ask failed is stored with a recorded failure rather than held pending (#124, #125).",
-      "frequency": {
-        "kind": "not-a-case",
-        "reason": "These are the next work orders of the same redesign, filed as #124 and #125; nothing this work order ships reads the interest answers to place or hide an item."
-      }
-    }
-  ],
-  "stakes": [
-    "Every counted context.md bullet is covered by at least one compiled question, every question carries one tier and its verbatim bullet assigned by code, and a compile that breaks either is refused whole, never stored.",
-    "The compile runs only when the ordered (tier, bullet) list changes, at the start of the cycle that first sees the change, with Haiku 5.5 at adaptive thinking and medium effort through a direct Anthropic adapter.",
-    "Every compiled set is stored and the current one is readable through GET /api/context/questions and prismis-cli context questions.",
-    "Each item analysed by the daemon, refetch, analyze repair or analyze priority is asked the whole current set plus the substantive question over its title and a lead of at most 1,500 characters, in requests each under 32,000 bytes.",
-    "analysis.matched_interests has one producer, the interest step: the source bullets of high, medium and low questions answered at or above 0.7.",
-    "A failed compile keeps the last set in use and is retried; a failed ask stores the item with a recorded failure, never with an answer set that looks empty.",
-    "Priority still comes from the evaluator; the tier caps, the ladder and pending state are #125's and #124's, and the substantive answer decides nothing yet."
-  ]
+ "workOrder": "context-interest-questions",
+ "what": "Compile context.md into tiered Jev interest questions with Haiku 5.5 through a direct Anthropic adapter, store and show the set, recompile when the bullets change, and ask every analysed item the set over its title and stripped lead, writing the yes answers as matched_interests.",
+ "why": "The redesign's ladder (#125) places stories from per-bullet, per-tier interest signals; today interest is one opaque evaluator verdict, and context.md edits never become inspectable questions, so ranking drifts silently from what rudy wrote. Design: docs/work/context-interest-questions/design.md.",
+ "issues": [
+  128
+ ],
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a reddit item whose content is a post body, then the discussion block with one u/AutoModerator comment and one comment from u/alice",
+   "when": "the lead is built for it",
+   "then": "the lead holds the body and alice's comment text after ' Comments: ', holds none of the AutoModerator comment's text, no '**u/' marker and no line-leading '>', has its whitespace collapsed, and is at most 1,500 characters",
+   "atBase": "No interest module exists at base, so the test's import of the lead builder fails; the new lead function in daemon/src/prismis_daemon/interest.py makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_lead_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C2",
+   "given": "a youtube item whose content is a transcript and whose summary is a different text",
+   "when": "the lead is built for it",
+   "then": "the lead is the summary's text, whitespace collapsed, and holds none of the transcript",
+   "atBase": "No lead builder exists at base, so the import fails; the youtube branch of the new lead function makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_lead_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C3",
+   "given": "a file item whose content is a unified diff starting '--- ' with ---, +++ and @@ header lines and '+'-prefixed added lines",
+   "when": "the lead is built for it",
+   "then": "the lead holds the added lines' text without their leading '+' and none of the ---, +++ or @@ header lines",
+   "atBase": "No lead builder exists at base, so the import fails; the file-diff branch of the new lead function makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_lead_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C4",
+   "given": "a context.md with two High bullets, one Medium, one Low and one Not Interested, and a stubbed compile provider answering with questions that name bullet ids, one High bullet split into two questions",
+   "when": "the questions are compiled",
+   "then": "the compiled set has one question per answered entry, each keyed by code in order (q1..qn), each carrying the tier of its bullet's section (high, medium, low, not_interested) and that bullet's text verbatim, and the set's hash is the same for a second context.md that differs only in prose outside the bullets",
+   "atBase": "No compiler exists at base, so the import fails; compile_questions in the new interest module makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_compile_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C5",
+   "given": "a stubbed compile provider whose answer leaves one counted bullet with no question",
+   "when": "the questions are compiled",
+   "then": "the compile raises a refusal naming the uncovered bullet, and no set is returned",
+   "atBase": "No compiler exists at base, so the import fails; the coverage check in compile_questions makes it pass, and removing that check lets the partial set through.",
+   "proof": [
+    "daemon/tests/unit/test_interest_compile_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C6",
+   "given": "a stubbed compile provider whose answer covers every bullet but one question's false criterion names another bullet's id (\"covered by b3\")",
+   "when": "the questions are compiled",
+   "then": "the compile raises a refusal naming the question that refers to a bullet id, and no set is returned",
+   "atBase": "No compiler exists at base, so the import fails; the cross-reference check over the ids the prompt issued makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_compile_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C7",
+   "given": "an orchestrator over a real database holding a compiled set for context.md's current bullets, with a stubbed compile provider that counts its calls",
+   "when": "one cycle runs with context.md unchanged on disk, then a bullet is added to context.md on disk and a second cycle runs",
+   "then": "the first cycle makes no compile call, the second makes exactly one, and after it the latest stored set's hash is the hash of the edited bullets and its rows include a question for the new bullet",
+   "atBase": "At base run_once never compiles and no interest_questions table exists, so the stored-set read fails; the compile-on-change step after refresh_context makes it pass, and removing the hash comparison makes the first cycle compile too.",
+   "proof": [
+    "daemon/tests/integration/test_interest_cycle_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C8",
+   "given": "an orchestrator over a real database holding a compiled set S1, context.md edited on disk so its bullets differ, and a compile provider that raises",
+   "when": "a cycle runs and analyses one new item",
+   "then": "the cycle's stats carry an interest compile failure, the latest stored set is still S1, and the new item's analysis.interest.set is S1's hash",
+   "atBase": "At base no compile or interest step exists, so the stats and analysis keys are absent; keeping the last set on a failed compile makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_interest_cycle_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C9",
+   "given": "a stored set with a High question scoring 0.9, a Medium question scoring 0.69, a Low question scoring 0.7 and a Not Interested question scoring 0.95, from a stubbed decisions provider, and an evaluator stub whose matched_interests is ['evaluator topic']",
+   "when": "analyze_and_store_item stores the item",
+   "then": "the stored analysis.interest.answers holds a score for every question key and for the substantive question, and analysis.matched_interests is exactly the High and Low questions' source bullets in context.md order, without 'evaluator topic'",
+   "atBase": "At base the stored matched_interests is the evaluator's ['evaluator topic'] and no interest key exists; the interest step in analyze_and_store_item and evaluation_fields no longer writing matched_interests make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_interest_ask_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C10",
+   "given": "a compiled set whose rendered questions serialize to more than 32,000 bytes, and a stubbed decisions provider that records each request",
+   "when": "the set is asked of one item",
+   "then": "it is sent as two or more requests, each request's serialized questions and state under 32,000 bytes, together asking every question once, and the returned answers hold every question's score",
+   "atBase": "No ask exists at base, so the import fails; packing the question map by request size makes it pass, and sending one request fails the per-request bound.",
+   "proof": [
+    "daemon/tests/unit/test_interest_ask_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  },
+  {
+   "id": "C11",
+   "given": "a stored set and a decisions provider that raises on the interest request",
+   "when": "a cycle analyses one new item",
+   "then": "the item is stored, its analysis.interest records the set's hash and a failure reason with no answers, it has no matched_interests key, and the cycle's stats list one interest failure for it",
+   "atBase": "At base no interest step runs, so no interest key or stat exists; recording the failed ask in analyze_and_store_item makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_interest_ask_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C12",
+   "given": "a stored item with an earlier analysis.interest and matched_interests, a newer stored set, a stubbed decisions provider and a stubbed evaluator",
+   "when": "prismis-cli analyze priority runs over it",
+   "then": "the item's analysis.interest.set is the newer set's hash, its matched_interests are recomputed from the new answers, and its priority is the evaluator's",
+   "atBase": "At base analyze priority writes the evaluator's matched_interests and leaves analysis.interest untouched; re-asking the latest set in the command makes it pass.",
+   "proof": [
+    "cli/tests/integration/test_analyze_priority_interest_integration.py"
+   ],
+   "unit": "cli/src/cli/analyze.py"
+  },
+  {
+   "id": "C13",
+   "given": "a stored item with no analysis, a stored set, a stubbed summarizer and evaluator and a stubbed decisions provider",
+   "when": "prismis-cli analyze repair --force runs over it",
+   "then": "the repaired item's analysis carries interest answers for the stored set and matched_interests from them",
+   "atBase": "At base repair stores the evaluator's matched_interests and no interest key; asking the set after the summarize makes it pass.",
+   "proof": [
+    "cli/tests/integration/test_analyze_repair_interest_integration.py"
+   ],
+   "unit": "cli/src/cli/analyze.py"
+  },
+  {
+   "id": "C14",
+   "given": "a database at user_version 4 holding content rows",
+   "when": "the daemon's database is initialised",
+   "then": "user_version is 5, an interest_questions table exists with context_hash, key, position, tier, bullet, question, criteria_true, criteria_false and compiled_at, and every content row is unchanged",
+   "atBase": "At base the migration list ends at 4, so user_version stays 4 and no interest_questions table exists; migration 5 makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_migration_interest_questions_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/database.py"
+  },
+  {
+   "id": "C15",
+   "given": "a database with two compiled sets stored at different times",
+   "when": "GET /api/context/questions is requested",
+   "then": "the response's data is the later set: its hash, compile time and each question's key, tier, bullet, question and true and false criteria in order, plus the substantive question; before any set is stored the data is null",
+   "atBase": "At base the route does not exist and returns 404; the endpoint over latest_interest_set makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_api_context_questions_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/api.py"
+  },
+  {
+   "id": "C16",
+   "given": "a daemon API answering /api/context/questions with a set of High and Not Interested questions",
+   "when": "prismis-cli context questions runs",
+   "then": "its output lists each tier's bullets under the tier's heading with each bullet's questions beneath it, and the substantive question",
+   "atBase": "At base the context command has only bootstrap, so the command exits with a usage error; the questions command makes it pass.",
+   "proof": [
+    "cli/tests/integration/test_context_questions_integration.py"
+   ],
+   "unit": "cli/src/cli/context.py"
+  },
+  {
+   "id": "C17",
+   "given": "a [services.claude] table with adapter = \"anthropic\" and model claude-haiku-5-5, and the Anthropic provider stubbed at its HTTP boundary to return 2,000 input and 3,000 output tokens",
+   "when": "complete() is called on that service with effort \"medium\"",
+   "then": "the request sent to the Messages endpoint carries thinking {type: adaptive} and output_config.effort medium, and the result's cost is 2000 x 0.10 / 1e6 + 3000 x 0.50 / 1e6 = 0.0017 and is added to an open metered_spend",
+   "atBase": "At base complete() sends every service through the openai SDK's chat-completions call, so no Messages request is made and cost is None; the anthropic branch and its price table make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_anthropic_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/llm_client.py"
+  },
+  {
+   "id": "C18",
+   "given": "an anthropic-adapter service whose model is not in the price table, and one on claude-haiku-5-5 answering a 120,000-token prompt",
+   "when": "complete() is called on each",
+   "then": "the unlisted model's result has cost None, and the long prompt's cost uses the $0.50 / $2.50 per MTok rate",
+   "atBase": "At base no anthropic branch exists and both calls go through the openai SDK; the price table's model and prompt-size lookup makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_anthropic_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/llm_client.py"
+  },
+  {
+   "id": "C19",
+   "given": "an anthropic-adapter service whose provider answers HTTP 429",
+   "when": "call_llm_with_circuit_breaker calls it",
+   "then": "the raised error is the breaker's QuotaError carrying status 429, and the service's breaker records a quota failure",
+   "atBase": "At base the call goes through the openai SDK and never reaches the Anthropic endpoint; mapping the anthropic SDK's quota statuses to QuotaError makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_anthropic_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/llm_call.py"
+  },
+  {
+   "id": "C20",
+   "given": "an observability log holding classify_kind, summarize and evaluate calls and interest.ask events with summed costs",
+   "when": "the refetch dry run estimates its cost",
+   "then": "the per-item upper bound includes the 99th-percentile interest.ask cost beside the other steps'",
+   "atBase": "At base the estimate sums only summarize, evaluate and classify_kind, so it is lower by the interest ask's cost; adding the interest ask to the estimate makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_refetch_interest_estimate_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/refetch.py"
+  },
+  {
+   "id": "C21",
+   "given": "an observability log holding evaluate calls and interest.ask events with summed costs, and stored items fetched in the last day",
+   "when": "prismis-cli analyze priority --since-days 1 --dry-run runs",
+   "then": "the printed per-item estimate is the 99th-percentile evaluate cost plus the 99th-percentile interest.ask cost",
+   "atBase": "At base the dry run sums only the evaluate action, so the printed estimate omits the interest ask; adding it to the command's estimate makes it pass.",
+   "proof": [
+    "cli/tests/integration/test_analyze_priority_interest_integration.py"
+   ],
+   "unit": "cli/src/cli/analyze.py"
+  },
+  {
+   "id": "C22",
+   "given": "a config whose llm.compile_service names a service whose health check fails",
+   "when": "validate_llm_services runs",
+   "then": "it returns the compile service as unreachable with the failure's message, and does not raise",
+   "atBase": "At base validate_llm_services takes no compile service and reports nothing about it; checking compile_service when set makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_validator_compile_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/llm_validator.py"
+  },
+  {
+   "id": "C23",
+   "given": "a compiled set asked of one item in two requests whose stubbed answers carry costs 0.0001 and 0.0002",
+   "when": "the set is asked",
+   "then": "one interest.ask event is logged with cost 0.0003 and a request count of 2",
+   "atBase": "No ask exists at base, so no interest.ask event is logged; the summed event in the new ask makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_ask_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/interest.py"
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C4",
+   "when": "after merge, with a direct Anthropic key in the environment, the compile runs once against a copy of <host>'s context.md through a [services] table naming claude-haiku-5-5",
+   "then": "the compile is accepted (every bullet covered, no cross-reference refusal), the question count and the call's recorded cost are reported, and the cost is about a cent",
+   "by": "driver"
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "An install without both llm.kind_service and llm.compile_service stores no matched_interests, so its must-reads order by date alone and its vote topics stop counting new items.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> grep -c compile_service ~/.config/prismis/config.toml",
+    "records": "production config.toml on <host>, read 2026-12-10: the one install, which sets llm.kind_service and does not yet set llm.compile_service, so it bites from deploy until compile_service is configured",
+    "count": 1,
+    "total": 1
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The substantive answer is asked and paid for on every item while deciding nothing until #126.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where created_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-7 days')\"",
+    "records": "production prismis.db on <host>, read 2026-12-10: items stored in the last 7 days, every one of which is asked the substantive question",
+    "count": 892,
+    "total": 892
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The first cycle after a bullet edit waits on the compile call (75 s in the experiment) before it fetches.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> ls -l ~/.config/prismis/context.md* ~/.config/prismis/context_backups",
+    "records": "context.md and its backups on <host>, read 2026-12-10: distinct edit dates (2026-09-26, 2026-09-30, 2026-12-07/08) out of the 75 days since 2026-09-26",
+    "count": 3,
+    "total": 75
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Vote-topic statistics mix the evaluator's free-text phrases on items voted before this change with context.md bullets on items analysed after it.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where user_feedback is not null; select count(*) from content where user_feedback is not null and json_array_length(json_extract(analysis,'$.matched_interests'))>0\"",
+    "records": "production prismis.db on <host>, read 2026-12-10: voted items that carry the evaluator's matched_interests phrases, out of all voted items",
+    "count": 25,
+    "total": 32
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The tier caps, the ladder, story grouping and the pending state for failed Jev calls are not built here: priority still comes from the evaluator, and an item whose interest ask failed is stored with a recorded failure rather than held pending (#124, #125).",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "These are the next work orders of the same redesign, filed as #124 and #125; nothing this work order ships reads the interest answers to place or hide an item."
+   }
+  }
+ ],
+ "stakes": [
+  "Every counted context.md bullet is covered by at least one compiled question, every question carries one tier and its verbatim bullet assigned by code, and a compile that breaks either is refused whole, never stored.",
+  "The compile runs only when the ordered (tier, bullet) list changes, at the start of the cycle that first sees the change, with Haiku 5.5 at adaptive thinking and medium effort through a direct Anthropic adapter.",
+  "Every compiled set is stored and the current one is readable through GET /api/context/questions and prismis-cli context questions.",
+  "Each item analysed by the daemon, refetch, analyze repair or analyze priority is asked the whole current set plus the substantive question over its title and a lead of at most 1,500 characters, in requests each under 32,000 bytes.",
+  "analysis.matched_interests has one producer, the interest step: the source bullets of high, medium and low questions answered at or above 0.7.",
+  "A failed compile keeps the last set in use and is retried; a failed ask stores the item with a recorded failure, never with an answer set that looks empty.",
+  "Priority still comes from the evaluator; the tier caps, the ladder and pending state are #125's and #124's, and the substantive answer decides nothing yet.",
+  "Every cost estimate that sums per-item step costs (refetch's dry run and analyze priority's) includes the interest ask, and the startup service check covers compile_service."
+ ]
 }

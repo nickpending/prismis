@@ -1,0 +1,214 @@
+{
+ "workOrder": "llm-output-cap",
+ "what": "Make the output cap a required argument of llm_client.complete() that every call purpose passes as its own constant, and raise a reply cut at that cap as a typed ReplyCut that each caller stores as its failure and the observability log records as status 'cut'.",
+ "why": "Two deep extractions ran to 65,536 output tokens and were then dropped as unparseable with no record, and no call is bounded at all. Design: docs/work/llm-output-cap/design.md.",
+ "issues": [
+  129
+ ],
+ "criteria": [
+  {
+   "id": "C1",
+   "reproduces": true,
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "a local OpenAI-compatible server that answers a chat completion with finish_reason \"length\", 40 completion tokens and a priced usage, behind an OpenRouter-shaped service",
+   "when": "complete() is called on that service with max_tokens 50 inside a metered_spend block",
+   "then": "the request the server received carries max_completion_tokens 50, complete() raises ReplyCut whose cap is 50 and whose result carries the reply's model, 40 output tokens and cost, its message names the cap, and the open meter holds the call's cost",
+   "atBase": "At base complete() sends max_tokens 50 and returns a CompleteResult with finish_reason \"max_tokens\" instead of raising, and no ReplyCut exists, so the import and the raise both fail; raising ReplyCut on a 'length' finish and sending max_completion_tokens make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "a local OpenAI-compatible server that counts the requests it receives",
+   "when": "complete() is called on its service with no max_tokens, then with max_tokens None, then with max_tokens 0",
+   "then": "the first call raises TypeError and the other two raise ValueError naming max_tokens, and the server has received no request",
+   "atBase": "At base max_tokens defaults to None and is omitted, so all three calls reach the server and return results; making max_tokens a required keyword checked to be a positive int before the service is resolved makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "an anthropic-adapter service on claude-haiku-5-5 pointed at a local Messages server that answers stop_reason \"max_tokens\" with 2,000 input and 300 output tokens",
+   "when": "complete() is called on it with max_tokens 300 and effort \"medium\" inside a metered_spend block",
+   "then": "the Messages request carries max_tokens 300, complete() raises ReplyCut whose cap is 300 and whose result's cost is 2000 x 0.10 / 1e6 + 300 x 0.50 / 1e6 = 0.00035, and the open meter holds 0.00035",
+   "atBase": "At base the anthropic path returns a CompleteResult with finish_reason \"max_tokens\" rather than raising; raising ReplyCut on stop_reason max_tokens after record_cost makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "unit": "daemon/src/prismis_daemon/llm_call.py",
+   "given": "a local OpenAI-compatible server answering every call with finish_reason \"length\" and 30 completion tokens, and a fresh circuit breaker for its service",
+   "when": "call_llm_with_circuit_breaker is called three times on that service with action \"summarize\" and max_tokens 30",
+   "then": "each call raises ReplyCut, the observability log holds three llm.call events with action summarize, status \"cut\", tokens.completion 30, max_tokens 30 and the reply's model, none with status \"error\" or \"success\", and the service's circuit is still closed with failure_count 0",
+   "atBase": "At base each call returns its result and logs status \"success\"; raising ReplyCut in complete() and logging it as \"cut\" through log_call_failure make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_llm_call_cut_unit.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "unit": "daemon/src/prismis_daemon/circuit_breaker.py",
+   "given": "a ReplyCut whose message contains \"429\" and \"quota\" (as a model id or reply text could)",
+   "when": "a circuit breaker's record_failure is called with it three times",
+   "then": "is_quota_error returns False for it and the circuit stays closed with failure_count 0",
+   "atBase": "No ReplyCut type exists at base, so the import fails; the type check in is_quota_error, ahead of the substring fallback, makes it pass, and removing it opens the circuit on the third call.",
+   "proof": [
+    "daemon/tests/unit/test_circuit_breaker_unit.py"
+   ]
+  },
+  {
+   "id": "C6",
+   "unit": "daemon/src/prismis_daemon/summarizer.py",
+   "given": "a local OpenAI-compatible server on the summarizer's service that answers with a complete, valid summary JSON object but finish_reason \"length\"",
+   "when": "the summarizer summarizes an article",
+   "then": "the request carries max_completion_tokens 6000 and the summarizer raises ReplyCut rather than returning a summary",
+   "atBase": "At base the summarizer parses the cut reply and returns a ContentSummary built from it, and sends no cap; the summarize cap and complete()'s ReplyCut make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_summarizer_unit.py"
+   ]
+  },
+  {
+   "id": "C7",
+   "reproduces": true,
+   "unit": "daemon/src/prismis_daemon/deep_extractor.py",
+   "given": "a local OpenAI-compatible server on the deep service that answers with an unterminated synthesis JSON (as the two production runaways did) and finish_reason \"length\"",
+   "when": "ContentDeepExtractor.extract runs on an article",
+   "then": "the request carries max_completion_tokens 2000, extract raises ReplyCut instead of returning None, and the log holds one llm.call event with action deep_extract and status \"cut\"",
+   "atBase": "At base extract sends no cap, logs status \"success\", fails to parse the cut reply and returns None, the defect seen on 2026-11-24 and 2026-12-07; the deep cap, ReplyCut and log_call_failure make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_deep_extractor_cut_unit.py"
+   ]
+  },
+  {
+   "id": "C8",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "an orchestrator over a real database whose summarizer stub succeeds and whose real ContentDeepExtractor points at a local server answering finish_reason \"length\", with auto-extract on for the item's priority",
+   "when": "analyze_and_store_item stores one item",
+   "then": "the item is stored without a deep_extraction key and the returned deep_extract_failure names the output cap of 2000",
+   "atBase": "At base the cut reply parses to None, so deep_extract_failure is None and the item is indistinguishable from one never deep-extracted; the raised ReplyCut reaching the orchestrator's existing except makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_deep_unit.py"
+   ]
+  },
+  {
+   "id": "C9",
+   "unit": "daemon/src/prismis_daemon/context_analyzer.py",
+   "given": "a local OpenAI-compatible server on the context analyzer's service answering finish_reason \"length\"",
+   "when": "the context analyzer analyzes flagged items",
+   "then": "the request carries max_completion_tokens 3000 and the analyzer raises ReplyCut",
+   "atBase": "At base the request carries no cap and the cut reply is parsed or raised as invalid JSON; the context_analysis cap and ReplyCut make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_context_analyzer_cut_unit.py"
+   ]
+  },
+  {
+   "id": "C10",
+   "unit": "daemon/src/prismis_daemon/audio.py",
+   "given": "a local OpenAI-compatible server on the light service answering the briefing-script call with finish_reason \"length\", then a second run answering \"stop\"",
+   "when": "generate_script runs once against each",
+   "then": "both requests carry max_completion_tokens 4000; the first raises RuntimeError whose __cause__ is a ReplyCut and logs llm.call with action audio_script and status \"cut\"; the second returns the script and logs llm.call with action audio_script and status \"success\"",
+   "atBase": "At base the request carries no cap, the cut script is returned as complete and no llm.call event is logged; the script cap and the shared log helpers make it pass.",
+   "proof": [
+    "daemon/tests/unit/test_audio_cut_unit.py"
+   ]
+  },
+  {
+   "id": "C11",
+   "unit": "daemon/src/prismis_daemon/interest.py",
+   "given": "an anthropic-adapter compile service at a local Messages server answering stop_reason \"max_tokens\"",
+   "when": "compile_questions runs over a context.md with counted bullets",
+   "then": "the Messages request carries max_tokens 16000 and compile_questions raises ReplyCut, not CompileRefused",
+   "atBase": "At base the compile reads finish_reason itself and raises CompileRefused; removing that check and letting complete()'s ReplyCut through makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_interest_compile_unit.py"
+   ]
+  },
+  {
+   "id": "C12",
+   "holds": true,
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "a local OpenAI-compatible server answering finish_reason \"stop\" with text, 10 prompt and 12 completion tokens",
+   "when": "complete() is called with max_tokens 100",
+   "then": "it returns a CompleteResult with that text, model, input 10 and output 12 tokens, and no exception",
+   "atBase": "Base already returns the reply's text, model and token counts for a call that ends normally; the change must keep it.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ]
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C1",
+   "when": "after the next deploy, the production host has run at least one full cycle with deep extraction on",
+   "then": "no llm.call event for deep_extract or summarize records tokens.completion above its cap, and any cut call is logged with status \"cut\"",
+   "by": "operator",
+   "operatorOnly": "Only the production host holds the provider key and the live OpenRouter service, and this work deploys nothing; no session or command on the build machine can make a real capped call."
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A reply cut at its cap is lost rather than salvaged: the item keeps no summary or deep extraction for that cycle, and the call's cost is spent.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host>: count llm.call success events per action over ~/.local/share/prismis/observability/*_events.jsonl whose tokens.completion exceeds the action's cap (docs/work/llm-output-cap/evidence/cap-frequency.txt)",
+    "records": "production observability log 2026-11-09 to 2026-12-11, every call of the five capped actions: the two over a cap are the 65,536-token deep-extract runaways, which were lost already",
+    "count": 2,
+    "total": 6630
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The context_analysis, audio-script and compile caps are provisional figures without production log evidence until 50 or more calls of each are logged.",
+   "frequency": {
+    "kind": "measured",
+    "command": "the same count (docs/work/llm-output-cap/evidence/cap-frequency.txt), calls of context_analysis, interest_compile and audio_script",
+    "records": "production observability log 2026-11-09 to 2026-12-11: calls governed by a provisional cap, out of every capped call",
+    "count": 2,
+    "total": 6630
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The 13 recorded fixture requests are edited to carry the cap rather than re-recorded, so their replies were produced by an uncapped call.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "Test fixtures only: no production call reads them, and each recorded visible reply is far under its purpose's cap (docs/work/llm-output-cap/shape/recordings-sweep.txt), so a capped call would have ended the same way."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A deep reply that ends normally but fails to parse still returns None with no recorded failure; that frame choice stays with #121.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> journalctl --user --since 2026-11-09 | grep 'Failed to parse deep extraction JSON|Missing synthesis' (docs/work/llm-output-cap/evidence/cap-frequency.txt)",
+    "records": "production daemon journal 2026-11-09 to 2026-12-11: malformed deep replies not caused by a cut, out of all deep extractions",
+    "count": 0,
+    "total": 1531
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Whether OpenRouter honours max_completion_tokens for openai/gpt-5.4-nano is proven here by OpenRouter's documentation, not by a live call; the first production cycle after a deploy shows it.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "No provider key lives on the build machine and this work deploys nothing; the operator walk on C1 reads it from production's log after the next deploy."
+   }
+  }
+ ],
+ "stakes": [
+  "Every request complete() sends carries the caller's cap: max_completion_tokens on the OpenAI-wire path, max_tokens on the anthropic path.",
+  "A call to complete() without max_tokens, or with one that is not a positive int, is refused before any request is sent.",
+  "Each call purpose sends its own constant: summarize 6,000, deep_extract 2,000, context_analysis 3,000, audio script 4,000, interest compile 16,000.",
+  "A reply ended at the cap raises ReplyCut from complete(), after its cost is recorded, on both adapters; no returned CompleteResult can be a cut reply.",
+  "A cut call's llm.call event has status 'cut' with its model, tokens, cost and cap, for every purpose including the audio script.",
+  "A ReplyCut never counts toward opening a circuit breaker.",
+  "Each caller's stored failure carries the ReplyCut's message naming the cap."
+ ]
+}

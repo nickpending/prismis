@@ -39,7 +39,13 @@ from conftest import (
 from prismis_daemon import injection_check
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.injection_check import InjectionChecker
-from prismis_daemon.interest import SUBSTANTIVE_KEY, Question, ask, question_map
+from prismis_daemon.interest import (
+    SUBSTANTIVE_KEY,
+    Question,
+    ask,
+    interest_fields,
+    question_map,
+)
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.verify_chain import read_run_events
@@ -443,3 +449,33 @@ def test_one_answer_out_of_range_fails_the_whole_ask(
 
     with pytest.raises(ValueError, match="q3 answered with no score in"):
         ask("T", "lead", _large_set(4), LOCAL_DECISIONS_SERVICE)
+
+
+def test_a_stored_set_whose_rows_do_not_fit_is_a_recorded_failure_not_a_raise(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: interest_fields never raises: a stored set whose rows do not fit a
+               question (here a row whose criteria column was renamed) is recorded as
+               interest {set, failed} naming the bad row, with no answers, no
+               matched_interests, and no decisions request made
+    BREAKS: the bad set raises out of analyze_and_store_item and out of analyze
+            priority's per-item loop, so the item is never stored instead of being
+            stored with its ask recorded as failed
+    """
+    rows = [q.row() for q in _large_set(2)]
+    rows[1]["criteria_false"] = rows[1].pop("false")
+    stored = {"context_hash": "bad-set", "compiled_at": "now", "questions": rows}
+
+    fields, reason = interest_fields(
+        stored,
+        title="T",
+        content="lead",
+        source_type="rss",
+        summary=None,
+        service=LOCAL_DECISIONS_SERVICE,
+    )
+
+    assert reason is not None and "criteria_false" in reason
+    assert fields == {"interest": {"set": "bad-set", "failed": reason}}
+    assert interest_service.requests == []

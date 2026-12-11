@@ -298,7 +298,9 @@ def _complete_anthropic(
     tokens = TokenUsage(
         input=response.usage.input_tokens, output=response.usage.output_tokens
     )
-    cost = anthropic_cost(response.model, tokens.input, tokens.output)
+    # Priced by the model the call requested, the id the price table and the bill are
+    # keyed on; the API may echo a dated id, kept only as the result's model.
+    cost = anthropic_cost(model, tokens.input, tokens.output)
     record_cost(cost)
     return CompleteResult(
         text=text,

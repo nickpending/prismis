@@ -513,7 +513,8 @@ def interest_fields(
 
     `stored_set` is `Storage.latest_interest_set()`'s answer. On success the keys are
     `interest` {set, answers} and `matched_interests`, and the reason is None. On a
-    failure -- no stored set, a failed call, a malformed answer -- the one key is
+    failure -- no stored set, a stored set whose rows do not fit, a failed call, a
+    malformed answer -- the one key is
     `interest` {set: the hash or None, failed: reason} and there is no
     matched_interests key, so a failed ask never reads as an ask that matched nothing.
     Never raises: the caller stores the item either way (INV-002).
@@ -521,8 +522,11 @@ def interest_fields(
     if stored_set is None:
         reason = "no compiled interest question set is stored"
         return {"interest": {"set": None, "failed": reason}}, reason
-    question_set = QuestionSet.from_stored(stored_set)
+    set_hash = stored_set.get("context_hash")
     try:
+        # Built inside the try: a stored set whose rows do not fit a Question is a
+        # recorded failure of this ask, like a failed call.
+        question_set = QuestionSet.from_stored(stored_set)
         answers = ask(
             title,
             lead(content, source_type, summary),
@@ -532,12 +536,8 @@ def interest_fields(
     except Exception as e:
         reason = str(e) or type(e).__name__
         logger.warning("Interest ask failed for %r: %s", title, reason, exc_info=True)
-        obs_log(
-            "interest.ask", status="error", set=question_set.context_hash, error=reason
-        )
-        return {
-            "interest": {"set": question_set.context_hash, "failed": reason}
-        }, reason
+        obs_log("interest.ask", status="error", set=set_hash, error=reason)
+        return {"interest": {"set": set_hash, "failed": reason}}, reason
     return {
         "interest": {"set": question_set.context_hash, "answers": answers},
         "matched_interests": matched(answers, question_set.questions),

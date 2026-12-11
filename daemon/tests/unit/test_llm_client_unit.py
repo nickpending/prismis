@@ -754,6 +754,34 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
     assert spend.total == pytest.approx(0.0017)
 
 
+def test_an_anthropic_call_is_priced_by_the_model_it_requested_not_the_id_echoed_back(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    C17: a claude-haiku-5-5 service whose provider answers with a dated model id is
+    still priced at claude-haiku-5-5's rate and metered, the id the price table and the
+    bill are keyed on; the echoed id is kept as the result's model.
+    BREAKS: pricing by the echoed id finds no table entry, so every compile records
+    cost None and the meter misses it.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude", messages_server.url, "claude-haiku-5-5"
+    )
+    messages_server.answer = lambda body: messages_reply(
+        "ok",
+        model="claude-haiku-5-5-20261201",
+        input_tokens=2_000,
+        output_tokens=3_000,
+    )
+
+    with llm_client.metered_spend() as spend:
+        result = llm_client.complete(prompt="Compile these", service="claude")
+
+    assert result.model == "claude-haiku-5-5-20261201"
+    assert result.cost == pytest.approx(0.0017)
+    assert spend.total == pytest.approx(0.0017)
+
+
 @pytest.mark.parametrize(
     ("model", "input_tokens", "output_tokens", "expected"),
     [

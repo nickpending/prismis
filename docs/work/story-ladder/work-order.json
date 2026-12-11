@@ -1,0 +1,405 @@
+{
+ "workOrder": "story-ladder",
+ "what": "Build the mechanical ladder: a pass after grouping places every open laddered story on a rung from its non-demoted members' tiered interest matches, its independent-source count, the breakout bar and per-source demoted/strong flags (set and reviewed from the CLI and API); the rung sets every member's priority and the lead's visibility; the evaluator is retired and nothing else writes priority; a failed interest ask holds an item pending; compile_service is required; drift judges the rung-4 share of new stories.",
+ "why": "Priority comes from one model's per-item verdict with no notion of corroboration or source quality, so 11-34 rows a day are HIGH and the noisiest subreddits reach rudy freely. Design: docs/work/story-ladder/design.md",
+ "issues": [],
+ "criteria": [
+  {
+   "id": "C1",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story of three members from three distinct unflagged sources, each member's analysis.interest naming the stored set, one member answering that set's High question 0.8 and every other question 0.1",
+   "when": "the ladder pass ranks open stories",
+   "then": "every member of the story has rung 1 and priority 'high'",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails; with rank_stories added the test sees rung 1 and 'high' on all three rows.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "two open single-member stories whose member answers a High question 0.8, the first from an unflagged source and the second from a source whose standing is 'strong'",
+   "when": "the ladder pass ranks open stories",
+   "then": "the first story's lead has rung 2 and priority 'medium', and the second's has rung 1 and priority 'high'",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story of three members from three unflagged sources answering only a Medium question 0.8, and an open single-member story answering only a Low question 0.8",
+   "when": "the ladder pass ranks open stories",
+   "then": "the Medium story's members have rung 2 and priority 'medium', and the Low story's lead has rung 3 and priority 'low'",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open single-member story answering a Not Interested question 0.9 and a Low question 0.9, and another answering a Not Interested question 0.9 and a High question 0.9",
+   "when": "the ladder pass ranks open stories and the list is read through iter_content_list",
+   "then": "the first story's lead has rung 4 and priority NULL and is not listed, and the second's has rung 2 and priority 'medium' and is listed",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story whose members come from eight distinct unflagged sources, none answering any question at or above 0.7, and one of them answering a Not Interested question 0.9",
+   "when": "the ladder pass ranks open stories",
+   "then": "every member has rung 1 and priority 'high'",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C6",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story with no interest match whose members are seven distinct sources plus a second Reddit post linking the same URL as one of them, and a second such story whose eighth source is a demoted source's member",
+   "when": "the ladder pass ranks open stories",
+   "then": "the first story, at 7 independent sources, has rung 4, and the second, at 8 with the demoted source counted, has rung 1",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C7",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open single-member story with no answer at or above 0.7 from a source whose standing is 'strong', and another from an unflagged source",
+   "when": "the ladder pass ranks open stories",
+   "then": "the strong source's story has rung 3 and priority 'low', and the other has rung 4 and priority NULL",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C8",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story whose only member is from a demoted source and answers a High question 0.9, and an open story led by an unflagged member answering nothing at or above 0.7 that also holds a demoted member answering a High question 0.9",
+   "when": "the ladder pass ranks open stories",
+   "then": "both stories have rung 4 and priority NULL",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C9",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story whose only member carries no analysis.interest answers and has priority 'medium' and rung NULL, a file source's row leading its own story with priority 'high', and a closed story (newest member fetched 8 days ago) answering a High question 0.9 with rung NULL",
+   "when": "the ladder pass ranks open stories",
+   "then": "all three rows keep their rung NULL and their priority unchanged",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C10",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open single-member story with no interest match from an unflagged source, ranked once at rung 4",
+   "when": "the source's standing is set to 'strong' and the ladder pass runs again",
+   "then": "the story's lead has rung 3 and priority 'low'",
+   "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C11",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "an open story whose only member, its lead, comes from a demoted source, and two pending readable rows from unflagged sources whose interest asks succeeded, with the Jev provider answering same_story 0.9 to every request",
+   "when": "the grouping pass runs",
+   "then": "the first pending row leads the story, every member's story_id is its id, the demoted row is a member, and the second pending row is a member of the same story",
+   "atBase": "At base join_story keeps the demoted row as lead: the test sees every member's story_id equal to the demoted row's id.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C12",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a story led by an unflagged source's row whose members, in arrival order, are a demoted source's row and then an unflagged source's row",
+   "when": "the lead's source is removed",
+   "then": "the unflagged member leads the story and the demoted row's story_id is its id",
+   "atBase": "At base _hand_over gives the story to the earliest remaining member: the test sees the demoted row as lead.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C13",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "a pending readable row whose analysis.interest records a failed ask, a stored interest set, and a Jev provider that fails every interest request",
+   "when": "the grouping pass runs",
+   "then": "the row's story_id stays NULL, its analysis.story_pending reason is 'interest_failed', and no same_story request was sent",
+   "atBase": "At base the pass never reads the interest record and places the row: the test sees its story_id set and no story_pending.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C14",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "a pending readable row whose analysis.interest records a failed ask, a stored interest set, and a Jev provider answering every interest question 0.2 and same_story 0.1",
+   "when": "the grouping pass runs",
+   "then": "the row's analysis.interest holds an answer for every question of the set, it has no failed key, and the row leads a story of its own",
+   "atBase": "At base the pass never re-asks interest: the test sees the row's analysis.interest still recording the failure.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C15",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "an RSS item and a file-source item, with the light service answering the summary request and every recorded request kept",
+   "when": "analyze_and_store_item stores each",
+   "then": "the RSS row's priority is NULL, the file row's is 'high', and no request carries the evaluator's prompt",
+   "atBase": "At base the evaluator runs on every item: the test sees an evaluate request and the RSS row's priority set from its answer.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+   ]
+  },
+  {
+   "id": "C16",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a stored row with rung 1 and priority 'high'",
+   "when": "create_or_update_content stores the same external_id again with priority NULL and a new summary",
+   "then": "the row's summary is the new one and its priority is 'high' and its rung 1",
+   "atBase": "At base the update writes the item's priority: the test sees priority NULL.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C17",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "a stored row lacking analysis whose priority is 'low', with the light service answering the summary and every request recorded",
+   "when": "analyze repair runs over it",
+   "then": "the row's summary is stored, its priority is still 'low', and no request carries the evaluator's prompt",
+   "atBase": "At base repair evaluates the row: the test sees an evaluate request and the priority replaced by its answer.",
+   "proof": [
+    "cli/tests/unit/test_analyze_repair_bound_unit.py"
+   ]
+  },
+  {
+   "id": "C18",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "two rows fetched within the last day that form one open story from three unflagged sources at rung 2, a stored interest set, and a Jev provider answering that set's High question 0.9",
+   "when": "analyze priority --since-days 1 --force runs",
+   "then": "both rows' analysis.interest holds the new answers, every member of the story has rung 1 and priority 'high', and no request carries the evaluator's prompt",
+   "atBase": "At base analyze priority evaluates each row and writes the evaluator's priority: the test sees an evaluate request and the rung unchanged.",
+   "proof": [
+    "cli/tests/unit/test_analyze_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C19",
+   "unit": "daemon/src/prismis_daemon/verify_chain.py",
+   "given": "a verify chain run over one item with every service stubbed",
+   "when": "the chain report is built",
+   "then": "its links name no evaluate link",
+   "atBase": "At base the chain runs and reports an evaluate link: the test sees it named.",
+   "proof": [
+    "daemon/tests/unit/test_verify_chain_report_unit.py"
+   ]
+  },
+  {
+   "id": "C20",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "auto_extract 'high', and three items: one answering a High question 0.9, one answering only a Medium question 0.9, and one answering a Not Interested and a Low question 0.9",
+   "when": "analyze_and_store_item stores each",
+   "then": "only the first item calls the deep extractor",
+   "atBase": "At base the gate reads the evaluator's priority, which the test's light-service provider never answers as 'high': the test sees no deep extraction for the first item.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_deep_unit.py"
+   ]
+  },
+  {
+   "id": "C21",
+   "unit": "daemon/src/prismis_daemon/config.py",
+   "given": "a config.toml with llm.light_service and llm.kind_service but no llm.compile_service",
+   "when": "Config.from_file loads it",
+   "then": "it raises a ValueError naming llm.compile_service",
+   "atBase": "At base compile_service is optional: the test sees the config load with llm_compile_service None.",
+   "proof": [
+    "daemon/tests/unit/test_config_unit.py"
+   ]
+  },
+  {
+   "id": "C22",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "two sources, the first leading two stories created within 90 days at rungs 1 and 2 with one upvote and one downvote between them, a third story at rung 3, and a fourth at rung 1 created 100 days ago",
+   "when": "PATCH /api/sources/{first id}/standing sends {\"standing\": \"demoted\"}, then GET /api/sources is read, then the same PATCH sends {\"standing\": \"loud\"} and one names an unknown id",
+   "then": "GET lists the first source with standing 'demoted' and a record of 2 stories led, 1 up and 1 down, and the second with standing null and a record of 0; the bad standing answers 422 and the unknown id 404",
+   "atBase": "No standing route exists at base: the test sees 404 or 405 from the PATCH.",
+   "proof": [
+    "daemon/tests/integration/test_naughty_api_integration.py"
+   ]
+  },
+  {
+   "id": "C23",
+   "unit": "cli/src/cli/source.py",
+   "given": "a stubbed API answering the standing route and a source list whose first source has standing 'strong' and a record of 3 stories led, 2 up and 0 down",
+   "when": "prismis-cli source demote, source strong and source unmark run for one id, then source list",
+   "then": "the three commands send standing 'demoted', 'strong' and null for that id, and the list shows the first source's standing and its record",
+   "atBase": "No demote, strong or unmark command exists at base: the test sees typer's no-such-command exit.",
+   "proof": [
+    "cli/tests/unit/test_source_command_unit.py"
+   ]
+  },
+  {
+   "id": "C24",
+   "unit": "daemon/src/prismis_daemon/drift.py",
+   "given": "a baseline of 28 daily windows whose rung-4 share is 0.60 with 30 stories each, and a trailing window of 30 stories with a rung-4 share of 0.30, the threshold 0.20",
+   "when": "decide judges the trailing window",
+   "then": "the check is flagged with deviation -0.30",
+   "atBase": "At base decide flags only a rise: the test sees the check unflagged.",
+   "proof": [
+    "daemon/tests/unit/test_drift_unit.py"
+   ]
+  },
+  {
+   "id": "C25",
+   "unit": "daemon/src/prismis_daemon/drift.py",
+   "given": "within the trailing 24 hours, four laddered leads (one on rung 4), a member of one of their stories and a lead with rung NULL, and a previous stored check of measure 'null_priority' that is flagged with baseline 0.5",
+   "when": "run_drift_check runs",
+   "then": "the stored check has measure 'rung4_share', window_items 4 and window_measured 1, and its baseline is not the previous check's 0.5",
+   "atBase": "At base the check counts null-priority leads, rung or not: the test sees window_items 5 and no measure column.",
+   "proof": [
+    "daemon/tests/integration/test_drift_cycle_integration.py"
+   ]
+  },
+  {
+   "id": "C26",
+   "unit": "daemon/src/prismis_daemon/database.py",
+   "given": "a database at the previous schema version holding a source and a drift check",
+   "when": "init_db migrates it",
+   "then": "the source has standing NULL, the drift check has measure 'null_priority' and its window_null value under window_measured, and a source's standing accepts 'demoted' and 'strong' and refuses any other value",
+   "atBase": "No migration adds these at base: the test sees no standing column.",
+   "proof": [
+    "daemon/tests/unit/test_drift_migration_unit.py"
+   ]
+  },
+  {
+   "id": "C27",
+   "unit": "tui/internal/ui/feed.go",
+   "given": "a flagged drift check of measure 'rung4_share' with share 0.30 and baseline 0.60",
+   "when": "the feed's drift header is rendered",
+   "then": "it reads that 30% of the last 24 hours' new stories were folded away and the usual is 60%",
+   "atBase": "At base the header reads the share as unprioritized items.",
+   "proof": [
+    "tui/internal/ui/drift_header_test.go"
+   ]
+  },
+  {
+   "id": "C28",
+   "unit": "daemon/src/prismis_daemon/static/index.html",
+   "given": "the daemon serving a flagged drift check of measure 'rung4_share' with share 0.62 and baseline 0.54",
+   "when": "the web page loads in the browser",
+   "then": "its drift banner reads that 62% of the last 24 hours' new stories were folded away, usual is 54%",
+   "atBase": "At base the banner reads the share as unprioritized items.",
+   "proof": [
+    "daemon/tests/integration/test_web_browser_integration.py"
+   ]
+  },
+  {
+   "id": "C29",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "three listed high leads: A with source_count 5 and 1 matched interest published first, B with source_count 2 and 3 matched interests published last, C with source_count 5 and 2 matched interests published in between",
+   "when": "iter_content_list reads them sorted by priority",
+   "then": "they come in the order C, A, B",
+   "atBase": "At base high rows order by published_at alone: the test sees B first.",
+   "proof": [
+    "daemon/tests/integration/test_storage_get_content_list_integration.py"
+   ]
+  },
+  {
+   "id": "C30",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "one RSS source serving one new item, the light service answering the summary, and the Jev provider answering that set's High question 0.9 and every same_story 0.1",
+   "when": "run_once runs one cycle",
+   "then": "the item's row leads its story with rung 2 and priority 'medium', and a ladder pass that raises is recorded in the cycle's stats while the cycle completes",
+   "atBase": "At base the cycle runs no ladder: the test sees rung NULL.",
+   "proof": [
+    "daemon/tests/integration/test_drift_cycle_integration.py"
+   ]
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C18",
+   "when": "after merge, on a copy of <host>'s migrated prismis.db, with its config and the kind service's key, analyze priority --since-days 2 --dry-run states the estimate and then analyze priority --since-days 2 --force runs",
+   "then": "the estimate is stated before any call, the re-rank completes, and the rung distribution of the stories it re-ranked is reported, with rung 1 holding a handful of stories a day and every rung-1 story read as on-interest or broken out",
+   "by": "driver"
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "Deep extraction is gated on each item's own interest tier until #126 retires auto_extract, so a copy that ends up a hidden member, or a rung-4 story's lead, can still be deep-extracted.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> python3 -I ladder_freq.py over prismis.db read-only (docs/work/story-ladder/evidence/sacrifice-frequencies.txt)",
+    "records": "production prismis.db on <host>, read 2026-12-11: rows carrying interest answers, asked since #128's deploy that day",
+    "count": 1,
+    "total": 9
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The drift check judges nothing until 14 qualifying daily windows of laddered stories exist, about two weeks after deploy.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "A one-time warm-up after deploy, not a per-item case: decide needs MIN_BASELINE_WINDOWS (14) daily windows of the new measure, and laddered stories begin at deploy."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A closed story keeps the rung it last had when rudy changes a source's flag; only analyze priority re-ranks it.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "No source can carry a flag before this ships, and no story has a rung yet (docs/work/story-ladder/evidence/priority-last-7-days.txt: laddered_rows 0); the cost arises only when rudy changes a flag after deploy."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A promoted story is not stamped as surfaced and a read lead stays read when its story rises, until the second #125 work order builds surfaced_at.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "The interval between this work order and the next one of the same issue; no story is laddered before this ships, so none can be promoted until then."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Stories grouped since #124's deploy that are still open are laddered on the first cycle after this one deploys, so rows rudy already saw can move rung or fold away.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> python3 -I ladder_freq.py over prismis.db read-only (docs/work/story-ladder/evidence/sacrifice-frequencies.txt)",
+    "records": "production prismis.db on <host>, read 2026-12-11: visible leads fetched in the last 7 days, of which those leading a story with a member grouped since #124's deploy",
+    "count": 41,
+    "total": 957
+   }
+  }
+ ],
+ "stakes": [
+  "Each open story with interest answers and no file lead carries the rung the decided rule gives from its non-demoted members' tier matches, its source count, its sources' flags and the breakout bar, recomputed every cycle.",
+  "Every member of a laddered story carries the story's rung and that rung's priority: 1 high, 2 medium, 3 low, 4 NULL. A rung-4 story is not listed.",
+  "No path but the ladder writes priority on a stored non-file row: no evaluator runs, re-analysis keeps the stored priority, and analyze priority re-ranks.",
+  "A story with no non-demoted member is rung 4. When a story's first non-demoted copy joins it, that copy becomes its lead, and a removed lead hands over to the earliest non-demoted member.",
+  "rudy sets each source demoted, strong or unmarked from the CLI and the API, and both show each source's 90-day record of rung 1-2 stories led and the votes on them.",
+  "A pending row whose interest ask has not succeeded is re-asked each cycle and stays unplaced until an ask succeeds.",
+  "The daemon refuses to start without llm.compile_service.",
+  "The drift check judges the rung-4 share of new laddered stories, in both directions, against its own measure's history.",
+  "Rung-1 stories list by source count, then interests matched."
+ ]
+}

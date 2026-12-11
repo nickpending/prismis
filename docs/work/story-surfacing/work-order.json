@@ -1,0 +1,267 @@
+{
+ "workOrder": "story-surfacing",
+ "what": "Stamp surfaced_at on a story's lead when the ladder raises it into rungs 1-2, return a read lead to unread when its story rises a rung, and make every since-window reader and recency sort, in the daemon, CLI, web, TUI and menu bar, read surfaced_at before fetched_at or published_at.",
+ "why": "docs/work/story-surfacing/design.md: a story the ladder raises otherwise stays where its lead first arrived in every window and sort, and a lead rudy read stays read.",
+ "issues": [
+  125
+ ],
+ "criteria": [
+  {
+   "id": "C1",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story at rung 3 whose lead is read, with a member, and interest answers that now place it on rung 1",
+   "when": "rank_stories runs with now T",
+   "then": "the lead has surfaced_at T and read 0, every row has rung 1, and the member's surfaced_at is NULL",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises (sqlite3.OperationalError: no such column: surfaced_at).",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story at rung 2 whose lead is read and whose answers now place it on rung 1",
+   "when": "rank_stories runs with now T",
+   "then": "the lead has surfaced_at T and read 0",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story at rung 4 whose lead is read and whose answers now place it on rung 3",
+   "when": "rank_stories runs with now T",
+   "then": "the lead has read 0 and surfaced_at NULL",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story at rung 2 whose lead is read and has surfaced_at S, and a second source's row joining it so its source count grows while its rung stays 2",
+   "when": "rank_stories runs with now T",
+   "then": "the lead keeps read 1 and surfaced_at S",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story never ranked (rung NULL) whose lead is read and whose answers place it on rung 1",
+   "when": "rank_stories runs with now T",
+   "then": "the lead has rung 1, keeps read 1 and has surfaced_at NULL",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C6",
+   "unit": "daemon/src/prismis_daemon/ladder.py",
+   "given": "an open story at rung 1 whose lead is unread, and answers that now place it on rung 2",
+   "when": "rank_stories runs with now T",
+   "then": "the lead has rung 2, read 0 and surfaced_at NULL",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C7",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "a read story at rung 2 from three unflagged sources, fetched within the last day, and a Jev provider answering its High question 0.9",
+   "when": "analyze priority --since-days 1 --force runs",
+   "then": "the story's lead has rung 1, read 0 and a surfaced_at set during the run",
+   "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
+   "proof": [
+    "cli/tests/unit/test_analyze_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C8",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a lead fetched three days ago and surfaced one hour ago, and a lead fetched three days ago never surfaced",
+   "when": "GET /api/entries?since_hours=24 is called",
+   "then": "the response lists the surfaced lead and not the other",
+   "atBase": "At base the since window reads fetched_at alone: the test sees neither lead listed.",
+   "proof": [
+    "daemon/tests/integration/test_api_entries_invariants.py"
+   ]
+  },
+  {
+   "id": "C9",
+   "unit": "daemon/src/prismis_daemon/api_models.py",
+   "given": "a listed lead with surfaced_at set and one without",
+   "when": "GET /api/entries is called",
+   "then": "each item carries surfaced_at: the first as an RFC 3339 time equal to the stored instant, the second as null",
+   "atBase": "At base items carry no surfaced_at key: the test sees it absent.",
+   "proof": [
+    "daemon/tests/integration/test_api_entries_invariants.py"
+   ]
+  },
+  {
+   "id": "C10",
+   "unit": "daemon/src/prismis_daemon/reports.py",
+   "given": "a lead fetched three days ago and surfaced one hour ago, a lead fetched three days ago never surfaced, and a lead fetched one hour ago",
+   "when": "the daily report for the last 24 hours is generated",
+   "then": "the report holds the surfaced lead and the recently fetched lead, and not the old unsurfaced one",
+   "atBase": "At base get_content_since windows on fetched_at: the test sees the surfaced lead missing.",
+   "proof": [
+    "daemon/tests/unit/test_audio_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C11",
+   "unit": "daemon/src/prismis_daemon/reports.py",
+   "given": "two leads in the report's window with the same matched-interest count, one published yesterday and surfaced an hour ago, the other published two hours ago and never surfaced",
+   "when": "the daily report for the last 24 hours is generated",
+   "then": "the surfaced lead comes first among them",
+   "atBase": "At base the tiebreak reads published_at: the test sees the unsurfaced lead first.",
+   "proof": [
+    "daemon/tests/unit/test_audio_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C12",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a lead of kind 'paper' fetched three days ago and surfaced one hour ago, and no other lead of that kind",
+   "when": "GET /api/kinds?since_hours=24 is called",
+   "then": "the kinds listed include 'paper'",
+   "atBase": "At base the kind list windows on fetched_at: the test sees 'paper' absent.",
+   "proof": [
+    "daemon/tests/integration/test_api_kinds_integration.py"
+   ]
+  },
+  {
+   "id": "C13",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "three listed leads of one priority: A published five days ago and surfaced now, B published yesterday, C published two days ago, B and C never surfaced",
+   "when": "the list is read with sort 'date' and again with sort 'priority'",
+   "then": "both reads order them A, B, C",
+   "atBase": "At base the sorts read published_at: the test sees B, C, A.",
+   "proof": [
+    "daemon/tests/integration/test_storage_get_content_list_integration.py"
+   ]
+  },
+  {
+   "id": "C14",
+   "unit": "daemon/src/prismis_daemon/database.py",
+   "given": "a version-7 database holding content rows",
+   "when": "init_db opens it",
+   "then": "content has a surfaced_at column that is NULL on every existing row, and the schema version is 8",
+   "atBase": "At base no migration adds the column: the test sees it absent and the version 7.",
+   "proof": [
+    "daemon/tests/unit/test_drift_migration_unit.py"
+   ]
+  },
+  {
+   "id": "C15",
+   "unit": "tui/internal/db/queries.go",
+   "given": "a database holding a lead published five days ago and surfaced now, and a lead published yesterday never surfaced",
+   "when": "GetContentWithFilters reads them newest first, and again oldest first",
+   "then": "newest first lists the surfaced lead first, and oldest first lists it last",
+   "atBase": "At base the TUI orders by published_at: the test sees the surfaced lead last newest first.",
+   "proof": [
+    "tui/internal/db/queries_story_test.go"
+   ]
+  },
+  {
+   "id": "C16",
+   "unit": "tui/internal/db/queries.go",
+   "given": "a database whose content table has no surfaced_at column",
+   "when": "GetContentWithFilters reads it newest first",
+   "then": "it returns the listed leads ordered by published_at, newest first, with no error",
+   "atBase": "Base has no surfaced_at reference, so the read already succeeds in published_at order.",
+   "proof": [
+    "tui/internal/db/queries_story_test.go"
+   ],
+   "holds": true
+  },
+  {
+   "id": "C17",
+   "unit": "tui/internal/ui/model.go",
+   "given": "two remote items, one published five days ago with a surfaced time of now, one published yesterday with none",
+   "when": "sortItemsByDate sorts them newest first",
+   "then": "the surfaced item comes first",
+   "atBase": "At base sortItemsByDate reads Published alone: the test sees the surfaced item second.",
+   "proof": [
+    "tui/internal/ui/view_controls_test.go"
+   ]
+  },
+  {
+   "id": "C18",
+   "unit": "tui/internal/api/client.go",
+   "given": "a GET /api/entries body whose item carries surfaced_at",
+   "when": "the TUI's API client decodes it",
+   "then": "the item's surfaced time equals that instant",
+   "atBase": "At base the client decodes no surfaced_at: the test sees a zero time.",
+   "proof": [
+    "tui/internal/api/client_test.go"
+   ]
+  },
+  {
+   "id": "C19",
+   "unit": "macos/Sources/PrismisCore/Poller.swift",
+   "given": "a last-looked mark M, and a high unread row fetched before M but surfaced after M",
+   "when": "a poll runs",
+   "then": "the row is marked new, the new count includes it, and opening the panel stores its surfaced time as the mark",
+   "atBase": "At base the poller reads fetchedAt alone: the test sees the row not new and the mark unchanged.",
+   "proof": [
+    "macos/Tests/PrismisCoreTests/PollTests.swift"
+   ]
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C7",
+   "when": "after merge, on a migrated copy of <host>'s prismis.db with its config and the kind service's key, analyze priority --since-days 2 --dry-run states the estimate and then analyze priority --since-days 2 --force runs, and the copy is read before and after",
+   "then": "every lead whose rung fell into 1-2 from a higher-numbered rung carries a surfaced_at from the run and is unread, every lead whose rung rose or held carries none, and the count of surfaced leads equals the count of such rises",
+   "by": "driver"
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A story that rises from rung 4 to rung 3 returns to unread but is not surfaced, so it lists unread at the time its lead first arrived rather than as new.",
+   "frequency": {
+    "kind": "measured",
+    "command": "analyze priority --since-days 2 --force on a migrated copy of <host>'s prismis.db (docs/work/story-ladder/evidence/c18-walk.md, Re-score Complete)",
+    "records": "rows whose priority the re-rank changed over two days of <host>'s data, 2026-12-11",
+    "count": 10,
+    "total": 117
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Stories ranked for the first time, including every story the ladder ranks on its first cycle after deploy, are not surfaced and keep their read state, since a first rung is no rise.",
+   "frequency": {
+    "kind": "measured",
+    "command": "c18_dist.py over the re-ranked copy of <host>'s prismis.db (docs/work/story-ladder/evidence/c18-walk.md)",
+    "records": "stories with a member fetched in the last two days on <host>, 2026-12-11",
+    "count": 257,
+    "total": 264
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A composite rewrite does not stamp surfaced_at until #126 adds that writer.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "No composite writer exists before #126, so no rewrite happens that could go unstamped."
+   }
+  }
+ ],
+ "stakes": [
+  "When a story rises into rung 1 or 2 from a higher-numbered rung, in the cycle or in analyze priority, its lead's surfaced_at is the time of that ladder pass; no other change sets it, and a story first ranked has none.",
+  "When a story rises a rung, its lead is unread; a story whose rung holds keeps its lead's read state and surfaced_at, however many sources join it.",
+  "The daily report and its audio, the web page, the CLI report, the kind list and the menu bar's new count window a surfaced story by its surfaced_at and every other story by its fetched_at.",
+  "The daemon's list sorts, the daily report's order and the TUI's sorts, local and remote, place a surfaced story by its surfaced_at and every other story by its published_at.",
+  "The API serves surfaced_at on every listed item, and the menu bar's last-looked mark and new test read the same time the daemon's window reads."
+ ]
+}

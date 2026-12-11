@@ -1,0 +1,28 @@
+Sweep at main 6c019e1, after #128 (context-interest-questions), #125 (story-ladder) and story-surfacing merged.
+$ grep -rn "complete(\|call_llm_with_circuit_breaker(" --include=*.py daemon/src cli/src
+daemon/src/prismis_daemon/llm_call.py:4:circuit-breaker check, the complete() call, token/cost extraction, and the obs_log
+daemon/src/prismis_daemon/llm_call.py:82:def call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/llm_call.py:100:        effort: complete()'s effort, sent to an anthropic-adapter service
+daemon/src/prismis_daemon/llm_call.py:101:        max_tokens: complete()'s max_tokens; None leaves it to the service
+daemon/src/prismis_daemon/llm_call.py:104:        The CompleteResult from llm_client.complete() on success.
+daemon/src/prismis_daemon/llm_call.py:112:        Exception: whatever complete() itself raised, re-raised after being recorded
+daemon/src/prismis_daemon/llm_call.py:130:        result = complete(
+daemon/src/prismis_daemon/llm_call.py:146:        # services, which return no cost (see llm_client.py's complete()).
+daemon/src/prismis_daemon/context_analyzer.py:212:            result = call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/kind_classifier.py:7:that endpoint directly (submit_decision) instead of through llm_client.complete(),
+daemon/src/prismis_daemon/kind_classifier.py:15:like llm_client.complete() raises on provider failure, so callers can tell "the call
+daemon/src/prismis_daemon/interest.py:323:    result = call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/llm_client.py:1:"""Direct LLM client: complete(), health_check(), config.toml service resolution.
+daemon/src/prismis_daemon/llm_client.py:7:environment-variable key read, complete(), health_check() and a JSON extractor. No other
+daemon/src/prismis_daemon/llm_client.py:188:    Sync, not AsyncOpenAI: api.py's FastAPI handlers call complete() synchronously from
+daemon/src/prismis_daemon/llm_client.py:338:def complete(
+daemon/src/prismis_daemon/llm_client.py:372:            "Model name required: pass model= in complete() or set model in [services.<name>] of config.toml"
+daemon/src/prismis_daemon/summarizer.py:167:            result = call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/audio.py:106:            result = complete(
+daemon/src/prismis_daemon/deep_extractor.py:108:            # llm_client.complete() has no such parameter at all (D-TEMP) -- nothing to
+daemon/src/prismis_daemon/deep_extractor.py:110:            result = complete(
+
+$ git log --oneline -1 --diff-filter=D -- daemon/src/prismis_daemon/evaluator.py
+1838088 story-ladder: build job 1 — 97 files
+
+Count: 5 call purposes reach llm_client.complete() at this commit: summarize (summarizer.py), context_analysis (context_analyzer.py) and interest_compile (interest.py compile_questions), all three through llm_call.call_llm_with_circuit_breaker; deep_extract (deep_extractor.py) and the audio script (audio.py), each calling complete() directly. evaluate no longer exists: evaluator.py was deleted by the commit above. Only interest_compile passes max_tokens and reads finish_reason.

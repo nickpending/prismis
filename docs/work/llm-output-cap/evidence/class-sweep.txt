@@ -1,0 +1,18 @@
+$ grep -rn "complete(\|call_llm_with_circuit_breaker(" --include=*.py daemon/src cli/src | grep -v "def \|#\|\"\"\"\|^.*:[0-9]*:    [A-Za-z].*complete()"
+daemon/src/prismis_daemon/context_analyzer.py:212:            result = call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/llm_call.py:119:        result = complete(
+daemon/src/prismis_daemon/audio.py:106:            result = complete(
+daemon/src/prismis_daemon/deep_extractor.py:108:            # llm_client.complete() has no such parameter at all (D-TEMP) -- nothing to
+daemon/src/prismis_daemon/deep_extractor.py:110:            result = complete(
+daemon/src/prismis_daemon/summarizer.py:167:            result = call_llm_with_circuit_breaker(
+daemon/src/prismis_daemon/evaluator.py:157:            result = call_llm_with_circuit_breaker(
+
+$ grep -rn "max_tokens\|finish_reason" --include=*.py daemon/src cli/src
+daemon/src/prismis_daemon/llm_client.py:62:    finish_reason, duration_ms, cost); callers were built against that shape and this
+daemon/src/prismis_daemon/llm_client.py:70:    finish_reason: str  # "stop" | "max_tokens"
+daemon/src/prismis_daemon/llm_client.py:225:    max_tokens: int | None = None,
+daemon/src/prismis_daemon/llm_client.py:287:        max_tokens=max_tokens if max_tokens is not None else omit,
+daemon/src/prismis_daemon/llm_client.py:295:    finish_reason = "max_tokens" if choice.finish_reason == "length" else "stop"
+daemon/src/prismis_daemon/llm_client.py:312:        finish_reason=finish_reason,
+
+Count: 5 call purposes reach llm_client.complete(): summarize (summarizer.py), evaluate (evaluator.py) and context_analysis (context_analyzer.py), all three through llm_call.call_llm_with_circuit_breaker, which calls complete() once; deep_extract (deep_extractor.py) and the audio script (audio.py), each calling complete() directly. That is 3 direct complete() calls serving 5 purposes. None passes max_tokens and none reads finish_reason. kind_classifier.submit_decision posts to the decisions endpoint, not complete(), and gets per-question answers rather than generated text, so it is outside the class.

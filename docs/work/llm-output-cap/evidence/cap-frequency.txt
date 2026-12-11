@@ -1,0 +1,21 @@
+How often each cap would have cut a production reply.
+
+Command (run on <host>, read-only, 2026-12-11), over ~/.local/share/prismis/observability/*_events.jsonl
+(files 2026-11-09 through 2026-12-11): for every llm.call event with status "success", count the calls per
+action and those whose tokens.completion (reasoning included) exceeds the action's cap
+(summarize 6000, deep_extract 2000, context_analysis 3000, interest_compile 16000, audio_script 4000).
+
+summarize calls 5097 over_cap 0 max 4561
+deep_extract calls 1531 over_cap 2 max 65536
+context_analysis calls 1 over_cap 0 max 1178
+interest_compile calls 1 over_cap 0 max 4955
+audio_script calls 0 over_cap 0 max 0
+
+Total across capped actions: 6630 calls, 2 over a cap (the two 65,536-token deep-extract runaways #129 names).
+
+Malformed deep extractions in the daemon's journal on <host>, same window (2026-11-09 onward), read-only:
+journalctl --user --since 2026-11-09 -o short-iso | grep "Failed to parse deep extraction JSON\|Missing .synthesis. in deep extraction"
+2026-11-24T00:09:29+00:00 Failed to parse deep extraction JSON. First 200 chars: '{\n  "synthesis": "**Counterintuitive:
+2026-12-07T02:13:16+00:00 Failed to parse deep extraction JSON. First 200 chars: '{\n  "synthesis": "**Counterintuitive:
+Count: 2, at the two runaways' times: both cut replies were parsed, failed, and dropped as None with no
+recorded failure. No deep reply that ended normally failed to parse in the window (0 of 1531).

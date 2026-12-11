@@ -1,0 +1,15 @@
+Recorded LLM requests on main 6c019e1 (daemon/tests/fixtures/llm_recordings), purpose read from the system prompt, visible reply size in chars:
+audio              3237 chars  test_audio_api_integration/test_a_hung_tts_run_fails_the_briefing_at_the_timeout.json#0
+audio              3151 chars  test_audio_api_integration/test_audio_generates_with_high_priority.json#0
+summarize          3160 chars  test_content_aware_summarization_integration/test_all_modes_return_same_json_structure.json#0
+summarize          5909 chars  test_content_aware_summarization_integration/test_all_modes_return_same_json_structure.json#1
+summarize          6322 chars  test_content_aware_summarization_integration/test_all_modes_return_same_json_structure.json#2
+summarize          2909 chars  test_content_aware_summarization_integration/test_content_aware_mode_selection_with_real_api.json#0
+summarize          3457 chars  test_content_aware_summarization_integration/test_content_aware_mode_selection_with_real_api.json#1
+summarize          4326 chars  test_content_aware_summarization_integration/test_content_aware_mode_selection_with_real_api.json#2
+context_analysis   1738 chars  test_context_api/test_context_api_malformed_context_md.json#0
+context_analysis   1514 chars  test_context_api/test_context_api_real_llm_with_existing_topics.json#0
+context_analysis   2371 chars  test_context_api/test_context_api_suggestion_quality.json#0
+summarize          5360 chars  test_daemon_integration/test_daemon_orchestration_with_test_database.json#0
+summarize          6995 chars  test_summarizer_evaluator_integration/test_summarizer_with_real_llm_extracts_all_fields.json#0
+Count: 13 recorded requests; none carries max_tokens or max_completion_tokens.

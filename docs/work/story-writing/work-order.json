@@ -1,0 +1,544 @@
+{
+ "workOrder": "story-writing",
+ "what": "#126: write only rung 1-2 stories. Haiku condenses each member, and Sonnet writes one grounded composite into the lead's summary. A Jev adds-facts gate controls rewrites, a name check runs on every output, and each call is capped. Withheld members are excluded. The per-item summary (except youtube) and the deep pass retire with their config, and the extract endpoint serves composites.",
+ "why": "docs/work/story-writing/design.md: most writing is spent on items rudy never sees, and a grouped story still reads as several copies; a composite gives one read per story and spends the plan's Claude credit.",
+ "issues": [
+  126
+ ],
+ "criteria": [
+  {
+   "id": "C1",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a readable rss item and a provider that records every call",
+   "when": "analyze_and_store_item runs",
+   "then": "no light-summary call and no deep-extraction call is made, and the stored row's summary is NULL",
+   "atBase": "At base every item is summarized: the provider records a summarize call and the row's summary is the light summary.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a readable youtube item and a provider that records every call",
+   "when": "analyze_and_store_item runs",
+   "then": "one light-summary call is made and the stored row's summary is its summary",
+   "atBase": "Base summarizes every item, youtube included, so this already holds.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+   ],
+   "holds": true
+  },
+  {
+   "id": "C3",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a readable rss item whose Jev interest batch answers the substantive question 0.2",
+   "when": "analyze_and_store_item runs",
+   "then": "the stored analysis.title_only_reason is model:not_substantive",
+   "atBase": "At base the verdict is the light summarizer's, which the recorded summary marks substantive, so title_only_reason is absent.",
+   "proof": [
+    "daemon/tests/unit/test_title_only_unit.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a readable rss item with 3,000 characters of content",
+   "when": "analyze_and_store_item runs",
+   "then": "the kind question's state carries the title, source, an empty summary and reading_summary, and the content's first 1,000 characters",
+   "atBase": "At base the kind state carries the item's light summary and reading summary.",
+   "proof": [
+    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "an open story on rung 2 led by one of its three members from three sources, with no composite, and providers answering condense and composite",
+   "when": "write_stories runs",
+   "then": "each member's analysis.extract holds the condensed claims, the lead's summary is the composite headline, a blank line and its prose, and analysis.composite lists the three member ids",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C6",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a cycle whose fetched items form one story the ladder places on rung 2, with providers answering condense and composite",
+   "when": "run_once runs",
+   "then": "after the cycle the story's lead carries analysis.composite and the cycle's stats count one story written",
+   "atBase": "At base no cycle writes a story: the lead's summary is its own light summary and analysis has no composite.",
+   "proof": [
+    "daemon/tests/integration/test_daemon_integration.py"
+   ]
+  },
+  {
+   "id": "C7",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story with three members, one of whose analysis.injection is flagged",
+   "when": "write_stories runs",
+   "then": "no condense request and no composite request carries any text of the flagged member, and analysis.composite.members omits it",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C8",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a composite reply holding a quote no source contains, a URL no member's text contains, a member's own item URL and a tool no member names, beside one grounded quote and URL",
+   "when": "write_stories runs",
+   "then": "analysis.composite keeps the grounded quote and URL and none of the four others",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C9",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a condense reply holding a quote, a URL and a tool absent from that member's title, text, source name and item URL, beside grounded ones",
+   "when": "write_stories runs",
+   "then": "the member's analysis.extract keeps only the grounded quote, URL and tool",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C10",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a composite reply whose prose names Kevin Morrison, who appears in no member's text or URL, followed by a reply without him",
+   "when": "write_stories runs",
+   "then": "a second composite request is sent listing Kevin Morrison as rejected, and the lead's summary is the second reply's",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C11",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "composite replies that both name Kevin Morrison, absent from every member's text and URL, in one sentence among others",
+   "when": "write_stories runs",
+   "then": "the lead's summary has no sentence containing Kevin Morrison and keeps every other sentence",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C12",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a composite reply naming Kim Walker, whose name appears only in a member's item URL as kim-walker",
+   "when": "write_stories runs",
+   "then": "one composite request is sent and the summary keeps the sentence naming Kim Walker",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C13",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a written rung-2 story whose lead is read, a newcomer member not in analysis.composite.members, and Jev answering adds_facts 0.9",
+   "when": "write_stories runs with now T",
+   "then": "the newcomer has an extract, the composite is rewritten with the newcomer among its members, the lead's surfaced_at is T and its read is still 1",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C14",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a written rung-2 story with a newcomer member and Jev answering adds_facts 0.3",
+   "when": "write_stories runs twice",
+   "then": "no condense or composite request is sent, the lead's summary is unchanged, and the second pass asks no adds_facts question",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C15",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story with no composite and a composite provider that raises on its first call and answers on its second",
+   "when": "write_stories runs twice",
+   "then": "after the first pass the lead has no composite and the pass reports one failed write; after the second the lead has a composite",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C16",
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "an anthropic service",
+   "when": "complete runs with thinking disabled, a JSON schema and max_tokens 8000",
+   "then": "the Messages request carries thinking type disabled, output_config.format json_schema with that schema, and max_tokens 8000",
+   "atBase": "At base complete has no thinking or schema argument: the call raises TypeError.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ]
+  },
+  {
+   "id": "C17",
+   "unit": "daemon/src/prismis_daemon/llm_client.py",
+   "given": "an anthropic service",
+   "when": "complete runs with no thinking argument",
+   "then": "the Messages request carries thinking type adaptive",
+   "atBase": "Base always sends adaptive thinking, so this already holds.",
+   "proof": [
+    "daemon/tests/unit/test_llm_client_unit.py"
+   ],
+   "holds": true
+  },
+  {
+   "id": "C18",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story with one member and recorded condense and composite providers",
+   "when": "write_stories runs",
+   "then": "the condense request carries max_tokens 8000, thinking disabled, effort low and a JSON-schema format, and the composite request max_tokens 4000, thinking between_tools, effort low and a JSON-schema format",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C19",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story with one member and providers returning token usage for claude-haiku-5-5 and claude-sonnet-5-5",
+   "when": "write_stories runs",
+   "then": "the observability log holds one llm.call event for the condense call and one for the composite call, each with the cost the price table gives",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C20",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story with one member and condense and composite system prompts",
+   "when": "write_stories runs",
+   "then": "the condense request's system prompt tells the model to keep every exact number and everything a source says was not claimed, and to name who asserts each claim",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C21",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a written lead with summary S and analysis.composite, and a member with analysis.extract",
+   "when": "create_or_update_content updates both rows with a new analysis and a NULL summary",
+   "then": "the lead still has summary S and its composite, and the member still has its extract",
+   "atBase": "At base the update rewrites summary and every analysis key but story: the lead's summary is NULL and its composite gone.",
+   "proof": [
+    "daemon/tests/integration/test_storage.py"
+   ]
+  },
+  {
+   "id": "C22",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a written file-source lead whose file content changed",
+   "when": "create_or_update_content updates it",
+   "then": "the row's summary is NULL and it has no analysis.composite or analysis.extract",
+   "atBase": "At base the update stores the new item's summary, so the row's summary is not NULL.",
+   "proof": [
+    "daemon/tests/integration/test_storage.py"
+   ]
+  },
+  {
+   "id": "C23",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a file-source lead with neither a composite nor a summary, and a file-source lead with a summary and no composite",
+   "when": "write_stories runs",
+   "then": "the first gets a composite and the second is left as it was, with no request sent for it",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C24",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "an unarchived row with an empty summary and no kind_confidence",
+   "when": "get_content_needing_kind runs",
+   "then": "the row is returned",
+   "atBase": "At base the selector requires a non-empty summary and the row is not returned.",
+   "proof": [
+    "daemon/tests/unit/test_storage_kind_selection_unit.py"
+   ]
+  },
+  {
+   "id": "C25",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "a non-youtube row whose analysis is NULL and a row with analysis but no summary, and a provider recording every call",
+   "when": "analyze repair runs",
+   "then": "no light-summary call is made, the first row gains interest answers, and the second row is not selected",
+   "atBase": "At base repair selects rows with no summary and summarizes each: the provider records summarize calls.",
+   "proof": [
+    "cli/tests/unit/test_analyze_repair_bound_unit.py"
+   ]
+  },
+  {
+   "id": "C26",
+   "unit": "daemon/src/prismis_daemon/config.py",
+   "given": "a config.toml whose [llm] table names no condense_service",
+   "when": "the config loads",
+   "then": "ConfigError is raised naming llm.condense_service",
+   "atBase": "At base no condense_service is read and the config loads.",
+   "proof": [
+    "daemon/tests/unit/test_config_unit.py"
+   ]
+  },
+  {
+   "id": "C27",
+   "unit": "daemon/src/prismis_daemon/config.py",
+   "given": "a config.toml naming condense_service, composite_service, deep_service and auto_extract",
+   "when": "the config loads",
+   "then": "it loads, and one warning names deep_service and one names auto_extract as retired",
+   "atBase": "At base deep_service and auto_extract are read as live settings and no warning is given.",
+   "proof": [
+    "daemon/tests/unit/test_config_unit.py"
+   ]
+  },
+  {
+   "id": "C28",
+   "unit": "daemon/src/prismis_daemon/llm_validator.py",
+   "given": "a config whose condense service is unreachable and whose composite service is reachable",
+   "when": "the startup LLM validation runs",
+   "then": "it reports the condense service unreachable by name, and reports no deep service",
+   "atBase": "At base the validation checks the light and deep services and names no condense service.",
+   "proof": [
+    "daemon/tests/unit/test_llm_startup_validation_unit.py"
+   ]
+  },
+  {
+   "id": "C29",
+   "unit": "daemon/src/prismis_daemon/verify_chain.py",
+   "given": "a local chain with providers answering condense and composite",
+   "when": "verify --chain --full runs",
+   "then": "the report's write link passes and the probe row carries a composite",
+   "atBase": "At base --full runs the deep link: the report names deep extraction and no write link.",
+   "proof": [
+    "daemon/tests/integration/test_verify_chain_local_end_to_end.py"
+   ]
+  },
+  {
+   "id": "C30",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a lead with analysis.composite",
+   "when": "POST /api/entries/{id}/extract runs",
+   "then": "the response's data.composite is the stored composite and no provider call is made",
+   "atBase": "At base the endpoint reads only deep_extraction: with none it calls the deep extractor or answers 503.",
+   "proof": [
+    "daemon/tests/integration/test_deep_extractor_api_integration.py"
+   ]
+  },
+  {
+   "id": "C31",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "an unwritten row with no deep_extraction and providers answering condense and composite",
+   "when": "POST /api/entries/{id}/extract runs",
+   "then": "the row's summary and analysis.composite are written as a story of one and the response's data.composite is that composite",
+   "atBase": "At base the endpoint runs the deep extractor and stores analysis.deep_extraction.",
+   "proof": [
+    "daemon/tests/integration/test_deep_extractor_api_integration.py"
+   ]
+  },
+  {
+   "id": "C32",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a row with analysis.deep_extraction and no composite",
+   "when": "POST /api/entries/{id}/extract runs",
+   "then": "the response's data.deep_extraction is the stored one and no provider call is made",
+   "atBase": "Base returns a stored deep_extraction without a call, so this already holds.",
+   "proof": [
+    "daemon/tests/integration/test_deep_extractor_api_integration.py"
+   ],
+   "holds": true
+  },
+  {
+   "id": "C33",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a lead with analysis.composite and a row without one",
+   "when": "GET /api/entries lists them",
+   "then": "the first item carries has_composite true and the second has_composite false",
+   "atBase": "At base list items carry no has_composite key.",
+   "proof": [
+    "daemon/tests/integration/test_api_entries_view_list_integration.py"
+   ]
+  },
+  {
+   "id": "C34",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "a read story at rung 3 from three unflagged sources and a Jev provider now answering its High question 0.9, with providers answering condense and composite",
+   "when": "analyze priority --since-days 1 --force runs",
+   "then": "the story's lead has rung 1 and analysis.composite",
+   "atBase": "At base analyze priority writes no composite: the lead has rung 1 and no analysis.composite.",
+   "proof": [
+    "cli/tests/unit/test_analyze_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C35",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "two stories in the window and an observability log with no story.write event",
+   "when": "analyze priority --since-days 1 --dry-run runs",
+   "then": "it prints an upper bound for writes, or says the writes are unpriced, beside the re-ask estimate, and makes no provider call",
+   "atBase": "At base the dry run states only the re-ask estimate and says nothing of writes.",
+   "proof": [
+    "cli/tests/unit/test_analyze_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C36",
+   "unit": "cli/src/cli/extract.py",
+   "given": "a list holding one item with has_composite true and one with neither flag",
+   "when": "prismis-cli extract runs",
+   "then": "it calls the extract endpoint for the second item only",
+   "atBase": "At base the command skips only has_deep_extraction items and calls the endpoint for both.",
+   "proof": [
+    "cli/tests/unit/test_extract_command_unit.py"
+   ]
+  },
+  {
+   "id": "C37",
+   "unit": "tui/internal/ui/reader.go",
+   "given": "an item with content C, summary S and analysis.composite holding quote Q and URL U",
+   "when": "the reader renders it",
+   "then": "the shown text is S followed by Q and U, and C is not shown",
+   "atBase": "At base the reader shows the content C because the item has no reading_summary.",
+   "proof": [
+    "tui/internal/ui/reader_test.go"
+   ]
+  },
+  {
+   "id": "C38",
+   "unit": "tui/internal/ui/model.go",
+   "given": "an extract response whose data holds composite with headline H",
+   "when": "the TUI's extract result is handled",
+   "then": "the item's analysis carries that composite and the status reports it ready",
+   "atBase": "At base the handler reads only data.deep_extraction and stores nothing.",
+   "proof": [
+    "tui/internal/ui/model_test.go"
+   ]
+  },
+  {
+   "id": "C39",
+   "unit": "daemon/src/prismis_daemon/static/index.html",
+   "given": "an entry with summary S and analysis.composite holding a quote and a URL",
+   "when": "the web detail panel opens it",
+   "then": "the panel renders S, the quote and the URL",
+   "atBase": "At base the panel renders only analysis.deep_extraction and shows no composite.",
+   "proof": [
+    "daemon/tests/integration/test_web_browser_integration.py"
+   ]
+  },
+  {
+   "id": "C40",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a rung-2 story and a kind provider recording its input",
+   "when": "write_stories writes it",
+   "then": "the lead's kind is re-classified with the composite as its summary input",
+   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C13",
+   "when": "after merge, on a copy of <host>'s prismis.db, adds_facts is asked of each NSA story member fetched after Dec 5 (docs/work/story-writing/evidence/nsa-story.json) against the exploration's Dec 5 composite stored there",
+   "then": "every answer is recorded, and every such member whose own text carries a development the exploration names (Reuters' restriction plans, the NYT pause request, UK NCSC's 2031 timeline, FT's RSA-2048 not compromised, Cloudflare moving to 2027) is answered yes at 0.7 or above",
+   "by": "driver"
+  },
+  {
+   "criterion": "C20",
+   "when": "after merge, on a copy of <host>'s prismis.db, the NSA story's members are condensed through the real condense service",
+   "then": "the extract of the member whose text says Google's post never says P-256 is broken carries that statement, and every number in each extract's claims appears in that member's text",
+   "by": "driver"
+  },
+  {
+   "criterion": "C34",
+   "when": "after merge, on a migrated copy of <host>'s prismis.db with its config and keys, analyze priority --since-days 1 --dry-run states its estimate and then --force runs",
+   "then": "every lead the re-rank leaves on rung 1-2 has a composite, every composite's quotes are verbatim in their sources and every multi-word name it carries is in a member's text or URL, and the run's write cost in the observability log is within the dry run's bound",
+   "by": "driver"
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A visible rung-3 lead has no summary and is listed by its title alone, and its reader shows the raw article.",
+   "frequency": {
+    "kind": "measured",
+    "command": "c18_dist.py over the re-ranked copy of <host>'s prismis.db (docs/work/story-ladder/evidence/c18-walk.md)",
+    "records": "stories with a member fetched in the last two days on <host>, 2026-12-11",
+    "count": 25,
+    "total": 264
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Kind on title plus opening text is 84% accurate where #77 measured 89% with summaries, though no worse than the 82% production's stored kinds score on the same items.",
+   "frequency": {
+    "kind": "measured",
+    "command": "kind_remeasure.py over gh #77's labels on <host>'s live prismis.db, read-only (docs/work/story-writing/evidence/kind-remeasure.txt)",
+    "records": "hand-labelled items assigned a kind at 0.7 or above with no summary",
+    "count": 11,
+    "total": 67
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A sentence whose personal name stays unsupported after one retry is removed from the composite or extract with whatever else it said.",
+   "frequency": {
+    "kind": "measured",
+    "command": "the two-stage experiment's saved name checks (docs/work/story-writing/evidence/experiment-costs.txt)",
+    "records": "Haiku extracts whose ungrounded-name check stripped a name, before any retry",
+    "count": 14,
+    "total": 53
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "An older TUI's extract on an unwritten row gets a composite it does not read and shows no synthesis.",
+   "frequency": {
+    "kind": "measured",
+    "command": "grep -h \"/extract\" over <host>'s observability logs 2026-11-09 to 2026-12-11 (docs/work/story-writing/evidence/experiment-costs.txt)",
+    "records": "api.request events",
+    "count": 0,
+    "total": 632
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "analyze priority's writes are unpriced in its dry run until the observability log holds story.write costs.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "The daemon's first cycle after deploy writes the open rung 1-2 stories and logs their cost, so only a dry run made between deploy and that cycle finds the log empty."
+   }
+  }
+ ],
+ "stakes": [
+  "A non-youtube item ingested, refetched or repaired makes no light-summary or deep-extraction call; a youtube item is summarized as today.",
+  "At the end of each cycle, every unarchived lead on rung 1-2 with no composite, and every file-source lead with neither a composite nor a summary, gets one: each member's extract condensed by the condense service, then one composite call over every unwithheld member's extract.",
+  "A member that publisher's is_withheld withholds contributes no text to any condense or composite call.",
+  "A composite's every quote is verbatim in the source it cites, every URL is in a member's text and is no member's own URL, every tool is named in a member's text, and every capitalised multi-word name appears in the member text or URLs; an extract's quotes, URLs, tools and names are held to its own member's text the same way.",
+  "A name the check rejects is sent back once in a retried call; a name still unsupported after the retry removes the sentence carrying it.",
+  "A newcomer joining a written story is asked adds_facts once; a yes at 0.7 or above rewrites the composite over every member and stamps the lead's surfaced_at without changing read, and a no leaves the composite unchanged.",
+  "Every condense call sends max_tokens 8,000 with thinking disabled and effort low, every composite call max_tokens 4,000 with thinking between_tools and effort low, each with a JSON-schema output, and each call's cost reaches the spend meter.",
+  "A failed condense or composite call leaves the story unwritten or unchanged, is reported in the cycle's stats and the story.write event, and is retried by the next pass.",
+  "A refetch or re-analysis of a written lead keeps its summary, its composite and every member's extract, except a changed file-source row, which is written anew by the next pass.",
+  "An item's title-only verdict reads Jev's substantive answer, and its kind is classified from title, source and opening text (youtube: its summary too); a written lead's kind is re-classified from its composite.",
+  "The daemon refuses a config missing llm.condense_service or llm.composite_service, and warns once at startup for each of llm.deep_service, auto_extract and deep_extract_exclude it still names.",
+  "POST /api/entries/{id}/extract returns data.composite for a lead with one, an existing deep_extraction for a row that has only that, and otherwise writes the row as a story of one and returns its composite.",
+  "analyze priority writes the composites its re-rank makes due, and its dry run states an upper bound on their cost or says they are unpriced.",
+  "analyze priority, kind and injection select rows whether or not they carry a summary.",
+  "The TUI reader and the web detail panel show a written lead's composite and its quotes and links; a row with only a deep extraction renders as today."
+ ]
+}

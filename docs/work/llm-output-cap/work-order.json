@@ -1,7 +1,7 @@
 {
  "workOrder": "llm-output-cap",
  "what": "Make the output cap a required argument of llm_client.complete() that every call purpose passes as its own constant, and raise a reply cut at that cap as a typed ReplyCut that each caller stores as its failure and the observability log records as status 'cut'.",
- "why": "Two deep extractions ran to 65,536 output tokens and were then dropped as unparseable with no record, and no call is bounded at all. Caps, from the production observability log 2026-11-09 to 2026-12-11 unless marked: summarize 6,000 (largest legitimate reply 4,561 over 4,999 calls, about 1.3x); deep_extract 2,000 (largest legitimate 1,506 over 1,518 calls, the two 65,536 runaways excluded); context_analysis 3,000, audio script 4,000 and interest compile 16,000 (thinking included) are provisional, set without log evidence at about 2.5-3x the largest observed or experimental output, to be re-derived from the production log once each action has 50 or more calls (#129 comment 7635880807). The decided evaluate cap (300) has no call site: story-ladder 1838088 deleted evaluator.py (docs/work/llm-output-cap/shape/class-sweep-main.txt). Design: docs/work/llm-output-cap/design.md.",
+ "why": "Two deep extractions ran to 65,536 output tokens and were then dropped as unparseable with no record, and no call is bounded at all. Caps, from the production observability log 2026-11-09 to 2026-12-11 unless marked: summarize 6,000 (largest legitimate reply 4,561 over 4,999 calls, about 1.3x); deep_extract 2,000 (largest legitimate 1,506 over 1,518 calls, the two 65,536 runaways excluded); context_analysis 3,000, audio script 4,000 and interest compile 16,000 (thinking included) are provisional, set without log evidence at about 2.5-3x the largest observed or experimental output, to be re-derived from the production log once each action has 50 or more calls (#129 comment 7635880807). The decided evaluate cap (300) has no call site: story-ladder 1838088 deleted evaluator.py (docs/work/llm-output-cap/evidence/class-sweep-main.txt). Design: docs/work/llm-output-cap/design.md.",
  "issues": [
   129
  ],
@@ -179,7 +179,7 @@
    "summary": "The 13 recorded fixture requests are edited to carry the cap rather than re-recorded, so their replies were produced by an uncapped call.",
    "frequency": {
     "kind": "not-a-case",
-    "reason": "Test fixtures only: no production call reads them, and each recorded visible reply is far under its purpose's cap (docs/work/llm-output-cap/shape/recordings-sweep.txt), so a capped call would have ended the same way."
+    "reason": "Test fixtures only: no production call reads them, and each recorded visible reply is far under its purpose's cap (docs/work/llm-output-cap/evidence/recordings-sweep.txt), so a capped call would have ended the same way."
    }
   },
   {

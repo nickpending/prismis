@@ -1,0 +1,235 @@
+"""Shared data, grounding and the proper-noun name check for the two-stage composite experiment.
+
+Item text is the live prismis.db content pulled read-only from <host> (live_items.json, identical
+to the Sonnet run's db_items.json for all 57 items). Story membership, source names and dates come
+from the earlier runs' files, read in place."""
+import json, os, re, time, tomllib
+import anthropic
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+W = "<scratch>/s/694734116038/scratchpad/composite-sonnet/work"
+C = json.load(open(f"{W}/candidate_pairs.json"))["items"]
+H = json.load(open(f"{W}/haiku_results.json"))
+SONNET = json.load(open(f"{W}/model_results.json"))
+LIVE = {r["id"]: r for r in json.load(open(f"{HERE}/live_items.json"))}
+STORIES = {k: H[k]["members"] for k in ("chrome", "poincare", "nsa")}
+
+KEY = tomllib.load(open(os.path.expanduser("~/.config/apiconf/config.toml"), "rb"))["keys"]["sable-anthropic"]["value"]
+client = anthropic.Anthropic(api_key=KEY)
+PRICE = {"claude-haiku-5-5": (0.10 / 1e6, 0.50 / 1e6), "claude-sonnet-5-5": (2.00 / 1e6, 10.00 / 1e6)}
+
+MAX_CONTENT_BYTES = 350_000  # prismis's bound (bound_content in daemon/src/prismis_daemon/llm_call.py)
+
+
+def bound_content(content):
+    """The same rule as prismis's bound_content: keep the leading bytes, say the text was cut."""
+    enc = content.encode(errors="replace")
+    if len(enc) <= MAX_CONTENT_BYTES:
+        return content
+    kept = enc[:MAX_CONTENT_BYTES].decode(errors="ignore")
+    return kept + (f"\n\n[The article text above was cut: it shows the first {len(kept.encode()):,} of "
+                   f"{len(enc):,} UTF-8 bytes. Treat it as the opening part of a longer article.]")
+
+
+def text(x): return LIVE[x]["content"] or ""
+def ws(s): return re.sub(r"\s+", " ", s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')).strip()
+def squash(s): return re.sub(r"[^a-z0-9]", "", s.lower())
+def norm(s): return " " + re.sub(r"[^a-z0-9]+", " ", s.lower()).strip() + " "
+
+
+def norm_url(u):
+    """Lower-case, drop scheme, www/old, fragment and trailing slash. The query is kept: the earlier
+    runs dropped it, which made every youtube.com/watch?v=... the same URL."""
+    u = (u or "").strip().lower().split("#")[0].rstrip("/")
+    return re.sub(r"^https?://(www\.|old\.)?", "", u)
+
+
+def urls_of(x):
+    us = {norm_url(LIVE[x]["url"])}
+    m = re.match(r"Link: (\S+)", text(x))
+    if m: us.add(norm_url(m.group(1)))
+    return us
+
+
+def shingles(x, k=8):
+    w = re.findall(r"[a-z0-9]+", text(x).lower())
+    return {" ".join(w[i:i + k]) for i in range(max(0, len(w) - k + 1))}
+
+
+def dedupe(members):
+    """Same-URL copies are extracted once: a member is a copy when it shares a URL (its own or its
+    Link: line) with a kept member AND at least 95% of its 8-word shingles are in the kept one, so a
+    copy adds almost nothing. Same URL with different text (two threads discussing one article) is
+    extracted twice: at the earlier runs' 0.5 threshold a copy could carry 30-40% text of its own.
+    Longest first, so the kept copy is the fullest."""
+    kept, copies = [], {}
+    sh = {x: shingles(x) for x in members}
+    for x in sorted(members, key=lambda x: -len(text(x))):
+        hit = next((k for k in kept if urls_of(x) & urls_of(k)
+                    and len(sh[x] & sh[k]) / max(1, len(sh[x])) >= 0.95), None)
+        if hit: copies.setdefault(hit, []).append(x)
+        else: kept.append(x)
+    return sorted(kept, key=lambda x: C[x]["fetched_at"]), copies
+
+
+# ---- proper-noun name check ----
+DICT = {w.strip() for w in open("/usr/share/dict/words") if w.strip().islower()}
+CALFULL = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+           "november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+CAL = CALFULL | {w[:3] for w in CALFULL} | {"sept", "tues", "thurs"}
+_TOK = re.compile(r"[A-Za-z0-9][A-Za-z0-9'’.\-/&+_]*")
+
+
+def proper_nouns(s):
+    """Tokens that carry a capital letter, except a sentence-initial word with no other capital whose
+    lower-case form is an ordinary dictionary word or its plural ("Context", "Skeptics"). A
+    sentence-initial non-dictionary word ("Schneier", "Scott") is checked; so is every capitalised
+    word after it ("Kim Morrison" checks "Morrison"). Month and weekday names and abbreviations are
+    calendar words, not names. Possessives and trailing dots are stripped. Returns every capitalised
+    token as (token, plain_initial, start, end, ordinary): runs are read across ordinary words too
+    ("Arctic Wolf"), but an ordinary word is never itself flagged."""
+    out = []
+    for m in _TOK.finditer(s):
+        t = re.sub(r"['’]s$", "", m.group(0)).rstrip(".'’-/")
+        if not t or not re.search(r"[A-Z]", t): continue
+        before = s[:m.start()].rstrip()
+        initial = not before or before[-1] in '.!?:;"“(\n—-*>[' or before.endswith("- ")
+        lw = t.lower()
+        if lw in CAL: continue
+        plain = initial and t[0].isupper() and not re.search(r"[A-Z]", t[1:])
+        out.append((t, plain, m.start(), m.end(), plain and is_word(lw)))
+    return out
+
+
+def is_word(lw):
+    """An ordinary English word, inflected or not ("skeptics", "pausing", "recommended", "cryptologically")."""
+    if lw in DICT: return True
+    if lw.endswith("ies") and lw[:-3] + "y" in DICT: return True
+    for suf in ("s", "es", "ing", "ed", "d", "ly", "ally", "er", "ers"):
+        if lw.endswith(suf) and len(lw) > len(suf) + 2:
+            st = lw[:-len(suf)]
+            if st in DICT or st + "e" in DICT or (len(st) > 2 and st[-1] == st[-2] and st[:-1] in DICT): return True
+    return False
+
+
+SMALL = {"of", "and", "the", "for", "on", "in", "to", "at", "&"}
+
+
+def is_acronym(t):
+    """All-caps letters and digits ("CEO", "LLMs", "4D", "1H"), or such tokens joined by / or -."""
+    return all(re.fullmatch(r"(?=.*[A-Z])[A-Z0-9]{2,7}s?", p) for p in re.split(r"[/-]", t) if p)
+
+
+class Ground:
+    """A reference text for name checks. A token is grounded when it is in the text as a phrase on
+    word boundaries; when, being 6+ characters, it is in the text with punctuation and spaces
+    removed ("X25519MLKEM768" against "X25519-MLKEM768"); when, being an acronym, it is spelled out
+    in the text as initials ("NSA": National Security Agency) or dotted ("US": U.S.); and when,
+    being part of a capitalised run, the run's initials are in the text ("New York Times": NYT).
+    A sentence-initial capitalised word is also grounded when the text uses it in lower case."""
+    def __init__(self, s):
+        self.n, self.sq = norm(s), squash(s)
+        words = re.findall(r"[A-Za-z0-9&]+", s)
+        self.initials = set()
+        for i in range(len(words)):          # initials of every run of 2-7 capitalised words
+            acc = ""
+            for w in words[i:i + 12]:
+                if w.lower() in SMALL: continue
+                if not w[0].isupper(): break
+                acc += w[0].lower(); 
+                if len(acc) >= 2: self.initials.add(acc)
+                if len(acc) >= 7: break
+        self.lower = set(re.findall(r"\b[a-z][a-z-]+\b", s))
+
+    def has(self, tok, plain=False):
+        if plain and tok.lower() in self.lower: return True
+        parts = [p for p in re.split(r"[-/&+_]", tok) if re.search(r"[A-Za-z0-9]", p)]
+        for p in parts or [tok]:
+            if not re.search(r"[A-Z]", p) and len(parts) > 1: continue  # "Reddit-sourced": check "Reddit" only
+            if norm(p) in self.n: continue
+            acro = re.fullmatch(r"([A-Z0-9]{2,7})s?", p)
+            if acro:
+                a = acro.group(1)
+                if norm(a) in self.n or " " + " ".join(a.lower()) + " " in self.n or a.lower() in self.initials: continue
+            if len(squash(p)) >= 6 and squash(p) in self.sq: continue
+            return False
+        return True
+
+    def bad_runs(self, s):
+        """Full names: runs of 2+ adjacent Titlecase words ("Kevin Morrison") that are not in the text
+        as a phrase, even though each word is ("Kevin" from Kevin Walker). Ordinary words that open a
+        sentence, acronyms and calendar words break a run."""
+        toks = [t for t in proper_nouns(s) if re.fullmatch(r"[A-Z][a-z][A-Za-z'’]*", t[0]) and not (t[1] and t[4])]
+        out, i = [], 0
+        while i < len(toks):
+            j = i
+            while j + 1 < len(toks) and re.fullmatch(r"\s+", s[toks[j][3]:toks[j + 1][2]] or "x"):
+                j += 1
+            if j > i:
+                run = s[toks[i][2]:toks[j][3]]       # the span as written, possessives included
+                ini = "".join(t[0][0].lower() for t in toks[i:j + 1])
+                if (norm(run) not in self.n and squash(run) not in self.sq and norm(ini) not in self.n
+                        and run not in out): out.append(run)
+            i = j + 1
+        return out
+
+    def missing(self, s):
+        toks = proper_nouns(s)
+        bad = [i for i, (t, plain, a, b, ordinary) in enumerate(toks) if not ordinary and not self.has(t, plain)]
+        ok_run = set()
+        i = 0
+        while i < len(toks):                 # a run of adjacent capitalised words spelled as initials
+            j = i
+            while j + 1 < len(toks) and re.fullmatch(r"\s+(?:(?:of|and|the|for)\s+)?", s[toks[j][3]:toks[j + 1][2]] or "x"):
+                j += 1
+            if j > i:
+                ini = "".join(t[0][0].lower() for t in toks[i:j + 1])
+                run = squash(s[toks[i][2]:toks[j][3]])
+                if norm(ini) in self.n or (len(run) >= 6 and run in self.sq): ok_run.update(range(i, j + 1))
+            i = j + 1
+        seen = []
+        for k in bad:
+            if k not in ok_run and toks[k][0] not in seen: seen.append(toks[k][0])
+        return seen
+
+
+ALIASES = {"Hacker News": "HN", "Ars Tecnica": "Ars Technica"}  # how a source's own name is commonly written
+
+
+def item_ground(x):
+    """What counts as an item's own text for grounding: content, title, source name (and its common
+    short form) and item URL."""
+    src = C[x]["source"]
+    return f"{text(x)}\n{LIVE[x]['title']}\n{src} {ALIASES.get(src, '')}\n{LIVE[x]['url']}"
+
+
+def strip_names(s, miss):
+    """Remove each ungrounded name token (with a possessive or hyphenated tail) from s."""
+    for t in miss:
+        s = re.sub(rf"\s*(?<![\w-]){re.escape(t)}(['’]s)?(?:-\w+)?(?![\w-])", lambda m: m.group(1) or "", s)
+    return re.sub(r"\s+([,.;:)])", r"\1", re.sub(r"\s{2,}", " ", s)).strip()
+
+
+def call(model, system, user, schema, max_tokens, thinking, effort="low"):
+    t0 = time.monotonic()
+    r = client.messages.create(model=model, max_tokens=max_tokens, system=system, thinking=thinking,
+                               output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+                               messages=[{"role": "user", "content": user}])
+    if r.stop_reason != "end_turn":
+        raise RuntimeError(f"stop_reason={r.stop_reason} {getattr(r, 'stop_details', None)}")
+    u = r.usage; pi, po = PRICE[model]
+    out = json.loads("".join(b.text for b in r.content if b.type == "text"))
+    return out, {"model": r.model, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+                 "cost_usd": round(u.input_tokens * pi + u.output_tokens * po, 6),
+                 "seconds": round(time.monotonic() - t0, 1)}
+
+
+def experiment_spend():
+    """Every API dollar this experiment has spent, read from the saved results."""
+    tot = 0.0
+    for f in ("extracts.json", "extracts_sonnet.json"):
+        if os.path.exists(f"{HERE}/{f}"): tot += sum(r["usage"]["cost_usd"] for r in json.load(open(f"{HERE}/{f}")).values())
+    for f in ("composites.json", "composites_sonnet.json"):
+        if os.path.exists(f"{HERE}/{f}"): tot += sum(r["usage"]["cost_usd"] for v in json.load(open(f"{HERE}/{f}")).values() for r in v)
+    if os.path.exists(f"{HERE}/pilot.json"): tot += sum(r["usage"]["cost_usd"] for r in json.load(open(f"{HERE}/pilot.json")).values())
+    return tot

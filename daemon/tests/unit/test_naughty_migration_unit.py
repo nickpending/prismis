@@ -134,7 +134,8 @@ def test_opening_a_previous_release_database_adds_naughty_and_keeps_every_source
         conn.close()
     assert kept == _OLD_SOURCES
     assert flags == [(0,), (0,)]
-    assert content_after == content_before
+    # Migration 6 appends story_id and rung; every column the release had is unchanged.
+    assert [row[: len(content_before[0])] for row in content_after] == content_before
 
 
 def test_a_fresh_database_has_the_column_and_runs_no_migration(tmp_path: Path) -> None:

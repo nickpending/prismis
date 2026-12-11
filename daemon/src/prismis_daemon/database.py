@@ -227,6 +227,51 @@ def _migrate_5_interest_questions(conn: sqlite3.Connection) -> None:
     conn.execute(_INTEREST_QUESTIONS_INDEX_DDL)
 
 
+# The story columns in schema.sql's order, each with the DDL that adds it.
+_STORY_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("story_id", "story_id TEXT"),
+    ("rung", "rung INTEGER"),
+)
+
+_STORY_VECTORS_DDL = """
+CREATE TABLE IF NOT EXISTS story_vectors (
+    content_id TEXT PRIMARY KEY,
+    title BLOB NOT NULL,
+    opening BLOB NOT NULL,
+    FOREIGN KEY (content_id) REFERENCES content(id) ON DELETE CASCADE
+)
+"""
+
+# Not in schema.sql: schema.sql runs before the migrations, and on a database whose
+# content table has no story_id yet the index would fail the whole script. init_db
+# creates it on a fresh database, migration 6 on an existing one.
+_STORY_INDEX_DDL = "CREATE INDEX IF NOT EXISTS idx_content_story ON content(story_id)"
+
+
+def _migrate_6_story_identity(conn: sqlite3.Connection) -> None:
+    """Add content.story_id and content.rung, their index and the story_vectors table,
+    and make every existing row the lead of a story of its own.
+
+    Each column is added only when absent, like _migrate_3_source_naughty. Every row
+    present now predates the grouping pass, so story_id = id: it keeps the visibility it
+    had, and with no stored vectors it is never a join candidate. The updated_at trigger
+    is dropped around the UPDATE and recreated, so no other cell changes.
+    """
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(content)")}
+    for name, ddl in _STORY_COLUMNS:
+        if name not in columns:
+            conn.execute(f"ALTER TABLE content ADD COLUMN {ddl}")  # nosec B608 -- the DDL comes from _STORY_COLUMNS, not input
+    conn.execute(_STORY_INDEX_DDL)
+    conn.execute(_STORY_VECTORS_DDL)
+
+    conn.execute("DROP TRIGGER IF EXISTS update_content_timestamp")
+    conn.execute("UPDATE content SET story_id = id")
+    conn.execute(
+        "CREATE TRIGGER update_content_timestamp AFTER UPDATE ON content BEGIN "  # nosec B608 -- the expression is the module's own constant
+        f"UPDATE content SET updated_at = {_TZ_TRIGGER_EXPR} WHERE id = NEW.id; END"
+    )
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
@@ -234,6 +279,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_3_source_naughty,
     _migrate_4_source_health,
     _migrate_5_interest_questions,
+    _migrate_6_story_identity,
 ]
 
 
@@ -350,6 +396,7 @@ def init_db(db_path: Optional[Path] = None) -> Path:
         if is_new_database:
             # The schema just written already emits the current shape: nothing to
             # convert, nothing to back up.
+            conn.execute(_STORY_INDEX_DDL)
             conn.execute(f"PRAGMA user_version = {len(_MIGRATIONS)}")
             conn.commit()
         else:

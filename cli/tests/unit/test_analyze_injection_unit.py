@@ -112,9 +112,11 @@ def _clean_circuit_registry() -> Iterator[None]:
 def db(isolated_xdg_env: Path, decisions: _Decisions) -> Path:
     """A sealed local install: kind_service names the loopback decisions endpoint, and
     the database sits where the command's own Storage() looks for it."""
-    text = DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY).replace(
-        'light_service = "openrouter"\n',
-        f'light_service = "openrouter"\nkind_service = "{_SERVICE}"\n',
+    text = re.sub(
+        r"(?m)^kind_service = .*$",
+        f'kind_service = "{_SERVICE}"',
+        DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY),
+        count=1,
     )
     text += (
         f'\n[services.{_SERVICE}]\nbase_url = "{decisions.url}"\n'

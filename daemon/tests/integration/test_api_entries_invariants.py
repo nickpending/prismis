@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY
+from conftest import TEST_API_KEY, add_new_content
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def populated_storage(test_db: Path) -> Storage:
     ]
 
     for item in test_content:
-        storage.add_content(item)
+        add_new_content(storage, item)
 
     return storage
 
@@ -180,7 +180,7 @@ def test_api_content_data_consistency(
         api_items = response.json()["data"]["items"]
 
         # Get from database using the same logic the API uses
-        # The API reads these through get_content_list; get_content_since is an
+        # The API reads these through iter_content_list; get_content_since is an
         # independent oracle over the same rows
         from datetime import datetime, timedelta, timezone
 

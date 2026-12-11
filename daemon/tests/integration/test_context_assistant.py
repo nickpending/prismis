@@ -7,6 +7,7 @@ import gc
 import json
 import logging
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -23,8 +24,8 @@ from prismis_daemon.config import Config
 from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.context_parser import parse_context
 from prismis_daemon.models import ContentItem
-from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from prismis_daemon.storage import STORY_OPEN_DAYS, Storage
+from conftest import TEST_API_KEY, add_new_content, clean_injection
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,10 @@ _LLM_COMPLETE_MOCK = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-
 # A service name scoped to this file's circuit-breaker tests, so they don't share
 # state with any other module's SERVICE constant in the same test session.
 _CIRCUIT_SERVICE = "prismis-openai-context-analyzer-circuit-test"
+
+# Prune never takes a row of a story still open; these rows were fetched after their
+# story closed, so only the flags under test decide what prune takes.
+_CLOSED = datetime.now(UTC) - timedelta(days=STORY_OPEN_DAYS + 1)
 
 # ===== EXISTING TESTS: Prune Protection Invariants =====
 
@@ -61,6 +66,7 @@ def test_INVARIANT_flagged_items_excluded_from_prune_count(test_db: Path) -> Non
             url=f"https://example.com/article-{i}",
             content="Content",
             priority=None,  # Unprioritized
+            fetched_at=_CLOSED,
         )
         content_id = add_new_content(storage, item)
         items.append(content_id)
@@ -107,6 +113,7 @@ def test_INVARIANT_flagged_items_not_deleted_by_prune(test_db: Path) -> None:
             url=f"https://example.com/article-{i}",
             content="Content",
             priority=None,  # Unprioritized
+            fetched_at=_CLOSED,
         )
         content_id = add_new_content(storage, item)
 
@@ -173,6 +180,7 @@ def test_INVARIANT_favorited_items_also_protected_from_prune(test_db: Path) -> N
             url=f"https://example.com/{case}",
             content="Content",
             priority=None,  # Unprioritized
+            fetched_at=_CLOSED,
         )
         content_id = add_new_content(storage, item)
 
@@ -329,6 +337,7 @@ def test_INVARIANT_no_credentials_in_errors(
         title="Test Item",
         content="Test content",
         url="https://example.com/cred",
+        analysis=clean_injection(),
     )
     content_id = add_new_content(storage, item)
     storage.update_content_status(content_id, user_feedback="up")

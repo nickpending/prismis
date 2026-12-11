@@ -45,6 +45,24 @@ const contentSelectBase = `SELECT c.id, c.title, c.url, c.summary, c.priority, c
 	          JOIN sources s ON c.source_id = s.id
 	          WHERE 1=1`
 
+// storyVisible is the condition a row of `content c` is listed under: it leads its story
+// (story_id = id) at rung NULL or 1-3, so a story is listed once, as its lead, and a row
+// the daemon's grouping pass has not placed yet (story_id NULL) is not listed. It is the
+// daemon's STORY_VISIBLE_SQL in daemon/src/prismis_daemon/storage.py, the same condition
+// every daemon reader of the list applies.
+const storyVisible = " AND c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+
+// queryVisible runs the query build makes with the story condition. A database the
+// daemon has not migrated yet has no story_id or rung column; on it the query is rerun
+// without the condition, so every row is listed as it was before stories.
+func queryVisible(db *sql.DB, build func(cond string) string, args ...any) (*sql.Rows, error) {
+	rows, err := db.Query(build(storyVisible), args...)
+	if isMissingColumn(err) {
+		return db.Query(build(""), args...)
+	}
+	return rows, err
+}
+
 // queryContentWithFilter is the extended version that handles unprioritized filtering
 func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprioritized bool) ([]ContentItem, error) {
 	// Use singleton connection pool for efficiency
@@ -54,8 +72,8 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 	}
 	// Note: Don't close the pool connection - it's managed globally
 
-	// Build query with proper JOIN to get source info
-	query := contentSelectBase
+	// The conditions after the story condition, on contentSelectBase's JOIN
+	query := ""
 
 	var args []any
 
@@ -81,7 +99,7 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 
 	query += " ORDER BY c.published_at DESC"
 
-	rows, err := db.Query(query, args...)
+	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query }, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query content: %w", err)
 	}
@@ -200,8 +218,8 @@ func GetContentWithFilters(priority string, showUnprioritized bool, showAll bool
 		return nil, 0, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	// Build query with proper JOIN to get source info
-	query := contentSelectBase
+	// The conditions after the story condition, on contentSelectBase's JOIN
+	query := ""
 
 	var args []any
 
@@ -256,7 +274,7 @@ func GetContentWithFilters(priority string, showUnprioritized bool, showAll bool
 		query += " ORDER BY c.published_at ASC"
 	}
 
-	rows, err := db.Query(query, args...)
+	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query }, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query content: %w", err)
 	}
@@ -289,22 +307,15 @@ func GetAllContent(showArchived bool) ([]ContentItem, error) {
 		return nil, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	// Minimal SQL - only archived filter applied server-side
-	query := `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
-	                 c.published_at, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id
-	          FROM content c
-	          JOIN sources s ON c.source_id = s.id
-	          WHERE `
-
+	// Minimal SQL - only the archived filter and the story condition applied server-side
+	archived := " AND c.archived_at IS NULL"
 	if showArchived {
-		query += "c.archived_at IS NOT NULL"
-	} else {
-		query += "c.archived_at IS NULL"
+		archived = " AND c.archived_at IS NOT NULL"
 	}
 
-	query += " ORDER BY c.published_at DESC"
-
-	rows, err := db.Query(query)
+	rows, err := queryVisible(db, func(cond string) string {
+		return contentSelectBase + archived + cond + " ORDER BY c.published_at DESC"
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to query content: %w", err)
 	}
@@ -542,11 +553,7 @@ func GetUnprioritizedContent(showAll bool) ([]ContentItem, int, error) {
 	}
 
 	// Build query for items with NULL or empty priority
-	query := `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis, 
-	                 c.published_at, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id
-	          FROM content c
-	          JOIN sources s ON c.source_id = s.id
-	          WHERE (c.priority IS NULL OR c.priority = '')`
+	query := " AND (c.priority IS NULL OR c.priority = '')"
 
 	// Add read filter based on showAll flag
 	if !showAll {
@@ -556,7 +563,7 @@ func GetUnprioritizedContent(showAll bool) ([]ContentItem, int, error) {
 
 	query += " ORDER BY c.published_at DESC"
 
-	rows, err := db.Query(query)
+	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query })
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query unprioritized content: %w", err)
 	}
@@ -571,18 +578,32 @@ func GetUnprioritizedContent(showAll bool) ([]ContentItem, int, error) {
 	return items, 0, nil
 }
 
-// countQuery runs a single-value COUNT(*) query against the singleton connection pool
-// and returns the result, wrapping any error with "failed to <errContext>" the same way
-// every count query in this file did before this was extracted (getUnprioritizedCount,
-// GetArchivedCount, GetFavoritesCount).
-func countQuery(query, errContext string) (int, error) {
+// countQuery runs a single-value COUNT(*) over `content c` whose WHERE clause is `where`,
+// with the story condition (storyVisible, rerun without it on a database without the
+// story columns), against the singleton connection pool, wrapping any error with
+// "failed to <errContext>" the same way every count query in this file does
+// (getUnprioritizedCount, GetArchivedCount, GetFavoritesCount, CountUpvotedItems).
+func countQuery(where, errContext string) (int, error) {
 	db, err := GetDB()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
+	rows, err := queryVisible(db, func(cond string) string {
+		return "SELECT COUNT(*) FROM content c WHERE " + where + cond
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to %s: %w", errContext, err)
+	}
+	defer rows.Close()
+
 	var count int
-	if err := db.QueryRow(query).Scan(&count); err != nil {
+	if rows.Next() {
+		if err := rows.Scan(&count); err != nil {
+			return 0, fmt.Errorf("failed to %s: %w", errContext, err)
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return 0, fmt.Errorf("failed to %s: %w", errContext, err)
 	}
 
@@ -591,27 +612,17 @@ func countQuery(query, errContext string) (int, error) {
 
 // getUnprioritizedCount returns the count of unread items with NULL or empty priority
 func getUnprioritizedCount() (int, error) {
-	return countQuery(`
-		SELECT COUNT(*) FROM content
-		WHERE read = 0
-		AND (priority IS NULL OR priority = '')
-	`, "count unprioritized items")
+	return countQuery("c.read = 0 AND (c.priority IS NULL OR c.priority = '')", "count unprioritized items")
 }
 
 // GetArchivedCount returns the count of archived items
 func GetArchivedCount() (int, error) {
-	return countQuery(`
-		SELECT COUNT(*) FROM content
-		WHERE archived_at IS NOT NULL
-	`, "count archived items")
+	return countQuery("c.archived_at IS NOT NULL", "count archived items")
 }
 
 // GetFavoritesCount returns the count of favorited items
 func GetFavoritesCount() (int, error) {
-	return countQuery(`
-		SELECT COUNT(*) FROM content
-		WHERE favorited = 1
-	`, "count favorited items")
+	return countQuery("c.favorited = 1", "count favorited items")
 }
 
 // MarkAsRead marks a content item as read in the database
@@ -660,18 +671,7 @@ func SetUserFeedback(contentID string, vote string) error {
 
 // CountUpvotedItems returns the count of upvoted items (user_feedback = 'up')
 func CountUpvotedItems() (int, error) {
-	db, err := GetDB()
-	if err != nil {
-		return 0, fmt.Errorf("failed to get database connection: %w", err)
-	}
-
-	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM content WHERE user_feedback = 'up' AND archived_at IS NULL").Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("failed to count upvoted items: %w", err)
-	}
-
-	return count, nil
+	return countQuery("c.user_feedback = 'up' AND c.archived_at IS NULL", "count upvoted items")
 }
 
 // DriftCheck is one drift_checks row: the daemon's measure of how much of the last 24
@@ -737,18 +737,17 @@ func GetDistinctKinds(showArchived bool) ([]string, error) {
 	}
 
 	query := `
-		SELECT DISTINCT json_extract(analysis, '$.kind') AS kind
-		FROM content
-		WHERE json_valid(analysis) AND json_extract(analysis, '$.kind') IS NOT NULL
+		SELECT DISTINCT json_extract(c.analysis, '$.kind') AS kind
+		FROM content c
+		WHERE json_valid(c.analysis) AND json_extract(c.analysis, '$.kind') IS NOT NULL
 	`
 	if showArchived {
-		query += " AND archived_at IS NOT NULL"
+		query += " AND c.archived_at IS NOT NULL"
 	} else {
-		query += " AND archived_at IS NULL"
+		query += " AND c.archived_at IS NULL"
 	}
-	query += " ORDER BY kind"
 
-	rows, err := db.Query(query)
+	rows, err := queryVisible(db, func(cond string) string { return query + cond + " ORDER BY kind" })
 	if err != nil {
 		return nil, fmt.Errorf("failed to query distinct kinds: %w", err)
 	}

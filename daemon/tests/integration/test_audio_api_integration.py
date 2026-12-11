@@ -15,7 +15,13 @@ from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.storage import Storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.verify_chain import read_run_events
-from conftest import LlmRecorder, TEST_API_KEY, configure_local_services
+from conftest import (
+    clean_injection,
+    TEST_API_KEY,
+    LlmRecorder,
+    add_new_content,
+    configure_local_services,
+)
 
 app = api.app
 
@@ -48,7 +54,7 @@ def test_audio_fails_without_high_priority(
         priority="medium",
         published_at=datetime.now(),
     )
-    storage.add_content(item)
+    add_new_content(storage, item)
     storage.close()
 
     # Call audio endpoint
@@ -124,8 +130,9 @@ def test_audio_generates_with_high_priority(
         # The prompt carries "N hours ago"; a fixed offset from now keeps it "2 hours
         # ago" on any host, so the recorded request keeps matching.
         published_at=datetime.now(timezone.utc) - timedelta(hours=2, minutes=30),
+        analysis=clean_injection(),
     )
-    storage.add_content(item)
+    add_new_content(storage, item)
     storage.close()
 
     # Call audio endpoint (stand-in lspeak writes the audio file)
@@ -177,7 +184,8 @@ def test_a_hung_tts_run_fails_the_briefing_at_the_timeout(
     monkeypatch.setattr(audio, "LSPEAK_TIMEOUT_SECONDS", 1.0)
     storage = Storage(test_db)
     source_id = storage.add_source("https://example.com/feed", "rss", "Test")
-    storage.add_content(
+    add_new_content(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id="test-hung-tts-1",
@@ -187,7 +195,8 @@ def test_a_hung_tts_run_fails_the_briefing_at_the_timeout(
             summary="Rust 1.80 introduces significant performance improvements",
             priority="high",
             published_at=datetime.now(timezone.utc) - timedelta(hours=2, minutes=30),
-        )
+            analysis=clean_injection(),
+        ),
     )
     storage.close()
 

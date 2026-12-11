@@ -2,8 +2,7 @@
 
 SC-9: given a real source and the classifier configured, when `prismis-daemon verify
 --chain` runs, the report has a kind link with its status and cost, mined from the
-observability events like the other LLM-backed links, and reports it as not
-configured when [llm] kind_service is unset.
+observability events like the other LLM-backed links.
 
 Real collaborators throughout: the real RSSFetcher over HTTP against
 `local_pipeline_stub`, the real Summarizer/Evaluator driving `complete()`
@@ -16,6 +15,7 @@ never goes through llm_client.complete() -- is stood in for, per tests-prove-log
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from unittest.mock import patch  # claudex-guard: allow-mock
 
@@ -49,7 +49,7 @@ def _kind_answer(choice: str, confidence: float) -> dict:
 
 
 def _configure_kind_service(cfg_home: Path, service_name: str) -> None:
-    """Add `kind_service = "..."` to the sealed config's [llm] section.
+    """Set the sealed config's [llm] kind_service to `service_name`.
 
     submit_decision -- kind_classifier's own provider boundary -- is patched in every
     test below that needs a configured service, so this name need never resolve in
@@ -57,41 +57,14 @@ def _configure_kind_service(cfg_home: Path, service_name: str) -> None:
     truthy and for build_orchestrator to wire a KindClassifier.
     """
     path = cfg_home / "prismis" / "config.toml"
-    text = path.read_text()
-    marker = "auto_extract = "
-    assert marker in text, "the sealed config template must still hold this key"
-    path.write_text(
-        text.replace(marker, f'kind_service = "{service_name}"\n{marker}', 1)
+    text, replaced = re.subn(
+        r"(?m)^kind_service = .*$",
+        f'kind_service = "{service_name}"',
+        path.read_text(),
+        count=1,
     )
-
-
-def test_kind_link_reports_not_configured_when_kind_service_is_unset(
-    local_pipeline_stub: str, isolated_xdg_env: Path, tmp_path: Path
-) -> None:
-    """
-    SC-9: with no [llm] kind_service set, the chain makes no classify_kind call at
-    all, and the report says the link is not configured -- not empty, not an error.
-    BREAKS: an unconfigured kind service reads as an error or an empty result, or the
-    kind link is silently absent from the report.
-    """
-    configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), local_pipeline_stub)
-    os.environ["XDG_DATA_HOME"] = str(tmp_path / "data")
-
-    exit_code, links = execute_chain(
-        f"{local_pipeline_stub}/feed.xml",
-        "rss",
-        full=False,
-        console=Console(quiet=True),
-    )
-
-    by_name = {link.name: link for link in links}
-    assert "kind" in by_name, (
-        f"the report must carry a kind link, got {sorted(by_name)}"
-    )
-    assert by_name["kind"].status == "skipped", by_name["kind"].detail
-    assert "not configured" in by_name["kind"].detail
-    assert by_name["kind"].cost_usd is None
-    assert exit_code == 0, "an unconfigured optional link must not fail the run"
+    assert replaced == 1, "the sealed config template must still set kind_service"
+    path.write_text(text)
 
 
 def test_kind_link_reports_status_and_cost_from_classify_kind_events(

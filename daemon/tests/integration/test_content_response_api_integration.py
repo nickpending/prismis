@@ -6,13 +6,19 @@ Protects:
   datetime with an explicit offset (INV-STORAGE-TS-1); the serializer passes it through.
 - INV-API-TS-4: response envelope shape (success / message / data: {items, total,
   filters_applied}) preserved unchanged — consumer contract must not break.
-
+- Stories (story-identity C27, C28, C30): GET /api/entries lists one row per story and
+  fills duplicate_count and duplicate_sources from the lead's story record on every
+  read, and items that merely share a title stay separate; GET
+  /api/entries/{content_id}/members lists a story lead first, a pending row alone,
+  refuses an unknown id with 404, and answers nothing without the API key. story_id is
+  written as the grouping pass writes it, through storage's start_story and join_story.
 """
 
 import re
 from collections.abc import Generator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +26,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_new_content, add_pending_content
 
 # RFC3339 pattern: T separator, explicit offset (Z or ±HH:MM), optional fractional seconds.
 RFC3339_RE = re.compile(
@@ -75,7 +81,7 @@ def storage_with_naive_fetched_at(test_db: Path) -> Storage:
         priority="high",
         published_at=None,
     )
-    storage.add_content(item)
+    add_new_content(storage, item)
     return storage
 
 
@@ -325,21 +331,9 @@ def test_entries_envelope_shape_preserved(entries_client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# DEFECT PROOF: /api/entries/{content_id} raw-dict bypass (INV-API-TS-4 gap)
-#
-# INV-API-TS-4 says "every API list/detail endpoint that returns content data
-# MUST flow through a Pydantic response model." The task spec explicitly named
-# both list endpoints (entries, search) AND detail endpoints.
-#
-# Discovered during independent review of api.py: get_entry_summary() at
-# line 992-1034 returns raw dict from storage.get_content_by_id() — the same
-# naive-datetime leak pattern that /api/entries had before task 2.8 fixed it.
-# Neither the planner (plan report) nor the builder (build report) flagged this
-# endpoint. Task 2.8 only routed /api/entries (list) and /api/search — the
-# single-entry detail path remains a raw-dict bypass.
-#
-# This test MUST FAIL today (proving the defect) and MUST PASS after a fix
-# routes /api/entries/{id} through ContentItemModel.
+# INV-API-TS-4 on the detail endpoint: /api/entries/{content_id} returns its entry
+# through ContentItemModel like the list endpoints, so fetched_at carries an offset
+# instead of the raw dict from storage's get_content_by_id.
 # ---------------------------------------------------------------------------
 
 
@@ -347,14 +341,12 @@ def test_entry_detail_fetched_at_wire_format_is_rfc3339(
     entries_client: TestClient,
     storage_with_naive_fetched_at: Storage,
 ) -> None:
-    """DEFECT PROOF (INV-API-TS-4 gap): /api/entries/{id} fetched_at must carry an offset.
+    """INV-API-TS-4: /api/entries/{id} fetched_at carries an offset.
 
     INV-API-TS-4 covers 'every API list/detail endpoint that returns content data.'
-    /api/entries/{content_id} is a detail endpoint — it must route through
-    ContentItemModel. Currently it returns raw dict from get_content_by_id(),
-    bypassing the @field_serializer on fetched_at.
-
-    This test FAILS today (proving the defect) and PASSES after the fix.
+    /api/entries/{content_id} is a detail endpoint, so it routes through
+    ContentItemModel and its @field_serializer on fetched_at; a raw dict from
+    get_content_by_id would leak the stored naive datetime.
     """
     # Get the seeded item's ID from storage
     conn = storage_with_naive_fetched_at.conn
@@ -503,3 +495,143 @@ def test_entry_detail_envelope_shape_full(
     fetched_at = entry.get("fetched_at")
     if fetched_at is not None:
         assert_rfc3339(fetched_at)
+
+
+# Stories ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def storage(test_db: Path) -> Storage:
+    return Storage(test_db)
+
+
+@pytest.fixture
+def client(storage: Storage) -> Generator[TestClient]:
+    def override_get_storage() -> Generator[Storage]:
+        yield storage
+
+    app.dependency_overrides[get_storage] = override_get_storage
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def _row(storage: Storage, source_id: str, title: str, *, minutes_ago: int = 0) -> str:
+    fetched = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    return add_pending_content(
+        storage,
+        {
+            "source_id": source_id,
+            "external_id": f"{title}-{source_id}-{minutes_ago}",
+            "title": title,
+            "url": f"https://e.com/{source_id}/{minutes_ago}",
+            "priority": "high",
+            "fetched_at": fetched,
+        },
+    )
+
+
+def _entries(client: TestClient, **params: str) -> list[dict[str, Any]]:
+    response = client.get(
+        "/api/entries",
+        params={"limit": "50", **params},
+        headers={"X-API-Key": TEST_API_KEY},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["data"]["items"]
+
+
+def test_entries_carry_each_storys_source_count(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C27: a story led by Alpha's row with a member from Beta, and two leads of one
+    titled 'Release 1.0': the story's lead carries duplicate_count 2 and both source
+    names; both 'Release 1.0' leads are listed, each with duplicate_count 1 and
+    duplicate_sources null -- under every view and in compact form.
+    BREAKS: the list shows a story once per copy, loses its corroboration count, or
+    folds two different releases into one on a shared title.
+    """
+    alpha = storage.add_source("https://alpha.example.com/feed", "rss", "Alpha")
+    beta = storage.add_source("https://beta.example.com/feed", "rss", "Beta")
+    lead = _row(storage, alpha, "NSA moves to post-quantum", minutes_ago=10)
+    member = _row(storage, beta, "NSA moves to post-quantum", minutes_ago=5)
+    assert storage.start_story(lead)
+    assert storage.join_story(member, lead)
+    releases = [
+        _row(storage, alpha, "Release 1.0", minutes_ago=3),
+        _row(storage, beta, "Release 1.0", minutes_ago=2),
+    ]
+    for release in releases:
+        assert storage.start_story(release)
+
+    for params in ({}, {"view": "list"}, {"compact": "true"}):
+        items = {item["id"]: item for item in _entries(client, **params)}
+
+        assert set(items) == {lead, *releases}, params
+        assert items[lead]["duplicate_count"] == 2, params
+        assert items[lead]["duplicate_sources"] == ["Alpha", "Beta"], params
+        for release in releases:
+            assert items[release]["duplicate_count"] == 1, params
+            assert items[release]["duplicate_sources"] is None, params
+
+
+def test_members_list_a_story_lead_first(storage: Storage, client: TestClient) -> None:
+    """
+    C28: a story with a lead and two members, and a pending row: the members endpoint
+    lists the three rows lead first when asked with a member's id, the pending row
+    alone when asked with its id, and answers 404 for an unknown id.
+    BREAKS: a client cannot open the copies the list folded into a lead.
+    """
+    alpha = storage.add_source("https://alpha.example.com/feed", "rss", "Alpha")
+    beta = storage.add_source("https://beta.example.com/feed", "reddit", "r/netsec")
+    lead = _row(storage, alpha, "lead", minutes_ago=30)
+    later = _row(storage, beta, "later", minutes_ago=5)
+    earlier = _row(storage, alpha, "earlier", minutes_ago=20)
+    pending = _row(storage, beta, "pending", minutes_ago=1)
+    assert storage.start_story(lead)
+    assert storage.join_story(later, lead)
+    assert storage.join_story(earlier, lead)
+    headers = {"X-API-Key": TEST_API_KEY}
+
+    story = client.get(f"/api/entries/{later}/members", headers=headers)
+    alone = client.get(f"/api/entries/{pending}/members", headers=headers)
+    unknown = client.get("/api/entries/no-such-id/members", headers=headers)
+
+    assert story.status_code == 200, story.text
+    rows = story.json()["data"]["items"]
+    assert [(r["id"], r["lead"]) for r in rows] == [
+        (lead, True),
+        (earlier, False),
+        (later, False),
+    ]
+    assert rows[2]["source_name"] == "r/netsec"
+    assert rows[2]["source_type"] == "reddit"
+    assert rows[0]["title"] == "lead"
+    assert rows[0]["url"] == f"https://e.com/{alpha}/30"
+    assert rows[0]["fetched_at"].endswith(("Z", "+00:00"))
+    assert alone.status_code == 200, alone.text
+    assert [(r["id"], r["lead"]) for r in alone.json()["data"]["items"]] == [
+        (pending, True)
+    ]
+    assert unknown.status_code == 404
+
+
+def test_members_refuse_a_request_without_the_api_key(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C30: the members endpoint asked without the API key is refused and answers no
+    row. The refusal is verify_api_key's, the one every /api/entries route uses: 403.
+    BREAKS: anyone on the network reads what the daemon stored.
+    """
+    alpha = storage.add_source("https://alpha.example.com/feed", "rss", "Alpha")
+    lead = _row(storage, alpha, "lead", minutes_ago=10)
+    member = _row(storage, alpha, "member", minutes_ago=5)
+    assert storage.start_story(lead)
+    assert storage.join_story(member, lead)
+
+    response = client.get(f"/api/entries/{member}/members")
+
+    assert response.status_code == 403
+    assert lead not in response.text
+    assert "items" not in response.text

@@ -27,6 +27,8 @@ from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
+    clean_injection,
+    add_new_content,
     TEST_API_KEY,
     DecisionsServer,
     MessagesServer,
@@ -221,14 +223,16 @@ def test_context_suggest_reads_context_md_as_it_is_on_disk(
     context_path.write_text(_FIRST_CONTEXT)
     storage = Storage(test_db)
     source_id = storage.add_source("https://news.example.com/feed", "rss", "News")
-    content_id = storage.add_content(
+    content_id = add_new_content(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id="flagged",
             title="Flagged",
             url="https://news.example.com/flagged",
             content=_READABLE,
-        )
+            analysis=clean_injection(),
+        ),
     )
     assert content_id is not None
     storage.update_content_status(content_id, user_feedback="up")

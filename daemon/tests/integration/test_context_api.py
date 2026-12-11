@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 from conftest import (
     TEST_API_KEY,
     add_new_content,
+    clean_injection,
     configure_local_services,
     load_config,
 )
@@ -75,6 +76,7 @@ def storage_with_flagged_items(test_db: Path) -> Storage:
             content="CRDTs are data structures that can be replicated across multiple computers in a network, where replicas can be updated independently without coordination.",
             priority=None,  # Unprioritized
             read=False,
+            analysis=clean_injection(),
         ),
         ContentItem(
             external_id="item-2",
@@ -84,6 +86,7 @@ def storage_with_flagged_items(test_db: Path) -> Storage:
             content="How to use CRDTs to build applications that work offline and sync automatically when online.",
             priority=None,
             read=False,
+            analysis=clean_injection(),
         ),
         ContentItem(
             external_id="item-3",
@@ -93,6 +96,7 @@ def storage_with_flagged_items(test_db: Path) -> Storage:
             content="Common patterns for implementing CRDTs in production distributed systems.",
             priority=None,
             read=False,
+            analysis=clean_injection(),
         ),
     ]
 
@@ -168,6 +172,7 @@ def create_api_client_with_config(
         # LLM settings (real service, from full_config)
         llm_light_service=full_config.llm_light_service,
         llm_deep_service=full_config.llm_deep_service,
+        llm_kind_service=full_config.llm_kind_service,
         auto_extract=full_config.auto_extract,
         deep_extract_exclude=full_config.deep_extract_exclude,
         # Reddit settings

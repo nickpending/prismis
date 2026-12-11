@@ -30,6 +30,15 @@ from prismis_daemon.storage import Storage
 
 from conftest import TEST_API_KEY
 
+
+def _store_listed(storage: Storage, item: ContentItem) -> str:
+    """Store `item` as a fetch does, then place it as the lead of a story of its own,
+    as the grouping pass does with a row it finds no copy of."""
+    item_id, _ = storage.create_or_update_content(item)
+    assert storage.start_story(item_id), "expected a pending row to place"
+    return item_id
+
+
 _SHAPES = {
     "space-naive": lambda d: d.strftime("%Y-%m-%d %H:%M:%S.%f"),
     "space-offset": lambda d: d.strftime("%Y-%m-%d %H:%M:%S.%f+00:00"),
@@ -53,14 +62,15 @@ def test_time_bound_keeps_only_the_window(shape: str, test_db) -> None:
     source_id = storage.add_source("https://example.com/feed.xml", "rss", "Feed")
     ids = {}
     for label, fetched in (("fresh", fresh), ("stale", stale)):
-        item_id, _ = storage.create_or_update_content(
+        item_id = _store_listed(
+            storage,
             ContentItem(
                 source_id=source_id,
                 external_id=label,
                 title=label,
                 url=f"https://example.com/{label}",
                 priority="high",
-            )
+            ),
         )
         storage.conn.execute(
             "UPDATE content SET fetched_at = ? WHERE id = ?",
@@ -71,7 +81,7 @@ def test_time_bound_keeps_only_the_window(shape: str, test_db) -> None:
 
     response = TestClient(app).get(
         "/api/entries",
-        params={"since": bound.isoformat(), "skip_dedup": "true"},
+        params={"since": bound.isoformat()},
         headers={"X-API-Key": TEST_API_KEY},
     )
 
@@ -94,14 +104,15 @@ def test_archival_ages_a_t_separated_row_by_its_time_not_its_date(test_db) -> No
     """
     storage = Storage()
     source_id = storage.add_source("https://example.com/feed.xml", "rss", "Feed")
-    item_id, _ = storage.create_or_update_content(
+    item_id = _store_listed(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id="old",
             title="old",
             url="https://example.com/old",
             priority="low",
-        )
+        ),
     )
     fetched = datetime.now(UTC) - timedelta(days=7, hours=1)
     storage.conn.execute(
@@ -132,13 +143,14 @@ def test_prune_age_reads_a_space_separated_published_at_by_its_time(test_db) -> 
     """
     storage = Storage()
     source_id = storage.add_source("https://example.com/feed.xml", "rss", "Feed")
-    item_id, _ = storage.create_or_update_content(
+    item_id = _store_listed(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id="recent",
             title="recent",
             url="https://example.com/recent",
-        )
+        ),
     )
     published = datetime.now(UTC) - timedelta(days=7) + timedelta(hours=1)
     storage.conn.execute(
@@ -169,14 +181,15 @@ def test_unread_only_still_honors_the_time_bound(priority: str | None, test_db) 
         ("fresh", bound + timedelta(hours=1)),
         ("stale", bound - timedelta(days=3)),
     ):
-        item_id, _ = storage.create_or_update_content(
+        item_id = _store_listed(
+            storage,
             ContentItem(
                 source_id=source_id,
                 external_id=label,
                 title=label,
                 url=f"https://example.com/{label}",
                 priority="high",
-            )
+            ),
         )
         storage.conn.execute(
             "UPDATE content SET fetched_at = ? WHERE id = ?",
@@ -185,7 +198,7 @@ def test_unread_only_still_honors_the_time_bound(priority: str | None, test_db) 
         ids[label] = item_id
     storage.conn.commit()
 
-    params = {"since": bound.isoformat(), "unread_only": "true", "skip_dedup": "true"}
+    params = {"since": bound.isoformat(), "unread_only": "true"}
     if priority:
         params["priority"] = priority
     response = TestClient(app).get(

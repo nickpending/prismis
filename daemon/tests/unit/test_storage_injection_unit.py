@@ -12,7 +12,7 @@ Real Storage over the sealed test database.
 from pathlib import Path
 from typing import Any
 
-from conftest import add_new_content
+from conftest import add_pending_content
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -28,7 +28,7 @@ _JUDGEMENT = {
 
 def _item(storage: Storage, analysis: dict[str, Any]) -> str:
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
-    return add_new_content(
+    return add_pending_content(
         storage,
         ContentItem(
             source_id=source_id,

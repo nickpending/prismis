@@ -44,6 +44,7 @@ from conftest import (
     LOCAL_DEEP_SERVICE,
     TEST_API_KEY,
     add_new_content,
+    clean_injection,
     configure_local_services,
 )
 from prismis_daemon.api import _extract_locks, app, get_storage
@@ -96,6 +97,7 @@ def _add_item(
         summary="Light summary.",
         priority=priority,
         published_at=datetime.now(),
+        analysis=clean_injection(),
     )
     return add_new_content(storage, item)
 

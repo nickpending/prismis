@@ -1,11 +1,11 @@
-"""Unit tests for the additive table migrations: drift_checks (migration 2) and
-interest_questions (migration 5).
+"""Unit tests for the additive migrations: drift_checks (migration 2),
+interest_questions (migration 5) and the story columns (migration 6).
 
 The database "from before" a migration is built by taking a fresh database and
-removing the one thing the migration adds: the table, and the user_version stamp that
-says it is there.
+removing what the migration adds, and the user_version stamp that says it is there.
 
-Success criteria covered: drift-check C7, context-interest-questions C14.
+Success criteria covered: drift-check C7, context-interest-questions C14,
+story-identity C1.
 """
 
 import sqlite3
@@ -32,10 +32,25 @@ def _columns(path: Path) -> list[tuple]:
         conn.close()
 
 
+def _drop_story_schema(conn: sqlite3.Connection) -> None:
+    """Remove what migration 6 adds, so a fresh database stands as one from before it."""
+    conn.execute("DROP INDEX IF EXISTS idx_content_story")
+    conn.execute("DROP TABLE IF EXISTS story_vectors")
+    for column in ("story_id", "rung"):
+        if column in {row[1] for row in conn.execute("PRAGMA table_info(content)")}:
+            conn.execute(f"ALTER TABLE content DROP COLUMN {column}")
+
+
+def _kept_columns(after: list[tuple], before: list[tuple]) -> list[tuple]:
+    """`after` cut to the columns `before` had: migration 6 appends story_id and rung."""
+    return [row[: len(before[0])] for row in after]
+
+
 def _previous_database(path: Path) -> list[tuple]:
     """Build a database as it stood before drift_checks; return its content rows."""
     init_db(path)
     conn = _connect(path)
+    _drop_story_schema(conn)
     conn.execute("DROP TABLE drift_checks")
     conn.execute("PRAGMA user_version = 1")
     conn.executemany(
@@ -66,7 +81,8 @@ def test_starting_an_existing_database_adds_the_table_and_keeps_every_row(
     try:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         assert conn.execute("SELECT COUNT(*) FROM drift_checks").fetchone()[0] == 0
-        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
+        after = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+        assert _kept_columns(after, before) == before
     finally:
         conn.close()
 
@@ -165,14 +181,15 @@ def test_a_version_4_database_gains_interest_questions_and_keeps_every_content_r
 ) -> None:
     """
     C14: init_db on a database at user_version 4 holding content rows leaves it at
-    user_version 5 with an empty interest_questions table of the stored-set columns,
-    and every content row exactly as it was.
+    the latest user_version with an empty interest_questions table of the stored-set
+    columns, and every content column it had exactly as it was.
     BREAKS: without migration 5 the database stays at version 4, and the cycle's read
     of the latest stored set fails on a missing table.
     """
     db = tmp_path / "prismis.db"
     init_db(db)
     conn = _connect(db)
+    _drop_story_schema(conn)
     conn.execute("DROP TABLE interest_questions")
     conn.execute("PRAGMA user_version = 4")
     conn.executemany(
@@ -191,12 +208,76 @@ def test_a_version_4_database_gains_interest_questions_and_keeps_every_content_r
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         columns = conn.execute("PRAGMA table_info(interest_questions)").fetchall()
         assert [c[1] for c in columns] == _INTEREST_COLUMNS
         assert (
             conn.execute("SELECT COUNT(*) FROM interest_questions").fetchone()[0] == 0
         )
-        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
+        after = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+        assert _kept_columns(after, before) == before
+    finally:
+        conn.close()
+
+
+def _version_5_database(path: Path) -> list[str]:
+    """Build a database as it stood at user_version 5, before the story columns, holding
+    three analysed content rows; return the content columns it has."""
+    init_db(path)
+    conn = _connect(path)
+    _drop_story_schema(conn)
+    conn.execute("PRAGMA user_version = 5")
+    conn.execute(
+        "INSERT INTO sources (id, url, type, name) VALUES"
+        " ('s1', 'https://example.com/feed', 'rss', 'Feed')"
+    )
+    conn.executemany(
+        "INSERT INTO content (id, source_id, external_id, title, url, summary, analysis,"
+        " priority, read, created_at, updated_at)"
+        " VALUES (?, 's1', ?, ?, 'https://example.com', ?, ?, ?, ?,"
+        " '2026-12-01T00:00:00+00:00', '2026-12-02T00:00:00+00:00')",
+        [
+            ("c1", "e1", "one", "Summary one.", '{"kind": "news"}', "high", 0),
+            ("c2", "e2", "two", "Summary two.", '{"kind": "release"}', "low", 1),
+            ("c3", "e3", "three", "Summary three.", '{"title_only": false}', None, 0),
+        ],
+    )
+    conn.commit()
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(content)")]
+    conn.close()
+    return columns
+
+
+def test_a_version_5_database_makes_every_row_the_lead_of_its_own_story(
+    tmp_path: Path,
+) -> None:
+    """
+    story-identity C1: init_db on a database at user_version 5 holding three analysed
+    rows leaves it at user_version 6, every row's story_id its own id with rung NULL, an
+    empty story_vectors table, and every other column of the three rows unchanged.
+    BREAKS: without migration 6 the database stays at version 5 with no story columns,
+    so every pre-switch row reads as pending and vanishes from every list.
+    """
+    db = tmp_path / "prismis.db"
+    columns = _version_5_database(db)
+    assert "story_id" not in columns
+    listed = ", ".join(columns)
+    conn = _connect(db)
+    before = conn.execute(f"SELECT {listed} FROM content ORDER BY id").fetchall()  # nosec B608 -- listed joins the column names PRAGMA table_info read
+    conn.close()
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute(
+            "SELECT id, story_id, rung FROM content ORDER BY id"
+        ).fetchall() == [("c1", "c1", None), ("c2", "c2", None), ("c3", "c3", None)]
+        assert conn.execute("SELECT COUNT(*) FROM story_vectors").fetchone()[0] == 0
+        assert (
+            conn.execute(f"SELECT {listed} FROM content ORDER BY id").fetchall()  # nosec B608 -- listed joins the column names PRAGMA table_info read
+            == before
+        )
     finally:
         conn.close()

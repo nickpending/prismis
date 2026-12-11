@@ -34,8 +34,8 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 ```toml
 [llm]
 light_service = "openrouter"   # required: summaries, priority and context analysis
+kind_service = "kind"          # required: confirms story copies, tags kinds, checks injection
 # deep_service = "deep"        # optional: second-pass synthesis on HIGH items
-# kind_service = "kind"        # optional: tags each item with one of ten kinds
 # compile_service = "claude"   # optional: compiles context.md into interest questions
 auto_extract = "none"          # "none" | "high" | "all": which items get the deep pass
 deep_extract_exclude = ["reddit"]
@@ -44,7 +44,24 @@ deep_extract_exclude = ["reddit"]
 base_url = "https://openrouter.ai/api/v1"
 model    = "openai/gpt-5.4-nano"
 api_key  = "env:OPENROUTER_API_KEY"
+
+[services.kind]
+adapter  = "decisions"
+base_url = "https://openrouter.ai/api/alpha/decisions"
+model    = "typesafe/jev-1.13"
+api_key  = "env:OPENROUTER_API_KEY"
 ```
+
+**`kind_service` is required.** It names the decisions service that confirms which new items are
+copies of a story already listed. The daemon refuses to load a config without it and names
+`llm.kind_service` in the error. Without it no new item would ever be listed: every item waits
+for the end-of-cycle grouping pass to place it in a story. Each cycle ends with that pass. Similar
+titles or openings among the stories still open, those with a copy fetched in the last 7 days,
+propose candidates. The kind service confirms each candidate pair with one same-story question. A
+confirmed copy joins its story and is hidden behind the story's first arrival, which carries the
+source count. An unconfirmed item leads a story of its own. A failed question leaves the item
+waiting, with the failure recorded, and the next cycle asks again. The same service tags each
+item with one of ten kinds and checks it for text addressed to an AI reader.
 
 **Keys never go in config.toml.** `api_key` is always `env:NAME`, read from the environment or
 `.env` when a call is made. A literal key, or a missing variable, fails with an error naming the
@@ -67,13 +84,6 @@ base_url = "https://openrouter.ai/api/v1"
 model    = "anthropic/claude-sonnet-4.5"
 api_key  = "env:OPENROUTER_API_KEY"
 
-# Kind classification through OpenRouter's Decisions endpoint
-[services.kind]
-adapter  = "decisions"
-base_url = "https://openrouter.ai/api/alpha/decisions"
-model    = "typesafe/jev-1.13"
-api_key  = "env:OPENROUTER_API_KEY"
-
 # Any OpenAI-compatible local server
 [services.local]
 base_url = "http://localhost:8080/v1"
@@ -87,7 +97,7 @@ model    = "claude-haiku-5-5"
 api_key  = "env:ANTHROPIC_API_KEY"
 ```
 
-With both `kind_service` and `compile_service` set, the daemon turns each context.md bullet into
+With `compile_service` set, the daemon turns each context.md bullet into
 one or more yes/no questions. It compiles them at the start of the first cycle that sees the
 bullets change, and the kind service asks every new item the whole set. `matched_interests` is the
 High, Medium and Low bullets whose questions an item answers yes to (a score of 0.7 or more).

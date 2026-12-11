@@ -2,8 +2,8 @@
 
 Invariant protected:
   - From an empty config home, the daemon's first run writes a config whose default
-    service reaches an LLM once OPENROUTER_API_KEY is set, with only base_url pointed
-    at the stub -- and nothing is read from the retired shared-config locations.
+    services reach an LLM and the decisions endpoint once OPENROUTER_API_KEY is set,
+    with only their base_urls pointed at the stubs -- and nothing is read from the retired shared-config locations.
 
 Success criteria covered:
   SC-1: the first-run walk, driven through `verify`'s real checks against the local
@@ -29,9 +29,10 @@ from prismis_daemon.__main__ import verify
 from prismis_daemon.defaults import ensure_config
 from prismis_daemon.storage import Storage
 
-from conftest import strip_ansi
+from conftest import DecisionsServer, strip_ansi
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/alpha/decisions"
 
 
 def _plant_retired_locations(*roots: Path) -> list[Path]:
@@ -65,13 +66,14 @@ def _seed_source() -> None:
 
 def test_first_run_then_key_then_verify_reaches_the_llm(
     local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
     test_db: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    SC-1: empty config home -> first run writes the default config -> base_url pointed at
-    the stub, OPENROUTER_API_KEY set -> verify's light service check passes.
+    SC-1: empty config home -> first run writes the default config -> base_urls pointed
+    at the stubs, OPENROUTER_API_KEY set -> verify's light and kind service checks pass.
     BREAKS: a fresh install following the first-run text never reaches an LLM: the
     default service is undefined, names a variable the code never reads, or the code
     reaches for a shared file nothing creates.
@@ -94,8 +96,11 @@ def test_first_run_then_key_then_verify_reaches_the_llm(
         config_path = cfg_dir / "config.toml"
         written = config_path.read_text()
         assert f'base_url = "{OPENROUTER_URL}"' in written
+        assert f'base_url = "{OPENROUTER_DECISIONS_URL}"' in written
         config_path.write_text(
-            written.replace(OPENROUTER_URL, f"{local_pipeline_stub}/v1", 1)
+            written.replace(OPENROUTER_URL, f"{local_pipeline_stub}/v1", 1).replace(
+                OPENROUTER_DECISIONS_URL, decisions_server.url, 1
+            )
         )
         _seed_source()
 
@@ -113,6 +118,7 @@ def test_first_run_then_key_then_verify_reaches_the_llm(
             verify()
         out = " ".join(strip_ansi(capsys.readouterr().out).split())
         assert "light service reachable (openrouter)" in out, out
+        assert "kind service reachable (kind)" in out, out
         assert with_key.value.code == 0, out
         assert "verify: PASS" in out
     finally:

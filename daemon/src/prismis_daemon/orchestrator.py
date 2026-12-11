@@ -28,6 +28,7 @@ from .observability import log as obs_log
 from .readability import is_readable
 from .source_health import is_due
 from .storage import Storage
+from .story import group_pending
 from .summarizer import ContentSummarizer
 
 if TYPE_CHECKING:
@@ -757,6 +758,13 @@ class DaemonOrchestrator:
             # Why this cycle's interest compile failed, None when it ran clean or
             # did not need to run.
             "interest_compile_failure": None,
+            # The story grouping pass: rows it joined to a story, rows it made the
+            # lead of a story of their own, rows it left pending by reason, and why
+            # the pass itself failed (None when it ran).
+            "stories_joined": 0,
+            "stories_started": 0,
+            "stories_pending": {},
+            "story_group_failure": None,
         }
 
         # Score this cycle against context.md as it is on disk now, and ask its items
@@ -866,6 +874,9 @@ class DaemonOrchestrator:
         if force_refetch:
             self.console.print("🔄 Force refetch was enabled")
 
+        # Every source is fetched: place this cycle's new rows in stories before the
+        # drift check counts them, so it counts each story once.
+        self._group_stories(stats)
         self._record_drift_check()
         self._record_source_health(cycle_start)
 
@@ -883,9 +894,40 @@ class DaemonOrchestrator:
             injection_check_failures=len(stats["injection_check_failures"]),
             interest_failures=len(stats["interest_failures"]),
             interest_compile_failure=stats["interest_compile_failure"],
+            stories_joined=stats["stories_joined"],
+            stories_started=stats["stories_started"],
+            stories_pending=stats["stories_pending"],
+            story_group_failure=stats["story_group_failure"],
         )
 
         return stats
+
+    def _group_stories(self, stats: dict[str, Any]) -> None:
+        """Run the story grouping pass over every pending row and add its counts to
+        this cycle's `stats`.
+
+        Cycle boundary: a failure of the pass is logged with its traceback and recorded
+        as stats["story_group_failure"]; the rows it did not place stay pending for the
+        next cycle, and the cycle that already fetched and scored its items goes on.
+        """
+        try:
+            counts = group_pending(
+                self.storage,
+                self.embedder,
+                self.config.llm_kind_service,
+                now=self.clock(),
+            )
+        except Exception as e:
+            logger.exception("Story grouping pass failed")
+            stats["story_group_failure"] = str(e)
+            return
+        stats["stories_joined"] += counts.joined
+        stats["stories_started"] += counts.started
+        stats["stories_pending"] = counts.pending
+        self.console.print(
+            f"🧵 Stories: {counts.joined} joined, {counts.started} started, "
+            f"{sum(counts.pending.values())} pending"
+        )
 
     def _record_drift_check(self) -> None:
         """Run, store and log this cycle's drift check; say so when it flags.

@@ -130,6 +130,8 @@ def seed_content(
     A fresh uuid4 external_id per call means that never happens here; the assert
     documents the assumption instead of leaving it implicit.
 
+    The row leads a story of its own, so `GET /api/entries` lists it.
+
     `published_at` controls the order `GET /api/entries` returns same-priority
     items in (`ORDER BY c.published_at DESC` — storage.py's
     `get_content_by_priority`), for a test that needs a deterministic order.
@@ -149,6 +151,9 @@ def seed_content(
     assert content_id is not None, (
         "expected a newly inserted content id, got a duplicate"
     )
+    # A stored row stays pending, and listed nowhere, until the daemon's grouping pass
+    # places it; place it as the pass places a row it finds no copy of.
+    assert storage.start_story(content_id), "expected a pending row to place"
     return content_id
 
 

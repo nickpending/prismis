@@ -1,8 +1,14 @@
-"""Integration tests for Storage class with real database."""
+"""Integration tests for Storage class with real database.
+
+Covers the story identity storage contract too (story-identity C2-C6, C23-C26, C31):
+which rows the readers list, and how analysis rewrites, deletes, prune and archival
+keep a story whole. Real sqlite-vec database throughout; no LLM is involved.
+"""
 
 from pathlib import Path
 from datetime import UTC, datetime, timedelta
 
+from conftest import story_row, unit_vector
 from prismis_daemon.storage import Storage
 from prismis_daemon.models import ContentItem
 
@@ -246,3 +252,353 @@ def test_content_with_json_analysis(test_db: Path) -> None:
         "relevance_score": 0.85,
         "sentiment": "positive",
     }
+
+
+# Story visibility -----------------------------------------------------------------
+# A row is listed only while it leads its story (story_id = id) at rung NULL or 1-3:
+# members, pending rows and rung-4 leads are hidden from every reader of the list.
+
+
+def _five_rows(storage: Storage, priority: str | None = None) -> dict[str, str]:
+    """A rung-NULL lead, a rung-2 lead, a rung-4 lead, a member of the rung-2 lead's
+    story and a pending row, every one fetched now."""
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    ids = {
+        "lead": story_row(storage, source_id, "lead", story="lead", priority=priority),
+        "rung2": story_row(
+            storage, source_id, "rung2", story="lead", rung=2, priority=priority
+        ),
+        "rung4": story_row(
+            storage, source_id, "rung4", story="lead", rung=4, priority=priority
+        ),
+    }
+    ids["member"] = story_row(
+        storage, source_id, "member", story=ids["rung2"], priority=priority
+    )
+    ids["pending"] = story_row(
+        storage, source_id, "pending", story=None, priority=priority
+    )
+    return ids
+
+
+def test_the_list_and_its_count_hold_only_listed_leads(test_db: Path) -> None:
+    """
+    C2: iter_content_list and count_content_list read only the rung-NULL and rung-2
+    leads of the five rows.
+    BREAKS: a member, a pending row or a rung-4 lead is listed beside its lead.
+    """
+    storage = Storage(test_db)
+    ids = _five_rows(storage, priority="high")
+
+    listed = {item["id"] for item in storage.iter_content_list(50)}
+
+    assert listed == {ids["lead"], ids["rung2"]}
+    assert storage.count_content_list(50) == 2
+
+
+def test_the_report_window_holds_only_listed_leads(test_db: Path) -> None:
+    """
+    C3: get_content_since over a window holding all five rows returns the rung-NULL
+    and rung-2 leads only.
+    BREAKS: the daily report lists one story once per copy.
+    """
+    storage = Storage(test_db)
+    ids = _five_rows(storage, priority="high")
+
+    since = datetime.now(UTC) - timedelta(hours=1)
+    reported = {item["id"] for item in storage.get_content_since(since=since)}
+
+    assert reported == {ids["lead"], ids["rung2"]}
+
+
+def test_flagged_items_are_only_listed_leads(test_db: Path) -> None:
+    """
+    C4: with all five rows voted up, get_flagged_items returns the rung-NULL and rung-2
+    leads only.
+    BREAKS: context analysis reads one upvoted story once per copy.
+    """
+    storage = Storage(test_db)
+    ids = _five_rows(storage)
+    for content_id in ids.values():
+        storage.update_content_status(content_id, user_feedback="up")
+
+    flagged = {item["id"] for item in storage.get_flagged_items()}
+
+    assert flagged == {ids["lead"], ids["rung2"]}
+
+
+def test_search_returns_the_lead_once_with_its_best_members_similarity(
+    test_db: Path,
+) -> None:
+    """
+    C5: a member whose embedding is the query's and a pending row whose embedding is
+    the query's, beside a lead whose embedding is far from it: search returns the lead
+    once, scored with the member's similarity, and neither other row.
+    BREAKS: search lists a hidden copy, or drops the story whose member matched.
+    """
+    storage = Storage(test_db)
+    ids = _five_rows(storage)
+    storage.add_embedding(ids["rung2"], unit_vector(1))
+    storage.add_embedding(ids["member"], unit_vector(0))
+    storage.add_embedding(ids["pending"], unit_vector(0))
+
+    results = storage.search_content(unit_vector(0), limit=20, min_score=0.0)
+
+    assert [r["id"] for r in results] == [ids["rung2"]]
+    # similarity 1.0 * 0.8, no priority, an rss source's authority 0.6 * 0.1.
+    assert results[0]["relevance_score"] == 0.86
+
+
+def test_drift_counts_a_story_once(test_db: Path) -> None:
+    """
+    C6: within one window, a rung-NULL lead, its member and a pending row, every one
+    with a NULL priority, count 1 item and 1 null-priority item.
+    BREAKS: the drift share counts copies and rows the pass has not placed.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    lead = story_row(storage, source_id, "lead", story="lead")
+    story_row(storage, source_id, "member", story=lead)
+    story_row(storage, source_id, "pending", story=None)
+
+    counts = storage.drift_window_counts(datetime.now(UTC) + timedelta(minutes=1), 1)
+
+    assert counts == [(1, 1)]
+
+
+def test_the_kinds_facet_reads_only_listed_leads(test_db: Path) -> None:
+    """
+    C31: a lead of kind news, its member of kind tool and a pending row of kind
+    research give exactly ['news'].
+    BREAKS: the kind filter offers a kind only hidden rows carry, and picking it
+    empties the list.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    lead = story_row(
+        storage, source_id, "lead", story="lead", analysis={"kind": "news"}
+    )
+    story_row(storage, source_id, "member", story=lead, analysis={"kind": "tool"})
+    story_row(storage, source_id, "pending", story=None, analysis={"kind": "research"})
+
+    assert storage.get_distinct_kinds() == ["news"]
+
+
+# Storage keeps a story whole ---------------------------------------------------------
+# An analysis rewrite never touches a row's story; a delete never leaves a story
+# without a lead; prune never deletes a row of an open story; archival judges a story
+# by its newest member and takes its members with its lead.
+
+
+def _set_fetched(storage: Storage, content_id: str, days_ago: float) -> None:
+    fetched = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat()
+    storage.conn.execute(
+        "UPDATE content SET fetched_at = ? WHERE id = ?", (fetched, content_id)
+    )
+    storage.conn.commit()
+
+
+def _story_of(storage: Storage, content_id: str) -> tuple[str | None, int | None]:
+    row = storage.conn.execute(
+        "SELECT story_id, rung FROM content WHERE id = ?", (content_id,)
+    ).fetchone()
+    return row["story_id"], row["rung"]
+
+
+def _analysis(storage: Storage, content_id: str) -> dict:
+    stored = storage.get_content_by_id(content_id)
+    assert stored is not None
+    return stored["analysis"]
+
+
+def test_every_analysis_rewrite_keeps_the_story(test_db: Path) -> None:
+    """
+    C23: create_or_update_content, update_analysis and update_priority each rewrite a
+    rung-2 lead's analysis with no story key; after each, story_id, rung and
+    analysis.story are unchanged. The same rewrites keep a pending row's
+    analysis.story_pending.
+    BREAKS: a re-analysis (title-only retry, force refetch, analyze repair) wipes the
+    lead's source count, moves the row out of its story, or erases the record of a
+    failed same-story ask.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    lead = story_row(
+        storage, source_id, "lead", story="lead", rung=2, external_id="lead-ext"
+    )
+    member = story_row(storage, source_id, "member", story=lead)
+    pending = story_row(
+        storage, source_id, "pending", story=None, external_id="pending-ext"
+    )
+    storage.update_analysis(lead, {"kind": "news"})
+    storage.refresh_story(lead)
+    story = {"members": [lead, member], "sources": ["Feed"], "source_count": 1}
+    assert _analysis(storage, lead)["story"] == story
+    failed_ask = {"reason": "ask_failed", "at": "2026-12-01T00:00:00+00:00"}
+    storage.record_story_pending(pending, failed_ask)
+
+    def rewrites(content_id: str, external_id: str) -> dict:
+        return {
+            "create_or_update_content": lambda: storage.create_or_update_content(
+                {
+                    "source_id": source_id,
+                    "external_id": external_id,
+                    "title": "rewritten",
+                    "analysis": {"kind": "release"},
+                    "priority": "high",
+                }
+            ),
+            "update_analysis": lambda: storage.update_analysis(
+                content_id, {"kind": "tutorial"}
+            ),
+            "update_priority": lambda: storage.update_priority(
+                content_id, "low", {"kind": "analysis"}
+            ),
+        }
+
+    for name, rewrite in rewrites(lead, "lead-ext").items():
+        rewrite()
+        assert _story_of(storage, lead) == (lead, 2), name
+        assert _analysis(storage, lead)["story"] == story, name
+        assert _story_of(storage, member) == (lead, None), name
+    assert _analysis(storage, lead)["kind"] == "analysis", "the rewrites must land"
+
+    for name, rewrite in rewrites(pending, "pending-ext").items():
+        rewrite()
+        assert _story_of(storage, pending) == (None, None), name
+        assert _analysis(storage, pending)["story_pending"] == failed_ask, name
+        assert "story" not in _analysis(storage, pending), name
+
+
+def test_removing_the_leads_source_hands_the_story_to_its_earliest_member(
+    test_db: Path,
+) -> None:
+    """
+    C24: a story of three rows from sources X, Y and Z, led by X's, each with vectors;
+    remove_source(X) makes the earliest remaining row the lead, points the third at it,
+    lists two members on the new lead, and deletes the removed row's vectors.
+    BREAKS: removing a source leaves a story whose lead is gone, and its members are
+    listed nowhere.
+    """
+    storage = Storage(test_db)
+    x = storage.add_source("https://x.com/feed", "rss", "X")
+    y = storage.add_source("https://y.com/feed", "rss", "Y")
+    z = storage.add_source("https://z.com/feed", "rss", "Z")
+    lead = story_row(storage, x, "x", story="lead")
+    first = story_row(storage, y, "y", story=lead)
+    second = story_row(storage, z, "z", story=lead)
+    for content_id, days_ago in ((lead, 3), (first, 2), (second, 1)):
+        _set_fetched(storage, content_id, days_ago)
+        storage.store_story_vectors(content_id, unit_vector(0), unit_vector(1))
+
+    storage.remove_source(x)
+
+    assert storage.get_content_by_id(lead) is None
+    assert _story_of(storage, first) == (first, None)
+    assert _story_of(storage, second) == (first, None)
+    assert _analysis(storage, first)["story"] == {
+        "members": [first, second],
+        "sources": ["Y", "Z"],
+        "source_count": 2,
+    }
+    vectors = storage.conn.execute("SELECT content_id FROM story_vectors").fetchall()
+    assert {row["content_id"] for row in vectors} == {first, second}
+
+
+def test_a_row_never_joins_a_story_whose_lead_is_gone(test_db: Path) -> None:
+    """
+    C24: the grouping pass picks a story, then the story's lead is deleted before the
+    join is written: join_story refuses, and the row stays pending for the next pass
+    instead of pointing at a lead that no longer exists.
+    BREAKS: a row joins a story nothing leads, and is listed nowhere for good.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    lead = story_row(storage, source_id, "lead", story="lead")
+    row = story_row(storage, source_id, "row", story=None)
+    storage.conn.execute("DELETE FROM content WHERE id = ?", (lead,))
+    storage.conn.commit()
+
+    assert storage.join_story(row, lead) is False
+    assert _story_of(storage, row) == (None, None)
+    assert storage.join_story(row, row) is False, "a row never joins itself"
+    assert storage.start_story(row) is True
+    assert _story_of(storage, row) == (row, None)
+
+
+def test_prune_spares_open_stories_and_hands_a_closed_story_on(test_db: Path) -> None:
+    """
+    C25: an unprioritized lead whose prioritized member was fetched 2 days ago, and one
+    whose prioritized member was fetched 10 days ago: the prune count is 1, the open
+    story keeps every row, the closed story's lead is deleted and its member leads a
+    story of its own.
+    BREAKS: prune deletes the lead of a story still taking copies, so the next copy
+    starts a duplicate story, or leaves the member of a deleted lead listed nowhere.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    open_lead = story_row(storage, source_id, "open-lead", story="lead")
+    open_member = story_row(
+        storage, source_id, "open-member", story=open_lead, priority="high"
+    )
+    closed_lead = story_row(storage, source_id, "closed-lead", story="lead")
+    closed_member = story_row(
+        storage, source_id, "closed-member", story=closed_lead, priority="high"
+    )
+    _set_fetched(storage, open_lead, 3)
+    _set_fetched(storage, open_member, 2)
+    _set_fetched(storage, closed_lead, 11)
+    _set_fetched(storage, closed_member, 10)
+
+    assert storage.count_unprioritized() == 1
+    assert storage.delete_unprioritized() == 1
+
+    assert _story_of(storage, open_lead) == (open_lead, None)
+    assert _story_of(storage, open_member) == (open_lead, None)
+    assert storage.get_content_by_id(closed_lead) is None
+    assert _story_of(storage, closed_member) == (closed_member, None)
+    assert _analysis(storage, closed_member)["story"]["members"] == [closed_member]
+
+
+def test_archival_judges_a_story_by_its_newest_member(test_db: Path) -> None:
+    """
+    C26: two unread low leads fetched 20 days ago, one with a member fetched 1 day ago
+    and one with a member fetched 10 days ago, low_unread at 7 days: the first story
+    stays, the second's lead and member are both archived.
+    BREAKS: archival hides a story that is still gathering copies, or archives its lead
+    and leaves the member orphaned.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    rows = {}
+    for name, member_days in (("live", 1), ("stale", 10)):
+        lead = story_row(
+            storage, source_id, f"{name}-lead", story="lead", priority="low"
+        )
+        member = story_row(storage, source_id, f"{name}-member", story=lead)
+        _set_fetched(storage, lead, 20)
+        _set_fetched(storage, member, member_days)
+        rows[name] = (lead, member)
+
+    archived = storage.archive_old_content(
+        {
+            "high_read": None,
+            "medium_unread": 30,
+            "medium_read": 14,
+            "low_unread": 7,
+            "low_read": 7,
+        }
+    )
+
+    state = dict(
+        storage.conn.execute(
+            "SELECT id, archived_at IS NOT NULL FROM content"
+        ).fetchall()
+    )
+    assert state == {
+        rows["live"][0]: 0,
+        rows["live"][1]: 0,
+        rows["stale"][0]: 1,
+        rows["stale"][1]: 1,
+    }
+    assert archived == 2

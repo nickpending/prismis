@@ -195,9 +195,10 @@ def _seed_content(
 ) -> None:
     for i in range(items):
         storage.conn.execute(
-            "INSERT INTO content (id, external_id, title, url, priority, created_at)"
-            " VALUES (?, ?, 't', 'https://example.com', ?, ?)",
+            "INSERT INTO content (id, story_id, external_id, title, url, priority,"
+            " created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?)",
             (
+                f"{tag}-{i}",
                 f"{tag}-{i}",
                 f"{tag}-{i}",
                 None if i < nulls else "low",

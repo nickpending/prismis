@@ -40,12 +40,13 @@ def big_client(test_db: Path) -> Generator[TestClient]:
     analysis = json.dumps({"kind": "reference", "full_text": BLOB})
     storage.conn.executemany(
         """
-        INSERT INTO content (id, source_id, external_id, title, url, content, summary,
-            analysis, priority, published_at, fetched_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO content (id, story_id, source_id, external_id, title, url, content,
+            summary, analysis, priority, published_at, fetched_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             (
+                f"row-{i}",
                 f"row-{i}",
                 source_id,
                 f"row-{i}",

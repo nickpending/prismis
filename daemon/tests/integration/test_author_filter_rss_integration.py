@@ -117,6 +117,10 @@ def authored_storage(
         assert items, f"{name} yielded no items"
         for item in items:
             assert orchestrator.analyze_and_store_item(item, source) is not None
+    # Search lists only placed leads: place each stored row as the grouping pass does
+    # one it finds no copy of.
+    for row in storage.pending_story_rows():
+        assert storage.start_story(row["id"])
     return storage
 
 

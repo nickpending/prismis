@@ -52,7 +52,9 @@ func createTestDB(t *testing.T) string {
 		favorited BOOLEAN DEFAULT 0,
 		interesting_override BOOLEAN DEFAULT 0,
 		user_feedback TEXT,
-		archived_at TIMESTAMP
+		archived_at TIMESTAMP,
+		story_id TEXT,
+		rung INTEGER
 	);`
 
 	if _, err := db.Exec(schema); err != nil {
@@ -89,8 +91,8 @@ func createTestDB(t *testing.T) string {
 
 	for _, item := range testData {
 		_, err := db.Exec(
-			`INSERT INTO content (id, source_id, title, url, summary, priority, published_at, read, favorited)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO content (id, source_id, title, url, summary, priority, published_at, read, favorited, story_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			item.id,
 			"test-source-1",
 			item.title,
@@ -100,6 +102,7 @@ func createTestDB(t *testing.T) string {
 			time.Now().Format(time.RFC3339),
 			item.read,
 			item.favorited,
+			item.id, // each row leads a story of its own
 		)
 		if err != nil {
 			t.Fatalf("Failed to insert test data: %v", err)
@@ -227,7 +230,9 @@ func TestGetContentByPriorityEmptyDB(t *testing.T) {
 		favorited BOOLEAN DEFAULT 0,
 		interesting_override BOOLEAN DEFAULT 0,
 		user_feedback TEXT,
-		archived_at TIMESTAMP
+		archived_at TIMESTAMP,
+		story_id TEXT,
+		rung INTEGER
 	);`
 
 	if _, err := db.Exec(schema); err != nil {

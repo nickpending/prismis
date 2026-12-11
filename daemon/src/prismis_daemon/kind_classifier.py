@@ -121,7 +121,7 @@ _KIND_QUESTIONS: dict[str, Any] = {
 
 
 def submit_decision(
-    state: dict[str, str],
+    state: dict[str, Any],
     *,
     service: str,
     model: str | None = None,
@@ -314,7 +314,7 @@ class KindClassifier:
 
 
 def decide(
-    state: dict[str, str],
+    state: dict[str, Any],
     *,
     service: str,
     action: str,

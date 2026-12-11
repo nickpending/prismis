@@ -38,7 +38,7 @@ def _client_for(storage: Storage) -> Generator[TestClient, None, None]:
 
 # ---------------------------------------------------------------------------
 # Scenario 1: unread_only=true, no priority filter. Every scenario below goes
-# through the one `Storage.get_content_list` query, whose WHERE (kind included)
+# through the one `Storage.iter_content_list` query, whose WHERE (kind included)
 # runs before its LIMIT.
 # ---------------------------------------------------------------------------
 

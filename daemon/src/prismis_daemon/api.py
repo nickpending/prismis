@@ -8,7 +8,6 @@ import re
 import time
 from collections.abc import AsyncGenerator, Iterable
 from datetime import UTC, datetime, timedelta
-from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Literal
 
@@ -44,6 +43,7 @@ from .api_models import (
     SourceRequest,
     SourceResponse,
     SourceUpdateRequest,
+    StoryMemberModel,
 )
 from .audio import AudioScriptGenerator, LspeakTTSEngine
 from .auth import verify_api_key
@@ -251,10 +251,6 @@ async def get_validator() -> SourceValidator:
 # test named `test_server_validation_budget_stays_under_every_client_budget`.
 SOURCE_VALIDATION_TIMEOUT = 20.0
 
-# Rows GET /api/entries reads when fuzzy dedup is on: dedup is O(n^2), so it
-# only ever sees the first 200 rows of the requested sort (see boundaries.md).
-DEDUP_WINDOW = 200
-
 
 async def _validate_source_with_timeout(
     validator: SourceValidator, url: str, type_: str, browser_ua: bool = False
@@ -388,35 +384,6 @@ def extract_name_from_url(url: str, source_type: str) -> str:
     return domain.split(".")[0].title() if "." in domain else domain
 
 
-def normalize_title_for_comparison(title: str) -> str:
-    """Normalize title for fuzzy comparison.
-
-    Removes common prefixes, lowercases, and strips whitespace.
-    """
-    if not title:
-        return ""
-    # Lowercase and strip
-    normalized = title.lower().strip()
-    # Remove common prefixes like [Discussion], [R], etc.
-    normalized = re.sub(r"^\[.*?\]\s*", "", normalized)
-    # Remove leading articles
-    normalized = re.sub(r"^(the|a|an)\s+", "", normalized)
-    return normalized
-
-
-def title_similarity(title1: str, title2: str) -> float:
-    """Calculate similarity ratio between two titles.
-
-    Uses SequenceMatcher for fuzzy matching.
-    Returns a float between 0.0 (no match) and 1.0 (exact match).
-    """
-    norm1 = normalize_title_for_comparison(title1)
-    norm2 = normalize_title_for_comparison(title2)
-    if not norm1 or not norm2:
-        return 0.0
-    return SequenceMatcher(None, norm1, norm2).ratio()
-
-
 def _item_kind(item: dict) -> str | None:
     """The item's kind, mirrored out of analysis (SC-5).
 
@@ -488,68 +455,6 @@ def _parse_kind_filter(kind: str | None) -> list[str]:
             f"{', '.join(KINDS)}"
         )
     return kinds
-
-
-def deduplicate_content(
-    items: list[dict], similarity_threshold: float = 0.80
-) -> list[dict]:
-    """Deduplicate content items by fuzzy title matching.
-
-    Groups items with similar titles and keeps the highest priority one as primary.
-    Adds duplicate_count and duplicate_sources fields to grouped items.
-
-    Args:
-        items: List of content item dicts
-        similarity_threshold: Minimum similarity ratio (0.0-1.0) to consider duplicate
-
-    Returns:
-        Deduplicated list with duplicate metadata added to primary items
-    """
-    if not items:
-        return items
-
-    priority_order = {"high": 0, "medium": 1, "low": 2, None: 3, "": 3}
-
-    # Track which items have been grouped
-    grouped_indices: set[int] = set()
-    result: list[dict] = []
-
-    for i, item in enumerate(items):
-        if i in grouped_indices:
-            continue
-
-        # Find all similar items
-        group = [item]
-        group_sources = [item.get("source_name", "Unknown")]
-
-        for j, other in enumerate(items[i + 1 :], start=i + 1):
-            if j in grouped_indices:
-                continue
-
-            similarity = title_similarity(item.get("title", ""), other.get("title", ""))
-            if similarity >= similarity_threshold:
-                group.append(other)
-                group_sources.append(other.get("source_name", "Unknown"))
-                grouped_indices.add(j)
-
-        # Sort group by priority (highest first) to pick the best one
-        group.sort(key=lambda x: priority_order.get(x.get("priority"), 3))
-        primary = group[0].copy()  # Don't mutate original
-
-        # Add duplicate metadata if there are duplicates
-        if len(group) > 1:
-            primary["duplicate_count"] = len(group)
-            # Unique sources for the duplicates
-            unique_sources = list(dict.fromkeys(group_sources))
-            primary["duplicate_sources"] = unique_sources
-        else:
-            primary["duplicate_count"] = 1
-            primary["duplicate_sources"] = None
-
-        result.append(primary)
-        grouped_indices.add(i)
-
-    return result
 
 
 @app.post(
@@ -965,15 +870,38 @@ def _json_text(value: dict[str, Any]) -> str:
     )
 
 
-def _mirror_entry_fields(item: dict) -> None:
-    """Put kind, title_only and title_only_reason on the entry's top level.
+def _item_story_sources(item: dict) -> tuple[int, list[str] | None]:
+    """The entry's duplicate_count and duplicate_sources, read off its story record
+    (analysis.story, written by storage's refresh_story): the story's source count
+    and, when more than one source carried it, their names. A lead of a story of one,
+    or a row with no record, is (1, None)."""
+    analysis = item.get("analysis")
+    story = analysis.get("story") if isinstance(analysis, dict) else None
+    if not isinstance(story, dict):
+        return 1, None
+    count = story.get("source_count")
+    sources = story.get("sources")
+    if (
+        not isinstance(count, int)
+        or isinstance(count, bool)
+        or count < 2
+        or not isinstance(sources, list)
+    ):
+        return 1, None
+    return count, [str(name) for name in sources]
 
-    kind has no column of its own (unlike priority), so every read path stores it only
-    inside the analysis JSON.
+
+def _mirror_entry_fields(item: dict) -> None:
+    """Put kind, title_only, title_only_reason, duplicate_count and duplicate_sources
+    on the entry's top level.
+
+    None of them has a column of its own (unlike priority): every read path stores
+    them only inside the analysis JSON.
     """
     item["kind"] = _item_kind(item)
     item["title_only"] = _item_title_only(item)
     item["title_only_reason"] = _item_title_only_reason(item)
+    item["duplicate_count"], item["duplicate_sources"] = _item_story_sources(item)
 
 
 async def _stream_entries(
@@ -983,22 +911,18 @@ async def _stream_entries(
     *,
     view: str,
     compact: bool,
-    mirror: bool,
 ) -> AsyncGenerator[str, None]:
     """Write the entries envelope around `items`, serializing one item at a time.
 
     `items` may be a database cursor's iterator: each item is mapped, written and
     dropped before the next is read, so memory does not grow with the item count.
-    `mirror` says the items still need `_mirror_entry_fields` (the dedup path has
-    already done it).
     """
     exclude = {"content"} if view == "list" else None
     try:
         yield head
         first = True
         for item in items:
-            if mirror:
-                _mirror_entry_fields(item)
+            _mirror_entry_fields(item)
             if compact:
                 item = {k: v for k, v in item.items() if k in _ENTRIES_COMPACT_FIELDS}
             # INV-API-TS-4: route through Pydantic model so @field_serializer fires
@@ -1065,10 +989,6 @@ async def get_content(
     compact: bool = Query(
         False, description="Return compact format (excludes content and analysis)"
     ),
-    skip_dedup: bool = Query(
-        True,
-        description="Skip fuzzy title deduplication (default: True for faster responses)",
-    ),
     view: Literal["full", "list"] = Query(
         "full",
         description=(
@@ -1095,7 +1015,6 @@ async def get_content(
         sort_by: Sort order - 'priority' (default), 'date', or 'unread'
         source: Filter results to sources containing this substring (case-insensitive)
         compact: Return compact format for LLM consumption
-        skip_dedup: Skip fuzzy title deduplication (default: True for faster responses)
         view: 'full' (default, today's fields) or 'list' (no content, analysis cut to
               the list keys, plus has_deep_extraction)
         storage: Storage instance injected by FastAPI
@@ -1148,32 +1067,16 @@ async def get_content(
             "unread_only": unread_only,
             "interesting": interesting_override is True,
         }
-        items: Iterable[dict]
-        if skip_dedup:
-            # Streamed: rows come off one cursor and are written as they arrive, so
-            # the response never holds `limit` items. The count has to be known
-            # before the first byte (the message names it), so it is its own narrow
-            # query. The storage connection stays open until the stream ends:
-            # FastAPI runs the get_storage exit after the response is sent.
-            count = storage.count_content_list(limit, **filters)
-            items = storage.iter_content_list(
-                limit, view=view, sort_by=effective_sort, **filters
-            )
-            mirror = True
-        else:
-            # Dedup is O(n^2), so it only ever sees the first DEDUP_WINDOW rows of the
-            # requested sort (200 items @ O(n^2) = 40,000 comparisons, ~2-3 seconds);
-            # that window is small enough to hold. Groups similar items, keeps the
-            # highest priority as primary. LIMIT applies AFTER deduplication so
-            # duplicates are properly grouped.
-            window = storage.get_content_list(
-                DEDUP_WINDOW, view=view, sort_by=effective_sort, **filters
-            )
-            for item in window:
-                _mirror_entry_fields(item)
-            items = deduplicate_content(window)[:limit]
-            count = len(items)
-            mirror = False
+        # Streamed: rows come off one cursor and are written as they arrive, so the
+        # response never holds `limit` items. The count has to be known before the
+        # first byte (the message names it), so it is its own narrow query. The
+        # storage connection stays open until the stream ends: FastAPI runs the
+        # get_storage exit after the response is sent. Each row is a story's lead
+        # (storage's STORY_VISIBLE_SQL), its copies counted on its story record.
+        count = storage.count_content_list(limit, **filters)
+        items = storage.iter_content_list(
+            limit, view=view, sort_by=effective_sort, **filters
+        )
         request.state.item_count = count
 
         # The envelope with no items: the stream writes the items between its head
@@ -1209,7 +1112,6 @@ async def get_content(
                 items,
                 view=view,
                 compact=compact,
-                mirror=mirror,
             ),
             media_type="application/json",
         )
@@ -1461,6 +1363,37 @@ async def get_entry_summary(
         raise  # Re-raise our custom errors
     except Exception as e:
         raise _server_error("Failed to get entry", e) from e
+
+
+@app.get("/api/entries/{content_id}/members", dependencies=[Depends(verify_api_key)])
+async def get_entry_members(
+    content_id: str, storage: Storage = Depends(get_storage)
+) -> dict:
+    """List the story an entry belongs to: its lead first, then its members by
+    fetched_at, each with id, title, url, source name and type, fetched_at and
+    whether it leads. A pending entry, not yet placed in a story, is listed alone.
+
+    Raises:
+        NotFoundError: If entry with given ID doesn't exist
+    """
+    try:
+        members = await asyncio.to_thread(storage.members_of, content_id)
+        if members is None:
+            raise NotFoundError("Entry", content_id)
+        return {
+            "success": True,
+            "message": f"Retrieved {len(members)} story members",
+            "data": {
+                "items": [
+                    StoryMemberModel(**member).model_dump(mode="json")
+                    for member in members
+                ]
+            },
+        }
+    except APIError:
+        raise
+    except Exception as e:
+        raise _server_error("Failed to get story members", e) from e
 
 
 @app.get("/api/entries/{content_id}/raw", dependencies=[Depends(verify_api_key)])

@@ -1336,8 +1336,9 @@
                         limit: '100',
                         priority: 'high,medium,low',
                         unread_only: 'false',
-                        sort_by: this.sortBy,
-                        skip_dedup: 'false'  // Enable duplicate detection and grouping
+                        sort_by: this.sortBy
+                        // Each item is a story's lead; duplicate_count and
+                        // duplicate_sources say how many sources carried it.
                     });
 
                     // Kind filtering happens server-side, before the 100-item limit

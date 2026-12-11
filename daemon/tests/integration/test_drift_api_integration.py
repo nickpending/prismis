@@ -40,10 +40,16 @@ def _seed_day(
     """`items` items in the 24 hours ending at `end`, `nulls` of them unprioritized."""
     created = (end - timedelta(hours=1)).isoformat()
     storage.conn.executemany(
-        "INSERT INTO content (id, external_id, title, url, priority, created_at)"
-        " VALUES (?, ?, 't', 'https://example.com', ?, ?)",
+        "INSERT INTO content (id, story_id, external_id, title, url, priority,"
+        " created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?)",
         [
-            (f"{tag}-{i}", f"{tag}-{i}", None if i < nulls else "low", created)
+            (
+                f"{tag}-{i}",
+                f"{tag}-{i}",
+                f"{tag}-{i}",
+                None if i < nulls else "low",
+                created,
+            )
             for i in range(items)
         ],
     )

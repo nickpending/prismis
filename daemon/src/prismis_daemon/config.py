@@ -115,6 +115,11 @@ class Config:
 
     # LLM settings
     llm_light_service: str  # Name of a [services.<name>] table in config.toml
+    # The decisions-endpoint service (adapter = "decisions") naming a [services.<name>]
+    # table. Required: it confirms the story grouping pass's same-story pairs, without
+    # which no new item is ever listed, and it also classifies kind, checks injection
+    # and asks the interest questions.
+    llm_kind_service: str
 
     # Reddit settings
     reddit_client_id: str
@@ -149,16 +154,11 @@ class Config:
         default_factory=list
     )  # source types to skip for deep extraction (e.g. ["reddit"])
 
-    # Kind classification (gh #77): optional decisions-endpoint service naming an
-    # [services.<name>] table. None = disabled -- no request is ever made and items
-    # are stored without a kind, the same as an install that predates this feature.
-    llm_kind_service: str | None = None
-
     # Interest questions: the [services.<name>] table that compiles context.md's
     # bullets into the question set (an anthropic-adapter service on
-    # claude-haiku-5-5). The interest step runs only when this and llm_kind_service,
-    # which asks the set, are both set; None = disabled, and items store no interest
-    # answers and no matched_interests.
+    # claude-haiku-5-5). The interest step runs only when this is set (llm_kind_service
+    # asks the set); None = disabled, and items store no interest answers and no
+    # matched_interests.
     llm_compile_service: str | None = None
 
     # Hacker News settings: top comments read per HN story from the Firebase API
@@ -374,6 +374,14 @@ class Config:
                 "Config [llm] section outdated — run 'prismis-daemon migrate-config' to upgrade."
             )
 
+        kind_service = llm.get("kind_service")
+        if not isinstance(kind_service, str) or not kind_service:
+            raise ValueError(
+                "Missing required config field: llm.kind_service -- name the "
+                '[services.<name>] table (adapter = "decisions") that confirms '
+                "same-story pairs; without it no new item is ever listed."
+            )
+
         services = parse_services(config_dict)
 
         # Handle environment variable expansion
@@ -398,7 +406,7 @@ class Config:
                 llm_deep_service=llm.get("deep_service"),
                 auto_extract=llm.get("auto_extract", "none"),
                 deep_extract_exclude=llm.get("deep_extract_exclude", []),
-                llm_kind_service=llm.get("kind_service"),
+                llm_kind_service=kind_service,
                 llm_compile_service=llm.get("compile_service"),
                 services=services,
                 reddit_client_id=reddit_client_id,

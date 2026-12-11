@@ -317,15 +317,14 @@ def kinds(
 
     from prismis_daemon.config import Config
 
-    config = Config.from_file()
-    if not config.llm_kind_service:
+    # A config without kind_service is refused at load, naming llm.kind_service.
+    try:
+        config = Config.from_file()
+    except ValueError as e:
         console.print(
-            "[yellow]'analyze kinds' requires a kind_service configured under "
-            "[llm] in config.toml.[/yellow]\n"
-            "[dim]Set kind_service to a service defined in the services tables of "
-            "config.toml.[/dim]"
+            f"[yellow]'analyze kinds' cannot load config.toml: {escape(str(e))}[/yellow]"
         )
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
 
     try:
         from prismis_daemon.kind_classifier import KindClassifier
@@ -456,15 +455,14 @@ def injection(
 
     from prismis_daemon.config import Config
 
-    config = Config.from_file()
-    if not config.llm_kind_service:
+    # A config without kind_service is refused at load, naming llm.kind_service.
+    try:
+        config = Config.from_file()
+    except ValueError as e:
         console.print(
-            "[yellow]'analyze injection' requires a kind_service configured under "
-            "[llm] in config.toml.[/yellow]\n"
-            "[dim]Set kind_service to a service defined in the services tables of "
-            "config.toml.[/dim]"
+            f"[yellow]'analyze injection' cannot load config.toml: {escape(str(e))}[/yellow]"
         )
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
 
     failed = 0
     try:

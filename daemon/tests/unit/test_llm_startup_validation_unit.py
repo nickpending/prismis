@@ -4,6 +4,7 @@ for the kind service (gh #82, SC-2) and for the interest compile service
 
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -51,6 +52,7 @@ max_days_lookback = 30
 
 [llm]
 light_service = "prismis-openai"
+kind_service = "prismis-openrouter-kind"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -87,6 +89,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 deep_service = "prismis-openai-deep"
+kind_service = "prismis-openrouter-kind"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -182,6 +185,20 @@ low_read = 30
 
 [context]
 """
+
+
+@pytest.fixture(autouse=True)
+def _kind_service_reachable(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Every config here names the required kind service; its startup probe answers
+    with a kind unless a test patches submit_decision itself or drives the real one
+    against `decisions_server`."""
+    if "decisions_server" in request.fixturenames:
+        yield
+        return
+    with patch(
+        _SUBMIT_DECISION_MOCK, return_value=_FakeDecisionCall(_kind_answer("release"))
+    ):
+        yield
 
 
 def _create_config_dir(config_toml: str = VALID_CONFIG_TOML) -> tuple:
@@ -435,32 +452,6 @@ def test_INVARIANT_kind_service_failure_is_non_fatal() -> None:
                         "Kind service failure must not cause SystemExit — "
                         "violates graceful degradation"
                     )
-
-    finally:
-        import shutil
-
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def test_INVARIANT_kind_service_not_configured_skipped() -> None:
-    """
-    SC-2: when kind_service is None (not configured), the kind service is never
-    probed -- submit_decision is not called at all.
-    BREAKS: The validator calls kind_classifier.health_check(service=None), crashing
-    startup for every install that hasn't opted into kind classification.
-    """
-    temp_dir, config_path = _create_config_dir(VALID_CONFIG_TOML)
-
-    try:
-        config = Config.from_file(config_path)
-        assert config.llm_kind_service is None, "kind_service must default to None"
-
-        with patch(_HEALTH_CHECK_MOCK) as mock_health:
-            mock_health.return_value = None
-            with patch(_SUBMIT_DECISION_MOCK) as mock_submit:
-                validate_llm_config(config)
-
-        mock_submit.assert_not_called()
 
     finally:
         import shutil

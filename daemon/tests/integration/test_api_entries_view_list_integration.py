@@ -27,6 +27,7 @@ LIST_ANALYSIS_KEYS = {
     "metrics",
     "metadata",
     "matched_interests",
+    "story",
 }
 RFC3339_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$"
@@ -84,6 +85,11 @@ def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
     storage.close()
 
 
+def _story_of_one(content_id: str) -> dict[str, object]:
+    """The story record of a lead with no copies: itself, from its one source."""
+    return {"members": [content_id], "sources": ["RSS Source"], "source_count": 1}
+
+
 def _items(client: TestClient, query: str) -> dict[str, dict]:
     response = client.get(f"/api/entries?{query}", headers=HEADERS)
     assert response.status_code == 200, response.text
@@ -91,7 +97,7 @@ def _items(client: TestClient, query: str) -> dict[str, dict]:
 
 
 def test_view_list_has_no_content_and_only_list_analysis_keys(seeded) -> None:  # type: ignore[no-untyped-def]
-    client, _ = seeded
+    client, ids = seeded
     items = _items(client, "view=list")
     assert set(items) == {"classified", "title-only", "deep", "plain"}
     for item in items.values():
@@ -99,11 +105,15 @@ def test_view_list_has_no_content_and_only_list_analysis_keys(seeded) -> None:  
         assert set(item["analysis"]) <= LIST_ANALYSIS_KEYS
         assert "FULLTEXT" not in str(item)
         assert item["summary"] == f"summary {item['external_id']}"
-    assert items["classified"]["analysis"] == {"kind": "news", "kind_confidence": 0.9}
+    assert items["classified"]["analysis"] == {
+        "kind": "news",
+        "kind_confidence": 0.9,
+        "story": _story_of_one(ids["classified"]),
+    }
 
 
 def test_view_list_mirrors_kind_title_only_and_has_deep_extraction(seeded) -> None:  # type: ignore[no-untyped-def]
-    client, _ = seeded
+    client, ids = seeded
     items = _items(client, "view=list")
     assert items["classified"]["kind"] == "news"
     assert items["title-only"]["title_only"] is True
@@ -117,7 +127,7 @@ def test_view_list_mirrors_kind_title_only_and_has_deep_extraction(seeded) -> No
     for name in ("classified", "title-only", "plain"):
         assert items[name]["has_deep_extraction"] is False
     assert items["plain"]["kind"] is None
-    assert items["plain"]["analysis"] == {}
+    assert items["plain"]["analysis"] == {"story": _story_of_one(ids["plain"])}
 
 
 def test_view_list_datetimes_are_rfc3339_through_the_model(seeded) -> None:  # type: ignore[no-untyped-def]

@@ -25,6 +25,11 @@ import uvicorn
 import vcr
 import vcr.errors
 
+# huggingface_hub resolves its model cache from XDG_CACHE_HOME when it is imported.
+# Importing the embedder here, before isolated_xdg_env seals XDG_CACHE_HOME, makes every
+# test read the machine's model cache (the one ci.yml caches), whichever test file is
+# collected first.
+import prismis_daemon.embeddings  # noqa: F401
 from prismis_daemon import config, database, llm_client
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
 from prismis_daemon.fetchers.youtube import YouTubeFetcher
@@ -118,19 +123,81 @@ def init_db(path: Path) -> Path:
     return database.init_db(path)
 
 
-def add_new_content(storage: Storage, item: ContentItem | dict[str, Any]) -> str:
+def add_pending_content(storage: Storage, item: ContentItem | dict[str, Any]) -> str:
     """Add content and assert it was newly inserted, narrowing the id to `str`.
 
     `Storage.add_content` returns `str | None` — None on a duplicate external_id.
     Every test that inserts content it then reads or mutates by id already assumes
     the insert was new; this makes that assumption explicit instead of leaving
     call sites to pass a possibly-None id downstream.
+
+    The row is stored as a fetch stores it: pending, in no story, and listed nowhere
+    until the grouping pass places it.
     """
     content_id = storage.add_content(item)
     assert content_id is not None, (
         "expected a newly inserted content id, got a duplicate"
     )
     return content_id
+
+
+def add_new_content(storage: Storage, item: ContentItem | dict[str, Any]) -> str:
+    """Add content as `add_pending_content` does, then make it the lead of a story of
+    its own, as the grouping pass does with a row it finds no copy of -- the state
+    every reader of the list expects of a row it shows."""
+    content_id = add_pending_content(storage, item)
+    assert storage.start_story(content_id), "expected a pending row to place"
+    return content_id
+
+
+def story_row(
+    storage: Storage,
+    source_id: str,
+    title: str,
+    *,
+    story: str | None,
+    rung: int | None = None,
+    **fields: object,
+) -> str:
+    """Store one row and give it a story: "lead" leads its own, an id joins that
+    story, None leaves it pending. Writes story_id and rung directly, as a fixture: the
+    grouping pass is the only product writer of story_id and nothing writes rung yet.
+    """
+    content_id = add_pending_content(
+        storage,
+        {"source_id": source_id, "title": title, "url": f"https://e.com/{title}"}
+        | fields,
+    )
+    story_id = content_id if story == "lead" else story
+    storage.conn.execute(
+        "UPDATE content SET story_id = ?, rung = ? WHERE id = ?",
+        (story_id, rung, content_id),
+    )
+    storage.conn.commit()
+    return content_id
+
+
+def clean_injection() -> dict[str, Any]:
+    """An analysis holding a clean injection judgement. kind_service is required, so the
+    injection check is always configured, and the audio briefing and context analysis
+    send a model only an item that carries one."""
+    return {
+        "injection": {
+            "score": 0.02,
+            "flagged": False,
+            "chunk": 0,
+            "chunks": 1,
+            "start": 0,
+            "end": 80,
+        }
+    }
+
+
+def unit_vector(index: int, size: int = 384) -> list[float]:
+    """A unit vector along one axis: identical ones have cosine 1, distinct ones 0."""
+    vector = [0.0] * size
+    vector[index] = 1.0
+    return vector
 
 
 def load_config() -> config.Config:
@@ -1332,12 +1399,13 @@ def decisions_server() -> Iterator[DecisionsServer]:
 def configure_decisions_service(cfg_home: Path, url: str) -> None:
     """Set the sealed config's [llm] kind_service to a keyless service at `url`."""
     path = cfg_home / "prismis" / "config.toml"
-    text = path.read_text()
-    marker = "auto_extract = "
-    assert marker in text, "the sealed config template must still hold this key"
-    text = text.replace(
-        marker, f'kind_service = "{LOCAL_DECISIONS_SERVICE}"\n{marker}', 1
+    text, replaced = re.subn(
+        r"(?m)^kind_service = .*$",
+        f'kind_service = "{LOCAL_DECISIONS_SERVICE}"',
+        path.read_text(),
+        count=1,
     )
+    assert replaced == 1, "the sealed config template must still set kind_service"
     text += (
         f'\n[services.{LOCAL_DECISIONS_SERVICE}]\nbase_url = "{url}"\n'
         f'model = "{DECISIONS_MODEL}"\n'

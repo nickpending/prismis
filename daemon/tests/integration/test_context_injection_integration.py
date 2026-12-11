@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import (
+    add_new_content,
     TEST_API_KEY,
     configure_decisions_service,
     configure_local_services,
@@ -43,7 +44,8 @@ def _judgement(flagged: bool) -> dict[str, Any]:
 
 
 def _upvoted(storage: Storage, source_id: str, title: str, analysis: dict) -> None:
-    content_id = storage.add_content(
+    content_id = add_new_content(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id=title,
@@ -52,7 +54,7 @@ def _upvoted(storage: Storage, source_id: str, title: str, analysis: dict) -> No
             content=f"{title}: the article body.",
             summary=f"Summary of {title}.",
             analysis=analysis,
-        )
+        ),
     )
     assert content_id is not None
     assert storage.update_content_status(content_id, user_feedback="up")

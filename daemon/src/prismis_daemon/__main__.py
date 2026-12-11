@@ -127,7 +127,7 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     """Wire every pipeline component into a DaemonOrchestrator for one config+storage.
 
     Shared by run_scheduler and the --once branch of main: both built the same
-    fetchers, summarizer, evaluator and optional deep_extractor/
+    fetchers, summarizer, evaluator, optional deep_extractor and
     kind_classifier/injection_checker from the same config fields, in the same order,
     then diverged only after (one calls build_scheduler, the other calls run_once()).
     """
@@ -146,16 +146,13 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
 
         deep_extractor = ContentDeepExtractor(config.llm_deep_service)
 
-    # Optional kind classifier (gh #77) and injection checker — only when
-    # llm_kind_service is configured; both ask that one decisions service.
-    kind_classifier = None
-    injection_checker = None
-    if config.llm_kind_service:
-        from .injection_check import InjectionChecker
-        from .kind_classifier import KindClassifier
+    # Kind classifier (gh #77) and injection checker: both ask the decisions service
+    # llm_kind_service names, which Config.from_file requires.
+    from .injection_check import InjectionChecker
+    from .kind_classifier import KindClassifier
 
-        kind_classifier = KindClassifier(config.llm_kind_service)
-        injection_checker = InjectionChecker(config.llm_kind_service)
+    kind_classifier = KindClassifier(config.llm_kind_service)
+    injection_checker = InjectionChecker(config.llm_kind_service)
 
     return DaemonOrchestrator(
         storage=storage,
@@ -410,10 +407,9 @@ def validate_llm_config(config: Config) -> None:
             )
         else:
             console.print("[dim]Compile service: not configured[/dim]")
-        if (config.llm_compile_service is None) != (config.llm_kind_service is None):
+        if config.llm_compile_service is None:
             console.print(
-                "[dim]Interest questions: off -- they need both kind_service and "
-                "compile_service[/dim]"
+                "[dim]Interest questions: off -- they need compile_service[/dim]"
             )
     except ValueError as e:
         console.print(
@@ -877,19 +873,16 @@ def verify(
     # 4. Kind service (gh #82) -- a single call through kind_classifier's own
     # submit_decision, not llm_client.health_check: OpenRouter's model list doesn't
     # carry the decisions model and the decisions endpoint only answers a POST.
-    if config.llm_kind_service is None:
-        console.print("[yellow]○ kind service: not configured[/yellow]")
-    else:
-        try:
-            kind_classifier.health_check(service=config.llm_kind_service)
-            console.print(
-                f"[green]✓ kind service reachable ({escape(str(config.llm_kind_service))})[/green]"
-            )
-        except (llm_client.ConfigError, ValueError, httpx.HTTPError, QuotaError) as e:
-            console.print(
-                f"[red]✗ kind service unreachable ({escape(str(config.llm_kind_service))}): {escape(str(e))}[/red]"
-            )
-            failures += 1
+    try:
+        kind_classifier.health_check(service=config.llm_kind_service)
+        console.print(
+            f"[green]✓ kind service reachable ({escape(str(config.llm_kind_service))})[/green]"
+        )
+    except (llm_client.ConfigError, ValueError, httpx.HTTPError, QuotaError) as e:
+        console.print(
+            f"[red]✗ kind service unreachable ({escape(str(config.llm_kind_service))}): {escape(str(e))}[/red]"
+        )
+        failures += 1
 
     # 5. Active sources
     try:

@@ -1,19 +1,12 @@
-"""Unit tests for the kind classifier's opt-in gate -- content-kind work order, job 2
-(SC-4).
+"""Unit tests for the kind service's config wiring and the orchestrator's
+no-classifier path -- content-kind work order, job 2 (SC-4), as story-identity left it.
 
-SC-4: given a config whose [llm] section sets no kind_service, items are analysed with
-no request made to the decisions endpoint and no kind stored -- installs without a Jev
-key behave exactly as before this work order.
-
-Two levels, matching test_orchestrator_deep_unit.py's split for the analogous deep
-extraction gate:
-  - Config.from_file() maps an absent `kind_service` key to `llm_kind_service = None`,
-    and a present one through to the field (config.py wiring).
-  - DaemonOrchestrator, run with no KindClassifier at all (the shape __main__.py's own
-    `if config.llm_kind_service: KindClassifier(...)` gate produces when the key is
-    unset), stores the item with no "kind" key in its analysis and never reaches
-    submit_decision -- proven by making the provider boundary itself explode if it is
-    ever called, not by reading source.
+story-identity made [llm] kind_service required: a config without it is refused at load
+(test_config_kind_service_unit.py). What stays here:
+  - Config.from_file() carries a present `kind_service` through to the field.
+  - DaemonOrchestrator, run with no KindClassifier at all, stores the item with no
+    "kind" key in its analysis and never reaches submit_decision -- proven by making
+    the provider boundary itself explode if it is ever called, not by reading source.
 
 Real collaborators throughout: the real Summarizer and Evaluator drive the real
 `complete()` against a local HTTP stub standing in for the LLM (the one
@@ -69,17 +62,6 @@ def clean_circuit_registry() -> Iterator[None]:
 # ---------------------------------------------------------------------------
 
 
-def test_config_kind_service_defaults_to_none(isolated_xdg_env: Path) -> None:
-    """
-    SC-4: the production template ships no `kind_service` key, so a fresh install's
-    Config.from_file() carries llm_kind_service = None.
-    BREAKS: A stray default service name means every install starts billing Jev
-    without the operator ever opting in.
-    """
-    config = Config.from_file()
-    assert config.llm_kind_service is None
-
-
 def test_config_kind_service_loads_when_present(isolated_xdg_env: Path) -> None:
     """
     SC-4's inverse: when [llm] does set kind_service, Config.from_file() carries it
@@ -90,8 +72,7 @@ def test_config_kind_service_loads_when_present(isolated_xdg_env: Path) -> None:
     config_path = isolated_xdg_env / "config.toml"
     text = DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY)
     text = text.replace(
-        'light_service = "openrouter"\n',
-        'light_service = "openrouter"\nkind_service = "prismis-openrouter-kind"\n',
+        'kind_service = "kind"\n', 'kind_service = "prismis-openrouter-kind"\n'
     )
     config_path.write_text(text)
 
@@ -108,10 +89,10 @@ def test_no_kind_classifier_makes_no_call_and_stores_no_kind(
     test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
 ) -> None:
     """
-    SC-4: with the orchestrator built the way __main__.py builds it when
-    config.llm_kind_service is unset (kind_classifier=None), an analysed item is
-    stored with no "kind" key in its analysis, and the decisions endpoint is never
-    touched -- proven by making submit_decision raise if it is ever called.
+    SC-4: with the orchestrator built without a classifier (kind_classifier=None),
+    an analysed item is stored with no "kind" key in its analysis, and the decisions
+    endpoint is never touched -- proven by making submit_decision raise if it is ever
+    called.
 
     BREAKS: The orchestrator calls a classifier attribute unconditionally (AttributeError
     on None), or a default KindClassifier gets constructed somewhere and reaches the
@@ -120,9 +101,6 @@ def test_no_kind_classifier_makes_no_call_and_stores_no_kind(
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, local_pipeline_stub)
     config = Config.from_file()
-    assert config.llm_kind_service is None, (
-        "setup: configure_local_services must not set a kind service"
-    )
 
     storage = Storage(test_db)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
@@ -149,8 +127,7 @@ def test_no_kind_classifier_makes_no_call_and_stores_no_kind(
         summarizer=ContentSummarizer(config.llm_light_service),
         evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
-        # No kind_classifier passed at all -- the default, and what __main__.py's own
-        # `if config.llm_kind_service:` gate produces when the key is unset.
+        # No kind_classifier passed at all -- the default.
     )
 
     source_dict = {
@@ -176,6 +153,6 @@ def test_no_kind_classifier_makes_no_call_and_stores_no_kind(
     assert stored is not None
     stored_analysis = stored.get("analysis") or {}
     assert "kind" not in stored_analysis, (
-        "SC-4: no kind_service configured must leave no kind key in analysis"
+        "SC-4: no classifier must leave no kind key in analysis"
     )
     assert "kind_confidence" not in stored_analysis

@@ -21,11 +21,13 @@ max_days_lookback = 30  # ignore content older than this
 light_service = "openrouter"
 # Optional: Deep extraction service for HIGH priority content. Leave unset to disable.
 # deep_service = "openrouter-deep"
-# Optional: Kind classification service (decisions endpoint, adapter = "decisions"). Leave unset to disable.
-# kind_service = "kind"
-# Optional: Interest-question compile service (adapter = "anthropic"). With kind_service also set,
-# context.md's bullets are compiled into yes/no questions whenever they change, and the kind
-# service asks every new item those questions. Leave unset to disable.
+# Required: the decisions service (adapter = "decisions"). It confirms which new items are
+# copies of a story already listed -- without it no new item is ever listed -- and it also
+# classifies each item's kind and checks it for text addressed to an AI reader.
+kind_service = "kind"
+# Optional: Interest-question compile service (adapter = "anthropic"). context.md's bullets
+# are compiled into yes/no questions whenever they change, and the kind service asks every
+# new item those questions. Leave unset to disable.
 # compile_service = "claude"
 # Auto-extract threshold: "none" | "high" | "all"
 auto_extract = "none"
@@ -40,6 +42,13 @@ deep_extract_exclude = ["reddit"]
 # base_url = "https://api.openai.com/v1", a model such as "gpt-5-mini", and api_key = "env:OPENAI_API_KEY".
 base_url = "https://openrouter.ai/api/v1"
 model = "openai/gpt-5.4-nano"
+api_key = "env:OPENROUTER_API_KEY"
+
+# The decisions service kind_service names: Jev, OpenRouter's decisions model.
+[services.kind]
+adapter = "decisions"
+base_url = "https://openrouter.ai/api/alpha/decisions"
+model = "typesafe/jev-1.13"
 api_key = "env:OPENROUTER_API_KEY"
 
 # Example deep-extraction service (uncomment, and uncomment deep_service above):

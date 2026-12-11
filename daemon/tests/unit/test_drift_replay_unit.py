@@ -43,9 +43,9 @@ def _seed(storage: Storage) -> None:
                 )
             )
     storage.conn.executemany(
-        "INSERT INTO content (id, external_id, title, url, priority, created_at)"
-        " VALUES (?, ?, 'item', 'https://example.com/item', ?, ?)",
-        [(ext, ext, priority, hour) for ext, hour, priority in rows],
+        "INSERT INTO content (id, story_id, external_id, title, url, priority,"
+        " created_at) VALUES (?, ?, ?, 'item', 'https://example.com/item', ?, ?)",
+        [(ext, ext, ext, priority, hour) for ext, hour, priority in rows],
     )
     storage.conn.commit()
 

@@ -28,8 +28,8 @@ def _plant(
     stamp = (NOW - timedelta(days=fetched_days_ago)).isoformat()
     conn.execute(
         """INSERT INTO content (id, source_id, external_id, title, url, content, summary,
-               priority, published_at, fetched_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'body', 'sum', 'high', ?, ?, ?, ?)""",
+               priority, published_at, fetched_at, created_at, updated_at, story_id)
+           VALUES (?, ?, ?, ?, ?, 'body', 'sum', 'high', ?, ?, ?, ?, ?)""",
         (
             name,
             source_id,
@@ -40,6 +40,7 @@ def _plant(
             stamp,
             stamp,
             stamp,
+            name,  # each row leads a story of its own
         ),
     )
     conn.commit()
@@ -66,8 +67,8 @@ def test_changed_since_returns_rows_changed_after_the_marker_even_if_fetched_lon
     s = _seed(test_db)
     marker = NOW - timedelta(hours=1)
 
-    assert _ids(s.get_content_list(limit=100, since=marker)) == {"fresh"}
-    assert _ids(s.get_content_list(limit=100, changed_since=marker)) == {
+    assert _ids(list(s.iter_content_list(100, since=marker))) == {"fresh"}
+    assert _ids(list(s.iter_content_list(100, changed_since=marker))) == {
         "fresh",
         "old-voted",
     }
@@ -75,7 +76,7 @@ def test_changed_since_returns_rows_changed_after_the_marker_even_if_fetched_lon
 
 def test_list_view_rows_carry_updated_at(test_db: Path) -> None:
     s = _seed(test_db)
-    rows = {r["id"]: r for r in s.get_content_list(limit=100, view="list")}
+    rows = {r["id"]: r for r in s.iter_content_list(100, view="list")}
     assert rows["old-voted"]["updated_at"] is not None
     assert rows["old-voted"]["updated_at"] > rows["old-voted"]["fetched_at"]
     assert "content" not in rows["old-voted"]

@@ -41,6 +41,7 @@ max_days_lookback = 30
 
 [llm]
 service = "prismis-openai"
+kind_service = "prismis-openrouter-kind"
 
 [reddit]
 client_id = "test-id"

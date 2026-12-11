@@ -195,7 +195,8 @@ class ContentItemModel(BaseModel):
     updated_at: datetime | None = None
     # Search-only fields (None for non-search paths)
     relevance_score: float | None = None
-    # Deduplication fields (None when dedup not applied)
+    # The story's source count and, when more than one source carried it, their names,
+    # read off the lead's analysis.story by GET /api/entries (None on other paths)
     duplicate_count: int | None = None
     duplicate_sources: list[str] | None = None
 
@@ -205,6 +206,25 @@ class ContentItemModel(BaseModel):
 
     @field_serializer("created_at", "updated_at")
     def _serialize_created_updated(self, v: datetime | None) -> str | None:
+        return _rfc3339(v)
+
+
+class StoryMemberModel(BaseModel):
+    """One row of a story, as GET /api/entries/{content_id}/members lists it.
+
+    INV-API-TS-1: fetched_at serializes through `_rfc3339`.
+    """
+
+    id: str
+    title: str
+    url: str
+    source_name: str | None = None
+    source_type: str | None = None
+    fetched_at: datetime | None = None
+    lead: bool
+
+    @field_serializer("fetched_at")
+    def _serialize_fetched_at(self, v: datetime | None) -> str | None:
         return _rfc3339(v)
 
 

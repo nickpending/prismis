@@ -21,6 +21,7 @@ does. The API is read through the real FastAPI app.
 
 import http.server
 import json
+import re
 import threading
 import uuid
 from collections.abc import Callable, Iterator
@@ -123,10 +124,13 @@ def _configure(cfg_dir: Path, local_pipeline_stub: str, decisions_url: str) -> N
     """Light and deep services on the stub; [llm] kind_service on `decisions_url`."""
     configure_local_services(cfg_dir.parent, local_pipeline_stub)
     path = cfg_dir / "config.toml"
-    text = path.read_text()
-    marker = "auto_extract = "
-    assert marker in text, "the sealed config template must still hold this key"
-    text = text.replace(marker, f'kind_service = "{_DECISIONS_SERVICE}"\n{marker}', 1)
+    text, replaced = re.subn(
+        r"(?m)^kind_service = .*$",
+        f'kind_service = "{_DECISIONS_SERVICE}"',
+        path.read_text(),
+        count=1,
+    )
+    assert replaced == 1, "the sealed config template must still set kind_service"
     text += (
         f'\n[services.{_DECISIONS_SERVICE}]\nbase_url = "{decisions_url}"\n'
         'model = "typesafe/jev-1.13"\n'

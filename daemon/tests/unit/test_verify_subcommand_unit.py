@@ -9,7 +9,6 @@ Invariants protected:
   - All checks pass -> exit 0
   - Kind service reachable -> ok, not a failure (gh #82, SC-1)
   - Kind service unreachable, or answering with no kind -> FAIL rollup (exit 1)
-  - Kind service None -> info only, NOT a failure
 
 Success criteria covered:
   SC-15: verify command
@@ -17,6 +16,7 @@ Success criteria covered:
 """
 
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -62,6 +62,7 @@ max_days_lookback = 30
 
 [llm]
 light_service = "prismis-openai"
+kind_service = "prismis-openrouter-kind"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -97,6 +98,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 deep_service = "prismis-openai-deep"
+kind_service = "prismis-openrouter-kind"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -206,6 +208,20 @@ class _FakeDecisionCall:
 def _kind_answer(choice: object) -> dict:
     """Build a decisions-response answers dict naming `choice` as the kind."""
     return {"kind": {"type": "choice", "choice": choice, "confidence": 0.95}}
+
+
+@pytest.fixture(autouse=True)
+def _kind_service_reachable(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Every config here names the required kind service; its decisions call answers
+    with a kind unless a test patches submit_decision itself or drives the real one
+    against `decisions_server`."""
+    if "decisions_server" in request.fixturenames:
+        yield
+        return
+    with patch(
+        _SUBMIT_DECISION_MOCK, return_value=_FakeDecisionCall(_kind_answer("release"))
+    ):
+        yield
 
 
 # --- Tests --------------------------------------------------------------------
@@ -567,34 +583,6 @@ def test_verify_kind_service_answer_names_no_kind_counts_as_failure(
                     verify()
 
         assert exc_info.value.code == 1
-    finally:
-        import shutil
-
-        shutil.rmtree(tmpdir, ignore_errors=True)
-
-
-def test_verify_kind_service_not_configured_reports_info_not_failure(
-    monkeypatch, test_db, capsys
-) -> None:
-    """
-    SC-1: with no kind_service configured, verify reports "not configured" and does
-    not count a failure.
-    BREAKS: Operators without kind classification enabled get a spurious FAIL on
-    every verify run.
-    """
-    tmpdir, _ = _make_config_dir(_LIGHT_ONLY_CONFIG)
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmpdir))
-    _seed_source(test_db)
-
-    try:
-        with patch(_HEALTH_CHECK_MOCK) as mock_hc:
-            mock_hc.return_value = None
-            with pytest.raises(SystemExit) as exc_info:
-                verify()
-
-        out = capsys.readouterr().out
-        assert exc_info.value.code == 0
-        assert "kind service: not configured" in out
     finally:
         import shutil
 

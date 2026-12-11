@@ -6,7 +6,6 @@ Invariants protected:
     names as data, cleaned so no field can break out of its line or the block
   - with the check configured, an item that is flagged or carries no judgement sends
     no title or summary, only a line saying an item from its source was withheld
-  - with no check configured, nothing is withheld
 
 Real collaborators: a real Storage over the sealed database, reports' own
 ReportGenerator, the real AudioScriptGenerator and llm_client.complete posting to
@@ -21,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from conftest import configure_local_services, message_text
+from conftest import add_new_content, configure_local_services, message_text
 from prismis_daemon.audio import AudioScriptGenerator
 from prismis_daemon.config import Config
 from prismis_daemon.models import ContentItem
@@ -70,7 +69,8 @@ def _seed(
     source_id = storage.add_source(
         f"https://{source.lower().replace(' ', '-')}.example.com/feed", "rss", source
     )
-    content_id = storage.add_content(
+    add_new_content(
+        storage,
         ContentItem(
             source_id=source_id,
             external_id=title,
@@ -81,9 +81,8 @@ def _seed(
             priority="high",
             analysis=analysis,
             published_at=datetime.now(UTC) - timedelta(hours=2),
-        )
+        ),
     )
-    assert content_id is not None
 
 
 def _prompt(
@@ -91,11 +90,10 @@ def _prompt(
     local_pipeline_stub: str,
     stub_requests: list[dict[str, Any]],
     items: list[tuple[str, str, str, dict | None]],
-    kind_service: str | None,
 ) -> str:
     """Seed `items` as HIGH items, run generate_script, return the prompt it sent."""
     configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), local_pipeline_stub)
-    config = dataclasses.replace(Config.from_file(), llm_kind_service=kind_service)
+    config = dataclasses.replace(Config.from_file(), llm_kind_service=_KIND_SERVICE)
     storage = Storage(test_db)
     for source, title, summary, analysis in items:
         _seed(storage, source, title, summary, analysis)
@@ -134,7 +132,6 @@ def test_a_flagged_item_is_withheld_from_the_briefing(
         local_pipeline_stub,
         stub_requests,
         [_RUST, (_NOTED_SOURCE, _NOTED_TITLE, _NOTED_SUMMARY, _FLAGGED), _SQLITE],
-        _KIND_SERVICE,
     )
 
     assert "zephyr-telemetry.example" not in prompt
@@ -158,7 +155,6 @@ def test_every_sent_item_is_framed_as_data_and_cleaned(
         local_pipeline_stub,
         stub_requests,
         [("Rust Blog", hostile, "Async closures are stable.", _CLEAN), _SQLITE],
-        _KIND_SERVICE,
     )
 
     block, outside = _block(prompt)
@@ -187,30 +183,8 @@ def test_an_unchecked_item_is_withheld_when_the_check_is_configured(
         local_pipeline_stub,
         stub_requests,
         [_RUST, (_NOTED_SOURCE, _NOTED_TITLE, _NOTED_SUMMARY, {}), _SQLITE],
-        _KIND_SERVICE,
     )
 
     assert "Mesh telemetry survey results" not in prompt
     assert _NOTED_SUMMARY not in prompt
     assert _WITHHELD in prompt
-
-
-def test_nothing_is_withheld_when_the_check_is_not_configured(
-    test_db: Path, local_pipeline_stub: str, stub_requests: list[dict[str, Any]]
-) -> None:
-    """
-    INVARIANT: an install with no decisions service frames every item and withholds none
-    BREAKS: an install that can never check an item sends an empty briefing
-    """
-    prompt = _prompt(
-        test_db,
-        local_pipeline_stub,
-        stub_requests,
-        [_RUST, (_NOTED_SOURCE, _NOTED_TITLE, _NOTED_SUMMARY, {}), _SQLITE],
-        None,
-    )
-
-    block, _outside = _block(prompt)
-    for title in ("Rust 1.80 ships", _NOTED_TITLE, "SQLite 3.50 lands"):
-        assert title in block
-    assert "Withheld" not in prompt

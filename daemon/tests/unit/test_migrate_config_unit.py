@@ -78,7 +78,11 @@ auto_extract = "high"
     + _TAIL
 )
 
-RENAME_CONFIG = _HEAD + '\n[llm]\nservice = "prismis-light"\n' + _TAIL
+RENAME_CONFIG = (
+    _HEAD
+    + '\n[llm]\nservice = "prismis-light"\nkind_service = "prismis-kind"\n'
+    + _TAIL
+)
 
 PRE_LLM_CORE_CONFIG = (
     _HEAD
@@ -352,7 +356,10 @@ def test_pre_llm_core_format_migrates_without_touching_the_retired_files_or_copy
     for path in home.rglob("*"):
         if path.is_file() and not path.name.startswith("config.toml.bak"):
             assert "sk-test-key-1234" not in path.read_text(), f"key copied into {path}"
-    assert Config.from_file(config_path).llm_light_service == "prismis-openai"
+    # A pre-llm-core config never named a kind service, which every config now must:
+    # the migrated file is refused for that field alone.
+    with pytest.raises(ValueError, match=r"llm\.kind_service"):
+        Config.from_file(config_path)
     assert len(_backups(config_path)) == 1
 
 

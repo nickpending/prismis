@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -107,12 +108,13 @@ def clean_circuit_registry() -> Iterator[None]:
 def _write_config(
     cfg_dir: Path, *, kind_service: str | None, remote_url: str | None = None
 ) -> None:
-    text = DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY)
-    if kind_service:
-        text = text.replace(
-            'light_service = "openrouter"\n',
-            f'light_service = "openrouter"\nkind_service = "{kind_service}"\n',
-        )
+    # The template names its own kind service; replace it, or drop it to leave none.
+    text = re.sub(
+        r"(?m)^kind_service = .*\n",
+        f'kind_service = "{kind_service}"\n' if kind_service else "",
+        DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY),
+        count=1,
+    )
     if remote_url:
         text = text.replace(
             "[remote]\n", f'[remote]\nurl = "{remote_url}"\nkey = "unused"\n'

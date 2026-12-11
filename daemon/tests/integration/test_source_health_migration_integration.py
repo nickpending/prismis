@@ -144,7 +144,9 @@ def test_opening_a_previous_release_database_reactivates_only_struck_off_sources
     assert kept == expected
     newest = dict(_rows(db, "SELECT id, newest_item_at FROM sources"))
     assert newest == {_STRUCK_OFF: None, _PAUSED: None, _LIVE: _NEWEST_PUBLISHED}
-    assert _rows(db, "SELECT * FROM content ORDER BY id") == content_before
+    # Migration 6 appends story_id and rung; every column the release had is unchanged.
+    content_after = _rows(db, "SELECT * FROM content ORDER BY id")
+    assert [row[: len(content_before[0])] for row in content_after] == content_before
 
 
 def test_a_migrated_sources_table_matches_a_fresh_one(tmp_path: Path) -> None:

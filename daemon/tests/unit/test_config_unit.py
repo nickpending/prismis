@@ -1,4 +1,10 @@
-"""Unit tests for config loading logic."""
+"""Unit tests for config loading logic.
+
+llm.kind_service is required (story-identity C29): the decisions service confirms
+same-story pairs, so without it every new item would stay pending, hidden from every
+reader. A config without it is refused at load, naming the key, instead of a daemon
+that runs and lists nothing new.
+"""
 
 import logging
 import tempfile
@@ -14,7 +20,7 @@ def _write_config(dir_path: Path, **daemon_overrides: object) -> Path:
     """Materialize a valid config.toml from the production template.
 
     Values are edited in the rendered template rather than hand-authored, so the file
-    stays complete against Config.from_file's required-field set (config.py:243-283)
+    stays complete against the required-field set of `Config.from_file` in config.py
     as that set changes.
     """
     text = DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY)
@@ -62,7 +68,7 @@ def test_config_loading_with_missing_file_raises() -> None:
 
     The config file is required; silent fallback to defaults was removed so a
     misconfigured daemon fails loudly instead of running against invisible defaults
-    (config.py:188-192).
+    (the missing-file check in `Config.from_file`).
     """
     temp_dir = tempfile.mkdtemp()
 
@@ -82,7 +88,7 @@ def test_config_loading_with_malformed_toml_raises() -> None:
     """Test Config.from_file() raises on malformed TOML rather than using defaults.
 
     A parse error is a configuration bug; masking it with defaults hides it
-    (config.py:196-198).
+    (the TOMLDecodeError handler in `Config.from_file`).
     """
     malformed_toml = """[daemon
     fetch_interval = "not a number"
@@ -318,3 +324,55 @@ def test_an_agent_section_is_ignored_without_a_warning(
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert loaded_with == Config.from_file(without)
     assert loaded_with.fetch_interval == 45
+
+
+def _config_without_kind_service(tmp_path: Path) -> Path:
+    lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()
+    kept = [line for line in lines if not line.startswith("kind_service")]
+    path = tmp_path / "config.toml"
+    path.write_text("\n".join(kept) + "\n")
+    return path
+
+
+def test_a_config_without_kind_service_is_refused_naming_it(tmp_path: Path) -> None:
+    """
+    C29: the shipped template with its kind_service line removed is refused at load
+    with an error naming llm.kind_service.
+    BREAKS: the daemon starts, stores every new item pending, and lists none of them.
+    """
+    path = _config_without_kind_service(tmp_path)
+
+    with pytest.raises(ValueError, match=r"llm\.kind_service"):
+        Config.from_file(path)
+
+
+@pytest.mark.parametrize("value", ['""', "7"])
+def test_a_kind_service_that_names_nothing_is_refused(
+    tmp_path: Path, value: str
+) -> None:
+    """
+    C29: kind_service set to an empty string or a non-string is refused like an
+    absent one.
+    BREAKS: `kind_service = ""` loads, and every same-story ask fails on a service
+    with no name.
+    """
+    path = _config_without_kind_service(tmp_path)
+    path.write_text(
+        path.read_text().replace("[llm]\n", f"[llm]\nkind_service = {value}\n", 1)
+    )
+
+    with pytest.raises(ValueError, match=r"llm\.kind_service"):
+        Config.from_file(path)
+
+
+def test_the_shipped_template_loads_with_its_kind_service(tmp_path: Path) -> None:
+    """
+    C29: the template a fresh install writes names a kind service, so it loads.
+    BREAKS: requiring the key breaks every fresh install.
+    """
+    path = tmp_path / "config.toml"
+    path.write_text(DEFAULT_CONFIG_TOML.format(api_key="k"))
+
+    config = Config.from_file(path)
+
+    assert config.llm_kind_service in config.services

@@ -278,7 +278,11 @@ Resume fetching from a paused source.
 
 **`GET /api/entries`**
 
-Get content items with filtering.
+Get content items with filtering, one per story. A story is the copies of one news story from
+however many sources carried it; its first arrival leads it and is the only one listed, at rung
+NULL or 1-3. Its other copies, and items the end-of-cycle grouping pass has not placed in a story
+yet, are not listed: `GET /api/entries/{content_id}/members` lists a story's copies. The response
+is streamed item by item.
 
 **Query Parameters:**
 - `priority` (string, optional): Filter by priority. Single value (`high`) or comma-separated
@@ -296,8 +300,6 @@ Get content items with filtering.
 - `source` (string, optional): Filter by source name (case-insensitive substring)
 - `sort_by` (string, default: `priority`): `priority`, `date` or `unread`
 - `limit` (integer 1–10000, default: 50): Max items to return
-- `skip_dedup` (boolean, default: true): Skip fuzzy title deduplication; pass `false` to group
-  near-duplicates, which fills `duplicate_count` and `duplicate_sources`
 - `view` (string, default: `full`): `full` returns every field including `content` and the whole
   `analysis`; `list` omits `content` and cuts `analysis` to the keys a list needs
 - `compact` (boolean, default: false): Compact format for LLM consumption. Each item carries only
@@ -321,7 +323,15 @@ Get content items with filtering.
         "title": "Understanding CRDTs",
         "url": "https://example.com/article",
         "summary": "Conflict-free replicated data types...",
-        "analysis": {"kind": "analysis", "matched_interests": ["distributed systems"]},
+        "analysis": {
+          "kind": "analysis",
+          "matched_interests": ["distributed systems"],
+          "story": {
+            "members": ["123e4567-e89b-12d3-a456-426614174000", "9b2f1c3e-5d6a-4e7b-8c9d-0e1f2a3b4c5d"],
+            "sources": ["My Blog", "Hacker News"],
+            "source_count": 2
+          }
+        },
         "priority": "high",
         "kind": "analysis",
         "title_only": false,
@@ -338,8 +348,8 @@ Get content items with filtering.
         "created_at": null,
         "updated_at": null,
         "relevance_score": null,
-        "duplicate_count": null,
-        "duplicate_sources": null
+        "duplicate_count": 2,
+        "duplicate_sources": ["My Blog", "Hacker News"]
       }
     ],
     "total": 1,
@@ -350,8 +360,11 @@ Get content items with filtering.
 ```
 
 `filters_applied` echoes every filter parameter, including the ones left at their defaults; it is
-shortened here. `relevance_score` is set only by search, and `duplicate_count` and
-`duplicate_sources` only when deduplication runs.
+shortened here. `relevance_score` is set only by search. `duplicate_count` and
+`duplicate_sources` come from the story record in `analysis.story` on every read: the number of
+sources that carried the story, a link cross-posted to several subreddits counted once, and their
+names. A story with one source has a count of 1 and null sources. Two items that only share a
+title are separate stories.
 
 ---
 
@@ -503,6 +516,45 @@ Get entry with AI-generated summary.
 
 ---
 
+### List Story Members
+
+**`GET /api/entries/{content_id}/members`**
+
+List the story an entry belongs to: its lead first, then its other copies by `fetched_at`. An
+entry not yet placed in a story is listed alone. An unknown id returns 404.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Retrieved 2 story members",
+  "data": {
+    "items": [
+      {
+        "id": "123e4567-e89b-12d3-a456-426614174000",
+        "title": "Understanding CRDTs",
+        "url": "https://example.com/article",
+        "source_name": "My Blog",
+        "source_type": "rss",
+        "fetched_at": "2024-01-15T10:30:00+00:00",
+        "lead": true
+      },
+      {
+        "id": "9b2f1c3e-5d6a-4e7b-8c9d-0e1f2a3b4c5d",
+        "title": "Understanding CRDTs (discussion)",
+        "url": "https://news.ycombinator.com/item?id=1",
+        "source_name": "Hacker News",
+        "source_type": "rss",
+        "fetched_at": "2024-01-15T11:02:00+00:00",
+        "lead": false
+      }
+    ]
+  }
+}
+```
+
+---
+
 ### Get Raw Entry
 
 **`GET /api/entries/{content_id}/raw`**
@@ -587,7 +639,8 @@ Search content using semantic similarity (embeddings). Results are ranked by
 ```
 
 Each item carries the same fields as `GET /api/entries`; the example shows a few. Read the score
-from `relevance_score`.
+from `relevance_score`. Search returns one item per story, its lead, scored with the best
+similarity of any of the story's copies.
 
 ---
 

@@ -69,8 +69,12 @@ CREATE TABLE IF NOT EXISTS content (
     user_feedback TEXT CHECK(user_feedback IN ('up', 'down', NULL)),  -- User feedback: 'up' = useful, 'down' = not useful
     created_at TIMESTAMP DEFAULT (strftime('%Y-%m-%dT%H:%M:%f','now') || '+00:00'),
     updated_at TIMESTAMP DEFAULT (strftime('%Y-%m-%dT%H:%M:%f','now') || '+00:00'),
+    story_id TEXT,  -- the id of the story's lead, a lead's own id; NULL = pending, listed nowhere
+    rung INTEGER,  -- 1-4, NULL = not laddered; a lead is listed only at NULL or 1-3
     FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
 );
+-- idx_content_story on content(story_id) is created by database.py, not here: this
+-- script runs before the migrations, when an older content table has no story_id.
 
 -- Indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_content_priority ON content(priority);
@@ -101,6 +105,16 @@ CREATE VIRTUAL TABLE IF NOT EXISTS vec_content USING vec0(
 );
 
 CREATE INDEX IF NOT EXISTS idx_embeddings_model ON embeddings(model);
+
+-- Story vectors: the grouping pass's MiniLM vectors of a row's title and of the first
+-- 3,000 characters of its content, kept only while the row's story is open. A row
+-- without vectors (pre-switch, file source, closed story) is never a join candidate.
+CREATE TABLE IF NOT EXISTS story_vectors (
+    content_id TEXT PRIMARY KEY,
+    title BLOB NOT NULL,
+    opening BLOB NOT NULL,
+    FOREIGN KEY (content_id) REFERENCES content(id) ON DELETE CASCADE
+);
 
 -- Drift checks: one row per daemon cycle, never updated. share/baseline/deviation
 -- are NULL when the check did not judge; reason then says which minimum was not met.

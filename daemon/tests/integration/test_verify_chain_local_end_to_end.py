@@ -18,8 +18,9 @@ What this does NOT prove: summary quality, provider-specific behaviour, or cost
 reporting. Those need a real provider and stay with the deploy-host run.
 
 Real collaborators throughout: real RSSFetcher over HTTP, real Storage, real Embedder,
-real DaemonOrchestrator. The LLM endpoint is the one collaborator the constitution
-permits standing in for, and it is a real HTTP server, not a patched object.
+real DaemonOrchestrator. The LLM and decisions endpoints are the one collaborator the
+constitution permits standing in for, and each is a real HTTP server, not a patched
+object.
 """
 
 import os
@@ -29,13 +30,20 @@ from rich.console import Console
 
 from prismis_daemon.verify_chain import execute_chain
 
-from conftest import configure_local_services
+from conftest import (
+    DecisionsServer,
+    configure_decisions_service,
+    configure_local_services,
+)
 
 _DEFAULT_LINKS = ("fetch", "dedup", "summarize", "evaluate", "store", "embed")
 
 
 def test_chain_runs_every_default_link_against_local_services(
-    local_pipeline_stub: str, isolated_xdg_env: Path, tmp_path: Path
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
+    isolated_xdg_env: Path,
+    tmp_path: Path,
 ) -> None:
     """
     INVARIANT: The chain drives all six default links and reports each, with no
@@ -45,6 +53,7 @@ def test_chain_runs_every_default_link_against_local_services(
     """
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, local_pipeline_stub)
+    configure_decisions_service(cfg_home, decisions_server.url)
     os.environ["XDG_DATA_HOME"] = str(tmp_path / "data")
 
     exit_code, links = execute_chain(
@@ -76,7 +85,10 @@ def test_chain_runs_every_default_link_against_local_services(
 
 
 def test_full_chain_deep_extracts_and_reports_no_notify_link(
-    local_pipeline_stub: str, isolated_xdg_env: Path, tmp_path: Path
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
+    isolated_xdg_env: Path,
+    tmp_path: Path,
 ) -> None:
     """
     INVARIANT: --full still runs and reports deep extraction, and reports no notify
@@ -86,6 +98,7 @@ def test_full_chain_deep_extracts_and_reports_no_notify_link(
     """
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, local_pipeline_stub)
+    configure_decisions_service(cfg_home, decisions_server.url)
     os.environ["XDG_DATA_HOME"] = str(tmp_path / "data")
 
     exit_code, links = execute_chain(

@@ -1455,7 +1455,7 @@ wheels = [
 
 [[package]]
 name = "prismis-cli"
-version = "0.3.16"
+version = "0.3.17"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
@@ -1503,7 +1503,7 @@ dev = [
 
 [[package]]
 name = "prismis-daemon"
-version = "0.3.16"
+version = "0.3.17"
 source = { editable = "../daemon" }
 dependencies = [
     { name = "anthropic" },

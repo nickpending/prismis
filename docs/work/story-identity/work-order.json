@@ -1,0 +1,449 @@
+{
+ "workOrder": "story-identity",
+ "what": "Store a story identity for every new item: an end-of-cycle pass proposes same-story candidates from title and opening vectors and confirms them with Jev, the first arrival leads and later copies are hidden members, one visibility condition holds in every daemon and TUI reader, the lead carries the source count and a members endpoint lists the story, and re-analysis, deletes, archival and drift keep the story whole.",
+ "why": "Same-story copies flood every list (8 of one day's 18 HIGH items were one story) and the redesign's ladder, composite writer and search all stand on a persisted story. Design: docs/work/story-identity/design.md.",
+ "issues": [
+  124
+ ],
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a database at user_version 5 holding three content rows with summaries, analysis and priorities",
+   "when": "the daemon opens it",
+   "then": "every row's story_id equals its own id, rung is NULL, the story_vectors table exists and is empty, the user_version is 6, and every other column of the three rows is unchanged",
+   "atBase": "Base has no migration 6, so the database stays at user_version 5 with no story_id column and the assertions on story_id fail.",
+   "proof": [
+    "daemon/tests/integration/test_migration_story_identity_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/database.py"
+  },
+  {
+   "id": "C2",
+   "given": "stored rows: a lead with rung NULL, a lead with rung 2, a lead with rung 4, a member of the rung-2 lead's story and a pending row (story_id NULL)",
+   "when": "iter_content_list and count_content_list read the list",
+   "then": "the list holds exactly the rung-NULL and rung-2 leads and the count is 2",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C3",
+   "given": "the same five rows, all fetched inside the window",
+   "when": "get_content_since reads the window",
+   "then": "it returns exactly the rung-NULL and rung-2 leads",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C4",
+   "given": "the same five rows, each voted up",
+   "when": "get_flagged_items reads the flagged items",
+   "then": "it returns exactly the rung-NULL and rung-2 leads",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C5",
+   "given": "a lead and its member whose embeddings are stored, the member's embedding identical to the query's and the lead's far from it, plus a pending row whose embedding is identical to the query's",
+   "when": "search_content runs the query",
+   "then": "it returns the lead once, with the member's similarity, and neither the member nor the pending row",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C6",
+   "given": "within one 24-hour window, a rung-NULL lead with NULL priority, a member with NULL priority and a pending row with NULL priority",
+   "when": "drift_window_counts counts the window",
+   "then": "the window counts 1 item and 1 null-priority item",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_visibility_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C7",
+   "given": "a database with the story columns holding a lead, its member, a pending row and a rung-4 lead, all prioritized",
+   "when": "GetContentWithFilters lists all priorities",
+   "then": "it returns only the lead and its count is 1",
+   "atBase": "At base the TUI's queries carry no story condition, so all four rows are listed and the count is 4; the condition in contentSelectBase makes it pass.",
+   "proof": [
+    "tui/internal/db/queries_story_test.go"
+   ],
+   "unit": "tui/internal/db/queries.go"
+  },
+  {
+   "id": "C8",
+   "given": "a database whose content table has no story_id or rung column, holding two prioritized rows",
+   "when": "GetContentWithFilters lists all priorities",
+   "then": "it returns both rows",
+   "atBase": "Base already lists every row of a database without the story columns; this must keep holding once the condition and its fallback are added.",
+   "proof": [
+    "tui/internal/db/queries_story_test.go"
+   ],
+   "unit": "tui/internal/db/queries.go",
+   "holds": true
+  },
+  {
+   "id": "C9",
+   "given": "a database with the story columns holding an unprioritized lead, an unprioritized member, an archived lead, an archived member, a favorited lead and a pending favorited row",
+   "when": "the unprioritized, archived and favorites counts are read",
+   "then": "each count is 1",
+   "atBase": "At base the counts read every row, so the unprioritized and archived counts are 2 and the favorites count 2; the condition makes each 1.",
+   "proof": [
+    "tui/internal/db/queries_story_test.go"
+   ],
+   "unit": "tui/internal/db/queries.go"
+  },
+  {
+   "id": "C10",
+   "given": "an open story whose member has the title 'NSA advises immediate transition to post-quantum cryptography', and a pending readable row with the same title from another source, with the Jev provider answering same_story 0.8",
+   "when": "the grouping pass runs",
+   "then": "the pending row's story_id is the story's lead, one same_story request was sent whose state holds both items' title, source and lead, and the lead's analysis.story lists both members with source_count 2",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C11",
+   "given": "the same open story and pending row, with the Jev provider answering same_story 0.6",
+   "when": "the grouping pass runs",
+   "then": "the pending row leads a story of its own (story_id is its own id) and the open story's analysis.story still lists one member",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C12",
+   "given": "an open story and a pending readable row whose title and opening are both dissimilar to every member (cosines below 0.55 and 0.65)",
+   "when": "the grouping pass runs",
+   "then": "no request reaches the Jev provider and the row leads a story of its own",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C13",
+   "given": "a story whose newest member was fetched 8 days before the pass, with vectors stored, and a pending row with the same title as that member",
+   "when": "the grouping pass runs",
+   "then": "no request reaches the Jev provider, the row leads a story of its own and the closed story's vectors are deleted",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C14",
+   "given": "an open story whose lead is dissimilar to a pending row and whose later member has the pending row's title, with the Jev provider answering 0.8 for that pair",
+   "when": "the grouping pass runs",
+   "then": "the pending row joins that story",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C15",
+   "given": "a pending title-only row (analysis.title_only true) with the title of an open story's member",
+   "when": "the grouping pass runs, then the row is stored readable and the pass runs again with the Jev provider answering 0.8",
+   "then": "after the first pass the row is still pending with no vectors and no request was sent; after the second it is a member of that story",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C16",
+   "given": "a pending readable row with the title of an open story's member, with the Jev provider failing the request",
+   "when": "the grouping pass runs, then runs again with the provider answering 0.8",
+   "then": "after the first pass the row is still pending and its analysis.story_pending names the failed ask; after the second it is a member and analysis.story_pending is gone",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C17",
+   "given": "a pending row from a file source with the title of an open story's member",
+   "when": "the grouping pass runs",
+   "then": "no request reaches the Jev provider, the row leads a story of its own and it has no stored vectors",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C18",
+   "given": "a migrated pre-switch row (story_id its own id, no vectors) and a pending readable row with the same title",
+   "when": "the grouping pass runs",
+   "then": "no request reaches the Jev provider and the pending row leads a story of its own",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C19",
+   "given": "two pending readable rows with the same title from different sources, fetched one minute apart, with the Jev provider answering 0.8",
+   "when": "the grouping pass runs once",
+   "then": "the earlier row leads the story and the later row is its member",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C20",
+   "given": "an open story with members from r/netsec and r/cybersecurity whose link posts both target https://example.com/a, and a member from an RSS source with url https://example.com/b",
+   "when": "the grouping pass places the last of them",
+   "then": "the lead's analysis.story has source_count 2 and two source names",
+   "atBase": "No story module exists at base, so the test's import of the grouping pass fails; daemon/src/prismis_daemon/story.py makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_group_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C21",
+   "given": "a cycle whose fetch stores a new readable item with the title of an open story's member, with the Jev provider answering 0.8",
+   "when": "run_once completes",
+   "then": "the new row is a member of that story by the end of the cycle, the cycle's stats count one joined row, and one story.group event records the pair asked and its summed cost",
+   "atBase": "At base run_once runs no grouping pass, so the new row's story_id stays NULL and the stats carry no story counts; the pass wired into run_once makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_cycle_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C22",
+   "given": "a member of a story, stored title-only at first, that the next fetch finds readable and analyse_and_store_item re-analyses",
+   "when": "the re-analysis is stored",
+   "then": "the row's story_id is unchanged and its lead's analysis.story is unchanged",
+   "atBase": "At base the row has no story columns to keep, so the fixture cannot be written; the story columns and the kept analysis.story make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_cycle_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/orchestrator.py"
+  },
+  {
+   "id": "C23",
+   "given": "a lead whose analysis.story lists two members and whose rung is 2",
+   "when": "create_or_update_content, update_analysis and update_priority each rewrite its analysis without a story key",
+   "then": "after each, the row's story_id, rung and analysis.story are unchanged",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_storage_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C24",
+   "given": "a story of three members from sources X, Y and Z whose lead is from X, each with vectors",
+   "when": "remove_source removes X",
+   "then": "the earliest remaining member is the lead, the third member points at it, the new lead's analysis.story lists two members, and the removed row's vectors are gone",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_storage_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C25",
+   "given": "an unprioritized lead of a story whose prioritized member was fetched 2 days ago, and an unprioritized lead of a story whose prioritized member was fetched 10 days ago",
+   "when": "count_unprioritized and delete_unprioritized run",
+   "then": "the count is 1, the open story keeps every row, the closed story's lead is deleted and its member is now the lead of its own story",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_storage_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C26",
+   "given": "an unread low lead fetched 20 days ago whose member was fetched 1 day ago, and an unread low lead fetched 20 days ago whose member was fetched 10 days ago, with low_unread at 7 days",
+   "when": "archive_old_content runs",
+   "then": "the first story is not archived, and the second story's lead and member are both archived",
+   "atBase": "At base content has no story_id or rung column, so the test's fixture rows cannot be written; migration 6 and the story columns make it pass.",
+   "proof": [
+    "daemon/tests/integration/test_story_storage_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C27",
+   "given": "a lead of a story whose members come from two sources, and two separate leads of one with the identical title 'Release 1.0'",
+   "when": "GET /api/entries lists them",
+   "then": "the story's lead carries duplicate_count 2 and both source names, and both 'Release 1.0' leads are listed with duplicate_count 1 and duplicate_sources null",
+   "atBase": "At base the story columns do not exist and title dedup runs only on skip_dedup=false, so duplicate_count is absent on the default read; filling it from the story makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_api_story_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/api.py"
+  },
+  {
+   "id": "C28",
+   "given": "a story with a lead and two members, and a pending row",
+   "when": "GET /api/entries/{content_id}/members is called with a member's id, the pending row's id and an unknown id",
+   "then": "the first returns the three rows lead first, the second returns the pending row alone, and the third returns 404",
+   "atBase": "No members endpoint exists at base, so every call returns 404; the endpoint makes it pass.",
+   "proof": [
+    "daemon/tests/integration/test_api_story_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/api.py"
+  },
+  {
+   "id": "C29",
+   "given": "a config.toml with no llm.kind_service",
+   "when": "the daemon's config is loaded",
+   "then": "loading refuses with an error naming llm.kind_service",
+   "atBase": "At base kind_service is optional, so the config loads; requiring it makes it pass.",
+   "proof": [
+    "daemon/tests/unit/test_config_kind_service_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/config.py"
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C10",
+   "when": "after merge, the pass runs with real MiniLM and the real Jev service over a migrated copy of <host>'s prismis.db whose last 3 days of rows are set pending",
+   "then": "the stories it forms are listed with their sizes and member titles, the largest chains are same-story by reading, the pairs asked and the summed Jev cost are reported, and the cost is under 10 cents",
+   "by": "driver"
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "Every member is still summarized, evaluated and paid for on its own until #126 writes one composite per story.",
+   "frequency": {
+    "kind": "measured",
+    "command": "replay: docs/work/story-identity/evidence/arrival-replay.txt",
+    "records": "the Dec 3-8 week of the same-story experiment, 715 items: copies that join an existing story",
+    "count": 126,
+    "total": 715
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A new item is hidden until the end of the cycle that fetched it, and for as long as Jev is unreachable.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where datetime(created_at) > datetime('now','-7 days')\"",
+    "records": "production prismis.db on <host>, read 2026-12-10: every item stored in the last 7 days waits for its cycle's pass",
+    "count": 892,
+    "total": 892
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Title-only items, listed today, are hidden until readable, and those the model settled as title-only are hidden for good.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*), sum(json_extract(analysis,'$.title_only')=1) from content where datetime(created_at) > datetime('now','-7 days')\"",
+    "records": "production prismis.db on <host>, read 2026-12-10: title-only rows of the last 7 days, 6 of them settled by the model",
+    "count": 11,
+    "total": 892
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "An item whose interest ask failed is still placed and shown; holding it pending lands with #125, where interest decides visibility.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> grep -c compile_service ~/.config/prismis/config.toml",
+    "records": "production config.toml on <host>, read 2026-12-10: no compile_service is set, so no item is asked the interest questions and none can fail the ask until it is",
+    "count": 0,
+    "total": 892
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The lead is the earliest arrival, demoted or not, until #125 adds the demoted flag.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "The sources table has no demoted flag (daemon/src/prismis_daemon/schema.sql, CREATE TABLE sources), so no source can be demoted until #125 adds one; the earliest arrival is then always a non-demoted one."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Search returns a story once, as its lead, even when a member matched the query better.",
+   "frequency": {
+    "kind": "measured",
+    "command": "replay: docs/work/story-identity/evidence/arrival-replay.txt",
+    "records": "the Dec 3-8 week: rows that are members and so never returned by search themselves",
+    "count": 126,
+    "total": 715
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Pre-switch rows are never grouped, so a story that began before the switch lists its old copies separately.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db \"select count(*) from content where datetime(created_at) > datetime('now','-7 days')\"",
+    "records": "production prismis.db on <host>, read 2026-12-10: rows of the last 7 days, the ones a new story could otherwise join at the switch",
+    "count": 892,
+    "total": 892
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Jev is asked the same-story question for every candidate pair until the first yes, about 2 cents a day.",
+   "frequency": {
+    "kind": "measured",
+    "command": "replay: docs/work/story-identity/evidence/arrival-replay.txt",
+    "records": "the Dec 3-8 week: pairs asked in arrival order with the early stop, over 715 items",
+    "count": 653,
+    "total": 715
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "An install without llm.kind_service no longer starts.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> grep -c kind_service ~/.config/prismis/config.toml",
+    "records": "production config.toml on <host>, read 2026-12-10: the one install sets llm.kind_service",
+    "count": 0,
+    "total": 1
+   }
+  }
+ ],
+ "stakes": [
+  "A row stored after the switch is listed nowhere until the end-of-cycle pass places it, and once placed it is listed only while it leads its story with rung NULL or 1-3.",
+  "A readable new item joins the first open story, in creation order, in which Jev scores the reworded same-story question >= 0.7 against a member whose title cosine is >= 0.55 or opening cosine >= 0.65; with no such member it leads a story of its own.",
+  "A story takes no newcomer once its newest member is more than 7 days old, and a closed story's vectors are deleted.",
+  "Title-only rows and rows whose same-story ask failed stay pending, are retried every cycle, and a failed ask is recorded on the row so it is told apart from a row not yet tried.",
+  "Every pre-switch row is the lead of its own story, keeps today's visibility, and is never a join candidate.",
+  "The daemon's list, count, report, flagged, search and drift reads and the TUI's list and count queries apply the one visibility condition; the TUI still lists items on a database without the story columns.",
+  "A lead's duplicate_count and duplicate_sources are its story's independent sources, cross-posts of one link counted once, on every /api/entries read; the title-matching dedup no longer exists.",
+  "GET /api/entries/{content_id}/members returns the row's story, lead first.",
+  "No analysis path writes story_id or rung, and every analysis rewrite keeps the row's analysis.story.",
+  "No delete leaves a story without a lead, prune never deletes a row of an open story, and archival judges a story by its newest member and takes its members with its lead.",
+  "The daemon refuses to start without llm.kind_service."
+ ]
+}

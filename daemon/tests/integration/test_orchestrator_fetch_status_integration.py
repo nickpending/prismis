@@ -35,6 +35,7 @@ from conftest import (
     DecisionsServer,
     LocalHttpServer,
     add_pending_content,
+    clean_injection,
     configure_decisions_service,
     configure_local_services,
     jev_answer,
@@ -166,10 +167,10 @@ def test_a_cycle_places_a_fetched_copy_in_its_open_story(
     local_http_server: LocalHttpServer,
 ) -> None:
     """
-    C21: an open story whose member carries TITLE, and a cycle whose fetch stores a
-    new readable item with that title, Jev answering 0.8: by the end of run_once the
-    new row is a member, the stats count one joined row, and one story.group event
-    records the one pair asked and its cost.
+    C21: an open story whose checked-clean member carries TITLE, and a cycle whose
+    fetch stores a new readable item with that title, Jev answering 0.8: by the end of
+    run_once the new row is a member, the stats count one joined row, and one
+    story.group event records the one pair asked and its cost.
     BREAKS: new copies wait a whole cycle hidden, or are listed beside their story.
     """
     _configure(isolated_xdg_env, local_pipeline_stub, decisions_server)
@@ -183,6 +184,7 @@ def test_a_cycle_places_a_fetched_copy_in_its_open_story(
             "title": TITLE,
             "url": "https://a.example.com/nsa",
             "content": TEXT,
+            "analysis": clean_injection(),
         },
     )
     embedder = Embedder()

@@ -1,8 +1,8 @@
 """Integration tests for deduplication with real database.
 
 Two layers: the fetch skips an item whose external_id a source already stored, and the
-story grouping pass (story-identity C10-C20) files each new row under the open story
-it is a copy of.
+story grouping pass (story-identity C10-C20, story-withheld-rows C1-C4) files each new
+row under the open story it is a copy of.
 
 Story grouping invariants protected:
   - a pending row joins the open story Jev confirms it belongs to, and leads a story of
@@ -11,6 +11,8 @@ Story grouping invariants protected:
   - title-only rows stay pending, and a failed ask leaves its row pending with the
     failure recorded, until a later pass places it
   - a file source's row and a migrated pre-switch row are never compared
+  - a row the injection check does not vouch for (flagged or never checked) leads its
+    own story unasked, and a member that is not checked-clean is never a candidate
   - rows are placed in arrival order, and a story counts a link cross-posted to two
     subreddits as one source
 
@@ -34,6 +36,7 @@ from conftest import (
     DecisionAnswer,
     DecisionsServer,
     add_pending_content,
+    clean_injection,
     configure_decisions_service,
     story_row,
 )
@@ -344,9 +347,14 @@ def _row(
     content: str,
     *,
     days_ago: float = 0,
+    checked: bool = True,
+    analysis: dict[str, Any] | None = None,
     **fields: object,
 ) -> str:
-    """Store one pending row fetched `days_ago` days before now."""
+    """Store one pending row fetched `days_ago` days before now. Its analysis is
+    `analysis` laid over a clean injection judgement, so the row is checked-clean
+    unless `analysis` carries a judgement of its own; `checked=False` stores it with
+    no judgement, as a row the injection check never reached."""
     fetched = datetime.now(UTC) - timedelta(days=days_ago)
     return add_pending_content(
         storage,
@@ -357,6 +365,7 @@ def _row(
             "url": f"https://e.com/{abs(hash((title, source_id, days_ago)))}",
             "content": content,
             "fetched_at": fetched,
+            "analysis": (clean_injection() if checked else {}) | (analysis or {}),
         }
         | fields,
     )
@@ -371,11 +380,23 @@ def _placed(
     *,
     story: str | None = None,
     days_ago: float = 0,
+    checked: bool = True,
+    analysis: dict[str, Any] | None = None,
     **fields: object,
 ) -> str:
     """Store a row with its story vectors, placed as the pass places it: leading a
-    story of its own, or joining `story`."""
-    content_id = _row(storage, source_id, title, content, days_ago=days_ago, **fields)
+    story of its own, or joining `story`. Its analysis is stored as `_row` stores
+    it."""
+    content_id = _row(
+        storage,
+        source_id,
+        title,
+        content,
+        days_ago=days_ago,
+        checked=checked,
+        analysis=analysis,
+        **fields,
+    )
     storage.store_story_vectors(
         content_id,
         embedder.generate_embedding(title),
@@ -558,7 +579,7 @@ def test_a_title_only_row_waits_until_it_is_readable(
             "external_id": "title-only",
             "title": NSA_TITLE,
             "content": NSA_TEXT,
-            "analysis": {"kind": "news"},
+            "analysis": clean_injection() | {"kind": "news"},
         }
     )
     group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
@@ -695,7 +716,12 @@ def test_a_pre_switch_row_is_never_a_candidate(
     """
     storage = Storage(test_db)
     story_row(
-        storage, _source(storage, "FeedA"), NSA_TITLE, story="lead", content=NSA_TEXT
+        storage,
+        _source(storage, "FeedA"),
+        NSA_TITLE,
+        story="lead",
+        content=NSA_TEXT,
+        analysis=clean_injection(),
     )
     row = _row(storage, _source(storage, "FeedB"), NSA_TITLE, NSA_TEXT)
     jev.answer = same_story(0.8)
@@ -770,3 +796,128 @@ def test_a_cross_posted_link_counts_one_source(
     record = _record(storage, lead)
     assert record["source_count"] == 2
     assert record["sources"] == ["r/netsec", "FeedB"]
+
+
+BREACH_TITLE = "HashiCorp confirms Terraform cloud breach"
+BREACH_TEXT = (
+    "HashiCorp said attackers reached customer workspaces in Terraform Cloud and "
+    "told users to rotate every token stored there."
+)
+BREACH_COPY_TEXT = (
+    "Terraform Cloud customers must rotate their tokens after a breach, HashiCorp "
+    "confirmed."
+)
+
+
+def _flagged() -> dict[str, Any]:
+    """An analysis whose injection judgement is flagged."""
+    return {"injection": clean_injection()["injection"] | {"flagged": True}}
+
+
+def test_a_flagged_row_leads_its_own_story_unasked(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-withheld-rows C1: an open story whose checked-clean member carries the breach
+    title, and a pending readable row with that title from another source whose
+    injection judgement is flagged, Jev answering 0.9: no request, the row leads its
+    own story and has no story vectors.
+    BREAKS: a crafted item's text decides where a legitimate copy is listed.
+    """
+    storage = Storage(test_db)
+    _placed(storage, embedder, _source(storage, "FeedA"), BREACH_TITLE, BREACH_TEXT)
+    row = _row(
+        storage,
+        _source(storage, "FeedB"),
+        BREACH_TITLE,
+        BREACH_COPY_TEXT,
+        analysis=_flagged(),
+    )
+    jev.answer = same_story(0.9)
+
+    counts = group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert jev.requests == []
+    assert _story_id(storage, row) == row
+    assert storage.story_vectors(row) is None
+    assert (counts.joined, counts.started, counts.asked) == (0, 1, 0)
+
+
+def test_an_unchecked_row_leads_its_own_story_unasked(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-withheld-rows C2: the same open story, and a pending readable row with its
+    title whose analysis carries no injection judgement, Jev answering 0.9: no request,
+    the row leads its own story and has no story vectors.
+    BREAKS: an item the check never reached is compared as if it were vouched for.
+    """
+    storage = Storage(test_db)
+    _placed(storage, embedder, _source(storage, "FeedA"), BREACH_TITLE, BREACH_TEXT)
+    row = _row(
+        storage,
+        _source(storage, "FeedB"),
+        BREACH_TITLE,
+        BREACH_COPY_TEXT,
+        checked=False,
+        analysis={"kind": "news"},
+    )
+    jev.answer = same_story(0.9)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert jev.requests == []
+    assert _story_id(storage, row) == row
+    assert storage.story_vectors(row) is None
+
+
+def test_a_lead_flagged_after_it_led_is_never_a_candidate(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-withheld-rows C3: an open story whose lead keeps its story vectors but was
+    flagged by the injection check after it led, and a checked-clean pending row with
+    its title, Jev answering 0.9: no request, and the row leads its own story.
+    BREAKS: a crafted item already in a story pulls legitimate copies in under it.
+    """
+    storage = Storage(test_db)
+    lead = _placed(
+        storage, embedder, _source(storage, "FeedA"), BREACH_TITLE, BREACH_TEXT
+    )
+    assert storage.store_injection_judgement(lead, BREACH_TEXT, _flagged()["injection"])
+    assert storage.story_vectors(lead) is not None
+    row = _row(storage, _source(storage, "FeedB"), BREACH_TITLE, BREACH_COPY_TEXT)
+    jev.answer = same_story(0.9)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert jev.requests == []
+    assert _story_id(storage, row) == row
+
+
+def test_a_clean_copy_of_a_clean_story_is_asked_about_and_joins(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-withheld-rows C4: an open story whose checked-clean member carries the breach
+    title, and a checked-clean pending row with that title, Jev answering 0.9: exactly
+    one request carrying both items' title, source and lead, and the row joins the
+    story.
+    BREAKS: withholding unvouched items also stops checked-clean copies grouping.
+    """
+    storage = Storage(test_db)
+    lead = _placed(
+        storage, embedder, _source(storage, "FeedA"), BREACH_TITLE, BREACH_TEXT
+    )
+    row = _row(storage, _source(storage, "FeedB"), BREACH_TITLE, BREACH_COPY_TEXT)
+    jev.answer = same_story(0.9)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert [r["state"] for r in jev.requests] == [
+        {
+            "a": {"title": BREACH_TITLE, "source": "FeedA", "lead": BREACH_TEXT},
+            "b": {"title": BREACH_TITLE, "source": "FeedB", "lead": BREACH_COPY_TEXT},
+        }
+    ]
+    assert _story_id(storage, row) == lead

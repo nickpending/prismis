@@ -2294,10 +2294,12 @@ class Storage:
         ).isoformat()
 
     def open_story_members(self, now: datetime) -> list[dict[str, Any]]:
-        """Every row with story vectors in a story still open at `now`, its stories in
-        creation order (the lead's fetched_at, then id) and each story's rows in
-        arrival order: id, story_id, title, content, summary, source_name,
-        source_type and both vectors.
+        """Every checked-clean row (publisher.KEEP_SQL) with story vectors in a story
+        still open at `now`, its stories in creation order (the lead's fetched_at, then
+        id) and each story's rows in arrival order: id, story_id, title, content,
+        summary, source_name, source_type and both vectors. A member whose injection
+        judgement is flagged, missing or malformed, including one flagged after it
+        joined, is left out, so its text is never a same_story candidate.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2311,8 +2313,9 @@ class Storage:
             " LEFT JOIN sources s ON c.source_id = s.id"
             " WHERE "
             + self._STORY_NEWEST_SQL.format(lead="c.story_id")
-            + " > datetime(?)"
-            " ORDER BY datetime(l.fetched_at), l.id, datetime(c.fetched_at), c.id",
+            + " > datetime(?) AND "
+            + KEEP_SQL
+            + " ORDER BY datetime(l.fetched_at), l.id, datetime(c.fetched_at), c.id",
             (self._open_cutoff(now),),
         ).fetchall()
         return [

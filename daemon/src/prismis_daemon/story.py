@@ -8,10 +8,14 @@ pending (story_id NULL) and `group_pending` places it, at the end of each cycle,
 arrival order:
 
 - a file source's row leads a story of its own: a local file is never a copy;
+- a row publisher's is_withheld withholds (flagged, never checked, or malformed) leads
+  a story of its own, unasked and with no story vectors: its text never reaches a
+  same_story question, and open_story_members never offers it as a candidate;
 - a title-only row stays pending, so a placeholder is never compared;
 - any other row gets its story vectors (MiniLM over the title, and over the first
-  OPENING_CHARS characters of its stored content) and is compared with every member of
-  every open story (one whose newest member was fetched within STORY_OPEN_DAYS).
+  OPENING_CHARS characters of its stored content) and is compared with every
+  checked-clean member of every open story (one whose newest member was fetched within
+  STORY_OPEN_DAYS).
   Similarity only proposes: a member whose title cosine reaches TITLE_CUT or whose
   opening cosine reaches OPENING_CUT is a candidate, and Jev confirms each candidate
   pair with one same_story question. The row joins the first story with a pair
@@ -37,6 +41,7 @@ from typing import TYPE_CHECKING, Any
 from . import kind_classifier
 from .interest import lead
 from .observability import log as obs_log
+from .publisher import is_withheld
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -209,7 +214,9 @@ def group_pending(
 
     for row in storage.pending_story_rows():
         content_id = row["id"]
-        if row.get("source_type") == "file":
+        if row.get("source_type") == "file" or is_withheld(
+            row.get("analysis"), check_enabled=bool(service)
+        ):
             if storage.start_story(content_id):
                 counts.started += 1
             continue

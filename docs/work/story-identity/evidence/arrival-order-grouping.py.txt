@@ -1,0 +1,27 @@
+import json, sys, datetime as dt
+W, S = sys.argv[1], sys.argv[2]
+items = json.load(open(f"{S}/candidate_pairs.json"))["items"]
+score = {}
+for line in open(f"{W}/full_v2.jsonl"):
+    r = json.loads(line); s = r["answers"]["same_story"]["noul"]
+    score[frozenset((r["a"], r["b"]))] = s
+def t(i): return dt.datetime.fromisoformat(items[i]["fetched_at"].replace("Z", ""))
+order = sorted(items, key=t)
+WIN = dt.timedelta(days=7); THR = 0.7
+def run(anchor_n):
+    stories = []
+    for i in order:
+        best = None
+        for st in stories:
+            if t(i) - st["last"] > WIN: continue
+            pool = st["members"][:anchor_n] if anchor_n else st["members"]
+            if any(score.get(frozenset((i, m)), 0) >= THR for m in pool):
+                best = st; break
+        if best: best["members"].append(i); best["last"] = t(i)
+        else: stories.append({"members": [i], "last": t(i)})
+    return [s["members"] for s in stories]
+for n in (None, 3, 5):
+    g = sorted([s for s in run(n) if len(s) > 1], key=len, reverse=True)
+    print(f"\nanchor={'any copy' if n is None else f'first {n}'}: {len(g)} groups, sizes {[len(s) for s in g[:8]]}")
+    for s in g[:3]:
+        print("  ", len(s), "|", items[s[0]]["title"][:70], "...", items[s[-1]]["title"][:60])

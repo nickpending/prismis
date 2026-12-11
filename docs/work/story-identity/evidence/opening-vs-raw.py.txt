@@ -1,0 +1,38 @@
+"""Candidate recall: opening vector over the stripped lead vs the measured raw-text vector.
+
+Inputs: leads.json (stripped leads, YouTube summary), raw.json (first 3000 raw chars),
+full_v2.jsonl (Jev v2 same_story scores on the 1336 raw/title candidates), labelled_sample.json.
+"""
+import json, sys
+import numpy as np
+from sentence_transformers import SentenceTransformer
+
+S, G = sys.argv[1], sys.argv[2]
+leads = json.load(open(f"{S}/leads.json"))
+raw = {r["id"]: r["raw"] or "" for r in json.load(open(f"{G}/raw.json"))}
+ids = [i for i in leads if i in raw]
+m = SentenceTransformer("all-MiniLM-L6-v2")
+def enc(texts):
+    return m.encode(texts, batch_size=64, normalize_embeddings=True, show_progress_bar=False)
+T = enc([leads[i]["title"] for i in ids])
+R = enc([raw[i] for i in ids])
+L = enc([leads[i]["lead"] for i in ids])
+ts, rs, ls = T @ T.T, R @ R.T, L @ L.T
+n = len(ids)
+iu = np.triu_indices(n, 1)
+cand_raw = (ts[iu] >= 0.55) | (rs[iu] >= 0.65)
+cand_lead = (ts[iu] >= 0.55) | (ls[iu] >= 0.65)
+idx = {x: k for k, x in enumerate(ids)}
+def pair_ok(a, b, which):
+    i, j = sorted((idx[a], idx[b]))
+    if which == "raw":
+        return ts[i, j] >= 0.55 or rs[i, j] >= 0.65
+    return ts[i, j] >= 0.55 or ls[i, j] >= 0.65
+v2 = [json.loads(l) for l in open(f"{S}/full_v2.jsonl")]
+yes = [(r["a"], r["b"]) for r in v2 if r["answers"]["same_story"]["noul"] >= 0.7 and r["a"] in idx and r["b"] in idx]
+lab = [r for r in json.load(open(f"{S}/labelled_sample.json")) if r["a"] in idx and r["b"] in idx]
+same = [(r["a"], r["b"]) for r in lab if r["y"]]
+print(f"items {n}, pairs {len(iu[0])}")
+print(f"candidates raw-cut {int(cand_raw.sum())}, lead-cut {int(cand_lead.sum())}, both {int((cand_raw & cand_lead).sum())}, lead-only {int((cand_lead & ~cand_raw).sum())}, raw-only {int((cand_raw & ~cand_lead).sum())}")
+print(f"Jev v2 yes pairs {len(yes)}: kept by lead-cut {sum(pair_ok(a, b, 'lead') for a, b in yes)}")
+print(f"labelled same pairs {len(same)}: in raw-cut {sum(pair_ok(a, b, 'raw') for a, b in same)}, in lead-cut {sum(pair_ok(a, b, 'lead') for a, b in same)}")

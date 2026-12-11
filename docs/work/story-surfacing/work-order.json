@@ -9,7 +9,7 @@
   {
    "id": "C1",
    "unit": "daemon/src/prismis_daemon/ladder.py",
-   "given": "an open story at rung 3 whose lead is read, with a member, and interest answers that now place it on rung 1",
+   "given": "an open story at rung 3 from three unflagged sources whose lead is read, and interest answers that now match a High question, placing it on rung 1",
    "when": "rank_stories runs with now T",
    "then": "the lead has surfaced_at T and read 0, every row has rung 1, and the member's surfaced_at is NULL",
    "atBase": "At base content has no surfaced_at column: the test's read of it raises (sqlite3.OperationalError: no such column: surfaced_at).",
@@ -20,7 +20,7 @@
   {
    "id": "C2",
    "unit": "daemon/src/prismis_daemon/ladder.py",
-   "given": "an open story at rung 2 whose lead is read and whose answers now place it on rung 1",
+   "given": "an open story at rung 2 from three unflagged sources whose lead is read, with a High match it gained only now, placing it on rung 1",
    "when": "rank_stories runs with now T",
    "then": "the lead has surfaced_at T and read 0",
    "atBase": "At base content has no surfaced_at column: the test's read of it raises.",
@@ -141,7 +141,7 @@
   {
    "id": "C13",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "three listed leads of one priority: A published five days ago and surfaced now, B published yesterday, C published two days ago, B and C never surfaced",
+   "given": "three listed medium-priority leads: A published five days ago and surfaced now, B published yesterday, C published two days ago, B and C never surfaced",
    "when": "the list is read with sort 'date' and again with sort 'priority'",
    "then": "both reads order them A, B, C",
    "atBase": "At base the sorts read published_at: the test sees B, C, A.",

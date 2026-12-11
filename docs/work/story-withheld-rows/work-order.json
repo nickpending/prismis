@@ -1,0 +1,72 @@
+{
+ "workOrder": "story-withheld-rows",
+ "what": "The story grouping pass keeps every item the injection check withholds out of the same_story asks: such a pending row leads its own story unasked, and such a member is never a candidate.",
+ "why": "The same_story ask is the one Jev call where one item's text decides another item's placement, and it read no injection judgement, so a crafted item could hide a legitimate copy under itself or inflate a story's source count. Design: docs/work/story-withheld-rows/design.md",
+ "issues": [],
+ "criteria": [
+  {
+   "id": "C1",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "an open story whose checked-clean member is titled 'HashiCorp confirms Terraform cloud breach', and a pending readable row with the same title from another source whose analysis.injection.flagged is true, with the Jev provider answering same_story 0.9 to any request",
+   "when": "the grouping pass runs with the kind service set",
+   "then": "the flagged row's story_id is its own id, no same_story request was sent, and it has no story vectors",
+   "atBase": "At base the pass compares the flagged row like any readable row: the test sees one same_story request carrying the flagged row's title and the row's story_id set to the open story's lead.",
+   "reproduces": true,
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "a pending readable row whose analysis carries no injection judgement, with the same title as an open story's checked-clean member and the Jev provider answering same_story 0.9",
+   "when": "the grouping pass runs with the kind service set",
+   "then": "the row's story_id is its own id, no same_story request was sent, and it has no story vectors",
+   "atBase": "At base the unchecked row is compared: the test sees one same_story request and the row joined to the open story.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "an open story whose lead has story vectors and an analysis.injection.flagged of true (flagged after it led), and a checked-clean pending row with the same title, with the Jev provider answering same_story 0.9",
+   "when": "the grouping pass runs with the kind service set",
+   "then": "no same_story request was sent, and the pending row's story_id is its own id",
+   "atBase": "At base open_story_members returns the flagged lead as a candidate: the test sees one same_story request carrying the flagged lead's title and the pending row joined to its story.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "given": "an open story whose checked-clean member has a given title, and a checked-clean pending row with the same title, with the Jev provider answering same_story 0.9",
+   "when": "the grouping pass runs with the kind service set",
+   "then": "exactly one same_story request was sent, carrying both items' title, source and lead, and the pending row's story_id is the open story's lead",
+   "atBase": "Base already compares and joins a checked-clean row this way; the job must keep it.",
+   "holds": true,
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A copy of a story whose first arrival the injection check flagged lists separately, as every copy did before #124, and a flagged copy of a clean story lists beside it rather than joining it.",
+   "frequency": {
+    "kind": "measured",
+    "command": "ssh <host> sqlite3 -readonly ~/.local/share/prismis/prismis.db (docs/work/story-withheld-rows/evidence/withheld-last-7-days.txt)",
+    "records": "production prismis.db on <host>, read 2026-12-11: rows fetched in the last 7 days whose injection judgement is flagged (none was unchecked)",
+    "count": 18,
+    "total": 885
+   }
+  }
+ ],
+ "stakes": [
+  "A pending row that publisher.is_withheld withholds, with the kind service set, leads a story of its own when the pass reaches it, no same_story question carries its title, source or lead, and it has no story vectors.",
+  "A member of an open story whose stored judgement is not checked-clean is never a candidate: no same_story question carries its text, and no newcomer joins its story through it.",
+  "A checked-clean pending row is compared with the checked-clean members of open stories and placed exactly as before: same candidates, same order, same asks, same story."
+ ]
+}

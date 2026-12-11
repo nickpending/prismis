@@ -133,3 +133,36 @@ def test_full_chain_deep_extracts_and_reports_no_notify_link(
     assert by_name["deep_extract"].status == "ran", by_name["deep_extract"].detail
     assert "notify" not in by_name, "the daemon has no notifier to report"
     assert exit_code == 0, f"a clean local run must exit 0, got {exit_code}"
+
+
+def test_full_chain_reports_a_failed_interest_compile_on_the_deep_link(
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
+    isolated_xdg_env: Path,
+    tmp_path: Path,
+) -> None:
+    """
+    INVARIANT: when --full's interest compile fails, the deep_extract link reports the
+               compile's failure and the run exits 1
+    BREAKS: a compile refused for want of ANTHROPIC_API_KEY leaves no stored set, every
+            item's ask fails and nothing is deep-extracted, while the report reads as an
+            ordinary empty deep link and the run passes
+    """
+    cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
+    configure_local_services(cfg_home, local_pipeline_stub)
+    configure_decisions_service(cfg_home, decisions_server.url)
+    decisions_server.answer = _jev_matching_every_interest
+    os.environ["XDG_DATA_HOME"] = str(tmp_path / "data")
+
+    exit_code, links = execute_chain(
+        f"{local_pipeline_stub}/feed.xml",
+        "rss",
+        full=True,
+        console=Console(quiet=True),
+    )
+
+    deep = {link.name: link for link in links}["deep_extract"]
+    assert deep.status == "error", deep.detail
+    assert "interest compile failed" in deep.detail
+    assert "ANTHROPIC_API_KEY" in deep.detail
+    assert exit_code == 1

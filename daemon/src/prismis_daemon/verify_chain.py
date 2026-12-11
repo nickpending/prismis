@@ -418,11 +418,15 @@ def render_report(
     full: bool,
     deep_service: str | None = None,
     kind_service: str | None = None,
+    interest_compile_failure: str | None = None,
 ) -> list[LinkStatus]:
     """Turn the returned stats plus this run's events into one LinkStatus per link.
 
     Pure aggregation — no I/O and no collaborators. Link 8 (serve) is out of scope and
-    is not reported.
+    is not reported. `interest_compile_failure` is why --full's interest compile
+    failed, None when it compiled or had nothing to compile: with no stored set no
+    item has an interest level for the deep gate to read, so it is the deep link's
+    error rather than an empty link.
     """
     # Kind classification (gh #77) is never gated by --full: the orchestrator calls
     # it after the light pass whenever a classifier is configured, so its own report
@@ -463,6 +467,14 @@ def render_report(
     elif deep_service is None:
         deep = LinkStatus(
             "deep_extract", "skipped", None, "deep service not configured"
+        )
+    elif interest_compile_failure is not None:
+        deep = LinkStatus(
+            "deep_extract",
+            "error",
+            None,
+            "interest compile failed, so no item had an interest level to extract "
+            f"on: {interest_compile_failure}",
         )
     elif deep_refused := [
         e
@@ -619,12 +631,14 @@ def execute_chain(
 
         storage, source = setup_isolated_run(source_url, source_type)
         orchestrator = build_orchestrator(config, storage, console, full=full)
+        compile_failure = None
         if full:
             # The deep gate reads each item's interest level, so --full compiles
             # context.md into this run's throwaway database first, as a daemon cycle
-            # does. Without --full nothing reads the level: no compile is paid for,
-            # and each item's interest ask fails for want of a stored set.
-            orchestrator.refresh_interest_set()
+            # does, and its failure is reported on the deep link. Without --full
+            # nothing reads the level: no compile is paid for, and each item's
+            # interest ask fails for want of a stored set.
+            compile_failure = orchestrator.refresh_interest_set()
 
         stats = orchestrator.fetch_source_content(source)
     finally:
@@ -638,6 +652,7 @@ def execute_chain(
         full,
         deep_service=config.llm_deep_service,
         kind_service=config.llm_kind_service,
+        interest_compile_failure=compile_failure,
     )
     print_report(console, links)
 

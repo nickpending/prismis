@@ -273,7 +273,7 @@
    "unit": "daemon/src/prismis_daemon/drift.py",
    "given": "within the trailing 24 hours, four laddered leads (one on rung 4), a member of one of their stories and a lead with rung NULL, and a previous stored check of measure 'null_priority' that is flagged with baseline 0.5",
    "when": "run_drift_check runs",
-   "then": "the stored check has measure 'rung4_share', window_items 4 and window_measured 1, and its baseline is not the previous check's 0.5",
+   "then": "the stored check has measure 'rung4_share', window_items 4 and window_null 1, and its baseline is not the previous check's 0.5",
    "atBase": "At base the check counts null-priority leads, rung or not: the test sees window_items 5 and no measure column.",
    "proof": [
     "daemon/tests/integration/test_drift_cycle_integration.py"
@@ -284,7 +284,7 @@
    "unit": "daemon/src/prismis_daemon/database.py",
    "given": "a database at the previous schema version holding a source and a drift check",
    "when": "init_db migrates it",
-   "then": "the source has standing NULL, the drift check has measure 'null_priority' and its window_null value under window_measured, and a source's standing accepts 'demoted' and 'strong' and refuses any other value",
+   "then": "the source has standing NULL, the drift check has measure 'null_priority' with its window_null unchanged, and a source's standing accepts 'demoted' and 'strong' and refuses any other value",
    "atBase": "No migration adds these at base: the test sees no standing column.",
    "proof": [
     "daemon/tests/unit/test_drift_migration_unit.py"
@@ -328,10 +328,65 @@
    "unit": "daemon/src/prismis_daemon/orchestrator.py",
    "given": "one RSS source serving one new item, the light service answering the summary, and the Jev provider answering that set's High question 0.9 and every same_story 0.1",
    "when": "run_once runs one cycle",
-   "then": "the item's row leads its story with rung 2 and priority 'medium', and a ladder pass that raises is recorded in the cycle's stats while the cycle completes",
+   "then": "the item's row leads its story with rung 2 and priority 'medium'",
    "atBase": "At base the cycle runs no ladder: the test sees rung NULL.",
    "proof": [
     "daemon/tests/integration/test_drift_cycle_integration.py"
+   ]
+  },
+  {
+   "id": "C31",
+   "unit": "daemon/src/prismis_daemon/refetch.py",
+   "given": "an observability log holding priced summarize, evaluate and classify_kind calls of $0.002, $0.003 and $0.001",
+   "when": "refetch's dry run estimates the per-item cost",
+   "then": "the per-item estimate holds no evaluate cost: $0.003 from the summarize and classify_kind calls, plus the interest and injection steps as before",
+   "atBase": "At base _COST_ACTIONS includes evaluate: the test sees $0.006 from the three calls.",
+   "proof": [
+    "daemon/tests/unit/test_refetch_dry_run_unit.py"
+   ]
+  },
+  {
+   "id": "C32",
+   "unit": "cli/src/cli/analyze.py",
+   "given": "two rows fetched within the last day, and an observability log holding a priced evaluate call of $0.003 and interest.ask steps of $0.0002",
+   "when": "analyze priority --since-days 1 --dry-run runs",
+   "then": "it prints an estimate of at most $0.0004 for the two rows, priced by the interest ask alone, and changes no row",
+   "atBase": "At base the estimate adds the evaluate call's 99th percentile: the test sees $0.0064.",
+   "proof": [
+    "cli/tests/unit/test_analyze_injection_unit.py"
+   ]
+  },
+  {
+   "id": "C33",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "a cycle whose ladder pass raises",
+   "when": "run_once runs",
+   "then": "the cycle completes, its stats record the ladder failure's message, and the drift check still runs",
+   "atBase": "At base the cycle has no ladder pass: the test sees no ladder failure recorded.",
+   "proof": [
+    "daemon/tests/integration/test_drift_cycle_integration.py"
+   ]
+  },
+  {
+   "id": "C34",
+   "unit": "daemon/src/prismis_daemon/defaults.py",
+   "given": "the default config.toml the daemon writes on first run",
+   "when": "Config.from_file loads it",
+   "then": "it loads with llm_compile_service naming a service whose adapter is 'anthropic' and model claude-haiku-5-5",
+   "atBase": "At base the default leaves compile_service commented: with C21's rule the test sees the load refused, and at base itself llm_compile_service is None.",
+   "proof": [
+    "daemon/tests/unit/test_config_unit.py"
+   ]
+  },
+  {
+   "id": "C35",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a story led by a demoted source's row whose analysis.story lists it as the only member, and a pending row from an unflagged source",
+   "when": "join_story places the pending row in that story",
+   "then": "the joiner's analysis.story lists both rows with the joiner first, and the former lead's analysis has no story key",
+   "atBase": "At base the join keeps the demoted lead: the test sees the joiner with no story record and the former lead's record listing both.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
    ]
   }
  ],

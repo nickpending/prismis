@@ -341,7 +341,7 @@
   {
    "id": "C31",
    "unit": "daemon/src/prismis_daemon/api.py",
-   "given": "an unwritten row with no deep_extraction and providers answering condense and composite",
+   "given": "an unwritten row leading a story of one, with no deep_extraction, and providers answering condense and composite",
    "when": "POST /api/entries/{id}/extract runs",
    "then": "the row's summary and analysis.composite are written as a story of one and the response's data.composite is that composite",
    "atBase": "At base the endpoint runs the deep extractor and stores analysis.deep_extraction.",
@@ -388,7 +388,7 @@
    "unit": "cli/src/cli/analyze.py",
    "given": "two stories in the window and an observability log with no story.write event",
    "when": "analyze priority --since-days 1 --dry-run runs",
-   "then": "it prints an upper bound for writes, or says the writes are unpriced, beside the re-ask estimate, and makes no provider call",
+   "then": "it prints an upper bound for writes of two stories at $0.1886 each beside the re-ask estimate, and makes no provider call",
    "atBase": "At base the dry run states only the re-ask estimate and says nothing of writes.",
    "proof": [
     "cli/tests/unit/test_analyze_injection_unit.py"
@@ -447,6 +447,39 @@
    "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C41",
+   "unit": "cli/src/cli/extract.py",
+   "given": "a list holding three items with neither has_composite nor has_deep_extraction and an observability log with no story.write event",
+   "when": "prismis-cli extract runs",
+   "then": "before its first endpoint call it prints that it will write 3 rows at a bound of $0.5658",
+   "atBase": "At base extract prints no count or cost before calling the endpoint.",
+   "proof": [
+    "cli/tests/unit/test_extract_command_unit.py"
+   ]
+  },
+  {
+   "id": "C42",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "given": "a member row of a story whose lead carries analysis.composite",
+   "when": "POST /api/entries/{member id}/extract runs",
+   "then": "the response's data.composite is the lead's composite and no provider call is made",
+   "atBase": "At base the endpoint runs the deep extractor over the member's own text.",
+   "proof": [
+    "daemon/tests/integration/test_deep_extractor_api_integration.py"
+   ]
+  },
+  {
+   "id": "C43",
+   "unit": "daemon/src/prismis_daemon/static/index.html",
+   "given": "a list entry whose summary runs to twelve lines",
+   "when": "the web page renders its card",
+   "then": "the card's summary shows at most four lines",
+   "atBase": "At base the card shows the whole summary.",
+   "proof": [
+    "daemon/tests/integration/test_web_browser_integration.py"
    ]
   }
  ],
@@ -514,14 +547,6 @@
     "count": 0,
     "total": 632
    }
-  },
-  {
-   "kind": "cost",
-   "summary": "analyze priority's writes are unpriced in its dry run until the observability log holds story.write costs.",
-   "frequency": {
-    "kind": "not-a-case",
-    "reason": "The daemon's first cycle after deploy writes the open rung 1-2 stories and logs their cost, so only a dry run made between deploy and that cycle finds the log empty."
-   }
   }
  ],
  "stakes": [
@@ -532,13 +557,14 @@
   "A name the check rejects is sent back once in a retried call; a name still unsupported after the retry removes the sentence carrying it.",
   "A newcomer joining a written story is asked adds_facts once; a yes at 0.7 or above rewrites the composite over every member and stamps the lead's surfaced_at without changing read, and a no leaves the composite unchanged.",
   "Every condense call sends max_tokens 8,000 with thinking disabled and effort low, every composite call max_tokens 4,000 with thinking between_tools and effort low, each with a JSON-schema output, and each call's cost reaches the spend meter.",
-  "A failed condense or composite call leaves the story unwritten or unchanged, is reported in the cycle's stats and the story.write event, and is retried by the next pass.",
+  "A failed condense or composite call (a provider error, an open breaker, a malformed reply or a cut reply) leaves the story unwritten or unchanged, is reported in the cycle's stats and the story.write event, and is retried by the next pass.",
   "A refetch or re-analysis of a written lead keeps its summary, its composite and every member's extract, except a changed file-source row, which is written anew by the next pass.",
   "An item's title-only verdict reads Jev's substantive answer, and its kind is classified from title, source and opening text (youtube: its summary too); a written lead's kind is re-classified from its composite.",
   "The daemon refuses a config missing llm.condense_service or llm.composite_service, and warns once at startup for each of llm.deep_service, auto_extract and deep_extract_exclude it still names.",
-  "POST /api/entries/{id}/extract returns data.composite for a lead with one, an existing deep_extraction for a row that has only that, and otherwise writes the row as a story of one and returns its composite.",
-  "analyze priority writes the composites its re-rank makes due, and its dry run states an upper bound on their cost or says they are unpriced.",
+  "POST /api/entries/{id}/extract returns data.composite for a lead with one, its lead's composite for a member of a written story, an existing deep_extraction for a row that has only that, and otherwise writes the row's whole story and returns its composite.",
+  "analyze priority writes the composites its re-rank makes due, and its dry run states an upper bound on their cost, priced from the logged story.write costs or, before any, from the experiment's largest per-story cost.",
   "analyze priority, kind and injection select rows whether or not they carry a summary.",
-  "The TUI reader and the web detail panel show a written lead's composite and its quotes and links; a row with only a deep extraction renders as today."
+  "The TUI reader and the web detail panel show a written lead's whole composite and its quotes and links, the web card clamps a summary to four lines, and a row with only a deep extraction renders as today.",
+  "prismis-cli extract prints how many rows it will write and their cost bound before its first call."
  ]
 }

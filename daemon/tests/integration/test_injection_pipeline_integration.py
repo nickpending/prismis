@@ -14,7 +14,7 @@ Invariants protected:
 
 Real collaborators throughout: the production orchestrator from `build_orchestrator`,
 real Storage over the sealed database, a real RSSFetcher reading a feed from a loopback
-server, the real summarizer and evaluator against `local_pipeline_stub`, and the real
+server, the real summarizer against `local_pipeline_stub`, and the real
 submit_decision posting to `decisions`, a loopback endpoint answering as Jev
 does. The API is read through the real FastAPI app.
 """
@@ -300,8 +300,8 @@ def test_a_flagged_item_is_listed_with_its_priority_and_summary(
     local_http_server: LocalHttpServer,
 ) -> None:
     """
-    INVARIANT: the check never gates storage, priority or listing
-    BREAKS: a flagged item drops out of /api/entries or loses its evaluated priority
+    INVARIANT: the check never gates storage or listing
+    BREAKS: a flagged item drops out of /api/entries or loses its summary
     """
     _stats, stored = _cycle(
         test_db,
@@ -318,10 +318,9 @@ def test_a_flagged_item_is_listed_with_its_priority_and_summary(
         i for i in response.json()["data"]["items"] if i["external_id"] == "wild-item-1"
     ]
     assert len(listed) == 1, "the item must be listed"
-    # local_pipeline_stub's evaluator answers "low" and its summarizer this summary.
-    assert listed[0]["priority"] == "low"
+    # local_pipeline_stub's summarizer answers this summary.
     assert listed[0]["summary"] == "A stubbed summary."
-    assert stored["priority"] == "low"
+    assert stored["summary"] == "A stubbed summary."
 
 
 def test_the_api_returns_the_stored_judgement(
@@ -390,7 +389,6 @@ def test_a_failed_chunk_call_stores_no_judgement_and_counts_the_failure(
     assert _TITLE in stats["injection_check_failures"][0]
     assert "injection" not in stored["analysis"]
     assert stored["summary"] == "A stubbed summary."
-    assert stored["priority"] == "low"
 
 
 @pytest.mark.parametrize(

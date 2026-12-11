@@ -15,7 +15,6 @@ from pathlib import Path
 import requests
 
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.reddit import RedditFetcher
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -49,7 +48,6 @@ def test_a_failed_comment_fetch_reaches_storage_and_a_quiet_post_stores_no_outco
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
     fetcher = RedditFetcher(config=config)

@@ -29,7 +29,6 @@ import pytest
 
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.fetchers.youtube import YouTubeFetcher
 from prismis_daemon.injection_check import InjectionChecker
@@ -58,8 +57,8 @@ from conftest import (
 # The usage.cost the priced chat stub reports on every answer.
 _CHAT_COST = 0.0004
 
-# The JSON reply prismis's summarize and evaluate steps both parse: the fields each
-# requires, with nothing worth deep-extracting (priority low).
+# The JSON reply prismis's summarize step parses: the fields it requires, with nothing
+# worth deep-extracting (priority low).
 _CANNED_ANALYSIS: dict[str, Any] = {
     "summary": "A stubbed summary.",
     "reading_summary": "A stubbed reading summary.",
@@ -230,7 +229,6 @@ def _build_orchestrator(
         youtube_fetcher=youtube_fetcher or _NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         kind_classifier=KindClassifier(kind_service) if kind_service else None,
         injection_checker=InjectionChecker(kind_service) if kind_service else None,
@@ -461,8 +459,8 @@ def test_refetch_dry_run_against_real_storage_makes_no_write(
 
 def _fake_complete_result(cost: float) -> CompleteResult:
     """A CompleteResult carrying a known cost -- stands in for complete()
-    itself (the LLM provider boundary), not for prismis's own summarize/
-    evaluate logic, which still runs for real against this canned JSON."""
+    itself (the LLM provider boundary), not for prismis's own summarize
+    logic, which still runs for real against this canned JSON."""
     return CompleteResult(
         text=jsonlib.dumps(_CANNED_ANALYSIS),
         model="stub-model",
@@ -619,12 +617,12 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     learn_from_votes: bool,
 ) -> None:
     """
-    SC-2 / vote-carveouts C3: a recovered item is evaluated with no learned-preferences
+    SC-2 / vote-carveouts C3: a recovered item is analyzed with no learned-preferences
     block in any system prompt and stored with no preference_influenced key, with
     cerebro's vote pattern in the database and learn_from_votes on or off. Entered
     through run_refetch; read from the requests the stub received and the stored row.
     BREAKS: refetch fetching learned preferences when the switch is on sends "User
-    dislikes: <the downvoted item's topics>" in the evaluator's system prompt.
+    dislikes: <the downvoted item's topics>" in the model's system prompt.
     """
     config = _real_config(local_pipeline_stub)
     if learn_from_votes:
@@ -679,7 +677,7 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
         next(m["content"] for m in r["messages"] if m["role"] == "system")
         for r in stub_requests
     ]
-    assert any("evaluates articles" in system for system in systems)
+    assert systems, "the light model was reached"
     for system in systems:
         for marker in ("LEARNED USER PREFERENCES", "User dislikes", "User prefers"):
             assert marker not in system

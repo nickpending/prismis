@@ -171,7 +171,9 @@ Get all configured sources.
         "last_fetched": "2024-01-15T11:00:00+00:00",
         "error_count": 0,
         "last_error": null,
-        "naughty": false
+        "naughty": false,
+        "standing": "strong",
+        "record": {"led": 4, "up": 3, "down": 1}
       }
     ],
     "total": 1
@@ -180,6 +182,9 @@ Get all configured sources.
 ```
 
 `naughty` is `true` for a source fetched with a browser user-agent (see Create Source).
+`standing` is `"demoted"`, `"strong"` or `null` (see Set Source Standing). `record` is the
+stories the source led onto rung 1 or 2 (HIGH or MEDIUM) created in the last 90 days
+(`led`), and the up and down votes on them.
 
 ---
 
@@ -237,6 +242,43 @@ Remove a source and all its content (favorited items preserved).
   "message": "Source deleted, 3 favorited items preserved"
 }
 ```
+
+---
+
+### Set Source Standing
+
+**`PATCH /api/sources/{source_id}/standing`**
+
+Set how a source counts on the story ladder. A demoted source's rows never lift a story,
+a story whose every row is from demoted sources is folded away, and the first copy from
+a source not demoted that joins such a story becomes its lead. A strong source lifts a
+lone High match to rung 1 and a story matching no interest to rung 3. The next cycle's
+ladder pass re-ranks every open story holding its rows.
+
+**Request Body:**
+```json
+{
+  "standing": "demoted"
+}
+```
+
+**Parameters:**
+- `standing` (string or null, required): `"demoted"`, `"strong"`, or `null` to unmark
+  the source. Any other value answers 422.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Source standing set successfully",
+  "data": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "standing": "demoted"
+  }
+}
+```
+
+An unknown source answers 404.
 
 ---
 
@@ -423,11 +465,17 @@ The running daemon's version, shown in the web UI header. Requires the API key;
 
 **`GET /api/drift`**
 
-The latest drift check. Each daemon cycle compares the share of items created in the
-last 24 hours that have no priority with the median of the 28 daily shares before it,
-and flags when the share is at least `[drift] threshold` (default 0.20) above that
-median. While flagged, the check keeps the baseline it flagged with and clears only
-when the share falls below that baseline plus half the threshold. Requires the API key.
+The latest drift check. Each daemon cycle compares the share of the laddered stories
+led in the last 24 hours that the ladder folded away on rung 4 with the median of the
+28 daily shares before it, and flags when the share is at least `[drift] threshold`
+(default 0.20) above or below that median. While flagged, the check keeps the baseline
+it flagged with and clears only when the share comes back within half the threshold of
+that baseline. Requires the API key.
+
+`measure` names what the check measured: `rung4_share` (`window_items` laddered stories,
+`window_null` of them on rung 4), or `null_priority` on a check stored before the
+ladder (`window_items` listed items, `window_null` of them with no priority). A check
+of another measure neither pins nor baselines a new one.
 
 `data` is `null` before the first check has run.
 
@@ -447,7 +495,8 @@ when the share falls below that baseline plus half the threshold. Requires the A
     "deviation": 0.254,
     "threshold": 0.2,
     "flagged": true,
-    "reason": null
+    "reason": null,
+    "measure": "rung4_share"
   }
 }
 ```

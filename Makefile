@@ -83,7 +83,7 @@ install: check-deps build install-binaries install-config ## Install everything 
 	@echo "Config files in: $(CONFIG_DIR)"
 	@echo ""
 	@echo "Next steps:"
-	@echo "1. Edit ~/.config/prismis/.env and set OPENROUTER_API_KEY"
+	@echo "1. Edit ~/.config/prismis/.env and set OPENROUTER_API_KEY and ANTHROPIC_API_KEY"
 	@echo "2. Run prismis-daemon once to write ~/.config/prismis/config.toml"
 	@echo "3. Write your context.md: prismis-cli context bootstrap"
 	@echo "4. Start daemon (it creates the database on first start): prismis-daemon &"
@@ -200,6 +200,9 @@ install-config: ## Create .env template (config.toml created by daemon on first 
 		echo '' >> $(CONFIG_DIR)/.env; \
 		echo '# Required: OpenRouter API key (the default [services.openrouter] in config.toml reads it)' >> $(CONFIG_DIR)/.env; \
 		echo 'OPENROUTER_API_KEY=sk-your-key-here' >> $(CONFIG_DIR)/.env; \
+		echo '' >> $(CONFIG_DIR)/.env; \
+		echo '# Required: Anthropic API key (the default [services.claude] compiles context.md into interest questions)' >> $(CONFIG_DIR)/.env; \
+		echo 'ANTHROPIC_API_KEY=your-anthropic-key-here' >> $(CONFIG_DIR)/.env; \
 		echo '' >> $(CONFIG_DIR)/.env; \
 		echo '# Using OpenAI or another provider: edit [services.openrouter] in config.toml (base_url, model,' >> $(CONFIG_DIR)/.env; \
 		echo '# api_key = "env:YOUR_VARIABLE") and set YOUR_VARIABLE here. Local models need no key.' >> $(CONFIG_DIR)/.env; \

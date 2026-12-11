@@ -36,6 +36,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"

@@ -1,6 +1,6 @@
 """#96: votes never reach scoring as learned preferences, and nothing rewrites context.md.
 
-Learned preferences credited each vote to the evaluator's own matched_interests, so one
+Learned preferences credited each vote to the retired evaluator's matched_interests, so one
 downvote on a post scored High taught "User dislikes: <the High topics it matched>" and
 cerebro's unprioritized share went from ~55% to ~81%. The learned-preferences block and
 the context.md auto-updater are gone; learn_from_votes is now the switch for carve-out
@@ -9,7 +9,6 @@ proposals, which are not built yet, so turning it on changes nothing the daemon 
 
 import dataclasses
 import importlib.util
-import inspect
 import logging
 import os
 from collections.abc import Generator
@@ -20,12 +19,11 @@ import pytest
 from fastapi.testclient import TestClient
 from rich.console import Console
 
-from prismis_daemon import analysis, evaluator as evaluator_module
+from prismis_daemon import analysis
 from prismis_daemon.__main__ import build_scheduler
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.config import Config
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -51,7 +49,7 @@ _READABLE = (
     "that held even after controlling for age, income, and health history."
 )
 
-# What the retired block put into an evaluator's system prompt, and the strings its
+# What the retired block put into the evaluator's system prompt, and the strings its
 # for_llm_context summary was built from.
 _LEARNED_MARKERS = ("LEARNED USER PREFERENCES", "User dislikes", "User prefers")
 
@@ -104,10 +102,10 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
     learn_from_votes: bool,
 ) -> None:
     """
-    INVARIANT: run_once evaluates a new item with no learned-preferences block in any
+    INVARIANT: run_once analyzes a new item with no learned-preferences block in any
                system prompt and stores no preference_influenced key, with cerebro's
                votes in the database and learn_from_votes on or off
-    BREAKS: the learning-on row sends "User dislikes: <High topics>" to the evaluator,
+    BREAKS: the learning-on row sends "User dislikes: <High topics>" to the model,
             which is how one downvote reached every evaluation on cerebro
     """
     configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), local_pipeline_stub)
@@ -134,7 +132,6 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 
@@ -142,7 +139,7 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
 
     assert stats["total_new"] == 1, stats["errors"]
     systems = _system_prompts(stub_requests)
-    assert any("evaluates articles" in s for s in systems), "the evaluator was reached"
+    assert systems, "the light model was reached"
     for system in systems:
         for marker in _LEARNED_MARKERS:
             assert marker not in system
@@ -157,17 +154,7 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
 def test_the_learned_preferences_machinery_no_longer_exists() -> None:
     """An import or call of any piece of it fails."""
     assert not hasattr(analysis, "get_learned_preferences")
-    assert (
-        "learned_preferences"
-        not in inspect.signature(ContentEvaluator.evaluate_content).parameters
-    )
-    assert (
-        "learned_preferences"
-        not in inspect.signature(ContentEvaluator._build_evaluation_prompt).parameters
-    )
-    assert "preference_influenced" not in {
-        f.name for f in dataclasses.fields(evaluator_module.ContentEvaluation)
-    }
+    assert importlib.util.find_spec("prismis_daemon.evaluator") is None
     with pytest.raises(AttributeError):
         getattr(analysis, "get_learned_preferences")  # noqa: B009
 

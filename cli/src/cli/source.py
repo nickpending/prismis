@@ -53,15 +53,20 @@ def find_source_by_id(sources: list[dict], source_id: str) -> dict | None:
     return None
 
 
-def format_source_row(source: dict) -> tuple[str, str, str, str, str, str, str, str]:
-    """Render one API source dict as the eight columns of the `source list` table.
+def format_source_row(
+    source: dict,
+) -> tuple[str, str, str, str, str, str, str, str, str, str]:
+    """Render one API source dict as the ten columns of the `source list` table.
 
     Returns:
-        (id, type, name, active, errors, last_fetched, ua, health) as display strings;
-        ua is "browser" for a source marked naughty and "prismis" otherwise, including
-        a source from a daemon that predates the flag and sends no `naughty`; health is
-        the daemon's stored health, with " (kept)" when the operator kept that same
-        state, and "—" before the first classification or from an older daemon
+        (id, type, name, active, errors, last_fetched, ua, health, standing, record)
+        as display strings; ua is "browser" for a source marked naughty and "prismis"
+        otherwise, including a source from a daemon that predates the flag and sends no
+        `naughty`; health is the daemon's stored health, with " (kept)" when the
+        operator kept that same state, and "—" before the first classification or from
+        an older daemon; standing is "demoted" or "strong", "—" when unmarked; record
+        is the stories it led onto rung 1 or 2 in the last 90 days and the votes on
+        them, as "<led> led, <up>↑ <down>↓", "—" from an older daemon
     """
     health = source.get("health")
     if not health:
@@ -84,6 +89,13 @@ def format_source_row(source: dict) -> tuple[str, str, str, str, str, str, str, 
     if len(name) > 25:
         name = name[:22] + "..."
 
+    record = source.get("record")
+    record_str = (
+        f"{record.get('led', 0)} led, {record.get('up', 0)}↑ {record.get('down', 0)}↓"
+        if isinstance(record, dict)
+        else "—"
+    )
+
     return (
         source["id"],
         source["type"],
@@ -93,6 +105,8 @@ def format_source_row(source: dict) -> tuple[str, str, str, str, str, str, str, 
         str(last_fetched),
         "browser" if source.get("naughty") else "prismis",
         health_str,
+        source.get("standing") or "—",
+        record_str,
     )
 
 
@@ -196,6 +210,8 @@ def list_sources(
         table.add_column("Last Fetched", style="dim")
         table.add_column("UA", style="yellow")
         table.add_column("Health", style="white")
+        table.add_column("Standing", style="yellow")
+        table.add_column("Record (90d)", style="white")
 
         for source in sources:
             table.add_row(*format_source_row(source))
@@ -327,6 +343,43 @@ def unkeep(
     except Exception as e:
         console.print(f"[red]❌ Failed to unkeep source:[/red] {escape(str(e))}")
         raise typer.Exit(1) from e
+
+
+def _set_standing(source_id: str, standing: str | None, done: str) -> None:
+    """Set `source_id`'s standing through the API and say `done`, or exit 1."""
+    try:
+        APIClient().set_source_standing(source_id, standing)
+        console.print(f"[green]✅ {escape(done)}:[/green] {escape(str(source_id))}")
+
+    except Exception as e:
+        console.print(f"[red]❌ Failed to set source standing:[/red] {escape(str(e))}")
+        raise typer.Exit(1) from e
+
+
+@app.command()
+def demote(
+    source_id: str = typer.Argument(..., help="UUID of the source to demote"),
+) -> None:
+    """Demote a source: its rows never lift a story, and an unflagged copy takes the
+    lead of a story it reported first."""
+    _set_standing(source_id, "demoted", "Demoted source")
+
+
+@app.command()
+def strong(
+    source_id: str = typer.Argument(..., help="UUID of the source to mark strong"),
+) -> None:
+    """Mark a source strong: it lifts a lone High match to rung 1 and a story matching
+    no interest to rung 3."""
+    _set_standing(source_id, "strong", "Marked source strong")
+
+
+@app.command()
+def unmark(
+    source_id: str = typer.Argument(..., help="UUID of the source to unmark"),
+) -> None:
+    """Clear a source's standing: it counts like any other source again."""
+    _set_standing(source_id, None, "Unmarked source")
 
 
 @app.command()

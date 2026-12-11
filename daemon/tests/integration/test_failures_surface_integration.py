@@ -2,26 +2,23 @@
 
 Invariant protected:
   - a defect is never turned into the value a genuine empty result produces: a prune
-    count that cannot be read is a 500, not 0; an evaluation reply that cannot be parsed
-    fails the item, not "no priority"; an archival or backfill that cannot run raises,
-    not a zero count
+    count that cannot be read is a 500, not 0; an archival or backfill that cannot run
+    raises, not a zero count
   - the fetch cycle's isolation boundaries (one source, one item) keep the cycle going
     and record the traceback at WARNING or above
 
 Real collaborators throughout: real Storage over a sealed database that is broken by
-dropping a table, the real FastAPI app, the real orchestrator, summarizer and evaluator.
-The only fakes are the LLM provider boundary (`complete`) and hand-written fetchers and a
+dropping a table, the real FastAPI app, the real orchestrator and summarizer.
+The only fakes are the LLM provider (the local stub) and hand-written fetchers and a
 hand-written summarizer passed through the orchestrator's constructor, as the other
 orchestrator tests do.
 """
 
-import json
 import logging
 import os
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import MagicMock, patch  # claudex-guard: allow-mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +26,6 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -49,8 +45,6 @@ _READABLE = (
     "long-term outcomes across a decade of patient records, finding a pattern "
     "that held even after controlling for age, income, and health history."
 )
-
-_LLM_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
 
 
 @pytest.fixture(autouse=True)
@@ -101,30 +95,6 @@ def test_storage_count_unprioritized_raises_the_database_error(test_db: Path) ->
         storage.count_unprioritized()
 
 
-# --- SC-7: an evaluation reply that cannot be parsed -------------------------------------
-
-
-def test_evaluate_content_raises_when_the_reply_cannot_be_parsed() -> None:
-    """
-    INVARIANT: valid JSON of the wrong shape fails the evaluation
-    BREAKS: _parse_evaluation_response swallows the parse failure into a
-            ContentEvaluation with priority None, and the item is stored unprioritized
-    """
-    evaluator = ContentEvaluator("prismis-openai")
-
-    # extract_json hands the evaluator only objects, so an array reaches the parser
-    # when the parser is called directly.
-    with pytest.raises(AttributeError):
-        evaluator._parse_evaluation_response(["not", "an", "object"])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-
-    # A reply that is an object, through the real evaluate_content, whose priority is
-    # not a string.
-    reply = json.dumps({"priority": 5, "matched_interests": ["AI"]})
-    with patch(_LLM_COMPLETE, return_value=_result(reply)):  # claudex-guard: allow-mock
-        with pytest.raises(AttributeError):
-            evaluator.evaluate_content(content="c", title="t", url="u", context="ctx")
-
-
 class _NullFetcher:
     def fetch_content(self, source: dict, **kw: object) -> list:
         return []
@@ -172,7 +142,6 @@ def _orchestrator(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=summarizer or ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         embedder=embedder,
     )
@@ -186,17 +155,6 @@ def _item(source_id: str, title: str) -> ContentItem:
         url=f"https://example.com/{title}",
         content=_READABLE,
     )
-
-
-def _result(text: str) -> MagicMock:  # claudex-guard: allow-mock
-    result = MagicMock()  # claudex-guard: allow-mock
-    result.text = text
-    result.tokens.input = 1
-    result.tokens.output = 1
-    result.cost = 0.0
-    result.model = "stub-model"
-    result.duration_ms = 1
-    return result
 
 
 def _config(local_pipeline_stub: str) -> Config:
@@ -256,57 +214,6 @@ def test_a_cycle_isolates_a_failed_source_and_a_failed_item_and_logs_both(
     assert "unexpected analysis defect" in logged, (
         "analysis failure logged without traceback"
     )
-
-
-@pytest.mark.parametrize(
-    ("priority", "matched_interests"),
-    [(5, ["AI"]), ("high", "AI, Python")],
-    ids=["non-string-priority", "matched-interests-not-a-list"],
-)
-def test_a_malformed_evaluation_reply_fails_the_item_in_the_cycle(
-    test_db: Path,
-    isolated_xdg_env: Path,
-    local_pipeline_stub: str,
-    priority: object,
-    matched_interests: object,
-) -> None:
-    """
-    INVARIANT: an item whose evaluation reply cannot be parsed is recorded in
-               stats['errors'] and is not stored
-    BREAKS: the item is stored with priority null and never evaluated again
-    """
-    config = _config(local_pipeline_stub)
-    storage = Storage(test_db)
-    reddit_id = storage.add_source("reddit://fine", "reddit", "Fine")
-    orchestrator = _orchestrator(
-        config, storage, reddit=_FetcherReturning([_item(reddit_id, "odd")])
-    )
-    reply = json.dumps(
-        {
-            "summary": "A summary.",
-            "reading_summary": "A reading summary.",
-            "alpha_insights": [],
-            "patterns": [],
-            "entities": [],
-            "quotes": [],
-            "tools": [],
-            "urls": [],
-            "priority": priority,
-            "matched_interests": matched_interests,
-            "reasoning": "r",
-        }
-    )
-
-    with patch(_LLM_COMPLETE, return_value=_result(reply)):  # claudex-guard: allow-mock
-        stats = orchestrator.run_once()
-
-    assert len(stats["errors"]) == 1, stats["errors"]
-    assert "Failed to analyze item 'odd'" in stats["errors"][0]
-    assert stats["total_new"] == 0
-    row = storage.conn.execute(
-        "SELECT id FROM content WHERE external_id = ?", ("ext-odd",)
-    ).fetchone()
-    assert row is None, "an unparseable evaluation must not be stored as unprioritized"
 
 
 # --- SC-8: archival and backfill ----------------------------------------------------------

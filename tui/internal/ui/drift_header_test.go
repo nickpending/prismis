@@ -18,6 +18,7 @@ import (
 const (
 	flaggedWarning = "⚠ Drift: 62% of the last 24 hours' items are unprioritized, usual is 54%"
 	thinWarning    = "⚠ Drift: too few items to measure, usual is ?"
+	foldedWarning  = "⚠ Drift: 30% of the last 24 hours' new stories were folded away, usual is 60%"
 )
 
 var ansiRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -88,6 +89,7 @@ const (
 	unflaggedBody = `{"success":true,"message":"ok","data":{"checked_at":"x","share":0.5,"baseline":0.54,"flagged":false,"reason":null}}`
 	thinBody      = `{"success":true,"message":"ok","data":{"checked_at":"x","share":null,"baseline":null,"flagged":true,"reason":"thin"}}`
 	nullBody      = `{"success":true,"message":"none","data":null}`
+	foldedBody    = `{"success":true,"message":"ok","data":{"checked_at":"x","share":0.30,"baseline":0.60,"flagged":true,"reason":null,"measure":"rung4_share"}}`
 )
 
 // loaded runs one refresh (the load path under test) and applies its result to m.
@@ -134,6 +136,18 @@ func TestRemoteHeaderCarriesTheDriftWarning(t *testing.T) {
 				t.Errorf("a flagged header must not change the row count: %d vs %d", rows, plainRows)
 			}
 		})
+	}
+}
+
+// story-ladder C27: a flagged rung4_share check, share 0.30 and baseline 0.60, renders
+// the header's drift line as new stories folded away, through the remote load path.
+func TestRemoteHeaderReadsARung4ShareAsStoriesFoldedAway(t *testing.T) {
+	remoteTestConfig(t)
+	server := driftServer(t, 200, foldedBody)
+	m := loaded(t, listModel(server.URL), refreshLoad)
+	header, _ := headerOf(m)
+	if !strings.Contains(header, foldedWarning) {
+		t.Fatalf("header %q lacks the folded-away warning %q", header, foldedWarning)
 	}
 }
 

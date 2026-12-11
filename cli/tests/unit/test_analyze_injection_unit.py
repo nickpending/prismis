@@ -410,12 +410,11 @@ def test_another_backfill_never_writes_back_a_judgement_of_replaced_content(
 
 # ---------------------------------------------------------------------------
 # The interest step in `analyze priority` and `analyze repair`
-# (context-interest-questions C12, C13, C21). Jev is the loopback decisions server;
-# the light model's summarize and evaluate calls are stood in for at
+# (context-interest-questions C12, C13; story-ladder C18, C32). Jev is the loopback
+# decisions server; the light model's summarize call is stood in for at
 # llm_call.complete, the shared LLM-call boundary, as the other analyze tests do.
 # ---------------------------------------------------------------------------
 
-_COMPILE_SERVICE = "prismis-compile-stub"
 _HIGH_BULLET = "Local model inference"
 _SET_HASH = "interest-set-hash"
 _SUMMARY_REPLY: dict[str, Any] = {
@@ -426,11 +425,6 @@ _SUMMARY_REPLY: dict[str, Any] = {
     "quotes": [],
     "tools": [],
     "urls": [],
-}
-_EVALUATOR_REPLY: dict[str, Any] = {
-    "priority": "high",
-    "matched_interests": ["evaluator topic"],
-    "reasoning": "matches",
 }
 
 
@@ -449,18 +443,9 @@ def _interest_jev(body: dict[str, Any]) -> Answer:
 
 
 @pytest.fixture
-def interest_db(db: Path, isolated_xdg_env: Path, decisions: _Decisions) -> Path:
-    """`db` with the interest step on -- compile_service set beside kind_service -- and
-    one stored question set: q1 a High bullet, q2 a Not Interested one."""
-    config_path = isolated_xdg_env / "config.toml"
-    config_path.write_text(
-        config_path.read_text().replace(
-            f'kind_service = "{_SERVICE}"\n',
-            f'kind_service = "{_SERVICE}"\ncompile_service = "{_COMPILE_SERVICE}"\n',
-        )
-        + f'\n[services.{_COMPILE_SERVICE}]\nadapter = "anthropic"\n'
-        'base_url = "http://127.0.0.1:9"\nmodel = "claude-haiku-5-5"\n'
-    )
+def interest_db(db: Path, decisions: _Decisions) -> Path:
+    """`db` -- whose template config sets compile_service, so the interest step is on
+    -- with one stored question set: q1 a High bullet, q2 a Not Interested one."""
     with Storage(db) as storage:
         storage.store_interest_set(
             _SET_HASH,
@@ -502,15 +487,14 @@ def _complete_replying(
     return _complete
 
 
-def test_priority_re_asks_the_latest_set_and_writes_its_answers_with_the_priority(
+def test_priority_re_asks_the_latest_set_and_writes_its_answers(
     interest_db: Path, decisions: _Decisions
 ) -> None:
     """
-    C12: `analyze priority` asks each item the latest stored set and writes the new
-    priority, analysis.interest {set, answers} and matched_interests -- the matched
-    High bullet only, not the evaluator's topic and not the stale list -- in one write.
-    BREAKS: a re-scored item keeps the answers of a set it was never asked, or the
-    evaluator's free text comes back as its matched interests.
+    C12: `analyze priority` asks each item the latest stored set and writes
+    analysis.interest {set, answers} and matched_interests -- the matched High bullet
+    only, not the stale list -- in one write, and calls no light model.
+    BREAKS: a re-scored item keeps the answers of a set it was never asked.
     """
     item_id = _seed(
         interest_db,
@@ -527,20 +511,19 @@ def test_priority_re_asks_the_latest_set_and_writes_its_answers_with_the_priorit
 
     with patch(  # claudex-guard: allow-mock
         "prismis_daemon.llm_call.complete",
-        side_effect=_complete_replying([dict(_EVALUATOR_REPLY)], calls),
+        side_effect=_complete_replying([], calls),
     ):
         result = runner.invoke(
             app, ["analyze", "priority", "--since-days", "15", "--force"]
         )
 
     assert result.exit_code == 0, result.output
-    assert calls == ["complete"]
+    assert calls == []
     assert decisions.titles() == ["Laptop inference"]
     assert set(decisions.requests[0]["questions"]) == {"q1", "q2", "substantive"}
     with Storage(interest_db) as storage:
         stored = storage.get_content_by_id(item_id)
     assert stored is not None
-    assert stored["priority"] == "high"
     assert stored["analysis"]["interest"] == {
         "set": _SET_HASH,
         "answers": {"q1": 0.9, "q2": 0.95, "substantive": 0.6},
@@ -583,14 +566,12 @@ def test_repair_asks_the_latest_set_after_summarizing(
 
     with patch(  # claudex-guard: allow-mock
         "prismis_daemon.llm_call.complete",
-        side_effect=_complete_replying(
-            [dict(_SUMMARY_REPLY), dict(_EVALUATOR_REPLY)], calls
-        ),
+        side_effect=_complete_replying([dict(_SUMMARY_REPLY)], calls),
     ):
         result = runner.invoke(app, ["analyze", "repair", "--force", "--limit", "1"])
 
     assert result.exit_code == 0, result.output
-    assert calls == ["complete", "complete", "ask"]
+    assert calls == ["complete", "ask"]
     assert decisions.requests[0]["state"] == {
         "title": "Laptop inference talk",
         "lead": _SUMMARY_REPLY["summary"],
@@ -602,27 +583,31 @@ def test_repair_asks_the_latest_set_after_summarizing(
     assert stored["analysis"]["matched_interests"] == [_HIGH_BULLET]
 
 
-def test_priority_dry_run_estimate_adds_the_p99_interest_ask_cost(
+def test_priority_dry_run_prices_the_interest_ask_alone_and_changes_nothing(
     interest_db: Path, decisions: _Decisions
 ) -> None:
     """
-    C21: with the interest step on, `analyze priority --dry-run` prints an estimate of
-    the p99 evaluate cost plus the p99 whole interest-ask cost, per item, and asks and
-    evaluates nothing.
-    BREAKS: the operator is quoted for the evaluate call alone and pays for an ask on
-    every item they were not told about.
+    story-ladder C32: two rows fetched within the last day, and an observability log
+    holding a priced evaluate call of $0.003 and interest.ask steps of $0.0002:
+    `analyze priority --since-days 1 --dry-run` prints an estimate of at most $0.0004
+    for the two rows, priced by the interest ask alone, and changes no row.
+    BREAKS: the operator is quoted for an evaluate call no item makes any more.
     """
-    for title in ("First", "Second"):
-        _seed(interest_db, title, {"reading_summary": "x"})
+    recent = datetime.now(UTC) - timedelta(hours=1)
+    rows = {
+        title: _seed(interest_db, title, {"reading_summary": "x"}, fetched_at=recent)
+        for title in ("First", "Second")
+    }
+    before = {title: _raw_analysis(interest_db, cid) for title, cid in rows.items()}
     reset_logger()
     obs = get_obs_logger()
-    obs.log("llm.call", action="evaluate", status="success", cost_usd=0.10)
-    for cost in (0.01, 0.05, 0.02):
-        obs.log("interest.ask", status="success", cost_usd=cost, requests=1)
+    obs.log("llm.call", action="evaluate", status="success", cost_usd=0.003)
+    for _ in range(3):
+        obs.log("interest.ask", status="success", cost_usd=0.0002, requests=1)
 
     try:
         result = runner.invoke(
-            app, ["analyze", "priority", "--since-days", "15", "--dry-run"]
+            app, ["analyze", "priority", "--since-days", "1", "--dry-run"]
         )
     finally:
         reset_logger()
@@ -630,6 +615,93 @@ def test_priority_dry_run_estimate_adds_the_p99_interest_ask_cost(
     assert result.exit_code == 0, result.output
     # Rich wraps at the terminal width; collapse whitespace to read the message.
     out = " ".join(result.output.split())
-    assert "Estimated cost: at most $0.30" in out, out
-    assert "interest ask cost $0.05000" in out, out
+    assert "Estimated cost: at most $0.0004 " in out, out
     assert decisions.requests == []
+    assert {
+        title: _raw_analysis(interest_db, cid) for title, cid in rows.items()
+    } == before
+
+
+def _high_only_jev(body: dict[str, Any]) -> Answer:
+    """Jev answering the stored set's High question (q1) 0.9 and every other 0.1."""
+    return 200, {
+        "model": "typesafe/jev-1.13",
+        "answers": {
+            key: {
+                "type": "noul",
+                "noul": 0.9 if key == "q1" else 0.1,
+                "confidence": 0.9,
+            }
+            for key in body["questions"]
+        },
+        "usage": {"cost": 0.00005},
+    }
+
+
+def test_priority_re_ranks_the_story_its_items_belong_to(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-ladder C18: three rows fetched within the last day from three unflagged
+    sources forming one open story at rung 2, a stored interest set, and Jev answering
+    its High question 0.9: `analyze priority --since-days 1 --force` stores every row's
+    new answers, puts every member of the story on rung 1 with priority 'high', and
+    calls no light model -- the retired evaluator's call is not made.
+    BREAKS: a re-score leaves the story on the rung its old answers earned, or pays an
+    evaluate call per item for a priority the ladder overwrites.
+    """
+    recent = datetime.now(UTC) - timedelta(hours=1)
+    with Storage(interest_db) as storage:
+        ids = []
+        for n in range(3):
+            source_id = storage.add_source(
+                f"https://feed{n}.example.com/rss", "rss", f"Feed {n}"
+            )
+            content_id = storage.add_content(
+                ContentItem(
+                    source_id=source_id,
+                    external_id=f"story-row-{n}",
+                    title="Laptop inference",
+                    url=f"https://feed{n}.example.com/laptop",
+                    content="How to run a language model on a laptop. " * 10,
+                    summary="Models on laptops.",
+                    analysis={"interest": {"set": _SET_HASH, "answers": {"q1": 0.1}}},
+                    fetched_at=recent - timedelta(minutes=n),
+                )
+            )
+            assert content_id is not None
+            ids.append(content_id)
+        lead = ids[0]
+        assert storage.start_story(lead)
+        for member in ids[1:]:
+            assert storage.join_story(member, lead) == lead
+        # A fixture write of the rung the ladder gave the old answers.
+        storage.conn.execute(
+            "UPDATE content SET rung = 2, priority = 'medium' WHERE story_id = ?",
+            (lead,),
+        )
+        storage.conn.commit()
+    decisions.answer = _high_only_jev
+    calls: list[str] = []
+
+    with patch(  # claudex-guard: allow-mock
+        "prismis_daemon.llm_call.complete",
+        side_effect=_complete_replying([], calls),
+    ):
+        result = runner.invoke(
+            app, ["analyze", "priority", "--since-days", "1", "--force"]
+        )
+
+    assert result.exit_code == 0, result.output
+    assert calls == []
+    with Storage(interest_db) as storage:
+        stored = [storage.get_content_by_id(content_id) for content_id in ids]
+        rungs = storage.conn.execute(
+            "SELECT id, rung, priority FROM content WHERE story_id = ?", (lead,)
+        ).fetchall()
+    assert [(row or {}).get("analysis", {}).get("interest") for row in stored] == [
+        {"set": _SET_HASH, "answers": {"q1": 0.9, "q2": 0.1, "substantive": 0.1}}
+    ] * 3
+    assert sorted((row[0], row[1], row[2]) for row in rungs) == sorted(
+        (content_id, 1, "high") for content_id in ids
+    )

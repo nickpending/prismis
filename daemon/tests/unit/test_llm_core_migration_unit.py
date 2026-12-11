@@ -8,7 +8,6 @@ original name with its original litellm-focused scope.
 Covers:
 - INV-001: Zero litellm imports in daemon/src/prismis_daemon/
 - SC-11: Summarizer uses llm_client.complete() via service_name constructor
-- SC-12: Evaluator uses llm_client.complete() via service_name constructor
 - SC-13: Zero litellm references in daemon/src/ and pyproject.toml
 - SC-16: __main__.py passes config.llm_service to consumer constructors
 """
@@ -23,7 +22,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.summarizer import ContentSummarizer
 
 
@@ -140,66 +138,6 @@ def test_SC11_summarizer_calls_llm_core_complete() -> None:
         assert result.summary == "Test summary"
 
 
-# --- SC-12: Evaluator uses llm_client ---
-
-
-def test_SC12_evaluator_constructor_takes_service_name() -> None:
-    """
-    SC-12: ContentEvaluator constructor must accept service_name: str, not config dict
-    BREAKS: Daemon fails to initialize evaluator; no content is prioritized
-    """
-    evaluator = ContentEvaluator("prismis-openai")
-    assert evaluator.service_name == "prismis-openai"
-    assert not hasattr(evaluator, "model"), (
-        "Evaluator still has old .model attribute (config dict API not removed)"
-    )
-    assert not hasattr(evaluator, "config"), (
-        "Evaluator still has old .config attribute (config dict API not removed)"
-    )
-
-
-def test_SC12_evaluator_calls_llm_core_complete() -> None:
-    """
-    SC-12: evaluate_content() must call complete() with service param
-    BREAKS: Evaluator bypasses llm_client, uses wrong provider, content never prioritized
-    """
-    evaluator = ContentEvaluator("prismis-openai")
-
-    fake_result = MagicMock()  # claudex-guard: allow-mock
-    fake_result.text = (
-        '{"priority": "high", "matched_interests": ["AI"],'
-        ' "reasoning": "Matches AI interest"}'
-    )
-    fake_result.tokens.input = 80
-    fake_result.tokens.output = 30
-    fake_result.cost = 0.0005
-    fake_result.model = "gpt-4.1-mini"
-    fake_result.duration_ms = 300
-
-    with patch(
-        # dedup (cluster 11): evaluator.py no longer imports complete directly --
-        # the call moved into the shared call_llm_with_circuit_breaker helper.
-        "prismis_daemon.llm_call.complete"
-    ) as mock_complete:  # claudex-guard: allow-mock
-        mock_complete.return_value = fake_result
-
-        result = evaluator.evaluate_content(
-            content="AI article content",
-            title="AI Test",
-            url="https://example.com",
-            context="High Priority: AI, machine learning",
-        )
-
-        assert mock_complete.called, "complete() was not called"
-        call_kwargs = mock_complete.call_args.kwargs
-        assert call_kwargs.get("service") == "prismis-openai", (
-            f"complete() called with wrong service: {call_kwargs.get('service')}"
-        )
-
-        assert result is not None
-        assert result.priority is not None
-
-
 # migrate-config is covered by test_migrate_config_unit.py.
 
 # --- SC-16: __main__.py passes config.llm_light_service to consumers ---
@@ -207,8 +145,8 @@ def test_SC12_evaluator_calls_llm_core_complete() -> None:
 
 def test_SC16_main_passes_llm_light_service_to_constructors() -> None:
     """
-    SC-16: __main__.py must pass config.llm_light_service to ContentSummarizer and
-    ContentEvaluator (renamed from llm_service in task 1.1).
+    SC-16: __main__.py must pass config.llm_light_service to ContentSummarizer
+    (renamed from llm_service in task 1.1).
     BREAKS: Consumers initialized with wrong service name, silently use wrong LLM.
     """
     main_path = (
@@ -220,8 +158,4 @@ def test_SC16_main_passes_llm_light_service_to_constructors() -> None:
 
     assert "ContentSummarizer(config.llm_light_service)" in source, (
         "ContentSummarizer not constructed with config.llm_light_service"
-    )
-
-    assert "ContentEvaluator(config.llm_light_service)" in source, (
-        "ContentEvaluator not constructed with config.llm_light_service"
     )

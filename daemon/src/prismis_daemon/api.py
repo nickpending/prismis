@@ -40,8 +40,10 @@ from .api_models import (
     ContentResponse,
     ContentResponseData,
     ContentUpdateRequest,
+    SourceRecord,
     SourceRequest,
     SourceResponse,
+    SourceStandingRequest,
     SourceUpdateRequest,
     StoryMemberModel,
 )
@@ -522,9 +524,11 @@ async def add_source(
     dependencies=[Depends(verify_api_key)],
 )
 async def get_sources(storage: Storage = Depends(get_storage)) -> dict:
-    """Get all configured sources."""
+    """Get all configured sources, each with its standing and its record (the stories
+    it led onto rung 1 or 2 in the last 90 days, and the votes on them)."""
     try:
         sources = storage.get_all_sources()
+        records = storage.source_records()
 
         # Convert to response models
         source_responses = []
@@ -548,6 +552,8 @@ async def get_sources(storage: Storage = Depends(get_storage)) -> dict:
                     kept_health=source.get("kept_health"),
                     kept_at=source.get("kept_at"),
                     created_at=source.get("created_at"),
+                    standing=source.get("standing"),
+                    record=SourceRecord(**records.get(source["id"], {})),
                 )
             )
 
@@ -818,6 +824,36 @@ async def keep_source(
         raise  # Re-raise our custom errors
     except Exception as e:
         raise _server_error("Failed to keep source", e) from e
+
+
+@app.patch(
+    "/api/sources/{source_id}/standing",
+    response_model=APIResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def set_source_standing(
+    source_id: str,
+    request: SourceStandingRequest,
+    storage: Storage = Depends(get_storage),
+) -> APIResponse:
+    """Set a source's standing for the ladder: 'demoted', 'strong', or null to unmark
+    it. The next ladder pass re-ranks every open story holding its rows. Any other
+    value answers 422.
+    """
+    try:
+        if not storage.set_source_standing(source_id, request.standing):
+            raise NotFoundError("Source", source_id)
+
+        return APIResponse(
+            success=True,
+            message="Source standing set successfully",
+            data={"id": source_id, "standing": request.standing},
+        )
+
+    except APIError:
+        raise  # Re-raise our custom errors
+    except Exception as e:
+        raise _server_error("Failed to set source standing", e) from e
 
 
 @app.patch(
@@ -1138,13 +1174,15 @@ async def get_version() -> dict:
 
 @app.get("/api/drift", dependencies=[Depends(verify_api_key)])
 async def get_drift(storage: Storage = Depends(get_storage)) -> dict:
-    """Get the latest drift check: the last 24 hours' unprioritized share against
-    its usual level, and whether it flagged.
+    """Get the latest drift check: the last 24 hours' measured share against its
+    usual level, and whether it flagged. The share is of the check's measure:
+    rung4_share, the laddered stories folded away, or null_priority on a check stored
+    before the ladder.
 
     Returns:
         JSON response whose data is the latest check's fields (checked_at,
         window_items, window_null, share, baseline, baseline_windows, deviation,
-        threshold, flagged, reason), or null before the first check has run.
+        threshold, flagged, reason, measure), or null before the first check has run.
     """
     try:
         check = storage.latest_drift_check()

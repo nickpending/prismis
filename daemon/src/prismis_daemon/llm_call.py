@@ -1,14 +1,11 @@
 """Shared LLM-call mechanics behind a service's circuit breaker.
 
-dedup-triage.md's cluster 11: context_analyzer.py, evaluator.py and summarizer.py each
-hand-wrote the same call shape -- the circuit-breaker check, the complete() call,
-token/cost extraction, and the obs_log success/failure recording. This module is the
-one home for that mechanical part. JSON parsing and error handling (raise vs. return
-None) differ across the three callers and stay with each of them, not here.
+context_analyzer.py and summarizer.py each hand-wrote the same call shape -- the
+circuit-breaker check, the complete() call, token/cost extraction, and the obs_log
+success/failure recording. This module is the one home for that mechanical part. JSON parsing and error handling (raise vs. return
+None) differ across the callers and stay with each of them, not here.
 
-context_analyzer.py previously made no circuit-breaker check at all, unlike the other
-two. Per the work order's SC-8, this helper closes that gap deliberately: all three
-callers now refuse a call while their service's circuit is open, not just two of them.
+Every caller refuses a call while its service's circuit is open.
 """
 
 from dataclasses import dataclass
@@ -51,7 +48,7 @@ class BoundedContent:
 def bound_content(content: str) -> BoundedContent:
     """Bound article text to MAX_CONTENT_BYTES UTF-8 bytes for a prompt.
 
-    The one place the bound is decided for the summarizer, evaluator and deep
+    The one place the bound is decided for the summarizer and the deep
     extractor, and for the injection check, which reads `kept`. Content within the
     bound is returned unchanged. Longer content keeps its leading bytes, cut on a
     character boundary, followed by one line telling the model the text was cut and
@@ -97,7 +94,7 @@ def call_llm_with_circuit_breaker(
         service_name: [services.<name>] service name to resolve and to key the circuit breaker
         system_prompt: system prompt to send
         user_prompt: user prompt to send
-        action: the obs_log "action" field (e.g. "evaluate", "summarize",
+        action: the obs_log "action" field (e.g. "summarize", "deep_extract",
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
         effort: complete()'s effort, sent to an anthropic-adapter service

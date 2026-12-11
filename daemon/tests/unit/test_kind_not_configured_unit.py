@@ -8,7 +8,7 @@ story-identity made [llm] kind_service required: a config without it is refused 
     "kind" key in its analysis and never reaches submit_decision -- proven by making
     the provider boundary itself explode if it is ever called, not by reading source.
 
-Real collaborators throughout: the real Summarizer and Evaluator drive the real
+Real collaborators throughout: the real Summarizer drives the real
 `complete()` against a local HTTP stub standing in for the LLM (the one
 collaborator the constitution permits faking), real Storage over the sealed test
 database, and a real DaemonOrchestrator. Only submit_decision -- kind_classifier's own
@@ -27,7 +27,6 @@ import pytest
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -125,7 +124,6 @@ def test_no_kind_classifier_makes_no_call_and_stores_no_kind(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         # No kind_classifier passed at all -- the default.
     )

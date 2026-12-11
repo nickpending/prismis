@@ -57,18 +57,15 @@ _UPDATE_ANALYSIS_SQL = (
     + _KEEP_ROW_INJECTION_SQL
     + ", updated_at = ? WHERE id = ?"
 )
-_UPDATE_PRIORITY_SQL = (
-    "UPDATE content SET priority = ?, analysis = "
-    + _KEEP_ROW_INJECTION_SQL
-    + ", updated_at = ? WHERE id = ?"
-)
 # create_or_update_content's update branch stores a freshly analysed item whole, its
 # injection judgement included, and keeps only the row's story. An analysis that is
-# empty or absent is stored as NULL, as it always was, unless the row has a story.
+# empty or absent is stored as NULL, as it always was, unless the row has a story. The
+# row keeps its priority and rung: the ladder pass (ladder.py) is their one writer on a
+# stored row, and a re-analysis never moves a story off its rung.
 _UPDATE_FETCHED_CONTENT_SQL = (
     "UPDATE content SET content = ?, summary = ?, analysis = NULLIF("
     + _keep_row_story("json(COALESCE(?, '{}'))")
-    + ", '{}'), priority = ?, updated_at = ? WHERE external_id = ?"
+    + ", '{}'), updated_at = ? WHERE external_id = ?"
 )
 
 # A story takes no newcomer once its newest member was fetched more than this many
@@ -208,8 +205,14 @@ class Storage:
     _SOURCE_COLUMNS = (
         "id, url, type, name, active, error_count, last_error, last_fetched_at,"
         " created_at, updated_at, naughty, next_fetch_at, entries_served,"
-        " newest_item_at, health, kept_health, kept_at, attention"
+        " newest_item_at, health, kept_health, kept_at, attention, standing"
     )
+
+    # A source's standing besides NULL (unmarked): schema.sql's CHECK on the column.
+    STANDINGS: ClassVar[tuple[str, ...]] = ("demoted", "strong")
+
+    # How many days back a source's record counts the stories it led.
+    SOURCE_RECORD_DAYS = 90
 
     # What a URL change clears: the old URL's failures, wait, evidence, health and keep.
     _FETCH_RECORD_RESET = (
@@ -245,6 +248,7 @@ class Storage:
             "kept_health": row["kept_health"],
             "kept_at": row["kept_at"],
             "attention": bool(row["attention"]),
+            "standing": row["standing"],
         }
 
     def _content_item_from_dict(self, item: dict[str, Any]) -> ContentItem:
@@ -646,8 +650,9 @@ class Storage:
         """Create new or update existing content with deduplication tracking.
 
         This is the enhanced version of add_content that returns tracking info
-        for the deduplication system. For existing items, only metadata fields
-        are updated (summary, analysis, priority).
+        for the deduplication system. For existing items, only the content, summary
+        and analysis are updated: the stored priority and rung are kept
+        (_UPDATE_FETCHED_CONTENT_SQL), and only a new row takes the item's priority.
 
         Args:
             item: ContentItem to store, or dict with content data
@@ -682,7 +687,6 @@ class Storage:
                         item.content,
                         item.summary,
                         analysis_json,
-                        item.priority,
                         utc_now_iso(),
                         item.external_id,
                     ),
@@ -793,33 +797,6 @@ class Storage:
         except sqlite3.Error as e:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to store injection judgement: {e}") from e
-
-    def update_priority(
-        self, content_id: str, priority: str | None, analysis: dict
-    ) -> bool:
-        """Write a re-evaluation: the priority column and the full analysis JSON
-        (caller merges the new evaluation keys into the stored analysis) in one
-        commit, so a row never carries one evaluation's priority beside another's
-        matched_interests. The row keeps its own injection judgement, or its absence,
-        whatever `analysis` says (_KEEP_ROW_INJECTION_SQL).
-
-        Returns:
-            True if a row was updated, False if no row matched.
-
-        Raises:
-            sqlite3.Error: on write failure
-        """
-        try:
-            analysis_json = json.dumps(analysis)
-            cursor = self.conn.execute(
-                _UPDATE_PRIORITY_SQL,
-                (priority, analysis_json, analysis_json, utc_now_iso(), content_id),
-            )
-            self.conn.commit()
-            return cursor.rowcount > 0
-        except sqlite3.Error as e:
-            self.conn.rollback()
-            raise sqlite3.Error(f"Failed to update priority: {e}") from e
 
     def get_existing_external_ids(self, source_id: str) -> set[str]:
         """Get all external_ids for a source to enable bulk deduplication filtering.
@@ -1156,11 +1133,18 @@ class Storage:
     # 50 KB rows holds a few MB at a time.
     _LIST_FETCH_BATCH = 50
 
-    # ORDER BY per sort; priority orders high, medium, low, then NULL.
+    # ORDER BY per sort; priority orders high, medium, low, then NULL, and high rows --
+    # rung 1 -- by their story's source count, then their matched interests' count,
+    # most first, before published_at.
     _LIST_ORDER_BY: ClassVar[dict[str, str]] = {
         "priority": (
             "CASE c.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 "
-            "WHEN 'low' THEN 2 ELSE 3 END, c.published_at DESC, c.id"
+            "WHEN 'low' THEN 2 ELSE 3 END,"
+            " CASE WHEN c.priority = 'high' AND json_valid(c.analysis)"
+            " THEN c.analysis ->> '$.story.source_count' END DESC,"
+            " CASE WHEN c.priority = 'high' AND json_valid(c.analysis)"
+            " THEN json_array_length(c.analysis, '$.matched_interests') END DESC,"
+            " c.published_at DESC, c.id"
         ),
         "date": "c.published_at DESC, c.id",
         "unread": "c.read ASC, c.published_at DESC, c.id",
@@ -1658,6 +1642,53 @@ class Storage:
             "unkeep source",
         )
 
+    def set_source_standing(self, source_id: str, standing: str | None) -> bool:
+        """Set a source's standing for the ladder: 'demoted', 'strong', or None to
+        unmark it. The next ladder pass ranks every open story holding its rows by it.
+
+        Returns:
+            True if the source was found, False if not
+
+        Raises:
+            ValueError: If `standing` is neither None nor one of STANDINGS
+            sqlite3.Error: If database operation fails
+        """
+        if standing is not None and standing not in self.STANDINGS:
+            raise ValueError(
+                f"standing must be one of {', '.join(self.STANDINGS)} or null,"
+                f" got {standing!r}"
+            )
+        return self._execute_source_update(
+            "UPDATE sources SET standing = ?, updated_at = ? WHERE id = ?",
+            (standing, utc_now_iso(), source_id),
+            "set source standing",
+        )
+
+    def source_records(
+        self, days: int = SOURCE_RECORD_DAYS, now: datetime | None = None
+    ) -> dict[str, dict[str, int]]:
+        """Each source's record over the `days` before `now`: the stories it led that
+        were created then and stand on rung 1 or 2 (`led`), and the up and down votes
+        on those leads. A source with no such story is absent.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).isoformat()
+        rows = self.conn.execute(
+            "SELECT source_id, COUNT(*) AS led,"
+            " SUM(COALESCE(user_feedback = 'up', 0)) AS up,"
+            " SUM(COALESCE(user_feedback = 'down', 0)) AS down"
+            " FROM content WHERE story_id = id AND rung IN (1, 2)"
+            " AND source_id IS NOT NULL AND datetime(created_at) > datetime(?)"
+            " GROUP BY source_id",
+            (cutoff,),
+        ).fetchall()
+        return {
+            row["source_id"]: {"led": row["led"], "up": row["up"], "down": row["down"]}
+            for row in rows
+        }
+
     def update_source(self, source_id: str, update_data: dict) -> bool:
         """Update source properties (name, URL and/or naughty).
 
@@ -1773,7 +1804,8 @@ class Storage:
 
         This will preserve favorited content by setting their source_id to NULL,
         while deleting all non-favorited content from the source. A story whose lead
-        was deleted goes to its earliest remaining row, and every story that lost a
+        was deleted goes to its earliest remaining row from a source not demoted, else
+        its earliest remaining row, and every story that lost a
         row or a source has its record refreshed (_hand_over); a deleted row's story
         vectors go with it (ON DELETE CASCADE).
 
@@ -2164,26 +2196,67 @@ class Storage:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to refresh story: {e}") from e
 
-    def _place(self, content_id: str, story_id: str) -> bool:
+    # Whether the content row aliased `c` comes from a source the operator demoted; a
+    # row with no source is not.
+    _DEMOTED_SQL = (
+        "COALESCE((SELECT s.standing = 'demoted' FROM sources s"
+        " WHERE s.id = c.source_id), 0)"
+    )
+
+    def _repoint(self, story_id: str, lead_id: str) -> None:
+        """In the caller's transaction: point every row of the story `story_id` leads
+        at `lead_id`, which then leads it, and refresh its record."""
+        self.conn.execute(
+            "UPDATE content SET story_id = ? WHERE story_id = ?", (lead_id, story_id)
+        )
+        self._refresh_story(lead_id)
+
+    def _place(self, content_id: str, story_id: str) -> str | None:
         """Give a pending row its story and drop its story_pending record, then
-        refresh the story's record, and commit. A row placed in another's story is
-        placed only while that story's lead still leads it. False when the row is no
-        longer pending (placed meanwhile, or deleted) or the story's lead is gone, and
-        nothing is written."""
+        refresh the story's record, and commit; return the story's lead after it.
+
+        A row placed in another's story is placed only while that story's lead still
+        leads it. A row from a source not demoted that joins a story whose every row
+        is from a demoted source becomes its lead in the same transaction: the story
+        is repointed at it (_repoint) and the former lead's story record removed.
+        None when the row is no longer pending (placed meanwhile, or deleted) or the
+        story's lead is gone, and nothing is written."""
+        params = {"story": story_id, "row": content_id}
         try:
             cursor = self.conn.execute(
                 "UPDATE content SET story_id = :story,"
                 " analysis = json_remove(analysis, '$.story_pending')"
                 " WHERE id = :row AND story_id IS NULL AND (:story = :row OR EXISTS"
                 " (SELECT 1 FROM content l WHERE l.id = :story AND l.story_id = l.id))",
-                {"story": story_id, "row": content_id},
+                params,
             )
             if cursor.rowcount == 0:
                 self.conn.rollback()
-                return False
-            self._refresh_story(story_id)
+                return None
+            lead = story_id
+            takes_lead = (
+                content_id != story_id
+                and self.conn.execute(
+                    "SELECT NOT "  # nosec B608 -- fixed fragments only
+                    + self._DEMOTED_SQL
+                    + " FROM content c WHERE c.id = :row"
+                    " AND NOT EXISTS (SELECT 1 FROM content c WHERE c.story_id = :story"
+                    " AND c.id != :row AND NOT " + self._DEMOTED_SQL + ")",
+                    params,
+                ).fetchone()
+            )
+            if takes_lead and takes_lead[0]:
+                self.conn.execute(
+                    "UPDATE content SET analysis = json_remove(analysis, '$.story')"
+                    " WHERE id = :story",
+                    params,
+                )
+                self._repoint(story_id, content_id)
+                lead = content_id
+            else:
+                self._refresh_story(story_id)
             self.conn.commit()
-            return True
+            return lead
         except sqlite3.Error as e:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to place content in a story: {e}") from e
@@ -2195,17 +2268,19 @@ class Storage:
         Raises:
             sqlite3.Error: If database operation fails
         """
-        return self._place(content_id, content_id)
+        return self._place(content_id, content_id) is not None
 
-    def join_story(self, content_id: str, story_id: str) -> bool:
-        """Make a pending row a member of the story led by `story_id`; False when the
-        row is no longer pending or `story_id` no longer leads a story.
+    def join_story(self, content_id: str, story_id: str) -> str | None:
+        """Make a pending row a member of the story led by `story_id`; return the
+        story's lead after the join -- `story_id`, or the row itself when it is the
+        story's first copy from a source not demoted (_place). None when the row is no
+        longer pending or `story_id` no longer leads a story.
 
         Raises:
             sqlite3.Error: If database operation fails
         """
         if content_id == story_id:
-            return False
+            return None
         return self._place(content_id, story_id)
 
     def record_story_pending(self, content_id: str, pending: dict[str, Any]) -> bool:
@@ -2358,8 +2433,9 @@ class Storage:
 
     def _hand_over(self, story_ids: set[str]) -> None:
         """After a delete, in the caller's transaction: give every story in
-        `story_ids` whose lead is gone to its earliest remaining row (fetched_at, then
-        id), pointing the survivors at it, and refresh every one's record."""
+        `story_ids` whose lead is gone to its earliest remaining row from a source not
+        demoted, else its earliest remaining row (fetched_at, then id), pointing the
+        survivors at it (_repoint), and refresh every one's record."""
         for story_id in story_ids:
             lead_alive = self.conn.execute(
                 "SELECT 1 FROM content WHERE id = ?", (story_id,)
@@ -2368,33 +2444,120 @@ class Storage:
                 self._refresh_story(story_id)
                 continue
             heir = self.conn.execute(
-                "SELECT id FROM content WHERE story_id = ?"
-                " ORDER BY datetime(fetched_at), id LIMIT 1",
+                "SELECT c.id FROM content c WHERE c.story_id = ?"  # nosec B608 -- fixed fragments only
+                " ORDER BY " + self._DEMOTED_SQL + ", datetime(c.fetched_at), c.id"
+                " LIMIT 1",
                 (story_id,),
             ).fetchone()
             if heir is None:
                 continue
-            self.conn.execute(
-                "UPDATE content SET story_id = ? WHERE story_id = ?",
-                (heir["id"], story_id),
-            )
-            self._refresh_story(heir["id"])
+            self._repoint(story_id, heir["id"])
+
+    def story_ids_of(self, content_ids: list[str]) -> list[str]:
+        """The distinct stories `content_ids` lead or belong to, sorted; a pending row
+        belongs to none.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        rows = self.conn.execute(
+            "SELECT DISTINCT story_id FROM content"
+            " WHERE id IN (SELECT value FROM json_each(?)) AND story_id IS NOT NULL"
+            " ORDER BY story_id",
+            (json.dumps(content_ids),),
+        ).fetchall()
+        return [row["story_id"] for row in rows]
+
+    def ladder_members(
+        self, now: datetime | None = None, story_ids: list[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """Every row of each story the ladder ranks, its stories in creation order (the
+        lead's fetched_at, then id) and each story's rows in arrival order: id,
+        story_id, source_id, standing (its source's), interest (analysis.interest, or
+        None) and source_count (the lead's analysis.story source_count, or None).
+
+        A story is read only when one of its rows carries interest answers and its lead
+        is not a file source's row. Without `story_ids` the stories are those open at
+        `now` (newest member fetched within STORY_OPEN_DAYS); with them, exactly the
+        stories those leads lead, open or closed.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        if story_ids is None:
+            scope = self._STORY_NEWEST_SQL.format(lead="c.story_id") + " > datetime(?)"
+            param = self._open_cutoff(now)
+        else:
+            scope = "c.story_id IN (SELECT value FROM json_each(?))"
+            param = json.dumps(story_ids)
+        rows = self.conn.execute(
+            "SELECT c.id, c.story_id, c.source_id, s.standing,"  # nosec B608 -- fixed fragments only
+            " CASE WHEN json_valid(c.analysis) THEN c.analysis -> '$.interest' END"
+            " AS interest,"
+            " CASE WHEN json_valid(l.analysis)"
+            " THEN l.analysis ->> '$.story.source_count' END AS source_count"
+            " FROM content c JOIN content l ON l.id = c.story_id AND l.story_id = l.id"
+            " LEFT JOIN sources s ON s.id = c.source_id"
+            " LEFT JOIN sources ls ON ls.id = l.source_id"
+            " WHERE " + scope + " AND ls.type IS NOT 'file'"
+            " AND EXISTS (SELECT 1 FROM content a WHERE a.story_id = c.story_id AND"
+            " CASE WHEN json_valid(a.analysis)"
+            " THEN json_type(a.analysis, '$.interest.answers') END = 'object')"
+            " ORDER BY datetime(l.fetched_at), l.id, datetime(c.fetched_at), c.id",
+            (param,),
+        ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "story_id": row["story_id"],
+                "source_id": row["source_id"],
+                "standing": row["standing"],
+                "interest": json.loads(row["interest"]) if row["interest"] else None,
+                "source_count": row["source_count"],
+            }
+            for row in rows
+        ]
+
+    def write_rungs(self, rungs: dict[str, tuple[int, str | None]]) -> int:
+        """Write each story's (rung, priority), keyed by its lead's id, onto every row
+        of the story in one UPDATE per story, and commit once; return how many rows
+        changed. A row already holding both is not rewritten, so its updated_at -- the
+        marker a client syncs on -- moves only when its rung or priority does.
+
+        Raises:
+            sqlite3.Error: If database operation fails; nothing is written
+        """
+        changed = 0
+        try:
+            for story_id, (rung, priority) in rungs.items():
+                changed += self.conn.execute(
+                    "UPDATE content SET rung = :rung, priority = :priority"
+                    " WHERE story_id = :story"
+                    " AND (rung IS NOT :rung OR priority IS NOT :priority)",
+                    {"rung": rung, "priority": priority, "story": story_id},
+                ).rowcount
+            self.conn.commit()
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to write story rungs: {e}") from e
+        return changed
 
     def drift_window_counts(self, end: datetime, windows: int) -> list[tuple[int, int]]:
-        """Item and null-priority counts for consecutive 24-hour windows ending at `end`.
+        """New laddered stories, and those on rung 4, for consecutive 24-hour windows
+        ending at `end`.
 
         Window 0 is the trailing 24 hours, (end - 24h, end]; window k is the 24 hours
-        before window k-1. Counts every listed item (STORY_VISIBLE_SQL: one per story,
-        none the grouping pass has not placed) by created_at, archived or not, so a
-        later archival never changes what an earlier window held.
+        before window k-1. Counts every laddered lead (a story's lead with its rung
+        set: one per story, none the ladder has not ranked) by created_at, archived or
+        not, so a later archival never changes what an earlier window held.
 
         Args:
             end: The instant the newest window ends at.
             windows: How many windows to count (window 0 included).
 
         Returns:
-            One (items, null_priority_items) pair per window, newest first, zeros for
-            a window with no items.
+            One (stories, rung_4_stories) pair per window, newest first, zeros for a
+            window with no stories.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2411,14 +2574,14 @@ class Storage:
         rows = self.conn.execute(
             """
             SELECT (:end - CAST(strftime('%s', c.created_at) AS INTEGER)) / 86400,
-                   COUNT(*), SUM(c.priority IS NULL)
+                   COUNT(*), SUM(c.rung = 4)
             FROM content c
             WHERE c.created_at > :lo AND c.created_at < :hi
               AND CAST(strftime('%s', c.created_at) AS INTEGER) > :end - :span
               AND CAST(strftime('%s', c.created_at) AS INTEGER) <= :end
-              AND """  # nosec B608 -- STORY_VISIBLE_SQL is this module's constant
-            + STORY_VISIBLE_SQL
-            + " GROUP BY 1",
+              AND c.story_id = c.id AND c.rung IS NOT NULL
+            GROUP BY 1
+            """,
             {"end": end_epoch, "span": span, "lo": lo, "hi": hi},
         ).fetchall()
         counts = [(0, 0)] * windows
@@ -2439,11 +2602,11 @@ class Storage:
             """
             INSERT INTO drift_checks (
                 checked_at, window_items, window_null, share, baseline,
-                baseline_windows, deviation, threshold, flagged, reason
+                baseline_windows, deviation, threshold, flagged, reason, measure
             )
             VALUES (
                 :checked_at, :window_items, :window_null, :share, :baseline,
-                :baseline_windows, :deviation, :threshold, :flagged, :reason
+                :baseline_windows, :deviation, :threshold, :flagged, :reason, :measure
             )
             """,
             {**check, "flagged": int(check["flagged"])},
@@ -2523,10 +2686,34 @@ class Storage:
         Raises:
             sqlite3.Error: If database operation fails
         """
-        head = self.conn.execute(
+        return self._interest_set(
             "SELECT context_hash, compiled_at FROM interest_questions"
-            " ORDER BY id DESC LIMIT 1"
-        ).fetchone()
+            " ORDER BY id DESC LIMIT 1",
+            (),
+        )
+
+    def interest_set(self, context_hash: str) -> dict[str, Any] | None:
+        """The stored interest question set an item's analysis.interest names by its
+        `context_hash`, or None when no set has that hash. A hash compiled more than
+        once (context.md's bullets changed and changed back) reads as its latest set.
+
+        Returns:
+            The shape `latest_interest_set` returns.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        return self._interest_set(
+            "SELECT context_hash, compiled_at FROM interest_questions"
+            " WHERE context_hash = ? ORDER BY id DESC LIMIT 1",
+            (context_hash,),
+        )
+
+    def _interest_set(
+        self, head_sql: str, params: tuple[Any, ...]
+    ) -> dict[str, Any] | None:
+        """The set whose (context_hash, compiled_at) `head_sql` selects, or None."""
+        head = self.conn.execute(head_sql, params).fetchone()
         if head is None:
             return None
         rows = self.conn.execute(
@@ -2954,9 +3141,9 @@ class Storage:
     def count_content_without_analysis(self) -> int:
         """Count content items without complete analysis.
 
-        Checks for complete analysis failures where all three fields are NULL.
-        Does not count items with NULL priority but valid summary/analysis
-        (those were successfully analyzed but filtered as not relevant).
+        Checks for complete analysis failures, where summary and analysis are both
+        NULL, whatever the priority: the ladder sets a priority on every member of a
+        ranked story, a member whose analysis failed included.
 
         Returns:
             Count of items needing analysis
@@ -2969,8 +3156,7 @@ class Storage:
                 """
                 SELECT COUNT(*)
                 FROM content
-                WHERE priority IS NULL
-                  AND summary IS NULL
+                WHERE summary IS NULL
                   AND analysis IS NULL
                   AND archived_at IS NULL
                 """
@@ -2982,9 +3168,9 @@ class Storage:
     def get_content_without_analysis(self, limit: int = 100) -> list[dict[str, Any]]:
         """Get content items that lack complete analysis.
 
-        Returns items where all three fields (priority, summary, analysis) are NULL,
-        indicating complete analysis failure. Does not return items with NULL priority
-        but valid summary/analysis (those were successfully filtered as not relevant).
+        Returns items whose summary and analysis are both NULL, indicating complete
+        analysis failure, whatever the priority: the ladder sets a priority on every
+        member of a ranked story, a member whose analysis failed included.
 
         Args:
             limit: Maximum number of items to return
@@ -2997,8 +3183,7 @@ class Storage:
         """
         try:
             return self._query_joined_content(
-                """WHERE c.priority IS NULL
-                     AND c.summary IS NULL
+                """WHERE c.summary IS NULL
                      AND c.analysis IS NULL
                      AND c.archived_at IS NULL
                    ORDER BY c.fetched_at DESC LIMIT ?""",
@@ -3069,7 +3254,7 @@ class Storage:
     ) -> list[dict[str, Any]]:
         """Get already-analysed, unarchived items fetched within the last
         `since_days` days, newest fetched_at first, at most `limit` -- the items
-        `analyze priority` re-evaluates against the current context.
+        `analyze priority` re-asks the current interest questions and re-ranks.
 
         Raises:
             sqlite3.Error: If database operation fails

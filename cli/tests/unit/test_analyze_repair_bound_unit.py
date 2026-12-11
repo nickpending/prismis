@@ -1,15 +1,18 @@
 """`analyze repair` records a cut article the way the daemon pipeline does
-(bounded-llm-content SC-4).
+(bounded-llm-content SC-4), and leaves the stored priority to the ladder
+(story-ladder C17).
 
 Invariants protected:
 - an item whose content is over the bound, repaired through `analyze repair`, is stored
   with its full content and analysis `content_bounded` {sent_bytes, total_bytes}
 - an item under the bound, repaired the same way, carries no `content_bounded` key
 - the model is sent no more than MAX_CONTENT_BYTES bytes of the article
+- a repaired row keeps its stored priority, and no request carries the retired
+  evaluator's prompt
 
 Per constitution article tests-prove-logic only `prismis_daemon.llm_call.complete` (the shared LLM-call
-boundary) is stood in for; Storage, Config, ContentSummarizer and ContentEvaluator run
-for real against a real temp database and a real sealed config.toml.
+boundary) is stood in for; Storage, Config and ContentSummarizer run for real against a
+real temp database and a real sealed config.toml.
 """
 
 from __future__ import annotations
@@ -48,11 +51,8 @@ _SUMMARY: dict[str, Any] = {
     "tools": [],
     "urls": [],
 }
-_EVAL: dict[str, Any] = {
-    "priority": "medium",
-    "matched_interests": [],
-    "reasoning": "matches",
-}
+# A line of the retired evaluator's system prompt: no request may carry it.
+_EVALUATOR_PROMPT = "evaluates articles for personalized relevance"
 
 
 @pytest.fixture(autouse=True)
@@ -102,7 +102,7 @@ def _repair(db_path: Path, content: str) -> tuple[dict[str, Any], list[str]]:
     storage.close()
 
     prompts: list[str] = []
-    replies = [_fake(_SUMMARY), _fake(_EVAL)]
+    replies = [_fake(_SUMMARY)]
 
     def _complete(
         *, prompt: str, **_rest: object
@@ -150,3 +150,57 @@ def test_repair_of_an_under_bound_item_records_no_content_bounded(
     stored, _ = _repair(local_db, "A short but real article. " * 40)
 
     assert "content_bounded" not in stored["analysis"]
+
+
+def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
+    local_db: Path,
+) -> None:
+    """
+    story-ladder C17: a stored row lacking analysis whose priority is 'low', the light
+    service answering the summary -- a reply that would also parse as an evaluation of
+    'medium' -- and every request recorded: after `analyze repair` the row's summary is
+    stored, its priority is still 'low', and no request carries the evaluator's prompt.
+    BREAKS: repair re-evaluates the row and overwrites the priority its story's rung
+    gave it, paying an evaluate call per repaired item.
+    """
+    storage = Storage(local_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+    content_id = storage.add_content(
+        ContentItem(
+            source_id=source_id,
+            external_id=str(uuid.uuid4()),
+            title="Needs Repair",
+            url="http://example.com/x",
+            content="A short but real article. " * 40,
+            priority="low",
+        )
+    )
+    assert content_id is not None
+    storage.close()
+    systems: list[str] = []
+
+    def _complete(
+        *, system_prompt: str = "", **_rest: object
+    ) -> MagicMock:  # claudex-guard: allow-mock
+        systems.append(system_prompt)
+        return _fake(
+            {
+                **_SUMMARY,
+                "priority": "medium",
+                "matched_interests": [],
+                "reasoning": "r",
+            }
+        )
+
+    with patch(_PATCH_COMPLETE, side_effect=_complete):  # claudex-guard: allow-mock
+        result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
+
+    assert result.exit_code == 0, result.output
+    reread = Storage(local_db)
+    stored = reread.get_content_by_id(content_id)
+    reread.close()
+    assert stored is not None
+    assert stored["summary"] == _SUMMARY["summary"]
+    assert stored["priority"] == "low"
+    assert systems, "the light model was reached"
+    assert not [s for s in systems if _EVALUATOR_PROMPT in s]

@@ -189,6 +189,42 @@ def test_limit_bounds_rows_and_priority_sort_is_high_medium_low_none(
     assert _ids(_read(storage, 3)) == ["h-new", "h-old", "m-new"]
 
 
+def test_rung_1_stories_sort_by_source_count_then_interests_matched(
+    test_db: Path,
+) -> None:
+    """
+    story-ladder C29: three listed high leads -- A with source_count 5 and 1 matched
+    interest published first, B with source_count 2 and 3 matched published last, C
+    with source_count 5 and 2 matched published between -- sort C, A, B. D, with
+    source_count 2 and 4 matched published before them all, sorts ahead of B: the
+    matched count, not the date, orders two stories of one source count.
+    BREAKS: the most corroborated rung-1 story sits under a fresher one that fewer
+    outlets carried.
+    """
+    storage = Storage(test_db)
+    source = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    for name, sources, matched, hours_ago in (
+        ("A", 5, 1, 30),
+        ("B", 2, 3, 10),
+        ("C", 5, 2, 20),
+        ("D", 2, 4, 40),
+    ):
+        _plant(
+            storage.conn,
+            source,
+            name,
+            priority="high",
+            published_hours_ago=hours_ago,
+            analysis={
+                "story": {"members": [name], "source_count": sources},
+                "matched_interests": [f"interest {n}" for n in range(matched)],
+            },
+        )
+    storage.conn.commit()
+
+    assert _ids(_read(storage, 10, sort_by="priority")) == ["C", "A", "D", "B"]
+
+
 def test_date_sort_is_published_newest_first_across_priorities(
     storage: Storage,
 ) -> None:

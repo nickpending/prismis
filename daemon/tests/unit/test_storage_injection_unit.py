@@ -3,8 +3,8 @@
 Invariants protected:
   - store_injection_judgement stores a judgement only while the row still holds the
     content that was checked, and writes only the injection key
-  - update_analysis and update_priority, which write a whole analysis read earlier,
-    keep the row's own injection judgement, or its absence, whatever the dict says
+  - update_analysis, which writes a whole analysis read earlier, keeps the row's own
+    injection judgement, or its absence, whatever the dict says
 
 Real Storage over the sealed test database.
 """
@@ -82,16 +82,11 @@ def test_whole_analysis_writes_keep_the_rows_own_judgement(test_db: Path) -> Non
     assert stored is not None
     assert stored["analysis"] == {"reading_summary": "later"}
 
-    assert storage.update_priority(content_id, "high", stale)
-    stored = storage.get_content_by_id(content_id)
-    assert stored is not None
-    assert stored["analysis"] == {"reading_summary": "later"}
-
     assert storage.store_injection_judgement(
         content_id, "The text that was checked.", _JUDGEMENT
     )
     assert storage.update_analysis(content_id, {"reading_summary": "again"})
-    assert storage.update_priority(content_id, "low", dict(stale))
+    assert storage.update_analysis(content_id, dict(stale))
     stored = storage.get_content_by_id(content_id)
     assert stored is not None
     assert stored["analysis"] == {"reading_summary": "later", "injection": _JUDGEMENT}

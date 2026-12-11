@@ -288,6 +288,26 @@ class APIClient:
         self._send_json("PATCH", f"/api/sources/{source_id}/unkeep")
         return True
 
+    def set_source_standing(self, source_id: str, standing: str | None) -> bool:
+        """Set a source's standing for the ladder via API.
+
+        Args:
+            source_id: UUID of the source
+            standing: "demoted", "strong", or None to unmark it
+
+        Returns:
+            True if successful
+
+        Raises:
+            RuntimeError: If API request fails, including an unknown source
+        """
+        self._send_json(
+            "PATCH",
+            f"/api/sources/{source_id}/standing",
+            json={"standing": standing},
+        )
+        return True
+
     def count_unprioritized(self, days: int | None = None) -> int:
         """Count unprioritized content items.
 

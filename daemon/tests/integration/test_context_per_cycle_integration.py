@@ -1,11 +1,13 @@
-"""Each fetch cycle scores against context.md as it is on disk at the start of the cycle.
+"""Each fetch cycle asks interest questions compiled from context.md as it is on disk at
+the start of the cycle.
 
 The daemon used to score with the context Config read at startup, so the user's own
 :context edit did nothing until a restart. Every test here drives the orchestrator's real
-run_once with the LLM answered by `local_pipeline_stub` and reads what the evaluator sent
-from the requests the stub received. The interest question set follows the same file:
-it is recompiled at the start of the cycle that first sees its bullets change, and kept
-when that compile fails (context-interest-questions C7, C8, C11).
+run_once with the light LLM answered by `local_pipeline_stub`, the compile model by
+`messages_server` and Jev by `decisions_server`, and reads what the compile was sent from
+the requests `messages_server` received. The interest question set is recompiled at the
+start of the cycle that first sees its bullets change, and kept when that compile fails
+(context-interest-questions C7, C8, C11).
 """
 
 import logging
@@ -19,7 +21,6 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.config import Config
 from prismis_daemon.defaults import DEFAULT_CONTEXT_MD
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
@@ -46,8 +47,6 @@ _READABLE = (
     "long-term outcomes across a decade of patient records, finding a pattern "
     "that held even after controlling for age, income, and health history."
 )
-
-_EVALUATE_MARKER = "Evaluate this content and respond with the JSON format"
 
 _FIRST_CONTEXT = (
     "# Personal Context\n\n## High Priority Topics\n- Quantum widget research\n\n"
@@ -85,14 +84,9 @@ class _FreshItemPerCycle:
         ]
 
 
-def _evaluator_prompts_since(requests: list[dict[str, Any]], seen: int) -> list[str]:
-    """User prompts of the evaluator's requests the stub received after the first
-    `seen` requests."""
-    return [
-        message_text(request, "user")
-        for request in requests[seen:]
-        if _EVALUATE_MARKER in message_text(request, "user")
-    ]
+def _compile_prompts_since(server: MessagesServer, seen: int) -> list[str]:
+    """The prompts of the compile requests `server` received after the first `seen`."""
+    return [body["messages"][0]["content"] for body in server.requests[seen:]]
 
 
 @pytest.fixture
@@ -116,94 +110,9 @@ def cycle_env(
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
     return orchestrator, context_path
-
-
-def test_an_edit_to_context_md_reaches_the_next_cycle_without_a_restart(
-    cycle_env: tuple[DaemonOrchestrator, Path],
-    stub_requests: list[dict[str, Any]],
-) -> None:
-    """
-    INVARIANT: the evaluator's prompt in a cycle carries context.md as it is on disk when
-               the cycle starts, not the copy Config read at startup
-    BREAKS: scoring with config.context leaves the user's own :context edit (and any
-            accepted carve-out) doing nothing until the daemon restarts
-    """
-    orchestrator, context_path = cycle_env
-
-    first = orchestrator.run_once()
-    first_prompts = _evaluator_prompts_since(stub_requests, 0)
-    seen = len(stub_requests)
-    context_path.write_text(_SECOND_CONTEXT)
-    second = orchestrator.run_once()
-    second_prompts = _evaluator_prompts_since(stub_requests, seen)
-
-    assert first["total_new"] == 1, first["errors"]
-    assert second["total_new"] == 1, second["errors"]
-    assert len(first_prompts) == 1 and len(second_prompts) == 1
-    assert "Quantum widget research" in first_prompts[0]
-    assert _NEW_BULLET not in first_prompts[0]
-    assert _NEW_BULLET in second_prompts[0]
-
-
-def test_an_unreadable_context_md_keeps_the_text_last_read_and_logs_why(
-    cycle_env: tuple[DaemonOrchestrator, Path],
-    stub_requests: list[dict[str, Any]],
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """
-    INVARIANT: when context.md cannot be read at the start of a cycle, the cycle logs the
-               failure with its traceback, scores with the text it last read
-               successfully, and completes
-    BREAKS: failing the cycle on a transient read error stops all scoring; falling back
-            to the startup copy or the default context scores against the wrong interests
-    """
-    orchestrator, context_path = cycle_env
-    context_path.write_text(_SECOND_CONTEXT)
-    orchestrator.run_once()
-    seen = len(stub_requests)
-
-    context_path.chmod(0)
-    try:
-        if os.access(context_path, os.R_OK):
-            pytest.skip("permission bits do not stop this user reading the file")
-        with caplog.at_level(logging.ERROR, logger="prismis_daemon.orchestrator"):
-            stats = orchestrator.run_once()
-    finally:
-        context_path.chmod(0o644)
-
-    prompts = _evaluator_prompts_since(stub_requests, seen)
-    assert stats["total_new"] == 1, stats["errors"]
-    assert len(prompts) == 1
-    assert _NEW_BULLET in prompts[0], "scored with the text last read successfully"
-    failures = [r for r in caplog.records if r.exc_info and "context.md" in r.message]
-    assert len(failures) == 1, [r.message for r in caplog.records]
-    exc_info = failures[0].exc_info
-    assert isinstance(exc_info, tuple)
-    assert isinstance(exc_info[1], ValueError)
-    assert isinstance(exc_info[1].__cause__, PermissionError)
-
-
-def test_a_missing_context_md_scores_with_the_default_context(
-    cycle_env: tuple[DaemonOrchestrator, Path],
-    stub_requests: list[dict[str, Any]],
-) -> None:
-    """A deleted context.md is the default context, as `Config.from_file` has it."""
-    orchestrator, context_path = cycle_env
-    orchestrator.run_once()
-    seen = len(stub_requests)
-
-    context_path.unlink()
-    stats = orchestrator.run_once()
-
-    prompts = _evaluator_prompts_since(stub_requests, seen)
-    assert stats["total_new"] == 1, stats["errors"]
-    assert len(prompts) == 1
-    assert DEFAULT_CONTEXT_MD in prompts[0]
-    assert "Quantum widget research" not in prompts[0]
 
 
 def test_context_suggest_reads_context_md_as_it_is_on_disk(
@@ -400,3 +309,87 @@ def test_a_failed_ask_stores_the_item_with_the_failure_and_no_matched_interests(
     assert "500" in interest["failed"]
     assert "answers" not in interest
     assert "matched_interests" not in stored["analysis"]
+
+
+def test_an_edit_to_context_md_reaches_the_next_cycle_without_a_restart(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+) -> None:
+    """
+    INVARIANT: the compile a cycle runs reads context.md as it is on disk when the
+               cycle starts, not the copy Config read at startup
+    BREAKS: compiling from config.context leaves the user's own :context edit (and any
+            accepted carve-out) doing nothing until the daemon restarts
+    """
+    orchestrator, context_path, _first_hash = interest_env
+
+    first = orchestrator.run_once()
+    context_path.write_text(_SECOND_CONTEXT)
+    second = orchestrator.run_once()
+
+    assert first["total_new"] == 1, first["errors"]
+    assert second["total_new"] == 1, second["errors"]
+    (prompt,) = _compile_prompts_since(messages_server, 0)
+    assert "Quantum widget research" in prompt
+    assert _NEW_BULLET.removeprefix("- ") in prompt
+
+
+def test_an_unreadable_context_md_keeps_the_text_last_read_and_logs_why(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    INVARIANT: when context.md cannot be read at the start of a cycle, the cycle logs the
+               failure with its traceback, keeps the text it last read successfully --
+               so it compiles nothing new and asks that text's set -- and completes
+    BREAKS: failing the cycle on a transient read error stops all scoring; falling back
+            to the startup copy or the default context compiles the wrong interests
+    """
+    orchestrator, context_path, _first_hash = interest_env
+    context_path.write_text(_SECOND_CONTEXT)
+    orchestrator.run_once()
+    seen = len(messages_server.requests)
+
+    context_path.chmod(0)
+    try:
+        if os.access(context_path, os.R_OK):
+            pytest.skip("permission bits do not stop this user reading the file")
+        with caplog.at_level(logging.ERROR, logger="prismis_daemon.orchestrator"):
+            stats = orchestrator.run_once()
+    finally:
+        context_path.chmod(0o644)
+
+    assert stats["total_new"] == 1, stats["errors"]
+    assert _compile_prompts_since(messages_server, seen) == []
+    stored = _stored_item(orchestrator.storage, "cycle-item-2")
+    assert stored is not None
+    assert stored["analysis"]["interest"]["set"] == context_hash(
+        context_bullets(_SECOND_CONTEXT)
+    ), "asked the set of the text last read successfully"
+    failures = [r for r in caplog.records if r.exc_info and "context.md" in r.message]
+    assert len(failures) == 1, [r.message for r in caplog.records]
+    exc_info = failures[0].exc_info
+    assert isinstance(exc_info, tuple)
+    assert isinstance(exc_info[1], ValueError)
+    assert isinstance(exc_info[1].__cause__, PermissionError)
+
+
+def test_a_missing_context_md_compiles_the_default_context(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+) -> None:
+    """A deleted context.md is the default context, as `Config.from_file` has it."""
+    orchestrator, context_path, _first_hash = interest_env
+    orchestrator.run_once()
+    seen = len(messages_server.requests)
+
+    context_path.unlink()
+    stats = orchestrator.run_once()
+
+    assert stats["total_new"] == 1, stats["errors"]
+    (prompt,) = _compile_prompts_since(messages_server, seen)
+    assert "Quantum widget research" not in prompt
+    latest = orchestrator.storage.latest_interest_set()
+    assert latest is not None
+    assert latest["context_hash"] == context_hash(context_bullets(DEFAULT_CONTEXT_MD))

@@ -19,7 +19,7 @@ row's content alone and patches `title_only: true` onto its existing analysis
 with no LLM call.
 
 `--dry-run` reports the selection count and an upper-bound cost estimate
-derived from the 99th-percentile real summarize/evaluate/classify_kind cost in the
+derived from the 99th-percentile real summarize/classify_kind cost in the
 observability log, plus the injection check's and interest ask's per-item cost when
 those steps are on, making no extraction, LLM call or write. A real run reports
 each item's outcome and ends with the counts and the real cost of the calls it
@@ -59,11 +59,11 @@ logger = logging.getLogger(__name__)
 REFETCH_TYPES = ("youtube", "rss", "reddit")
 
 # The obs_log "action" values of the one-call-per-item steps of
-# analyze_and_store_item (llm_call.py, kind_classifier.py) -- the three the
+# analyze_and_store_item (llm_call.py, kind_classifier.py) -- the two the
 # dry-run cost estimate sums the 99th percentile of. The injection check makes one
 # call per chunk and the interest ask one per packed request instead, so each is
 # bounded per whole step (the injection.check and interest.ask events), not per call.
-_COST_ACTIONS = ("summarize", "evaluate", "classify_kind")
+_COST_ACTIONS = ("summarize", "classify_kind")
 
 
 @dataclass
@@ -130,7 +130,7 @@ def upper_bound_cost_estimate(
     base_dir: Path, actions: tuple[str, ...] = _COST_ACTIONS
 ) -> float:
     """Upper-bound per-item LLM cost (SC-3): the summed 99th-percentile real cost
-    of one call per action in `actions` (by default a summarize, evaluate and
+    of one call per action in `actions` (by default a summarize and a
     classify_kind call) across every observability file in `base_dir`. A median is not a bound: items a refetch recovers are the
     long ones (a full transcript), and the 2026-09-30 youtube backfill cost $0.0077
     per item against a $0.0030 median. An action with no successful, priced call

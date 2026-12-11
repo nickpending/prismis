@@ -235,12 +235,11 @@ def test_circuit_open_is_reported_from_a_real_run(quota_exhausted_run) -> None:
     assert links["summarize"].status == "circuit-open"
     assert f"{_ITEM_COUNT} item(s) refused unattempted" in links["summarize"].detail
     assert "opened during this run" in links["summarize"].detail
-    assert links["evaluate"].status == "never-reached"
     assert links["store"].status == "never-reached"
     assert links["embed"].status == "never-reached"
     assert links["deep_extract"].status == "skipped-by-flag"
 
-    distinct = {links[n].status for n in ("summarize", "evaluate", "deep_extract")}
+    distinct = {links[n].status for n in ("summarize", "store", "deep_extract")}
     assert len(distinct) == 3, f"states must stay distinguishable, got {distinct}"
 
 

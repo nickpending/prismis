@@ -1,9 +1,9 @@
-"""Each daemon cycle records one drift check, through the real run_once path (C4).
+"""Each daemon cycle ranks its stories on the ladder and records one drift check,
+through the real run_once path (drift-check C4; story-ladder C25, C30, C33).
 
-A fetcher returns one item and the LLM is answered by `local_pipeline_stub`; the
-orchestrator, storage, drift check and observability log are all real.
-
-Success criteria covered: C4.
+A fetcher returns one item, the light LLM is answered by `local_pipeline_stub` and the
+interest questions and same-story pairs by `decisions_server`; the orchestrator,
+storage, ladder, drift check and observability log are all real.
 """
 
 import json
@@ -15,14 +15,25 @@ from pathlib import Path
 import pytest
 
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
+from prismis_daemon.drift import run_drift_check
+from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import configure_local_services
+from conftest import (
+    DECISION_COST,
+    DECISIONS_MODEL,
+    LOCAL_DECISIONS_SERVICE,
+    DecisionAnswer,
+    DecisionsServer,
+    configure_decisions_service,
+    configure_local_services,
+    interest_answers,
+    story_row,
+)
 
 _READABLE = (
     "Researchers at the university published a new study this week examining "
@@ -52,23 +63,60 @@ class _OneItem:
         ]
 
 
+def _high_and_not_the_same_story(body: dict) -> DecisionAnswer:
+    """Jev answering the interest set's High question 0.9 and its others 0.1, and any
+    same_story pair 0.1."""
+    if "same_story" in (body.get("questions") or {}):
+        return 200, {
+            "model": DECISIONS_MODEL,
+            "answers": {"same_story": {"type": "noul", "noul": 0.1}},
+            "usage": {"cost": DECISION_COST},
+        }
+    return interest_answers({"q_high": 0.9})(body)
+
+
 @pytest.fixture
 def orchestrator(
-    test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
 ) -> DaemonOrchestrator:
-    configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), local_pipeline_stub)
+    """One RSS source serving one item, with the interest step asking a stored set of a
+    High and a Low question -- stored under context.md's own hash, so a cycle compiles
+    nothing -- on `decisions_server`."""
+    cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
+    configure_local_services(cfg_home, local_pipeline_stub)
+    configure_decisions_service(cfg_home, decisions_server.url)
+    decisions_server.answer = _high_and_not_the_same_story
     config = Config.from_file()
     storage = Storage(test_db)
-    source_id = storage.add_source("https://news.example.com/feed", "reddit", "News")
+    storage.store_interest_set(
+        context_hash(context_bullets(config.context)),
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": f"{tier} bullet",
+                "question": f"Is it {tier}?",
+                "true": "yes",
+                "false": "no",
+            }
+            for key, tier in (("q_high", "high"), ("q_low", "low"))
+        ],
+    )
+    source_id = storage.add_source("https://news.example.com/feed", "rss", "News")
     return DaemonOrchestrator(
         storage=storage,
-        rss_fetcher=_NoItems(),
-        reddit_fetcher=_OneItem(source_id),
+        rss_fetcher=_OneItem(source_id),
+        reddit_fetcher=_NoItems(),
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
+        interest=InterestServices(
+            compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
+        ),
     )
 
 
@@ -151,9 +199,10 @@ def test_a_flagged_check_meeting_an_empty_window_keeps_the_flag_and_the_cycle_co
             "threshold": 0.20,
             "flagged": True,
             "reason": None,
+            "measure": "rung4_share",
         }
     )
-    orchestrator.reddit_fetcher = _NoItems()
+    orchestrator.rss_fetcher = _NoItems()
 
     with caplog.at_level(logging.ERROR):
         stats = orchestrator.run_once()
@@ -196,3 +245,102 @@ def test_a_drift_check_that_fails_is_logged_with_its_traceback_and_the_cycle_com
     assert isinstance(exc_info, tuple)
     assert isinstance(exc_info[1], sqlite3.OperationalError)
     assert _drift_events() == []
+
+
+def test_a_cycle_ranks_its_new_story_on_the_ladder(
+    orchestrator: DaemonOrchestrator, decisions_server: DecisionsServer
+) -> None:
+    """
+    story-ladder C30: one RSS source serving one new item, the light service answering
+    the summary, and Jev answering the set's High question 0.9 and every same_story
+    0.1: after one run_once the item's row leads its story with rung 2 and priority
+    'medium'.
+    BREAKS: a new item's priority waits for nothing to set it, and the list never shows
+    the story the reader asked for.
+    """
+    stats = orchestrator.run_once()
+
+    assert stats["total_new"] == 1, stats["errors"]
+    assert stats.get("ladder_failure") is None
+    row = orchestrator.storage.conn.execute(
+        "SELECT id, story_id, rung, priority FROM content"
+    ).fetchone()
+    assert (row["story_id"], row["rung"], row["priority"]) == (row["id"], 2, "medium")
+    assert decisions_server.requests, "the interest step was never asked"
+
+
+def test_a_failing_ladder_pass_is_recorded_and_the_drift_check_still_runs(
+    orchestrator: DaemonOrchestrator, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    story-ladder C33: a cycle whose ladder pass raises -- a real sqlite abort on the
+    rung write -- completes, its stats record the failure's message, and the drift
+    check still stores its row.
+    BREAKS: one ladder failure stops the cycle before its drift check, or vanishes
+    with nothing saying the stories kept yesterday's rungs.
+    """
+    orchestrator.storage.conn.execute(
+        "CREATE TRIGGER frozen_rungs BEFORE UPDATE OF rung ON content"
+        " BEGIN SELECT RAISE(ABORT, 'rungs are frozen'); END"
+    )
+    orchestrator.storage.conn.commit()
+
+    with caplog.at_level(logging.ERROR, logger="prismis_daemon.orchestrator"):
+        stats = orchestrator.run_once()
+
+    assert stats["total_new"] == 1, stats["errors"]
+    assert stats.get("ladder_failure") is not None
+    assert "rungs are frozen" in stats["ladder_failure"]
+    assert [r.message for r in caplog.records if r.exc_info] == ["Ladder pass failed"]
+    (checks,) = orchestrator.storage.conn.execute(
+        "SELECT COUNT(*) FROM drift_checks"
+    ).fetchone()
+    assert checks == 1
+
+
+def test_the_drift_check_counts_laddered_leads_and_ignores_another_measures_flag(
+    test_db: Path,
+) -> None:
+    """
+    story-ladder C25: within the trailing 24 hours four laddered leads (one on rung 4),
+    a member of one of their stories and a lead with rung NULL, and a previous stored
+    check of measure 'null_priority', flagged with baseline 0.5: the check run stores
+    measure 'rung4_share', window_items 4 and window_null 1, and a baseline that is not
+    the previous check's 0.5.
+    BREAKS: the first check after deploy counts unranked rows and members, or carries
+    the old measure's flag and baseline into a share it never measured.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://news.example.com/feed", "rss", "News")
+    leads = [
+        story_row(storage, source_id, f"lead {rung}", story="lead", rung=rung)
+        for rung in (1, 2, 3, 4)
+    ]
+    story_row(storage, source_id, "member", story=leads[0], rung=1)
+    story_row(storage, source_id, "unranked", story="lead", rung=None)
+    storage.insert_drift_check(
+        {
+            "checked_at": "2026-01-01T00:00:00+00:00",
+            "window_items": 100,
+            "window_null": 80,
+            "share": 0.8,
+            "baseline": 0.5,
+            "baseline_windows": 28,
+            "deviation": 0.3,
+            "threshold": 0.20,
+            "flagged": True,
+            "reason": None,
+            "measure": "null_priority",
+        }
+    )
+
+    run_drift_check(storage, 0.20)
+
+    stored = storage.latest_drift_check()
+    assert stored is not None
+    assert (stored.get("measure"), stored["window_items"], stored["window_null"]) == (
+        "rung4_share",
+        4,
+        1,
+    )
+    assert stored["baseline"] != 0.5

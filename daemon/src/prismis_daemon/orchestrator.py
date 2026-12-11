@@ -13,7 +13,6 @@ from .analysis import build_llm_analysis, content_basis
 from .config import Config, read_context_text
 from .deep_extractor import ContentDeepExtractor
 from .drift import run_drift_check
-from .evaluator import ContentEvaluator
 from .injection_check import InjectionChecker
 from .interest import (
     InterestServices,
@@ -23,6 +22,7 @@ from .interest import (
     interest_fields,
 )
 from .kind_classifier import KindClassifier
+from .ladder import interest_level, matched_tiers, question_tiers, rank_stories
 from .models import ContentItem, FetchedItems
 from .observability import log as obs_log
 from .readability import is_readable
@@ -54,7 +54,6 @@ class DaemonOrchestrator:
         youtube_fetcher,
         file_fetcher,
         summarizer: ContentSummarizer,
-        evaluator: ContentEvaluator,
         config: Config,
         console: Console | None = None,
         embedder: "Embedder | None" = None,
@@ -73,12 +72,12 @@ class DaemonOrchestrator:
             file_fetcher: File fetcher instance
             youtube_fetcher: YouTube fetcher instance
             summarizer: Summarizer instance for content analysis
-            evaluator: Evaluator instance for priority evaluation
             config: Configuration object with all daemon settings
             console: Optional Rich console for output
             embedder: Optional Embedder instance for semantic search (created if not provided)
             deep_extractor: Optional ContentDeepExtractor for deep synthesis on
-                HIGH-priority items. None disables deep extraction.
+                items whose own interest level passes config.auto_extract. None
+                disables deep extraction.
             kind_classifier: Optional KindClassifier for tagging each item's primary
                 kind (gh #77). None disables kind classification.
             clock: Returns the current UTC time; a cycle reads it once, at its start,
@@ -95,7 +94,6 @@ class DaemonOrchestrator:
         self.youtube_fetcher = youtube_fetcher
         self.file_fetcher = file_fetcher
         self.summarizer = summarizer
-        self.evaluator = evaluator
         self.config = config
         self.console = console or Console()
         if embedder is None:
@@ -110,11 +108,12 @@ class DaemonOrchestrator:
         self.injection_checker = injection_checker
         self.interest = interest
         self.clock: Callable[[], datetime] = clock or _utc_now
-        # The context.md text scoring uses: the startup copy until a cycle re-reads it.
+        # The context.md text the interest compile reads: the startup copy until a cycle
+        # re-reads it.
         self.context = config.context
 
     def refresh_context(self) -> None:
-        """Re-read context.md from disk so this cycle scores against it as it is now.
+        """Re-read context.md from disk so this cycle compiles from it as it is now.
 
         A read failure is logged with its traceback and the text read last time stays in
         use; a missing file is the default context, as `Config.from_file` has it. A
@@ -126,7 +125,7 @@ class DaemonOrchestrator:
             self.context = read_context_text(self.config.context_path)
         except ValueError:
             logger.exception(
-                "Could not re-read context.md; scoring with the text last read"
+                "Could not re-read context.md; compiling from the text last read"
             )
 
     def refresh_interest_set(self) -> str | None:
@@ -185,10 +184,12 @@ class DaemonOrchestrator:
         source_type: str | None = None,
         exclude: list[str] | None = None,
     ) -> bool:
-        """Decide whether to run deep extraction based on priority + config threshold.
+        """Decide whether to run deep extraction based on a level + config threshold.
 
         Args:
-            priority: The item's evaluated priority ("high"|"medium"|"low"|None)
+            priority: The item's own level ("high"|"medium"|"low"|None): a file
+                item's priority, any other item's interest level (ladder's
+                interest_level)
             auto_extract: Threshold from config ("none"|"high"|"all")
             source_type: The item's source type ("rss"|"reddit"|"youtube"|"file")
             exclude: Source types to skip regardless of priority (config-driven)
@@ -212,13 +213,18 @@ class DaemonOrchestrator:
         item: ContentItem,
         source: dict[str, Any],
     ) -> dict[str, Any] | None:
-        """Summarize, evaluate and store one item; return what was stored.
+        """Summarize and store one item; return what was stored.
 
-        The per-item pipeline shared by the fetch loop and (job 2) refetch:
-        summarize, evaluate, build_llm_analysis, merge with fetcher metrics,
-        kind classification, the injection check, the interest ask, the
-        deep-extraction gate (skipped for a title_only item),
-        create_or_update_content, embedding.
+        The per-item pipeline shared by the fetch loop and refetch: summarize,
+        build_llm_analysis, merge with fetcher metrics, kind classification, the
+        injection check, the interest ask, the deep-extraction gate (skipped for a
+        title_only item), create_or_update_content, embedding.
+
+        A new item is stored with no priority -- the ladder (ladder.py) ranks its
+        story at the end of the cycle -- except a file item, which keeps the 'high'
+        its fetcher gave it. The deep-extraction gate reads a file item's priority
+        and any other item's own interest level: the tiers its interest answers
+        matched (ladder's interest_level).
 
         Kind classification, injection check, interest ask and deep extraction
         failures never raise (INV-002): each is caught here and reported back in
@@ -233,7 +239,7 @@ class DaemonOrchestrator:
         Returns:
             None if summarization returned nothing (nothing was stored,
             mirroring the fetch loop's own skip). Otherwise a dict with
-            content_id, is_new, item_dict, priority, evaluation,
+            content_id, is_new, item_dict, priority, interest_level,
             merged_analysis, kind_classify_failure, injection_check_failure,
             interest_failure and deep_extract_failure (the last four None when
             nothing failed).
@@ -261,16 +267,8 @@ class DaemonOrchestrator:
             f"       📝 Summarized with [cyan]{escape(str(mode))}[/cyan] mode ({escape(f'{word_count:,}')} words)"
         )
 
-        evaluation = self.evaluator.evaluate_content(
-            content=item.content or "",
-            title=item.title,
-            url=item.url,
-            context=self.context,
-        )
-
         llm_analysis = build_llm_analysis(
             summary_result,
-            evaluation,
             item.content,
             (item.analysis or {}).get("fetch_outcome"),
         )
@@ -281,7 +279,7 @@ class DaemonOrchestrator:
         # Kind classification (gh #77), after the light pass. Failure must NEVER
         # raise into the pipeline (INV-002): caught below and returned for the
         # caller to record, while the item still stores with its light summary
-        # and priority, just with no kind key in its analysis. No classifier
+        # just with no kind key in its analysis. No classifier
         # configured means no call at all (SC-4).
         kind_classify_failure: str | None = None
         if self.kind_classifier:
@@ -338,9 +336,11 @@ class DaemonOrchestrator:
         # with `interest` recording the failure and no matched_interests, and is
         # returned for the caller to count (INV-002).
         interest_failure: str | None = None
+        stored_set: dict[str, Any] | None = None
         if self.interest is not None:
+            stored_set = self.storage.latest_interest_set()
             fields, reason = interest_fields(
-                self.storage.latest_interest_set(),
+                stored_set,
                 title=item.title,
                 content=item.content,
                 source_type=source_type,
@@ -356,11 +356,14 @@ class DaemonOrchestrator:
                 )
 
         item_dict = item.to_dict()
-        # File sources always HIGH priority (user explicitly added)
-        priority = (
-            item.priority
-            if source_type == "file" and item.priority
-            else (evaluation.priority.value if evaluation.priority else None)
+        # File sources always HIGH priority (user explicitly added); the ladder sets
+        # every other item's priority from its story's rung.
+        priority = item.priority if source_type == "file" and item.priority else None
+        answers = (merged_analysis.get("interest") or {}).get("answers")
+        level = (
+            interest_level(matched_tiers(answers, question_tiers(stored_set)))
+            if isinstance(answers, dict)
+            else None
         )
         item_dict.update(
             {
@@ -373,14 +376,14 @@ class DaemonOrchestrator:
         # Deep extraction gate. Failure must NEVER raise into the pipeline
         # (INV-002): caught below and returned, logging and continuing with
         # the light summary only. A title-only item never deep-extracts
-        # (SC-3) even when its priority passes the gate below -- there is no
+        # (SC-3) even when its level passes the gate below -- there is no
         # real content underneath the light summary to synthesize further.
         deep_extract_failure: str | None = None
         if (
             self.deep_extractor
             and not merged_analysis.get("title_only")
             and self._should_deep_extract(
-                priority,
+                priority if source_type == "file" else level,
                 self.config.auto_extract,
                 source_type,
                 self.config.deep_extract_exclude,
@@ -439,7 +442,7 @@ class DaemonOrchestrator:
             "is_new": is_new,
             "item_dict": item_dict,
             "priority": priority,
-            "evaluation": evaluation,
+            "interest_level": level,
             "merged_analysis": merged_analysis,
             "kind_classify_failure": kind_classify_failure,
             "injection_check_failure": injection_check_failure,
@@ -662,7 +665,7 @@ class DaemonOrchestrator:
                             stats["items_new"] += 1
                         continue
 
-                    # Steps 3b-3f: summarize, evaluate, build_llm_analysis, merge
+                    # Steps 3b-3f: summarize, build_llm_analysis, merge
                     # with fetcher metrics, kind classification, the
                     # deep-extraction gate, storage and embedding all live in
                     # one method shared with refetch (SC-1).
@@ -687,29 +690,25 @@ class DaemonOrchestrator:
                         )
 
                     is_new = result["is_new"]
-                    evaluation = result["evaluation"]
 
                     if is_new:
                         stats["items_new"] += 1
                     else:
                         stats["items_updated"] += 1
 
-                    # Show priority result
-                    priority_emoji = {
+                    # Show the item's own interest level; its story's rung, and so
+                    # its priority, comes from the ladder at the end of the cycle.
+                    level_emoji = {
                         "high": "🔴",
                         "medium": "🟡",
                         "low": "⚪",
-                        None: "⚫",  # Black dot for unprioritized
+                        None: "⚫",  # Black dot for no interest matched
                     }
                     action = "NEW" if is_new else "UPDATED"
-                    priority_val = (
-                        evaluation.priority.value if evaluation.priority else None
-                    )
-                    priority_display = (
-                        priority_val.upper() if priority_val else "UNPRIORITIZED"
-                    )
+                    level_val = result["priority"] or result["interest_level"]
+                    level_display = level_val.upper() if level_val else "NO MATCH"
                     self.console.print(
-                        f"       {priority_emoji.get(priority_val, '❓')} {action}: {priority_display}"
+                        f"       {level_emoji.get(level_val, '❓')} {action}: {level_display}"
                     )
 
                 except Exception as e:
@@ -765,6 +764,10 @@ class DaemonOrchestrator:
             "stories_started": 0,
             "stories_pending": {},
             "story_group_failure": None,
+            # The ladder pass: the stories it ranked, and why the pass itself failed
+            # (None when it ran).
+            "stories_ranked": 0,
+            "ladder_failure": None,
         }
 
         # Score this cycle against context.md as it is on disk now, and ask its items
@@ -874,9 +877,10 @@ class DaemonOrchestrator:
         if force_refetch:
             self.console.print("🔄 Force refetch was enabled")
 
-        # Every source is fetched: place this cycle's new rows in stories before the
-        # drift check counts them, so it counts each story once.
+        # Every source is fetched: place this cycle's new rows in stories, then rank
+        # every open story, before the drift check counts the ranked stories.
         self._group_stories(stats)
+        self._rank_stories(stats)
         self._record_drift_check()
         self._record_source_health(cycle_start)
 
@@ -898,6 +902,8 @@ class DaemonOrchestrator:
             stories_started=stats["stories_started"],
             stories_pending=stats["stories_pending"],
             story_group_failure=stats["story_group_failure"],
+            stories_ranked=stats["stories_ranked"],
+            ladder_failure=stats["ladder_failure"],
         )
 
         return stats
@@ -929,6 +935,26 @@ class DaemonOrchestrator:
             f"{sum(counts.pending.values())} pending"
         )
 
+    def _rank_stories(self, stats: dict[str, Any]) -> None:
+        """Run the ladder pass over every open story and add its count to this cycle's
+        `stats`.
+
+        Cycle boundary: a failure of the pass is logged with its traceback and recorded
+        as stats["ladder_failure"]; every story keeps the rung it had, and the cycle
+        goes on to its drift check.
+        """
+        try:
+            counts = rank_stories(self.storage, now=self.clock())
+        except Exception as e:
+            logger.exception("Ladder pass failed")
+            stats["ladder_failure"] = str(e)
+            return
+        stats["stories_ranked"] = counts.ranked
+        rungs = ", ".join(f"{n} on rung {r}" for r, n in sorted(counts.rungs.items()))
+        self.console.print(
+            f"🪜 Ladder: {counts.ranked} stories ranked ({rungs or 'none'})"
+        )
+
     def _record_drift_check(self) -> None:
         """Run, store and log this cycle's drift check; say so when it flags.
 
@@ -940,9 +966,9 @@ class DaemonOrchestrator:
             if check.flagged:
                 # A flag carried through a window too thin to judge has no share.
                 measured = (
-                    "too few items to measure"
+                    "too few stories to measure"
                     if check.share is None
-                    else f"{check.share:.0%} of the last 24 hours' items are unprioritized"
+                    else f"{check.share:.0%} of the last 24 hours' new stories were folded away"
                 )
                 usual = "?" if check.baseline is None else f"{check.baseline:.0%}"
                 self.console.print(

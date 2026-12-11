@@ -63,6 +63,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -99,6 +100,7 @@ max_days_lookback = 30
 light_service = "prismis-openai"
 deep_service = "prismis-openai-deep"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -134,6 +136,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -708,6 +711,7 @@ def _store_drift_check(test_db: Path, **overrides: object) -> None:
         "threshold": 0.20,
         "flagged": True,
         "reason": None,
+        "measure": "rung4_share",
     }
     check.update(overrides)
     Storage(test_db).insert_drift_check(check)

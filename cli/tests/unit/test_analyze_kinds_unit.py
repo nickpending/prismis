@@ -25,11 +25,11 @@ Protects:
   with cerebro's vote pattern in the database and learn_from_votes on or off.
 
 Per constitution article tests-prove-logic (daemon/tests/unit/test_no_internal_mocks_unit.py),
-submit_decision (kind_classifier's decisions-endpoint boundary) and
-prismis_daemon.llm_call.complete (the shared LLM-call boundary summarizer and
-evaluator now go through, cluster 11) are the only things stood in for. Storage,
-Config, ContentSummarizer, ContentEvaluator, and KindClassifier all run for real
-against a real temp database and a real sealed config.toml.
+submit_decision (kind_classifier's decisions-endpoint boundary, which the interest
+ask goes through too) and prismis_daemon.llm_call.complete (the shared LLM-call
+boundary the summarizer goes through, cluster 11) are the only things stood in for.
+Storage, Config, ContentSummarizer, the interest ask and KindClassifier all run for
+real against a real temp database and a real sealed config.toml.
 """
 
 from __future__ import annotations
@@ -63,9 +63,9 @@ _PATCH_SUBMIT = (
     "prismis_daemon.kind_classifier.submit_decision"  # claudex-guard: allow-mock
 )
 
-# The shared LLM-call boundary summarizer.py and evaluator.py both go through
-# since cluster 11's call_llm_with_circuit_breaker extraction -- same patch target
-# daemon/tests/unit/test_evaluator_unit.py and test_summarizer_unit.py use.
+# The shared LLM-call boundary summarizer.py goes through since cluster 11's
+# call_llm_with_circuit_breaker extraction -- same patch target
+# daemon/tests/unit/test_summarizer_unit.py uses.
 _PATCH_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
 
 runner = CliRunner()
@@ -584,14 +584,13 @@ def test_kinds_declining_confirmation_skips_classification(local_env: Path) -> N
 # ---------------------------------------------------------------------------
 # SC-10 (dedup work order, job 10, cluster 13): `analyze repair` builds its
 # analysis dict through build_llm_analysis, the same daemon-side helper the
-# fetch pipeline uses, and passes learned preferences into the evaluator the
-# same way orchestrator.run_once does.
+# fetch pipeline uses.
 # ---------------------------------------------------------------------------
 
 
 def _fake_complete_result(payload: dict[str, Any]) -> MagicMock:
     """Stand in for llm_call.complete()'s CompleteResult, JSON-encoding payload
-    into .text the way summarizer.py/evaluator.py's extract_json() expects."""
+    into .text the way summarizer.py's extract_json() expects."""
     fake = MagicMock()  # claudex-guard: allow-mock
     fake.text = json.dumps(payload)
     fake.tokens.input = 10
@@ -612,21 +611,11 @@ _SUMMARY_PAYLOAD: dict[str, Any] = {
     "urls": [],
 }
 
-_EVAL_PAYLOAD: dict[str, Any] = {
-    "priority": "medium",
-    "matched_interests": ["topic"],
-    "reasoning": "matches topic",
-}
-
 
 def _repair_llm_side_effect() -> list[MagicMock]:
-    """One repair pass over a single item calls complete() twice: once from
-    summarizer.summarize_with_analysis, once from evaluator.evaluate_content --
-    in that order (analyze.py's repair() Step 1 then Step 2)."""
-    return [
-        _fake_complete_result(_SUMMARY_PAYLOAD),
-        _fake_complete_result(_EVAL_PAYLOAD),
-    ]
+    """One repair pass over a single item calls complete() once, from
+    summarizer.summarize_with_analysis."""
+    return [_fake_complete_result(_SUMMARY_PAYLOAD)]
 
 
 _LEARNED_MARKERS = ("LEARNED USER PREFERENCES", "User dislikes", "User prefers")
@@ -655,15 +644,11 @@ def _seed_cerebro_votes(storage: Storage, source_id: str) -> None:
 
 
 def _answer_by_prompt(calls: list[dict[str, Any]]):
-    """A complete() stand-in that records each call and answers the evaluator's prompt
-    with an evaluation and every other prompt with a summary."""
+    """A complete() stand-in that records each call and answers it with a summary."""
 
     def _fake(**kwargs: str) -> MagicMock:
         calls.append(kwargs)
-        is_evaluator = "evaluates articles" in kwargs["system_prompt"]
-        return _fake_complete_result(
-            _EVAL_PAYLOAD if is_evaluator else _SUMMARY_PAYLOAD
-        )
+        return _fake_complete_result(_SUMMARY_PAYLOAD)
 
     return _fake
 
@@ -675,12 +660,12 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     local_env: Path, learn_from_votes: bool
 ) -> None:
     """
-    C3: with cerebro's vote pattern in the database, repair's evaluator prompt carries
+    C3: with cerebro's vote pattern in the database, repair's summarize prompt carries
     no learned-preferences block and the stored analysis has no preference_influenced
     key, with learn_from_votes on or off. Entered through the `repair` command; read
     from what reached the provider boundary and the stored row.
     BREAKS: repair fetching learned preferences when the switch is on sends "User
-    dislikes: a high bullet" to the evaluator and stores preference_influenced.
+    dislikes: a high bullet" to the model and stores preference_influenced.
     """
     if learn_from_votes:
         _enable_learn_from_votes()
@@ -699,7 +684,7 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
 
     assert result.exit_code == 0, result.output
-    assert any("evaluates articles" in c["system_prompt"] for c in calls)
+    assert calls, "the light model was reached"
     for call in calls:
         for marker in _LEARNED_MARKERS:
             assert marker not in call["system_prompt"]
@@ -719,8 +704,8 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
 def test_repair_sets_title_only_true_for_unreadable_content(local_env: Path) -> None:
     """
     SC-3: repairing an item whose stored content fails the shared readability
-    check stores title_only: true, even though it is still fully summarised,
-    prioritised and stored.
+    check stores title_only: true, even though it is still fully summarised and
+    stored.
     BREAKS: repair building its analysis dict without threading the item's
     content into build_llm_analysis leaves title_only unset or always False,
     regardless of what was actually stored.
@@ -818,7 +803,6 @@ def test_repair_stores_the_model_verdict_as_the_reason(local_env: Path) -> None:
         _PATCH_COMPLETE,
         side_effect=[
             _fake_complete_result({**_SUMMARY_PAYLOAD, "substantive": False}),
-            _fake_complete_result(_EVAL_PAYLOAD),
         ],
     ):  # claudex-guard: allow-mock
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
@@ -833,28 +817,71 @@ def test_repair_stores_the_model_verdict_as_the_reason(local_env: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# `analyze priority` (gh #96): re-evaluate stored items against the current context
-# without re-summarizing; no vote reaches the evaluator.
+# `analyze priority` (gh #96, story-ladder): re-ask stored items the latest interest
+# question set without re-summarizing; no vote reaches any provider.
 # ---------------------------------------------------------------------------
 
-_HIGH_EVAL: dict[str, Any] = {
-    "priority": "high",
-    "matched_interests": ["fresh topic"],
-    "reasoning": "matches fresh topic",
-}
+_SET_HASH = "rescore-set"
+_HIGH_BULLET = "Fresh topic"
 
 
-def _record_complete(payload: dict[str, Any], calls: list[dict[str, Any]]):
+def _store_interest_set(storage: Storage) -> None:
+    """One stored question set: q1 a High bullet, q2 a Low one."""
+    storage.store_interest_set(
+        _SET_HASH,
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": bullet,
+                "question": f"Is the item's main subject {bullet}?",
+                "true": f"The item is about {bullet}.",
+                "false": "The item's main subject is a different topic.",
+            }
+            for key, tier, bullet in (
+                ("q1", "high", _HIGH_BULLET),
+                ("q2", "low", "Gardening"),
+            )
+        ],
+    )
+
+
+def _record_ask(states: list[dict[str, Any]], fail_title: str | None = None):
+    """A submit_decision stand-in recording each asked state and answering every
+    interest question 0.9 -- or raising for the item titled `fail_title`."""
+
+    def _fake(
+        state: dict,
+        *,
+        service: str,
+        model: str | None = None,
+        questions: dict[str, Any] | None = None,
+    ) -> _FakeDecisionCall:
+        states.append(state)
+        if state["title"] == fail_title:
+            raise RuntimeError("provider exploded")
+        return _FakeDecisionCall(
+            {
+                key: {"type": "noul", "noul": 0.9, "confidence": 0.9}
+                for key in questions or {}
+            }
+        )
+
+    return _fake
+
+
+def _record_complete(calls: list[dict[str, Any]]):
     def _fake(**kwargs: str) -> MagicMock:
         calls.append(kwargs)
-        return _fake_complete_result(payload)
+        return _fake_complete_result(_SUMMARY_PAYLOAD)
 
     return _fake
 
 
 def _rescore_seed(storage: Storage) -> dict[str, str]:
-    """One in-window item with a stale null score, read and favorited; one fetched
-    30 days ago; one in-window but archived."""
+    """One in-window item with stale evaluator keys, read and favorited; one fetched
+    30 days ago; one in-window but archived; and the stored interest set."""
+    _store_interest_set(storage)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
     stale = {
         "reading_summary": "keep me",
@@ -888,46 +915,51 @@ def test_priority_rescores_only_unarchived_items_in_the_window_and_keeps_the_res
     local_env: Path,
 ) -> None:
     """
-    INVARIANT: each unarchived analysed item fetched within --since-days gets its
-               priority column and its evaluation keys replaced; its summary, kind,
-               read and favorited are kept; items outside the window or archived
-               are not evaluated at all
-    BREAKS: writing only the analysis JSON leaves the priority column at the
-            poisoned null; selecting by anything wider spends a call per old or
-            archived item
+    INVARIANT: each unarchived analysed item fetched within --since-days is asked the
+               latest set, its interest answers and matched_interests replaced and its
+               retired evaluator keys dropped; its summary, kind, read and favorited
+               are kept; items outside the window or archived are not asked at all,
+               and no light model is called
+    BREAKS: selecting by anything wider spends an ask per old or archived item
     """
     storage = Storage(local_env)
     ids = _rescore_seed(storage)
     storage.close()
     calls: list[dict[str, Any]] = []
+    states: list[dict[str, Any]] = []
 
-    with patch(
-        _PATCH_COMPLETE, side_effect=_record_complete(_HIGH_EVAL, calls)
-    ):  # claudex-guard: allow-mock
+    with (
+        patch(
+            _PATCH_COMPLETE, side_effect=_record_complete(calls)
+        ),  # claudex-guard: allow-mock
+        patch(
+            _PATCH_SUBMIT, side_effect=_record_ask(states)
+        ),  # claudex-guard: allow-mock
+    ):
         result = runner.invoke(
             analyze_app, ["priority", "--since-days", "15", "--force"]
         )
 
     assert result.exit_code == 0, result.output
-    assert len(calls) == 1, "only the in-window, unarchived item is evaluated"
+    assert calls == []
+    assert [state["title"] for state in states] == ["In Window"]
     reread = Storage(local_env)
     item = reread.get_content_by_id(ids["in_window"])
     old = reread.get_content_by_id(ids["old"])
     archived = reread.get_content_by_id(ids["archived"])
     reread.close()
     assert item is not None and old is not None and archived is not None
-    assert item["priority"] == "high"
-    assert item["analysis"]["matched_interests"] == [], "the evaluator's are not stored"
-    assert item["analysis"]["priority_reasoning"] == "matches fresh topic"
+    assert item["analysis"]["interest"]["set"] == _SET_HASH
+    assert item["analysis"]["matched_interests"] == [_HIGH_BULLET, "Gardening"]
+    assert "priority_reasoning" not in item["analysis"], "the stale key is dropped"
     assert "preference_influenced" not in item["analysis"], "the stale key is dropped"
     assert item["analysis"]["reading_summary"] == "keep me"
     assert item["analysis"]["kind"] == "release"
     assert item["summary"] == "A short summary of the item."
     assert item["read"] and item["favorited"]
     for untouched in (old, archived):
-        assert untouched["priority"] is None
+        assert "interest" not in untouched["analysis"]
         assert untouched["analysis"]["priority_reasoning"] == "user dislikes this topic"
-    assert "none → high: 1" in result.output
 
 
 def test_priority_dry_run_counts_and_prices_without_calling_or_writing(
@@ -935,28 +967,35 @@ def test_priority_dry_run_counts_and_prices_without_calling_or_writing(
 ) -> None:
     """
     INVARIANT: --dry-run prints the selected count and a cost bound and changes nothing
-    BREAKS: a dry run that evaluates spends the money it was meant to price
+    BREAKS: a dry run that asks spends the money it was meant to price
     """
     storage = Storage(local_env)
     ids = _rescore_seed(storage)
     storage.close()
     calls: list[dict[str, Any]] = []
+    states: list[dict[str, Any]] = []
 
-    with patch(
-        _PATCH_COMPLETE, side_effect=_record_complete(_HIGH_EVAL, calls)
-    ):  # claudex-guard: allow-mock
+    with (
+        patch(
+            _PATCH_COMPLETE, side_effect=_record_complete(calls)
+        ),  # claudex-guard: allow-mock
+        patch(
+            _PATCH_SUBMIT, side_effect=_record_ask(states)
+        ),  # claudex-guard: allow-mock
+    ):
         result = runner.invoke(
             analyze_app, ["priority", "--since-days", "15", "--dry-run"]
         )
 
     assert result.exit_code == 0, result.output
     assert calls == []
+    assert states == []
     assert "1 items to re-score" in result.output
     assert "Estimated cost: at most $" in result.output
     reread = Storage(local_env)
     item = reread.get_content_by_id(ids["in_window"])
     reread.close()
-    assert item is not None and item["priority"] is None
+    assert item is not None and "interest" not in item["analysis"]
 
 
 @pytest.mark.parametrize(
@@ -966,9 +1005,10 @@ def test_priority_sends_no_learned_preferences_whatever_the_switch(
     local_env: Path, learn_from_votes: bool
 ) -> None:
     """
-    INVARIANT: the re-score's evaluator prompt carries no learned-preferences block and
-               the stored analysis no preference_influenced key, with cerebro's vote
-               pattern in the database and learn_from_votes on or off
+    INVARIANT: the re-score calls no light model, sends the decisions provider only the
+               item's own title and lead, and stores no preference_influenced key,
+               with cerebro's vote pattern in the database and learn_from_votes on or
+               off
     BREAKS: the command fetching learned preferences when the switch is on re-poisons
             every item it was run to fix (gh #96)
     """
@@ -980,19 +1020,27 @@ def test_priority_sends_no_learned_preferences_whatever_the_switch(
     _seed_cerebro_votes(storage, source_id)
     storage.close()
     calls: list[dict[str, Any]] = []
+    states: list[dict[str, Any]] = []
 
-    with patch(
-        _PATCH_COMPLETE, side_effect=_record_complete(_HIGH_EVAL, calls)
-    ):  # claudex-guard: allow-mock
+    with (
+        patch(
+            _PATCH_COMPLETE, side_effect=_record_complete(calls)
+        ),  # claudex-guard: allow-mock
+        patch(
+            _PATCH_SUBMIT, side_effect=_record_ask(states)
+        ),  # claudex-guard: allow-mock
+    ):
         result = runner.invoke(
             analyze_app, ["priority", "--since-days", "15", "--force"]
         )
 
     assert result.exit_code == 0, result.output
-    assert len(calls) >= 1
-    for call in calls:
+    assert calls == []
+    assert states, "the decisions provider was asked"
+    for state in states:
+        assert set(state) == {"title", "lead"}
         for marker in _LEARNED_MARKERS:
-            assert marker not in call["system_prompt"]
+            assert marker not in json.dumps(state)
     reread = Storage(local_env)
     item = reread.get_content_by_id(ids["in_window"])
     reread.close()
@@ -1000,31 +1048,27 @@ def test_priority_sends_no_learned_preferences_whatever_the_switch(
     assert "preference_influenced" not in item["analysis"]
 
 
-def test_priority_keeps_an_items_old_score_when_its_evaluation_fails(
+def test_priority_keeps_an_items_old_answers_when_its_ask_fails(
     local_env: Path,
 ) -> None:
     """
-    INVARIANT: a failed evaluation leaves that item's priority and analysis as they
-               were, the run continues, the failure is counted, and the exit code
-               is 1 so a caller can tell an incomplete run from a complete one
-    BREAKS: one bad reply aborts the batch, a failed item is written as null, or a
-            run where every call failed (a missing API key) exits 0 -- as the first
-            cerebro run did, 1,812 of 1,812 failed
+    INVARIANT: a failed ask leaves that item's analysis as it was, the run continues,
+               the failure is counted, and the exit code is 1 so a caller can tell an
+               incomplete run from a complete one
+    BREAKS: one bad reply aborts the batch, a failed item is written as matching
+            nothing, or a run where every ask failed (a missing API key) exits 0 --
+            as the first cerebro run did, 1,812 of 1,812 failed
     """
     storage = Storage(local_env)
     ids = _rescore_seed(storage)
     source_id = storage.add_source("https://feeds2.example.com/rss", "rss", "Feed 2")
     second = _seed(storage, source_id, title="Second In Window", analysis={"kind": "x"})
     storage.close()
+    states: list[dict[str, Any]] = []
 
-    def _fail_for_in_window(**kwargs: str) -> MagicMock:
-        if "Title: In Window" in kwargs["prompt"]:
-            raise RuntimeError("provider exploded")
-        return _fake_complete_result(_HIGH_EVAL)
-
-    with patch(
-        _PATCH_COMPLETE, side_effect=_fail_for_in_window
-    ):  # claudex-guard: allow-mock
+    with patch(  # claudex-guard: allow-mock
+        _PATCH_SUBMIT, side_effect=_record_ask(states, fail_title="In Window")
+    ):
         result = runner.invoke(
             analyze_app, ["priority", "--since-days", "15", "--force"]
         )
@@ -1036,7 +1080,8 @@ def test_priority_keeps_an_items_old_score_when_its_evaluation_fails(
     other = reread.get_content_by_id(second)
     reread.close()
     assert failed_item is not None and other is not None
-    assert failed_item["priority"] is None
+    assert "interest" not in failed_item["analysis"]
     assert failed_item["analysis"]["priority_reasoning"] == "user dislikes this topic"
-    assert other["priority"] == "high"
-    assert "Failed: 1 items (scores kept)" in result.output
+    assert other["analysis"]["interest"]["set"] == _SET_HASH
+    out = " ".join(result.output.split())
+    assert "Interest ask failed: 1 items (answers kept)" in out, out

@@ -7,7 +7,7 @@ Invariant protected (bounded-llm-content SC-3):
     with its full content, a summary and analysis `content_bounded`, and no request
     was refused
 
-Real collaborators: the real summarizer, evaluator, orchestrator, Storage and the
+Real collaborators: the real summarizer, orchestrator, Storage and the
 llm-core client. The fake is the provider boundary, a local HTTP server that enforces
 the window in bytes.
 """
@@ -23,7 +23,6 @@ from pathlib import Path
 import pytest
 
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
@@ -130,7 +129,6 @@ def _orchestrator(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
     source = {"id": source_id, "type": "rss", "name": "Feed", "url": "x"}
@@ -165,7 +163,7 @@ def test_an_article_over_the_window_is_stored_with_content_bounded(
     result = orchestrator.analyze_and_store_item(_item(source_id, content), source)
 
     assert stub.refused == []
-    assert len(stub.accepted) >= 2, "summarizer and evaluator each made a request"
+    assert len(stub.accepted) >= 1, "the summarizer made a request"
     assert result is not None
     row = storage.get_content_by_id(result["content_id"])
     assert row is not None

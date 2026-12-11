@@ -674,15 +674,22 @@ func CountUpvotedItems() (int, error) {
 	return countQuery("c.user_feedback = 'up' AND c.archived_at IS NULL", "count upvoted items")
 }
 
-// DriftCheck is one drift_checks row: the daemon's measure of how much of the last 24
-// hours' items came out unprioritized against its usual level. Share and Baseline are nil
-// when the check did not judge. The json tags decode GET /api/drift's data.
+// MeasureRung4Share is the drift measure of the laddered stories the last 24 hours led
+// that the ladder folded away on rung 4. A check of any other measure ("null_priority",
+// stored before the ladder, or none from an older daemon's API) measured unprioritized
+// items.
+const MeasureRung4Share = "rung4_share"
+
+// DriftCheck is one drift_checks row: the daemon's measure, named by Measure, of the last
+// 24 hours against its usual level. Share and Baseline are nil when the check did not
+// judge. The json tags decode GET /api/drift's data.
 type DriftCheck struct {
 	CheckedAt string   `json:"checked_at"`
 	Share     *float64 `json:"share"`
 	Baseline  *float64 `json:"baseline"`
 	Flagged   bool     `json:"flagged"`
 	Reason    *string  `json:"reason"`
+	Measure   string   `json:"measure"`
 }
 
 // LatestDriftCheck returns the highest-id drift_checks row, or (nil, nil) when the table
@@ -698,8 +705,8 @@ func LatestDriftCheck() (*DriftCheck, error) {
 	var share, baseline sql.NullFloat64
 	var reason sql.NullString
 	err = db.QueryRow(
-		"SELECT checked_at, share, baseline, flagged, reason FROM drift_checks ORDER BY id DESC LIMIT 1",
-	).Scan(&check.CheckedAt, &share, &baseline, &check.Flagged, &reason)
+		"SELECT checked_at, share, baseline, flagged, reason, measure FROM drift_checks ORDER BY id DESC LIMIT 1",
+	).Scan(&check.CheckedAt, &share, &baseline, &check.Flagged, &reason, &check.Measure)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

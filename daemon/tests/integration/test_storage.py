@@ -390,15 +390,18 @@ def test_search_drops_a_hit_whose_lead_is_deleted_while_it_reads(
 
 def test_drift_counts_a_story_once(test_db: Path) -> None:
     """
-    C6: within one window, a rung-NULL lead, its member and a pending row, every one
-    with a NULL priority, count 1 item and 1 null-priority item.
-    BREAKS: the drift share counts copies and rows the pass has not placed.
+    C6: within one window, a rung-4 lead, its member, a pending row and a lead the
+    ladder has not ranked count 1 laddered story and 1 folded away (story-ladder C25's
+    measure).
+    BREAKS: the drift share counts copies and rows the passes have not placed or
+    ranked.
     """
     storage = Storage(test_db)
     source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
-    lead = story_row(storage, source_id, "lead", story="lead")
-    story_row(storage, source_id, "member", story=lead)
+    lead = story_row(storage, source_id, "lead", story="lead", rung=4)
+    story_row(storage, source_id, "member", story=lead, rung=4)
     story_row(storage, source_id, "pending", story=None)
+    story_row(storage, source_id, "unranked", story="lead")
 
     counts = storage.drift_window_counts(datetime.now(UTC) + timedelta(minutes=1), 1)
 
@@ -452,7 +455,7 @@ def _analysis(storage: Storage, content_id: str) -> dict:
 
 def test_every_analysis_rewrite_keeps_the_story(test_db: Path) -> None:
     """
-    C23: create_or_update_content, update_analysis and update_priority each rewrite a
+    C23: create_or_update_content and update_analysis each rewrite a
     rung-2 lead's analysis with no story key; after each, story_id, rung and
     analysis.story are unchanged. The same rewrites keep a pending row's
     analysis.story_pending.
@@ -490,9 +493,6 @@ def test_every_analysis_rewrite_keeps_the_story(test_db: Path) -> None:
             "update_analysis": lambda: storage.update_analysis(
                 content_id, {"kind": "tutorial"}
             ),
-            "update_priority": lambda: storage.update_priority(
-                content_id, "low", {"kind": "analysis"}
-            ),
         }
 
     for name, rewrite in rewrites(lead, "lead-ext").items():
@@ -500,7 +500,7 @@ def test_every_analysis_rewrite_keeps_the_story(test_db: Path) -> None:
         assert _story_of(storage, lead) == (lead, 2), name
         assert _analysis(storage, lead)["story"] == story, name
         assert _story_of(storage, member) == (lead, None), name
-    assert _analysis(storage, lead)["kind"] == "analysis", "the rewrites must land"
+    assert _analysis(storage, lead)["kind"] == "tutorial", "the rewrites must land"
 
     for name, rewrite in rewrites(pending, "pending-ext").items():
         rewrite()
@@ -558,9 +558,9 @@ def test_a_row_never_joins_a_story_whose_lead_is_gone(test_db: Path) -> None:
     storage.conn.execute("DELETE FROM content WHERE id = ?", (lead,))
     storage.conn.commit()
 
-    assert storage.join_story(row, lead) is False
+    assert storage.join_story(row, lead) is None
     assert _story_of(storage, row) == (None, None)
-    assert storage.join_story(row, row) is False, "a row never joins itself"
+    assert storage.join_story(row, row) is None, "a row never joins itself"
     assert storage.start_story(row) is True
     assert _story_of(storage, row) == (row, None)
 

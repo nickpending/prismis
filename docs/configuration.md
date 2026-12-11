@@ -33,10 +33,10 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 
 ```toml
 [llm]
-light_service = "openrouter"   # required: summaries, priority and context analysis
-kind_service = "kind"          # required: confirms story copies, tags kinds, checks injection
-# deep_service = "deep"        # optional: second-pass synthesis on HIGH items
-# compile_service = "claude"   # optional: compiles context.md into interest questions
+light_service = "openrouter"   # required: summaries and context analysis
+kind_service = "kind"          # required: confirms story copies, asks interests, tags kinds, checks injection
+compile_service = "claude"     # required: compiles context.md into interest questions
+# deep_service = "deep"        # optional: second-pass synthesis on items matching your interests
 auto_extract = "none"          # "none" | "high" | "all": which items get the deep pass
 deep_extract_exclude = ["reddit"]
 
@@ -97,14 +97,25 @@ model    = "claude-haiku-5-5"
 api_key  = "env:ANTHROPIC_API_KEY"
 ```
 
-With `compile_service` set, the daemon turns each context.md bullet into
-one or more yes/no questions. It compiles them at the start of the first cycle that sees the
+**`compile_service` is required.** The daemon refuses to load a config without it and names
+`llm.compile_service` in the error. The template's `claude` service needs `ANTHROPIC_API_KEY`;
+until a compile succeeds no set is stored, every new item's ask fails, and the item waits unlisted
+with its failure recorded until a later cycle asks it again. The daemon turns each context.md
+bullet into one or more yes/no questions. It compiles them at the start of the first cycle that sees the
 bullets change, and the kind service asks every new item the whole set. `matched_interests` is the
 High, Medium and Low bullets whose questions an item answers yes to (a score of 0.7 or more).
 `prismis-cli context questions` shows the current set, grouped by tier and bullet. A failed
 compile keeps the last set in use and is retried next cycle. An item whose ask failed is stored
-with the failure recorded and no `matched_interests`. Startup checks the compile service and
-reports it unreachable without stopping the daemon. An anthropic service's cost comes from
+with the failure recorded and no `matched_interests`, and is asked again before it is placed in a
+story. Startup checks the compile service and reports it unreachable without stopping the daemon.
+
+Each cycle ends by ranking every open story on a ladder of four rungs, written to every member as
+its priority: rung 1 HIGH, rung 2 MEDIUM, rung 3 LOW, and rung 4 folded away and listed nowhere.
+Eight or more independent sources put a story on rung 1. A High match is rung 1 with three or more
+sources or a strong source, else rung 2; a Medium match is rung 2; a Not Interested match folds
+the story away; a Low match is rung 3; a strong source alone holds rung 3. A story every one of
+whose sources is demoted is folded away. `prismis-cli analyze priority` re-asks recent items and
+re-ranks their stories. An anthropic service's cost comes from
 prismis's own price table, by model (claude-haiku-5-5 and claude-sonnet-5-5). Any other model
 records no cost.
 

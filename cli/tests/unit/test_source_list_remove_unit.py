@@ -82,7 +82,7 @@ def test_find_source_by_id_does_not_match_on_substring() -> None:
 def test_format_source_row_truncates_a_long_name() -> None:
     """Names over 25 chars are cut to 22 plus an ellipsis, so the column stays aligned."""
     source = {"id": "1", "type": "rss", "name": "x" * 40, "active": True}
-    _, _, name, _, _, _, _, _ = format_source_row(source)
+    _, _, name, *_ = format_source_row(source)
     assert name == "x" * 22 + "..."
     assert len(name) == 25
 
@@ -312,5 +312,5 @@ def test_source_list_has_a_health_column(
     cells = {}
     for name, source_id in ids.items():
         (row,) = [line for line in table.splitlines() if source_id in line]
-        cells[name] = row.split("│")[-2].strip()
+        cells[name] = row.split("│")[-4].strip()
     assert cells == {"alive": "healthy", "hollow": "empty", "hushed": "empty (kept)"}

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Compare candidate config.toml services against the stored baseline analysis.
 
-Runs prismis's real summarize + evaluate call path over a stratified sample of
-already-analyzed content and reports structured-output compliance, priority
-agreement, cost, and latency per service.
+Runs prismis's real summarize call path over a sample of already-analyzed content,
+stratified by stored priority, and reports structured-output compliance, cost, and
+latency per service. Priority comes from the interest questions and the story ladder,
+not from any one service's call, so there is no per-service priority to compare.
 
 Opens the prismis database read-only and never writes analysis back.
 
@@ -19,7 +20,7 @@ import random
 import sqlite3
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -66,12 +67,10 @@ def sample_items(db_path: Path, per_stratum: int, seed: int) -> list[dict]:
     return picked
 
 
-def run_service(service: str, items: list[dict], context: str) -> list[dict]:
-    from prismis_daemon.evaluator import ContentEvaluator
+def run_service(service: str, items: list[dict]) -> list[dict]:
     from prismis_daemon.summarizer import ContentSummarizer
 
     summarizer = ContentSummarizer(service)
-    evaluator = ContentEvaluator(service)
     results = []
 
     for idx, item in enumerate(items, 1):
@@ -104,30 +103,10 @@ def run_service(service: str, items: list[dict], context: str) -> list[dict]:
             row["summarize_error"] = f"{type(exc).__name__}: {exc}"
         row["summarize_ms"] = int((time.monotonic() - t0) * 1000)
 
-        t1 = time.monotonic()
-        try:
-            evaluation = evaluator.evaluate_content(
-                content=item["content"],
-                title=item["title"] or "",
-                url=item["url"] or "",
-                context=context,
-            )
-            row["evaluate_ok"] = True
-            row["priority"] = (
-                evaluation.priority.value if evaluation.priority else None
-            )
-            row["matched_interests"] = evaluation.matched_interests
-            row["reasoning"] = evaluation.reasoning
-        except Exception as exc:
-            row["evaluate_ok"] = False
-            row["evaluate_error"] = f"{type(exc).__name__}: {exc}"
-        row["evaluate_ms"] = int((time.monotonic() - t1) * 1000)
-
-        flag = "ok" if row["summarize_ok"] and row["evaluate_ok"] else "FAIL"
+        flag = "ok" if row["summarize_ok"] else "FAIL"
         print(
             f"  [{idx}/{len(items)}] {flag:4s} "
-            f"{str(row.get('baseline_priority') or '(none)'):6s} -> "
-            f"{str(row.get('priority') or '(none)'):6s}  "
+            f"{str(row.get('baseline_priority') or '(none)'):6s}  "
             f"{(item['title'] or '')[:58]}"
         )
         results.append(row)
@@ -197,45 +176,11 @@ def read_call_log(log_dir: Path, model_filter: set[str] | None = None) -> dict:
 def scoreboard(all_results: dict[str, list[dict]], usage: dict) -> str:
     lines = []
     lines.append("\n=== STRUCTURED-OUTPUT COMPLIANCE ===")
-    lines.append(f"{'service':24s} {'summarize':>10s} {'evaluate':>10s} {'both':>8s}")
+    lines.append(f"{'service':24s} {'summarize':>10s} {'ok':>8s}")
     for service, rows in all_results.items():
         n = len(rows)
         s_ok = sum(1 for r in rows if r.get("summarize_ok"))
-        e_ok = sum(1 for r in rows if r.get("evaluate_ok"))
-        both = sum(1 for r in rows if r.get("summarize_ok") and r.get("evaluate_ok"))
-        lines.append(
-            f"{service:24s} {s_ok}/{n:<7d} {e_ok}/{n:<7d} {100 * both / n:6.1f}%"
-        )
-
-    lines.append("\n=== PRIORITY AGREEMENT vs BASELINE ===")
-    for service, rows in all_results.items():
-        scored = [r for r in rows if r.get("evaluate_ok")]
-        if not scored:
-            lines.append(f"\n{service}: no successful evaluations")
-            continue
-        agree = sum(1 for r in scored if r["priority"] == r["baseline_priority"])
-        matrix: Counter = Counter(
-            (r["baseline_priority"] or "(none)", r["priority"] or "(none)")
-            for r in scored
-        )
-        base_high = sum(1 for r in scored if r["baseline_priority"] == "high")
-        cand_high = sum(1 for r in scored if r["priority"] == "high")
-        lines.append(
-            f"\n{service}: {agree}/{len(scored)} agree ({100 * agree / len(scored):.1f}%)"
-        )
-        lines.append(
-            f"  HIGH volume: baseline {base_high} -> candidate {cand_high}"
-            + (
-                f"  ({cand_high / base_high:.1f}x HIGH load)"
-                if base_high
-                else ""
-            )
-        )
-        labels = ["high", "medium", "low", "(none)"]
-        lines.append("  baseline\\candidate " + "".join(f"{c:>9s}" for c in labels))
-        for base in labels:
-            row = "".join(f"{matrix.get((base, cand), 0):9d}" for cand in labels)
-            lines.append(f"  {base:>18s} {row}")
+        lines.append(f"{service:24s} {s_ok}/{n:<7d} {100 * s_ok / n:6.1f}%")
 
     lines.append("\n=== COST & LATENCY (from this run's call log) ===")
     lines.append(
@@ -251,11 +196,9 @@ def scoreboard(all_results: dict[str, list[dict]], usage: dict) -> str:
     lines.append("")
     for service, rows in all_results.items():
         s_lat = sorted(r["summarize_ms"] for r in rows if r.get("summarize_ok"))
-        e_lat = sorted(r["evaluate_ms"] for r in rows if r.get("evaluate_ok"))
-        if s_lat and e_lat:
+        if s_lat:
             lines.append(
-                f"{service:24s} summarize p50 {s_lat[len(s_lat) // 2] / 1000:5.1f}s  "
-                f"evaluate p50 {e_lat[len(e_lat) // 2] / 1000:5.1f}s"
+                f"{service:24s} summarize p50 {s_lat[len(s_lat) // 2] / 1000:5.1f}s"
             )
     return "\n".join(lines)
 
@@ -287,11 +230,6 @@ def side_by_side(all_results: dict[str, list[dict]]) -> str:
                 )
             else:
                 out.append(f"- **summary:** {row.get('summary')}\n")
-            if not row.get("evaluate_ok"):
-                out.append(f"- evaluate FAILED: {row.get('evaluate_error')}\n")
-            else:
-                out.append(f"- **priority:** {row.get('priority') or '(none)'}\n")
-                out.append(f"- **reasoning:** {row.get('reasoning')}\n")
     return "".join(out)
 
 
@@ -332,10 +270,6 @@ def main() -> int:
         base_dir=out_dir / "events"
     )
 
-    from prismis_daemon.config import Config
-
-    config = Config.from_file()
-
     print(f"sampling {args.limit} items per stratum from {args.db}")
     items = sample_items(args.db, args.limit, args.seed)
     print(f"sampled {len(items)} items across {len(STRATA)} strata")
@@ -351,7 +285,7 @@ def main() -> int:
     all_results: dict[str, list[dict]] = {}
     for service in services:
         print(f"\n--- {service} ---")
-        all_results[service] = run_service(service, items, config.context)
+        all_results[service] = run_service(service, items)
 
     usage = read_call_log(out_dir / "events")
 

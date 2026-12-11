@@ -1,16 +1,13 @@
 """Shared analysis-dict assembly for the daemon pipeline and `analyze repair`.
 
-dedup-triage.md's cluster 13: cli/analyze.py's `repair` command and
-orchestrator.py's `fetch_source_content` each hand-built the same seven
-summary_result fields plus two evaluation fields into an analysis dict, and
-had drifted apart. This module is the one home for that dict; the
-merge-with-existing-analysis step (which differs in width between the two
-callers) stays with each caller, not here.
+cli/analyze.py's `repair` command and the orchestrator's analyze_and_store_item
+store the same summary_result fields as an analysis dict. This module is the one
+home for that dict; the merge-with-existing-analysis step (which differs in width
+between the two callers) stays with each caller, not here.
 """
 
 from typing import Any
 
-from .evaluator import ContentEvaluation
 from .readability import (
     CONTENT_BASIS_DISCUSSION,
     is_discussion_basis,
@@ -52,29 +49,16 @@ def title_only_reason(
     return None
 
 
-def evaluation_fields(evaluation: ContentEvaluation) -> dict[str, Any]:
-    """The analysis keys an evaluation owns -- the one producer, shared by the
-    full pass (build_llm_analysis) and `analyze priority`, which re-evaluates
-    without re-summarizing. matched_interests is not one of them: its one producer
-    is the interest step (interest.interest_fields), so the evaluator's own list
-    decides its priority and is not stored."""
-    return {
-        "priority_reasoning": evaluation.reasoning,
-    }
-
-
 def build_llm_analysis(
     summary_result: ContentSummary,
-    evaluation: ContentEvaluation,
     content: str | None,
     fetch_outcome: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Assemble the analysis dict written after a summarize+evaluate pass.
+    """Assemble the analysis dict written after a summarize pass.
 
     Args:
         summary_result: Output of ContentSummarizer.summarize_with_analysis
-        evaluation: Output of ContentEvaluator.evaluate_content
-        content: The raw content the item was summarized/evaluated from --
+        content: The raw content the item was summarized from --
             used only to set `title_only` and `title_only_reason` (SC-3);
             neither caller computes those itself.
         fetch_outcome: The fetcher's `{"outcome", "detail"}` record for the
@@ -96,7 +80,6 @@ def build_llm_analysis(
         "quotes": summary_result.quotes,
         "tools": summary_result.tools,
         "urls": summary_result.urls,
-        **evaluation_fields(evaluation),
         "metadata": summary_result.metadata,
         "title_only": reason is not None,
         "title_only_reason": reason,

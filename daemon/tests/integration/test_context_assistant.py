@@ -462,7 +462,7 @@ def test_FAILURE_malformed_context_md_graceful(
 
 # --- cluster 11 (dedup-triage.md): context_analyzer.py made no circuit-breaker check
 # at all before this consolidation -- the shared call_llm_with_circuit_breaker helper
-# (prismis_daemon/llm_call.py) now gates it exactly like evaluator.py and
+# (prismis_daemon/llm_call.py) now gates it exactly like the retired evaluator and
 # summarizer.py did already. These tests prove the decision landed, not just that the
 # helper itself has the logic. ---
 

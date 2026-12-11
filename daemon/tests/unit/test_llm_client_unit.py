@@ -42,7 +42,6 @@ from prismis_daemon.circuit_breaker import (
 )
 from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.deep_extractor import ContentDeepExtractor
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 from prismis_daemon.llm_client import CompleteResult
 from prismis_daemon.summarizer import ContentSummarizer
@@ -457,8 +456,8 @@ def test_complete_works_inside_running_event_loop_and_plain_thread() -> None:
 
 # ---------------------------------------------------------------------------
 # F-1-4: response_format actually reaches the outgoing request when json=True, and is
-# absent when it's not -- the SDK-level mechanism behind all four of SC-6's call
-# sites: the summarizer, evaluator, context_analyzer and deep_extractor modules. Same
+# absent when it's not -- the SDK-level mechanism behind SC-6's call
+# sites: the summarizer, context_analyzer and deep_extractor modules. Same
 # wire-level technique as the extra_body tests above: patch httpx2.Client.send and
 # assert on the real serialized request body. Every _content_handler-backed test below
 # reads and discards the request body without inspecting it, so on its own the SC-6
@@ -573,36 +572,6 @@ def test_json_extraction_summarizer_no_json_logs_and_returns_none(
 
     assert summary is None
     assert "Sorry, I can't help with that" in caplog.text
-
-
-def test_json_extraction_evaluator_parses_fenced_reply() -> None:
-    payload: dict[str, object] = {
-        "priority": None,
-        "matched_interests": [],
-        "reasoning": "stub",
-    }
-    fenced = "```json\n" + json.dumps(payload) + "\n```"
-    with _running(_content_handler(fenced)) as base_url:
-        _write_service("json-evaluator-ok", base_url)
-        evaluation = ContentEvaluator("json-evaluator-ok").evaluate_content(
-            content="Article body.", title="T", url="", context="ctx"
-        )
-
-    assert evaluation.priority is None  # null priority round-trips through the fence
-    assert evaluation.matched_interests == []
-
-
-def test_json_extraction_evaluator_no_json_logs_and_raises(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    with _running(_content_handler("This is not JSON, sorry.")) as base_url:
-        _write_service("json-evaluator-fail", base_url)
-        with caplog.at_level(logging.ERROR), pytest.raises(ValueError):
-            ContentEvaluator("json-evaluator-fail").evaluate_content(
-                content="Article body.", title="T", url="", context="ctx"
-            )
-
-    assert "This is not JSON, sorry" in caplog.text
 
 
 def test_json_extraction_context_analyzer_parses_fenced_reply() -> None:
@@ -731,7 +700,7 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
     returns cost None.
     """
     write_anthropic_service(
-        isolated_xdg_env.parent, "claude", messages_server.url, "claude-haiku-5-5"
+        isolated_xdg_env.parent, "local-claude", messages_server.url, "claude-haiku-5-5"
     )
     messages_server.answer = lambda body: messages_reply(
         '{"ok": true}', model=body["model"], input_tokens=2_000, output_tokens=3_000
@@ -739,7 +708,7 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
 
     with llm_client.metered_spend() as spend:
         result = llm_client.complete(
-            prompt="Compile these", service="claude", effort="medium"
+            prompt="Compile these", service="local-claude", effort="medium"
         )
 
     assert len(messages_server.requests) == 1
@@ -765,7 +734,7 @@ def test_an_anthropic_call_is_priced_by_the_model_it_requested_not_the_id_echoed
     cost None and the meter misses it.
     """
     write_anthropic_service(
-        isolated_xdg_env.parent, "claude", messages_server.url, "claude-haiku-5-5"
+        isolated_xdg_env.parent, "local-claude", messages_server.url, "claude-haiku-5-5"
     )
     messages_server.answer = lambda body: messages_reply(
         "ok",
@@ -775,7 +744,7 @@ def test_an_anthropic_call_is_priced_by_the_model_it_requested_not_the_id_echoed
     )
 
     with llm_client.metered_spend() as spend:
-        result = llm_client.complete(prompt="Compile these", service="claude")
+        result = llm_client.complete(prompt="Compile these", service="local-claude")
 
     assert result.model == "claude-haiku-5-5-20261201"
     assert result.cost == pytest.approx(0.0017)

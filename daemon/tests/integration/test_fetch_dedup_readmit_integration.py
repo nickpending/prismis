@@ -21,7 +21,6 @@ import pytest
 
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -152,8 +151,8 @@ def _low_priority_payload() -> bytes:
 
 
 class _LLMStub:
-    """Counts completion calls -- summarize_with_analysis + evaluate_content is
-    exactly two calls per item analysed, so this count is a direct, non-timing
+    """Counts completion calls -- summarize_with_analysis is exactly one call per
+    item analysed, so this count is a direct, non-timing
     proof of whether an item's LLM pass ran at all."""
 
     def __init__(self) -> None:
@@ -222,7 +221,6 @@ def _build_orchestrator(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 
@@ -322,8 +320,8 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
         "SC-4: force_refetch must re-extract an already-readable item's "
         "article, not skip it"
     )
-    assert llm_stub.call_count == calls_after_cycle1 + 6, (
-        "force_refetch must re-analyse all 3 items (summarize + evaluate "
+    assert llm_stub.call_count == calls_after_cycle1 + 3, (
+        "force_refetch must re-analyse all 3 items (one summarize "
         "each), including the one already stored readably"
     )
 
@@ -364,7 +362,7 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
 
     cycle1 = orchestrator.fetch_source_content(source_dict)
     assert cycle1["items_new"] == 3, cycle1
-    assert llm_stub.call_count == 6, "3 items x (summarize + evaluate)"
+    assert llm_stub.call_count == 3, "3 items x one summarize"
 
     flips_row_before = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("item-flips",)
@@ -375,9 +373,9 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
 
     cycle2 = orchestrator.fetch_source_content(source_dict)
     assert cycle2["items_new"] == 0, cycle2
-    assert llm_stub.call_count == 8, (
+    assert llm_stub.call_count == 4, (
         "only item-flips (now readable) should have been re-analysed: "
-        "+1 summarize +1 evaluate, and nothing for the other two items"
+        "+1 summarize, and nothing for the other two items"
     )
 
     flips_row_after = storage.conn.execute(
@@ -447,10 +445,10 @@ def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     assert readmit_server.hits.get("/article-unreadable") == 2
 
     # item-flips becomes readable on this same cycle (its own second hit) and
-    # is legitimately re-analysed (+2 calls); item-unreadable and item-readable
-    # must contribute none, so the total rises by exactly 2 -- proving
+    # is legitimately re-analysed (+1 call); item-unreadable and item-readable
+    # must contribute none, so the total rises by exactly 1 -- proving
     # item-unreadable's LLM pass did not run a second time.
-    assert llm_stub.call_count == calls_after_cycle1 + 2, (
+    assert llm_stub.call_count == calls_after_cycle1 + 1, (
         "SC-4: a still-unreadable item must not be re-analysed on the retry cycle"
     )
     stored_after = storage.get_content_by_id(row_after["id"])
@@ -584,14 +582,14 @@ def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
     source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
 
     orchestrator.fetch_source_content(source_a)
-    assert llm_stub.call_count == 2, "A analyses item-shared once"
+    assert llm_stub.call_count == 1, "A analyses item-shared once"
     row_before = _stored_row(storage, "item-shared")
     assert row_before["source_id"] == source_a["id"]
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == 4, (
-        "B's cycle must analyse only its own item-b-own (+2), nothing for "
+    assert llm_stub.call_count == 2, (
+        "B's cycle must analyse only its own item-b-own (+1), nothing for "
         "item-shared, which A owns"
     )
     assert shared_server.hits.get("/b/shared") is None, (
@@ -629,8 +627,8 @@ def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_
 
     orchestrator.fetch_source_content(source_b, force_refetch=True)
 
-    assert llm_stub.call_count == calls_before_force + 2, (
-        "a forced fetch of B must re-analyse item-b-own (+2) and make no "
+    assert llm_stub.call_count == calls_before_force + 1, (
+        "a forced fetch of B must re-analyse item-b-own (+1) and make no "
         "call for item-shared, which A owns"
     )
     assert shared_server.hits.get("/b/own") == 2, (
@@ -669,7 +667,7 @@ def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readab
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == calls_after_a + 2, (
+    assert llm_stub.call_count == calls_after_a + 1, (
         "B's cycle must analyse only item-b-own, nothing for A's title-only item-shared"
     )
     row_after = _stored_row(storage, "item-shared")
@@ -707,7 +705,7 @@ def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == calls_before_b + 2, (
+    assert llm_stub.call_count == calls_before_b + 1, (
         "B's cycle must analyse only item-b-own, nothing for the orphaned "
         "favorite item-shared"
     )
@@ -740,12 +738,12 @@ def test_shared_item_never_seen_item_is_analysed_once_and_stored_under_its_sourc
     stats = orchestrator.fetch_source_content(source_a)
 
     assert stats["items_new"] == 1, stats
-    assert llm_stub.call_count == calls_after_b + 2, "item-new analysed once"
+    assert llm_stub.call_count == calls_after_b + 1, "item-new analysed once"
     assert _stored_row(storage, "item-new")["source_id"] == source_a["id"]
 
     orchestrator.fetch_source_content(source_a)
 
-    assert llm_stub.call_count == calls_after_b + 2, (
+    assert llm_stub.call_count == calls_after_b + 1, (
         "A's own readable item-new must not be analysed again"
     )
     assert shared_server.hits.get("/a/new") == 1

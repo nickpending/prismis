@@ -8,7 +8,10 @@ CLI is how the same source came to be stored under two URLs depending on which c
 added it (#65).
 
 The flag tests drive the real `source` commands against a real daemon (`live_daemon`,
-conftest.py). Their sources are file sources, whose validation is format-only.
+conftest.py). Their sources are file sources, whose validation is format-only. So do
+the standing tests (story-ladder C23): `source demote`, `source strong` and `source
+unmark` through the real standing route, and `source list` showing each source's
+standing and its record.
 """
 
 import json
@@ -20,7 +23,8 @@ from typer.testing import CliRunner
 from cli.source import app as source_app
 from cli.source import detect_source_type
 
-from conftest import LiveDaemon
+from conftest import LiveDaemon, seed_content
+from prismis_daemon.storage import Storage
 
 
 @pytest.mark.parametrize(
@@ -77,7 +81,7 @@ def _listed(source_id: str) -> dict[str, Any]:
 def _ua_cell(source_id: str) -> str:
     """The UA cell of `source_id`'s row in the `source list` table."""
     (row,) = [line for line in _invoke("list").splitlines() if source_id in line]
-    return row.split("│")[-3].strip()
+    return row.split("│")[-5].strip()
 
 
 def test_the_naughty_flag_through_add_list_and_update(live_daemon: LiveDaemon) -> None:
@@ -140,3 +144,56 @@ def test_source_update_with_nothing_to_change_is_refused(
 
     assert result.exit_code == 1
     assert "Nothing to update" in result.output
+
+
+def _cells(source_id: str) -> list[str]:
+    """The cells of `source_id`'s row in the `source list` table."""
+    (row,) = [line for line in _invoke("list").splitlines() if source_id in line]
+    return [cell.strip() for cell in row.split("│")[1:-1]]
+
+
+def _seed_led(
+    storage: Storage, source_id: str, rung: int, feedback: str | None = None
+) -> None:
+    """One story `source_id` leads, laddered onto `rung`, carrying `feedback`."""
+    content_id = seed_content(storage, source_id, title=f"Story {rung} {feedback}")
+    storage.conn.execute(
+        "UPDATE content SET rung = ?, user_feedback = ? WHERE id = ?",
+        (rung, feedback, content_id),
+    )
+    storage.conn.commit()
+
+
+def test_demote_strong_and_unmark_set_the_standing_list_shows_with_the_record(
+    live_daemon: LiveDaemon,
+) -> None:
+    """
+    story-ladder C23: `source demote`, `source strong` and `source unmark` run for one
+    source set its standing to 'demoted', 'strong' and null through the daemon; with
+    the source strong and leading three rung-1/2 stories carrying two upvotes,
+    `source list` shows its standing and a record of 3 led, 2 up and 0 down.
+    BREAKS: the operator can flag a source for the ladder only by hand in the
+    database, and cannot see from the CLI what a source's stories earned.
+    """
+    added = _json(_invoke("add", "--json", "https://example.com/CHANGELOG.md"))
+    assert isinstance(added, dict), added
+    source_id = added["id"]
+    storage = Storage(live_daemon.db_path)
+    try:
+        _seed_led(storage, source_id, 1, "up")
+        _seed_led(storage, source_id, 2, "up")
+        _seed_led(storage, source_id, 2)
+        _seed_led(storage, source_id, 3, "down")
+    finally:
+        storage.close()
+
+    _invoke("demote", source_id)
+    assert _listed(source_id)["standing"] == "demoted"
+    _invoke("unmark", source_id)
+    assert _listed(source_id)["standing"] is None
+    _invoke("strong", source_id)
+
+    listed = _listed(source_id)
+    assert listed["standing"] == "strong"
+    assert listed["record"] == {"led": 3, "up": 2, "down": 0}
+    assert _cells(source_id)[-2:] == ["strong", "3 led, 2↑ 0↓"]

@@ -1,7 +1,7 @@
 """Unit tests for the title_only flag and its deep-extraction gate (SC-3).
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
-database, the real ContentSummarizer/ContentEvaluator/ContentDeepExtractor driven
+database, the real ContentSummarizer/ContentDeepExtractor driven
 through llm-core's real `complete()` against a local HTTP stub (the one collaborator
 the constitution permits faking), and a hand-written stand-in RSS fetcher passed
 through DaemonOrchestrator's own constructor seam -- not a patch of internal state.
@@ -23,7 +23,7 @@ import pytest
 from prismis_daemon.analysis import build_llm_analysis, title_only_reason
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluation, ContentEvaluator
+from prismis_daemon.interest import InterestServices
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.readability import (
@@ -35,7 +35,13 @@ from prismis_daemon.readability import (
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer, ContentSummary
 
-from conftest import configure_local_services
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionsServer,
+    configure_decisions_service,
+    configure_local_services,
+    interest_answers,
+)
 
 _READABLE_CONTENT = (
     "Researchers at the university published a new study this week examining "
@@ -227,7 +233,6 @@ def test_title_only_true_for_unreadable_false_for_readable(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 
@@ -262,22 +267,40 @@ def test_title_only_true_for_unreadable_false_for_readable(
 
 
 def test_title_only_item_never_deep_extracts_even_when_priority_passes_gate(
-    test_db: Path, isolated_xdg_env: Path, high_priority_llm_stub: str
+    test_db: Path,
+    isolated_xdg_env: Path,
+    high_priority_llm_stub: str,
+    decisions_server: DecisionsServer,
 ) -> None:
     """
     SC-3: the orchestrator does not deep-extract a title-only item even when its
-    priority passes the deep-extraction gate. A readable HIGH-priority item (same
-    stub, same auto_extract="high" config) does deep-extract, proving the gate
-    isn't simply disabled outright.
+    interest level passes the deep-extraction gate. A readable item answering the
+    High question (same stub, same auto_extract="high" config) does deep-extract,
+    proving the gate isn't simply disabled outright.
     """
     from prismis_daemon.deep_extractor import ContentDeepExtractor
     from prismis_daemon.orchestrator import DaemonOrchestrator
 
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
     config = _real_config(high_priority_llm_stub)
     assert config.llm_deep_service is not None
     assert config.auto_extract == "high"
+    decisions_server.answer = interest_answers({"q_high": 0.9})
 
     storage = Storage(test_db)
+    storage.store_interest_set(
+        "set-hash",
+        [
+            {
+                "key": "q_high",
+                "tier": "high",
+                "bullet": "High topic",
+                "question": "Is it the high topic?",
+                "true": "yes",
+                "false": "no",
+            }
+        ],
+    )
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
 
     title_only_item = ContentItem(
@@ -306,9 +329,11 @@ def test_title_only_item_never_deep_extracts_even_when_priority_passes_gate(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         deep_extractor=ContentDeepExtractor(config.llm_deep_service),
+        interest=InterestServices(
+            compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
+        ),
     )
 
     source_dict = {
@@ -339,7 +364,7 @@ def test_title_only_item_never_deep_extracts_even_when_priority_passes_gate(
     )
     assert readable_stored["analysis"]["title_only"] is False
     assert "deep_extraction" in readable_stored["analysis"], (
-        "the gate must still deep-extract a readable HIGH-priority item"
+        "the gate must still deep-extract a readable item matching a High interest"
     )
 
 
@@ -348,7 +373,7 @@ def test_title_only_item_never_deep_extracts_even_when_priority_passes_gate(
 #
 # `analysis.title_only_reason` is the one producer of the reason; these drive it
 # directly over its input space, through `build_llm_analysis`, and through the real
-# orchestrator pipeline (real Storage, real summarizer and evaluator, an LLM stub at
+# orchestrator pipeline (real Storage, real summarizer, an LLM stub at
 # the HTTP boundary).
 # ---------------------------------------------------------------------------
 
@@ -454,11 +479,7 @@ def test_build_llm_analysis_stores_title_only_exactly_when_a_reason_is_set(
     stored reason is what the one helper returns.
     BREAKS: Computing the flag separately from the reason lets the two disagree.
     """
-    evaluation = ContentEvaluation(priority=None, matched_interests=[])
-
-    analysis = build_llm_analysis(
-        _summary(substantive), evaluation, content, fetch_outcome
-    )
+    analysis = build_llm_analysis(_summary(substantive), content, fetch_outcome)
 
     reason = title_only_reason(content, fetch_outcome, substantive)
     assert analysis["title_only_reason"] == reason
@@ -489,7 +510,6 @@ _DISCUSSION_ITEMS = [
     ),
 ]
 _EMPTY_DISCUSSION = f"{_LINK_ONLY}\n\n{DISCUSSION_HEADER}"
-_NO_EVALUATION = ContentEvaluation(priority=None, matched_interests=[])
 
 
 @pytest.mark.parametrize("content", _DISCUSSION_ITEMS)
@@ -502,7 +522,7 @@ def test_a_link_over_a_discussion_with_prose_is_readable_with_discussion_basis(
     """
     assert title_only_reason(content, _FAILED_429, None) is None
 
-    analysis = build_llm_analysis(_summary(True), _NO_EVALUATION, content, _FAILED_429)
+    analysis = build_llm_analysis(_summary(True), content, _FAILED_429)
 
     assert analysis["content_basis"] == "discussion"
     assert analysis["title_only"] is False
@@ -519,7 +539,7 @@ def test_a_link_over_an_empty_discussion_is_title_only_with_no_basis() -> None:
         == "content:link_without_article"
     )
 
-    analysis = build_llm_analysis(_summary(None), _NO_EVALUATION, _EMPTY_DISCUSSION)
+    analysis = build_llm_analysis(_summary(None), _EMPTY_DISCUSSION)
 
     assert "content_basis" not in analysis
     assert analysis["title_only"] is True
@@ -535,7 +555,7 @@ def test_content_with_an_article_records_no_basis_even_beside_a_discussion() -> 
         [{"author": "pg", "body": _THREAD_BODY}]
     )
 
-    analysis = build_llm_analysis(_summary(True), _NO_EVALUATION, content)
+    analysis = build_llm_analysis(_summary(True), content)
 
     assert "content_basis" not in analysis
 
@@ -543,7 +563,7 @@ def test_content_with_an_article_records_no_basis_even_beside_a_discussion() -> 
 def test_a_discussion_the_model_calls_not_substantive_keeps_its_basis() -> None:
     content = _LINK_ONLY + format_discussion([{"author": "pg", "body": _THREAD_BODY}])
 
-    analysis = build_llm_analysis(_summary(False), _NO_EVALUATION, content)
+    analysis = build_llm_analysis(_summary(False), content)
 
     assert analysis["title_only_reason"] == "model:not_substantive"
     assert analysis["content_basis"] == "discussion"
@@ -670,7 +690,6 @@ def _orchestrator(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 

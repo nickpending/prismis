@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS sources (
     health TEXT CHECK(health IN ('healthy', 'broken', 'empty', 'dormant')),  -- NULL until first classified
     kept_health TEXT,  -- the health the operator kept; any change of health clears it
     kept_at TEXT,
-    attention INTEGER NOT NULL DEFAULT 0  -- written only by update_sources_attention
+    attention INTEGER NOT NULL DEFAULT 0,  -- written only by update_sources_attention
+    standing TEXT CHECK(standing IN ('demoted', 'strong'))  -- the operator's flag for the ladder; NULL: unmarked
 );
 
 -- Many-to-many relationship between sources and categories
@@ -118,18 +119,22 @@ CREATE TABLE IF NOT EXISTS story_vectors (
 
 -- Drift checks: one row per daemon cycle, never updated. share/baseline/deviation
 -- are NULL when the check did not judge; reason then says which minimum was not met.
+-- measure names what window_items and window_null count: 'null_priority' (listed items,
+-- and those with a null priority) or 'rung4_share' (new laddered stories, and those on
+-- rung 4).
 CREATE TABLE IF NOT EXISTS drift_checks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     checked_at TEXT NOT NULL,  -- ISO 8601 with +00:00
-    window_items INTEGER NOT NULL,  -- items created in the trailing 24 hours
-    window_null INTEGER NOT NULL,  -- of those, items with a null priority
+    window_items INTEGER NOT NULL,  -- what the measure counts, created in the trailing 24 hours
+    window_null INTEGER NOT NULL,  -- of those, the measured part
     share REAL,
     baseline REAL,
     baseline_windows INTEGER NOT NULL,  -- qualifying daily windows behind the baseline
     deviation REAL,
     threshold REAL NOT NULL,
     flagged INTEGER NOT NULL CHECK(flagged IN (0, 1)),
-    reason TEXT
+    reason TEXT,
+    measure TEXT NOT NULL DEFAULT 'null_priority'
 );
 
 -- Interest questions: every set compiled from context.md's bullets, one row per

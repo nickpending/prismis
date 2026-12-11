@@ -13,8 +13,8 @@ Real collaborators throughout: the production orchestrator (the verify chain's
 Storage over a sealed database, a real RSSFetcher over real sockets. The failing
 source points at a port nothing listens on; the succeeding one at the local stub feed.
 The story tests read their feed from a loopback server, embed with the real MiniLM
-Embedder (offline, from the local cache), run the real summarizer and evaluator
-against `local_pipeline_stub`, and post the real submit_decision to `decisions_server`,
+Embedder (offline, from the local cache), run the real summarizer against
+`local_pipeline_stub`, and post the real submit_decision to `decisions_server`,
 a loopback endpoint answering as Jev does. The two LLM providers are the only
 stand-ins.
 """
@@ -44,6 +44,7 @@ from prismis_daemon.__main__ import build_orchestrator as build_daemon_orchestra
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import context_bullets, context_hash
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.storage import Storage
 from prismis_daemon.verify_chain import (
@@ -122,11 +123,36 @@ def _embedder_offline(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _jev_same_story(body: dict[str, Any]) -> DecisionAnswer:
-    """Jev's default answers, and 0.8 on the same_story question."""
+    """Jev's default answers, 0.8 on the same_story question, and 0.1 on any interest
+    question."""
     status, payload = jev_answer(body)
-    if "same_story" in (body.get("questions") or {}):
-        payload["answers"]["same_story"] = {"type": "noul", "noul": 0.8}
+    for key in body.get("questions") or {}:
+        if key == "same_story":
+            payload["answers"][key] = {"type": "noul", "noul": 0.8}
+        elif key not in payload["answers"]:
+            payload["answers"][key] = {"type": "noul", "noul": 0.1, "confidence": 0.9}
     return status, payload
+
+
+def _store_interest_set(storage: Storage) -> None:
+    """Store the set compiled from the sealed context.md, one question per bullet, so
+    the daemon's interest step compiles nothing and asks it."""
+    storage.store_interest_set(
+        context_hash(context_bullets(Config.from_file().context)),
+        [
+            {
+                "key": f"q{n}",
+                "tier": tier,
+                "bullet": bullet,
+                "question": f"Is the item's main subject {bullet}?",
+                "true": f"The item is about {bullet}.",
+                "false": "The item's main subject is a different topic.",
+            }
+            for n, (tier, bullet) in enumerate(
+                context_bullets(Config.from_file().context), 1
+            )
+        ],
+    )
 
 
 def _serve_feed(server: LocalHttpServer, guid: str, content: str) -> str:
@@ -175,6 +201,7 @@ def test_a_cycle_places_a_fetched_copy_in_its_open_story(
     """
     _configure(isolated_xdg_env, local_pipeline_stub, decisions_server)
     storage = Storage(test_db)
+    _store_interest_set(storage)
     feed_a = storage.add_source("https://a.example.com/feed", "rss", "Feed A")
     lead = add_pending_content(
         storage,
@@ -233,6 +260,7 @@ def test_re_analysing_a_member_keeps_its_story(
     """
     _configure(isolated_xdg_env, local_pipeline_stub, decisions_server)
     storage = Storage(test_db)
+    _store_interest_set(storage)
     feed_a = storage.add_source("https://a.example.com/feed", "rss", "Feed A")
     feed_b = storage.add_source(
         _serve_feed(local_http_server, "b-1", TEXT), "rss", "Feed B"

@@ -1,7 +1,8 @@
 """Unit tests for the drift check's decision, window counts and stored row.
 
-Success criteria covered: C2, C3 (the decision), C4 (the stored row and event, below
-the orchestrator).
+Success criteria covered: drift-check C2, C3 (the decision), C4 (the stored row and
+event, below the orchestrator); story-ladder C24 (the two-sided judgement) and C25's
+decision (another measure's check pins nothing).
 """
 
 import json
@@ -36,8 +37,15 @@ def _decide(
     )
 
 
-def _flagged_previous(baseline: float = 0.5) -> dict[str, Any]:
-    return {"flagged": True, "baseline": baseline, "baseline_windows": 28}
+def _flagged_previous(
+    baseline: float = 0.5, measure: str = "rung4_share"
+) -> dict[str, Any]:
+    return {
+        "flagged": True,
+        "baseline": baseline,
+        "baseline_windows": 28,
+        "measure": measure,
+    }
 
 
 def test_unflagged_latest_recomputes_the_baseline_and_flags_at_the_full_threshold() -> (
@@ -101,6 +109,37 @@ def test_flagged_latest_clears_only_below_half_the_threshold_over_its_baseline(
     check = _decide((100, window_nulls), _history(28), _flagged_previous(0.5))
 
     assert check.flagged is flagged
+
+
+def test_a_share_falling_the_threshold_below_its_baseline_flags() -> None:
+    """
+    story-ladder C24: a baseline of 28 daily windows of 30 stories each at a rung-4
+    share of 0.60, and a trailing window of 30 stories at 0.30, threshold 0.20: the
+    check is flagged with deviation -0.30.
+    BREAKS: stories stop folding away -- the questions or Jev's answers broke and rungs
+    1-2 flood -- and the check, watching only for a rise, never says so.
+    """
+    check = _decide((30, 9), _history(28, 0.6, items=30))
+
+    assert check.baseline == 0.6
+    assert check.deviation == pytest.approx(-0.30)
+    assert check.flagged is True
+
+
+def test_a_flagged_check_of_another_measure_pins_no_baseline() -> None:
+    """
+    story-ladder C25 (the decision): the latest check is a flagged null_priority check
+    with baseline 0.5; the rung-4 check recomputes its baseline from its own windows
+    and judges against it.
+    BREAKS: the first rung-4 checks after deploy compare against the old measure's
+    usual level and flag, or stay flagged, for a share they never measured.
+    """
+    previous = _flagged_previous(baseline=0.5, measure="null_priority")
+
+    check = _decide((100, 30), _history(28, 0.3), previous)
+
+    assert check.baseline == pytest.approx(0.3)
+    assert check.flagged is False
 
 
 def test_unflagged_previous_check_pins_nothing() -> None:
@@ -191,17 +230,20 @@ def test_thin_window_does_not_clear_a_standing_flag() -> None:
 
 
 def _seed_content(
-    storage: Storage, created_at: datetime, items: int, nulls: int, tag: str
+    storage: Storage, created_at: datetime, items: int, folded: int, tag: str
 ) -> None:
+    """`items` laddered leads created at `created_at`, the first `folded` of them on
+    rung 4 and the rest on rung 3."""
     for i in range(items):
         storage.conn.execute(
             "INSERT INTO content (id, story_id, external_id, title, url, priority,"
-            " created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?)",
+            " rung, created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?, ?)",
             (
                 f"{tag}-{i}",
                 f"{tag}-{i}",
                 f"{tag}-{i}",
-                None if i < nulls else "low",
+                None if i < folded else "low",
+                4 if i < folded else 3,
                 created_at.isoformat(),
             ),
         )
@@ -211,7 +253,7 @@ def _seed_content(
 def test_window_counts_bucket_items_by_created_at(test_db: Path) -> None:
     """
     INVARIANT: window 0 is (now - 24h, now], window k the 24 hours before window k-1;
-               each reports its item count and its null-priority count
+               each reports its laddered story count and its rung-4 count
     BREAKS: a window leaks across a day boundary and shares are measured on the wrong
             items
     """
@@ -256,6 +298,7 @@ def test_run_drift_check_stores_the_row_and_logs_the_same_values(
         "threshold": 0.25,
         "flagged": False,
         "reason": check.reason,
+        "measure": "rung4_share",
     }
     events = [
         line

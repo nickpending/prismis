@@ -73,6 +73,7 @@ CEREBRO_CONFIG = (
 light_service = "prismis-light"
 deep_service = "prismis-deep"
 kind_service = "prismis-kind"
+compile_service = "prismis-compile"
 auto_extract = "high"
 """
     + _TAIL
@@ -80,7 +81,7 @@ auto_extract = "high"
 
 RENAME_CONFIG = (
     _HEAD
-    + '\n[llm]\nservice = "prismis-light"\nkind_service = "prismis-kind"\n'
+    + '\n[llm]\nservice = "prismis-light"\nkind_service = "prismis-kind"\ncompile_service = "prismis-compile"\n'
     + _TAIL
 )
 

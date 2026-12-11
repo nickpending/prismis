@@ -16,7 +16,7 @@ assembled honestly by hand: an open circuit always leaves the failures that open
 it behind in the same run, so an events list without them is one no run produces.
 
 Success criteria covered:
-  SC-1, SC-3, SC-6
+  SC-1, SC-3, SC-6; story-ladder C19 (no evaluate link)
 
 Real collaborators: a real CircuitBreaker driven to open by real failure records, and a
 real ContentSummarizer call that raises against it. render_report itself is pure, so it
@@ -43,7 +43,7 @@ _SERVICE = "verify-chain-test-service"
 # complete" — the exact judgment call SC-1 says it must not rest on.
 #
 # The walk below skips relative imports, so every real collaborator the chain drives
-# (the orchestrator, storage, the fetchers, the summarizer, evaluator, embedder,
+# (the orchestrator, storage, the fetchers, the summarizer, interest, embedder,
 # config, database, observability, deep extractor) sits outside this set by
 # construction and needs no entry here.
 _ALLOWED_IMPORTS = {
@@ -152,7 +152,7 @@ def test_fetch_error_leaves_every_later_link_never_reached() -> None:
 
     assert links["fetch"].status == "error"
     assert "protocol" in links["fetch"].detail
-    for name in ("dedup", "summarize", "evaluate", "store", "embed"):
+    for name in ("dedup", "summarize", "store", "embed"):
         assert links[name].status == "never-reached", name
 
 
@@ -196,7 +196,6 @@ def test_llm_links_report_cost_and_model_from_their_own_events() -> None:
         _fetch_complete(2),
         _llm_success("summarize", cost=0.02),
         _llm_success("summarize", cost=0.03),
-        _llm_success("evaluate", cost=0.01),
     ]
     stats = _stats(items_fetched=2, items_processed=2)
 
@@ -206,7 +205,6 @@ def test_llm_links_report_cost_and_model_from_their_own_events() -> None:
     assert links["summarize"].cost_usd == pytest.approx(0.05)
     assert links["summarize"].model == "gpt-test"
     assert links["summarize"].duration_ms == 200
-    assert links["evaluate"].cost_usd == pytest.approx(0.01)
 
 
 def test_llm_link_with_processed_items_but_no_call_is_empty() -> None:
@@ -329,12 +327,35 @@ _LINK_NAMES = [
     "fetch",
     "dedup",
     "summarize",
-    "evaluate",
     "kind",
     "deep_extract",
     "store",
     "embed",
 ]
+
+
+def test_a_chain_run_reports_no_evaluate_link() -> None:
+    """
+    story-ladder C19: a chain run over one item whose summarize and kind calls ran, and
+    whose log still holds an evaluate call: the report's links are fetch, dedup,
+    summarize, kind, deep_extract, store and embed, and none is an evaluate link.
+    BREAKS: the report shows a link for a step the pipeline no longer runs, as
+    never-reached on every healthy run.
+    """
+    events = [
+        _fetch_complete(1),
+        _llm_success("summarize", cost=0.02),
+        _llm_success("evaluate", cost=0.01),
+        _llm_success("classify_kind", cost=0.001),
+    ]
+    stats = _stats(items_fetched=1, items_processed=1)
+
+    links = render_report(
+        stats, events, _SOURCE_ID, full=False, kind_service="kind-service"
+    )
+
+    assert [link.name for link in links] == _LINK_NAMES
+    assert "evaluate" not in {link.name for link in links}
 
 
 def test_default_run_reports_deep_extract_as_skipped_by_flag() -> None:

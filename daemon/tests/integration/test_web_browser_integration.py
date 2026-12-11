@@ -592,6 +592,9 @@ FLAGGED_TEXT = (
     "⚠ Drift: 62% of the last 24 hours' items are unprioritized, usual is 54%"
 )
 THIN_TEXT = "⚠ Drift: too few items to measure, usual is ?"
+FOLDED_TEXT = (
+    "⚠ Drift: 62% of the last 24 hours' new stories were folded away, usual is 54%"
+)
 
 
 def _store_drift(
@@ -600,6 +603,7 @@ def _store_drift(
     flagged: bool,
     share: float | None,
     baseline: float | None,
+    measure: str = "null_priority",
 ) -> None:
     Storage(test_db).insert_drift_check(
         {
@@ -615,6 +619,7 @@ def _store_drift(
             "threshold": 0.2,
             "flagged": flagged,
             "reason": None,
+            "measure": measure,
         }
     )
 
@@ -646,6 +651,25 @@ def test_flagged_drift_check_adds_one_warning_span_beside_the_counts(
     _refresh(page)
     expect(drift).to_have_text(THIN_TEXT)
     assert page.locator("#statusInfo .status-drift").count() == 1
+
+
+def test_a_flagged_rung4_share_check_reads_as_stories_folded_away(
+    pages: PageFactory, test_db: Path
+) -> None:
+    """
+    story-ladder C28: a flagged latest check of measure rung4_share, share 0.62 and
+    baseline 0.54, puts the one .status-drift span with the folded-away wording.
+    BREAKS: the banner calls the share of stories the ladder folded away an
+    unprioritized share, which no item has any more.
+    """
+    _store_drift(
+        test_db, flagged=True, share=0.62, baseline=0.54, measure="rung4_share"
+    )
+    page = pages.open()
+    _loaded(page)
+    drift = page.locator("#statusInfo .status-drift")
+    expect(drift).to_have_text(FOLDED_TEXT)
+    assert drift.count() == 1
 
 
 def test_drift_warning_clears_when_no_longer_flagged_or_unreadable(

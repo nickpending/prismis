@@ -160,12 +160,10 @@ class InterestServices:
     ask_service: str
 
     @classmethod
-    def from_config(cls, config: Config) -> InterestServices | None:
-        """The configured services, or None -- the step is off -- unless both
-        llm.compile_service and llm.kind_service are set."""
-        if config.llm_compile_service and config.llm_kind_service:
-            return cls(config.llm_compile_service, config.llm_kind_service)
-        return None
+    def from_config(cls, config: Config) -> InterestServices:
+        """The configured services: Config.from_file requires both llm.compile_service
+        and llm.kind_service."""
+        return cls(config.llm_compile_service, config.llm_kind_service)
 
 
 # --- Lead ------------------------------------------------------------------------------

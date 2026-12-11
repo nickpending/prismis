@@ -6,9 +6,13 @@ Item must be stored with light summary only; analysis must have no deep_extracti
 SC-5: When deep extraction succeeds, the embedding text fed to Embedder must
 combine summary + synthesis so search reflects the richer content.
 
-Real collaborators throughout: the real Summarizer and Evaluator drive the real
-llm-core `complete()` against a local HTTP stub standing in for the LLM (the one
-collaborator the constitution permits faking), and the real Config
+story-ladder C20: the gate reads the item's own interest level -- the highest tier its
+interest answers matched -- where it read the retired evaluator's priority.
+
+Real collaborators throughout: the real Summarizer drives the real llm-core
+`complete()` against a local HTTP stub standing in for the LLM, the real interest step
+asks the real kind_classifier.decide against a loopback decisions endpoint (the LLM
+providers being the one collaborator the constitution permits faking), and the real Config
 loaded from the sealed XDG config. Storage is real, over the sealed test database --
 what actually landed is read back through Storage's own public methods, not tracked by
 patching create_or_update_content.
@@ -38,11 +42,17 @@ import pytest
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.embeddings import Embedder
-from prismis_daemon.evaluator import ContentEvaluator
+from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import configure_local_services
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionsServer,
+    configure_decisions_service,
+    configure_local_services,
+    interest_answers,
+)
 
 _SUMMARY_TEXT = "Light summary text."
 
@@ -54,11 +64,10 @@ class _NullFetcher:
         return []
 
 
-def _high_priority_payload(summary: str) -> bytes:
-    """An OpenAI-shaped chat-completion body serving both the summarizer and the
-    evaluator, mirroring conftest.local_pipeline_stub's canned response but with a
-    HIGH priority and a matched interest -- what these tests need to reach the
-    deep-extraction gate, which local_pipeline_stub's own fixed "low" does not.
+def _summary_payload(summary: str) -> bytes:
+    """An OpenAI-shaped chat-completion body serving the summarizer, mirroring
+    conftest.local_pipeline_stub's canned response with a summary these tests read
+    back.
     """
     payload = {
         "id": "stub-completion",
@@ -79,9 +88,6 @@ def _high_priority_payload(summary: str) -> bytes:
                             "quotes": [],
                             "tools": [],
                             "urls": [],
-                            "priority": "high",
-                            "matched_interests": ["AI"],
-                            "reasoning": "Matches AI interest.",
                         }
                     ),
                 },
@@ -94,11 +100,9 @@ def _high_priority_payload(summary: str) -> bytes:
 
 
 @pytest.fixture
-def high_priority_llm_stub() -> Iterator[str]:
+def summary_llm_stub() -> Iterator[str]:
     """A local HTTP server answering llm-core's chat-completions call with a fixed
-    HIGH-priority, one-matched-interest result -- these two tests' shared need,
-    isolated here rather than in conftest.py because local_pipeline_stub's own fixed
-    "low" priority serves the rest of the suite and cannot be reused for this.
+    summary, _SUMMARY_TEXT, these tests read back from the embedding text.
     """
 
     class _Handler(http.server.BaseHTTPRequestHandler):
@@ -111,7 +115,7 @@ def high_priority_llm_stub() -> Iterator[str]:
                 return
             length = int(self.headers.get("Content-Length", "0"))
             self.rfile.read(length)
-            body = _high_priority_payload(_SUMMARY_TEXT)
+            body = _summary_payload(_SUMMARY_TEXT)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -156,15 +160,52 @@ class _RecordingEmbedder(Embedder):
         return 384
 
 
-def _real_config(base_url: str) -> Config:
-    """Wire the sealed config's light/deep services at the local stub and load it."""
+def _real_config(base_url: str, decisions: DecisionsServer | None = None) -> Config:
+    """Wire the sealed config's light/deep services at the local stub, and its
+    decisions service at `decisions` when given, and load it."""
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, base_url)
+    if decisions is not None:
+        configure_decisions_service(cfg_home, decisions.url)
     return Config.from_file()
 
 
+# The stored interest set the gate's tests ask: one question per tier.
+_QUESTION_TIERS = {
+    "q_high": "high",
+    "q_medium": "medium",
+    "q_low": "low",
+    "q_not": "not_interested",
+}
+
+
+def _ask_interest(orchestrator, storage: Storage, config: Config) -> None:
+    """Turn the interest step on over a stored set of one question per tier, stored
+    under the context's own hash so a cycle compiles nothing."""
+    storage.store_interest_set(
+        context_hash(context_bullets(config.context)),
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": f"{tier} bullet",
+                "question": f"Is it {tier}?",
+                "true": "yes",
+                "false": "no",
+            }
+            for key, tier in _QUESTION_TIERS.items()
+        ],
+    )
+    orchestrator.interest = InterestServices(
+        compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
+    )
+
+
 def test_inv002_deep_failure_does_not_block_storage(
-    test_db: Path, isolated_xdg_env: Path, high_priority_llm_stub: str
+    test_db: Path,
+    isolated_xdg_env: Path,
+    summary_llm_stub: str,
+    decisions_server: DecisionsServer,
 ) -> None:
     """
     INV-002: When deep_extractor.extract() raises, the pipeline must still call
@@ -177,7 +218,8 @@ def test_inv002_deep_failure_does_not_block_storage(
     from prismis_daemon.deep_extractor import ContentDeepExtractor
     from prismis_daemon.orchestrator import DaemonOrchestrator
 
-    config = _real_config(high_priority_llm_stub)
+    config = _real_config(summary_llm_stub, decisions_server)
+    decisions_server.answer = interest_answers({"q_high": 0.9})
     assert config.llm_deep_service is not None, (
         "configure_local_services always sets a deep service"
     )
@@ -214,7 +256,6 @@ def test_inv002_deep_failure_does_not_block_storage(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         deep_extractor=failing_extractor,
     )
@@ -226,6 +267,8 @@ def test_inv002_deep_failure_does_not_block_storage(
         "name": "Test Feed",
         "active": True,
     }
+
+    _ask_interest(orchestrator, storage, config)
 
     stats = orchestrator.fetch_source_content(source_dict)
 
@@ -257,7 +300,10 @@ def test_inv002_deep_failure_does_not_block_storage(
 
 
 def test_sc5_embedding_combines_summary_and_synthesis(
-    test_db: Path, isolated_xdg_env: Path, high_priority_llm_stub: str
+    test_db: Path,
+    isolated_xdg_env: Path,
+    summary_llm_stub: str,
+    decisions_server: DecisionsServer,
 ) -> None:
     """
     SC-5: When deep extraction succeeds, text_for_embedding must be
@@ -280,7 +326,8 @@ def test_sc5_embedding_combines_summary_and_synthesis(
 
     DEEP_SYNTHESIS = "Counterintuitive: revenue shrank despite headline growth figures."
 
-    config = _real_config(high_priority_llm_stub)
+    config = _real_config(summary_llm_stub, decisions_server)
+    decisions_server.answer = interest_answers({"q_high": 0.9})
     assert config.llm_deep_service is not None, (
         "configure_local_services always sets a deep service"
     )
@@ -329,11 +376,12 @@ def test_sc5_embedding_combines_summary_and_synthesis(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         deep_extractor=_SucceedingExtractor(config.llm_deep_service),
         embedder=recording_embedder,
     )
+
+    _ask_interest(orchestrator, storage, config)
 
     orchestrator.fetch_source_content(source_dict)
 
@@ -363,7 +411,8 @@ def test_sc5_embedding_combines_summary_and_synthesis(
 def test_a_cycle_with_new_high_items_sends_no_notification(
     test_db: Path,
     isolated_xdg_env: Path,
-    high_priority_llm_stub: str,
+    summary_llm_stub: str,
+    decisions_server: DecisionsServer,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -393,7 +442,8 @@ def test_a_cycle_with_new_high_items_sends_no_notification(
     assert importlib.util.find_spec("prismis_daemon.notifier") is None
     assert "notifier" not in inspect.signature(DaemonOrchestrator).parameters
 
-    config = _real_config(high_priority_llm_stub)
+    config = _real_config(summary_llm_stub, decisions_server)
+    decisions_server.answer = interest_answers({"q_high": 0.9})
     storage = Storage(test_db)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
     item = ContentItem(
@@ -401,7 +451,7 @@ def test_a_cycle_with_new_high_items_sends_no_notification(
         external_id="high-001",
         title="High Priority Article",
         url="https://example.com/high",
-        content="Substantial article content that the evaluator scores HIGH.",
+        content="Substantial article content that answers a High interest.",
     )
 
     class _OneItemFetcher:
@@ -415,10 +465,13 @@ def test_a_cycle_with_new_high_items_sends_no_notification(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         embedder=_RecordingEmbedder(),
     )
+
+    _ask_interest(orchestrator, storage, config)
+    # A strong source lifts the story its lone High match leads to rung 1, 'high'.
+    assert storage.set_source_standing(source_id, "strong")
 
     stats = orchestrator.run_once()
 
@@ -428,3 +481,69 @@ def test_a_cycle_with_new_high_items_sends_no_notification(
     ], "the cycle stored the item as a new HIGH item"
     assert "new_high_priority_items" not in stats, sorted(stats)
     assert not marker.exists(), marker.read_text()
+
+
+def test_the_deep_gate_reads_the_items_own_interest_level(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    summary_llm_stub: str,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    story-ladder C20: auto_extract 'high', and three items: one answering the High
+    question 0.9, one answering only the Medium question 0.9, and one answering Not
+    Interested and Low 0.9: only the first calls the deep extractor.
+    BREAKS: with the evaluator gone the gate reads a priority nothing sets, and no
+    item is ever deep-extracted -- or every item is, Medium and folded-away alike.
+    """
+    from prismis_daemon.deep_extractor import ContentDeepExtractor
+    from prismis_daemon.models import ContentItem
+    from prismis_daemon.orchestrator import DaemonOrchestrator
+
+    config = _real_config(summary_llm_stub, decisions_server)
+    assert config.auto_extract == "high"
+    scores = {
+        "High item": {"q_high": 0.9},
+        "Medium item": {"q_medium": 0.9},
+        "Folded item": {"q_not": 0.9, "q_low": 0.9},
+    }
+    decisions_server.answer = lambda body: interest_answers(
+        scores[body["state"]["title"]]
+    )(body)
+    extracted: list[str] = []
+
+    class _RecordingExtractor(ContentDeepExtractor):
+        def extract(self, content, title="", url=""):
+            extracted.append(title)
+            return None
+
+    assert config.llm_deep_service is not None
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+    orchestrator = DaemonOrchestrator(
+        storage=storage,
+        rss_fetcher=_NullFetcher(),
+        reddit_fetcher=_NullFetcher(),
+        youtube_fetcher=_NullFetcher(),
+        file_fetcher=_NullFetcher(),
+        summarizer=ContentSummarizer(config.llm_light_service),
+        config=config,
+        deep_extractor=_RecordingExtractor(config.llm_deep_service),
+        embedder=_RecordingEmbedder(),
+    )
+    _ask_interest(orchestrator, storage, config)
+
+    for n, title in enumerate(scores):
+        result = orchestrator.analyze_and_store_item(
+            ContentItem(
+                source_id=source_id,
+                external_id=f"gate-{n}",
+                title=title,
+                url=f"https://example.com/gate-{n}",
+                content="Substantial article content for the deep-extraction gate.",
+            ),
+            {"id": source_id, "type": "rss", "name": "Feed"},
+        )
+        assert result is not None and result["interest_failure"] is None, result
+
+    assert extracted == ["High item"]

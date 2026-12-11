@@ -30,7 +30,9 @@ LAST_CHECK = datetime(2026, 10, 15, 12, tzinfo=UTC)
 
 
 def _seed(storage: Storage) -> None:
-    """One content row per counted item at its hour, null priority for the null ones."""
+    """One laddered lead per counted item at its hour: a null one on rung 4 with a null
+    priority, the rest on rung 2. The counts were measured as null priorities; the
+    check now reads them as the rung-4 share, the share a null priority stands for."""
     hours = json.loads(FIXTURE.read_text())["hours"]
     rows = []
     for hour, items, nulls in hours:
@@ -39,13 +41,13 @@ def _seed(storage: Storage) -> None:
                 (
                     f"{hour}-{i}",
                     hour,
-                    None if i < nulls else "medium",
+                    (None, 4) if i < nulls else ("medium", 2),
                 )
             )
     storage.conn.executemany(
-        "INSERT INTO content (id, story_id, external_id, title, url, priority,"
-        " created_at) VALUES (?, ?, ?, 'item', 'https://example.com/item', ?, ?)",
-        [(ext, ext, ext, priority, hour) for ext, hour, priority in rows],
+        "INSERT INTO content (id, story_id, external_id, title, url, priority, rung,"
+        " created_at) VALUES (?, ?, ?, 'item', 'https://example.com/item', ?, ?, ?)",
+        [(ext, ext, ext, *ladder, hour) for ext, hour, ladder in rows],
     )
     storage.conn.commit()
 

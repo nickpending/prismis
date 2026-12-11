@@ -44,6 +44,16 @@ func TestGetDriftDecodesAFlaggedCheck(t *testing.T) {
 		t.Errorf("share/baseline not decoded: %v / %v", check.Share, check.Baseline)
 	}
 
+	if check.Measure != "" {
+		t.Errorf("an older daemon's check names no measure, got %q", check.Measure)
+	}
+
+	folded := `{"success":true,"message":"ok","data":{"checked_at":"x","share":0.3,"baseline":0.6,"flagged":true,"reason":null,"measure":"rung4_share"}}`
+	check, err = driftClient(t, 200, folded).GetDrift()
+	if err != nil || check == nil || check.Measure != "rung4_share" {
+		t.Fatalf("measure not decoded: %+v, %v", check, err)
+	}
+
 	thin := `{"success":true,"message":"ok","data":{"checked_at":"x","share":null,"baseline":null,"flagged":true,"reason":"thin"}}`
 	check, err = driftClient(t, 200, thin).GetDrift()
 	if err != nil || check == nil || !check.Flagged || check.Share != nil || check.Baseline != nil {

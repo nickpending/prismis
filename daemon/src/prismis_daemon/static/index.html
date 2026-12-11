@@ -977,7 +977,7 @@
             <div class="help-section">
                 <h3>Feedback</h3>
                 <ul>
-                    <li>👍 and 👎 teach the evaluator what you want more and less of.</li>
+                    <li>👍 and 👎 count toward each source's record, and with learn_from_votes on, your votes propose context.md changes.</li>
                     <li>Mark Read marks an item as read.</li>
                 </ul>
             </div>
@@ -1312,13 +1312,18 @@
                 }
             }
 
+            // A check of the rung4_share measure reads its share as stories folded
+            // away; one stored before the ladder (null_priority) keeps its own wording.
             driftWarning() {
                 const check = this.drift;
                 if (!check || !check.flagged) return null;
                 const pct = (v) => `${Math.round(v * 100)}%`;
+                const folded = check.measure === 'rung4_share';
                 const measured = check.share == null
-                    ? 'too few items to measure'
-                    : `${pct(check.share)} of the last 24 hours' items are unprioritized`;
+                    ? (folded ? 'too few stories to measure' : 'too few items to measure')
+                    : folded
+                        ? `${pct(check.share)} of the last 24 hours' new stories were folded away`
+                        : `${pct(check.share)} of the last 24 hours' items are unprioritized`;
                 const usual = check.baseline == null ? '?' : pct(check.baseline);
                 return `\u26A0 Drift: ${measured}, usual is ${usual}`;
             }

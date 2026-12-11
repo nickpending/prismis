@@ -161,7 +161,7 @@ def story_row(
 ) -> str:
     """Store one row and give it a story: "lead" leads its own, an id joins that
     story, None leaves it pending. Writes story_id and rung directly, as a fixture: the
-    grouping pass is the only product writer of story_id and nothing writes rung yet.
+    grouping pass and the ladder are the product writers of story_id and rung.
     """
     content_id = add_pending_content(
         storage,
@@ -235,6 +235,13 @@ def isolated_xdg_env(tmp_path_factory, monkeypatch) -> Path:
     asserting on rendered CLI text then measures which color mode the runner negotiated,
     passing on a developer's piped stdout and failing under CI's FORCE_COLOR.
 
+    ANTHROPIC_API_KEY is deleted too: the template's compile_service is the anthropic
+    `claude` service: the daemon's build_orchestrator compiles context.md at its first
+    cycle, and the verify chain's under --full. With the key exported in the runner's shell
+    that compile would reach Anthropic for real; without it the compile fails the same
+    way on every machine, and a test that wants a compile points compile_service at
+    `messages_server` (configure_compile_service).
+
     Tests needing a *different* environment set their own value: pytest instantiates
     autouse fixtures before the non-autouse fixtures and test bodies that override them
     (test_db, test_dual_service_config_unit.py:225, test_llm_core_migration_unit.py:252).
@@ -254,6 +261,7 @@ def isolated_xdg_env(tmp_path_factory, monkeypatch) -> Path:
     monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache_home))
     monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
     cfg_dir = cfg_home / "prismis"
     cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -355,8 +363,8 @@ def test_db(monkeypatch) -> Iterator[Path]:
 def llm_config() -> str:
     """The light-summarization service name, for tests that construct LLM clients.
 
-    ContentSummarizer/ContentEvaluator take a service name (__main__.py:67), not a
-    settings dict.
+    ContentSummarizer takes a service name (the `build_orchestrator` helper in
+    __main__.py), not a settings dict.
     """
     return load_config().llm_light_service
 
@@ -761,7 +769,7 @@ def stub_requests() -> list[dict[str, Any]]:
 @pytest.fixture
 def stub_overrides() -> dict[str, Any]:
     """Keys `local_pipeline_stub` sets over its canned completion payload, for a test
-    whose summarizer or evaluator must answer something else (say, a non-empty
+    whose summarizer must answer something else (say, a non-empty
     matched_interests). Empty unless the test fills it; both resolve to one dict."""
     return {}
 
@@ -797,7 +805,7 @@ def local_pipeline_stub(
 
     The completion payload carries both the light-summarizer schema and the deep
     extraction schema (`synthesis`/`quotables`) in one response, so the same stub
-    serves ContentSummarizer, ContentEvaluator and ContentDeepExtractor without
+    serves ContentSummarizer and ContentDeepExtractor without
     branching on which of them is asking. A caller that needs the response delayed —
     to drive a real ContentDeepExtractor through a slow-extraction scenario without a
     stand-in extractor's own `time.sleep()` — embeds
@@ -1546,15 +1554,14 @@ def write_anthropic_service(
 
 
 def configure_compile_service(cfg_home: Path, url: str) -> None:
-    """Set the sealed config's [llm] compile_service to an anthropic service at `url`."""
+    """Point the sealed config's [llm] compile_service at an anthropic service at
+    `url`."""
     path = cfg_home / "prismis" / "config.toml"
     text = path.read_text()
-    marker = "auto_extract = "
+    marker = 'compile_service = "claude"'
     assert marker in text, "the sealed config template must still hold this key"
     path.write_text(
-        text.replace(
-            marker, f'compile_service = "{LOCAL_COMPILE_SERVICE}"\n{marker}', 1
-        )
+        text.replace(marker, f'compile_service = "{LOCAL_COMPILE_SERVICE}"', 1)
     )
     write_anthropic_service(cfg_home, LOCAL_COMPILE_SERVICE, url)
 

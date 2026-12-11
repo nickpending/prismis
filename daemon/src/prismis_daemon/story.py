@@ -12,6 +12,10 @@ arrival order:
   a story of its own, unasked and with no story vectors: its text never reaches a
   same_story question, and open_story_members never offers it as a candidate;
 - a title-only row stays pending, so a placeholder is never compared;
+- a row whose interest ask failed (analysis.interest with no answers) is asked again
+  over the latest stored set before anything else, and stays pending while that fails:
+  the ladder ranks a story by its members' answers, so a row is never placed without
+  them;
 - any other row gets its story vectors (MiniLM over the title, and over the first
   OPENING_CHARS characters of its stored content) and is compared with every
   checked-clean member of every open story (one whose newest member was fetched within
@@ -20,7 +24,8 @@ arrival order:
   opening cosine reaches OPENING_CUT is a candidate, and Jev confirms each candidate
   pair with one same_story question. The row joins the first story with a pair
   answered at or above CONFIDENCE_THRESHOLD and stops asking; with no yes it leads a
-  new story of its own.
+  new story of its own. A row from a source not demoted that joins a story whose every
+  row is from a demoted source leads it from then on (storage's join_story).
 
 A failed ask leaves the row pending with analysis.story_pending = {reason, at}, because
 the pair it failed on could have been the join; the next cycle asks again. A row whose
@@ -39,7 +44,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from . import kind_classifier
-from .interest import lead
+from .interest import interest_fields, lead
 from .observability import log as obs_log
 from .publisher import is_withheld
 from .storage import Storage
@@ -86,6 +91,7 @@ PENDING_TITLE_ONLY = "title_only"
 PENDING_EMBED_FAILED = "embed_failed"
 PENDING_ASK_FAILED = "ask_failed"
 PENDING_STORY_GONE = "story_gone"
+PENDING_INTEREST_FAILED = "interest_failed"
 
 
 @dataclass
@@ -181,9 +187,10 @@ def group_pending(
     through kind_classifier.decide on the decisions `service`. Logs one `story.group`
     event with the counts it returns.
 
-    An embedding that fails, or an ask that raises or answers no noul score, leaves its
-    row pending with analysis.story_pending naming the reason; the pass goes on with
-    the next row. Raises only on a storage failure.
+    An embedding that fails, an interest re-ask that fails, or a same_story ask that
+    raises or answers no noul score, leaves its row pending with analysis.story_pending
+    naming the reason; the pass goes on with the next row. Raises only on a storage
+    failure.
     """
     now = now or datetime.now(UTC)
     counts = GroupCounts()
@@ -220,9 +227,27 @@ def group_pending(
             if storage.start_story(content_id):
                 counts.started += 1
             continue
-        if (row.get("analysis") or {}).get("title_only"):
+        analysis = row.get("analysis") or {}
+        if analysis.get("title_only"):
             leave_pending(content_id, PENDING_TITLE_ONLY)
             continue
+        interest = analysis.get("interest")
+        if isinstance(interest, dict) and "answers" not in interest:
+            fields, reason = interest_fields(
+                storage.latest_interest_set(),
+                title=row.get("title") or "",
+                content=row.get("content"),
+                source_type=row.get("source_type") or "",
+                summary=row.get("summary"),
+                service=service,
+            )
+            if reason is not None:
+                logger.warning(f"Interest re-ask failed for {content_id}: {reason}")
+                leave_pending(content_id, PENDING_INTEREST_FAILED)
+                continue
+            if not storage.update_analysis(content_id, analysis | fields):
+                # The row was deleted while it was being asked.
+                continue
 
         vectors = storage.story_vectors(content_id)
         if vectors is None:
@@ -284,10 +309,20 @@ def group_pending(
             continue
         story_id = joined if joined is not None else content_id
         if joined is not None:
-            if not storage.join_story(content_id, story_id):
+            lead_id = storage.join_story(content_id, joined)
+            if lead_id is None:
                 # The story's lead was deleted while the row was being compared.
                 leave_pending(content_id, PENDING_STORY_GONE)
                 continue
+            if lead_id != joined:
+                # The row took the lead from a story of demoted sources' rows.
+                stories = {
+                    (lead_id if key == joined else key): members
+                    for key, members in stories.items()
+                }
+                for member in stories[lead_id]:
+                    member.story_id = lead_id
+                story_id = lead_id
             counts.joined += 1
         else:
             if not storage.start_story(content_id):

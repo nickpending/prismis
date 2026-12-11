@@ -1,16 +1,18 @@
 """Unit tests for the additive migrations: drift_checks (migration 2),
-interest_questions (migration 5) and the story columns (migration 6).
+interest_questions (migration 5), the story columns (migration 6), and sources.standing
+with drift_checks.measure (migration 7).
 
 The database "from before" a migration is built by taking a fresh database and
 removing what the migration adds, and the user_version stamp that says it is there.
 
 Success criteria covered: drift-check C7, context-interest-questions C14,
-story-identity C1.
+story-identity C1, story-ladder C26.
 """
 
 import sqlite3
 from pathlib import Path
 
+import pytest
 import sqlite_vec
 
 from prismis_daemon.database import _MIGRATIONS, _apply_migrations, init_db
@@ -142,6 +144,7 @@ def test_a_fresh_database_has_the_same_table_as_a_migrated_one(tmp_path: Path) -
         "threshold",
         "flagged",
         "reason",
+        "measure",
     ]
     assert _columns(migrated) == fresh_columns
 
@@ -270,7 +273,7 @@ def test_a_version_5_database_makes_every_row_the_lead_of_its_own_story(
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         assert conn.execute(
             "SELECT id, story_id, rung FROM content ORDER BY id"
         ).fetchall() == [("c1", "c1", None), ("c2", "c2", None), ("c3", "c3", None)]
@@ -279,5 +282,63 @@ def test_a_version_5_database_makes_every_row_the_lead_of_its_own_story(
             conn.execute(f"SELECT {listed} FROM content ORDER BY id").fetchall()  # nosec B608 -- listed joins the column names PRAGMA table_info read
             == before
         )
+    finally:
+        conn.close()
+
+
+def _version_6_database(path: Path) -> None:
+    """Build a database as it stood at user_version 6, before sources.standing and
+    drift_checks.measure, holding one source and one drift check."""
+    init_db(path)
+    conn = _connect(path)
+    conn.execute("ALTER TABLE sources DROP COLUMN standing")
+    conn.execute("ALTER TABLE drift_checks DROP COLUMN measure")
+    conn.execute("PRAGMA user_version = 6")
+    conn.execute(
+        "INSERT INTO sources (id, url, type, name) VALUES"
+        " ('s1', 'https://example.com/feed', 'rss', 'Feed')"
+    )
+    conn.execute(
+        "INSERT INTO drift_checks (checked_at, window_items, window_null, share,"
+        " baseline, baseline_windows, deviation, threshold, flagged, reason)"
+        " VALUES ('2026-12-01T00:00:00+00:00', 40, 25, 0.625, 0.5, 14, 0.125, 0.2,"
+        " 0, NULL)"
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_a_version_6_database_gains_standing_and_the_drift_measure(
+    tmp_path: Path,
+) -> None:
+    """
+    story-ladder C26: init_db on a database at user_version 6 holding a source and a
+    drift check leaves the source's standing NULL and the check's measure
+    'null_priority' with window_null unchanged; a source's standing then takes
+    'demoted' and 'strong' and refuses any other value.
+    BREAKS: without migration 7 an upgraded database has no standing column, so no
+    source can be flagged, and its stored checks read as no measure at all.
+    """
+    db = tmp_path / "prismis.db"
+    _version_6_database(db)
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
+        assert conn.execute("SELECT id, standing FROM sources").fetchall() == [
+            ("s1", None)
+        ]
+        assert conn.execute(
+            "SELECT measure, window_items, window_null FROM drift_checks"
+        ).fetchall() == [("null_priority", 40, 25)]
+        for standing in ("demoted", "strong", None):
+            conn.execute("UPDATE sources SET standing = ? WHERE id = 's1'", (standing,))
+            assert conn.execute("SELECT standing FROM sources").fetchone() == (
+                standing,
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            conn.execute("UPDATE sources SET standing = 'loud' WHERE id = 's1'")
     finally:
         conn.close()

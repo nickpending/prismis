@@ -26,7 +26,6 @@ from fastapi.testclient import TestClient
 
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
@@ -107,7 +106,6 @@ def authored_storage(
         youtube_fetcher=fetcher,
         file_fetcher=fetcher,
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 

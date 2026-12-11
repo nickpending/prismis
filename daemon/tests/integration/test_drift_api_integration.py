@@ -37,16 +37,18 @@ def storage(test_db: Path) -> Generator[Storage, None, None]:
 def _seed_day(
     storage: Storage, end: datetime, items: int, nulls: int, tag: str
 ) -> None:
-    """`items` items in the 24 hours ending at `end`, `nulls` of them unprioritized."""
+    """`items` laddered stories led in the 24 hours ending at `end`, `nulls` of them
+    folded away on rung 4."""
     created = (end - timedelta(hours=1)).isoformat()
     storage.conn.executemany(
-        "INSERT INTO content (id, story_id, external_id, title, url, priority,"
-        " created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?)",
+        "INSERT INTO content (id, story_id, external_id, title, url, rung, priority,"
+        " created_at) VALUES (?, ?, ?, 't', 'https://example.com', ?, ?, ?)",
         [
             (
                 f"{tag}-{i}",
                 f"{tag}-{i}",
                 f"{tag}-{i}",
+                4 if i < nulls else 3,
                 None if i < nulls else "low",
                 created,
             )

@@ -1,13 +1,14 @@
 """Unit tests for refetch.py's --dry-run cost estimate (SC-3, refetch-unreadable).
 
 SC-3: the dry-run cost estimate is an upper bound: the summed 99th-percentile
-real summarize, evaluate and classify_kind cost per item in the observability
+real summarize and classify_kind cost per item in the observability
 log -- not a hard-coded constant, not a median or mean, not a sum of every cost
 ever logged. These tests seed the observability log directly (real
 ObservabilityLogger, real JSONL files) and drive
 `upper_bound_cost_estimate`/`run_refetch` against it, rather than reading
 the arithmetic off the source. The injection check and the interest ask
-(context-interest-questions C20) add a whole step's p99 cost when they run.
+(context-interest-questions C20) add a whole step's p99 cost when they run. The
+retired evaluator's calls no longer count (story-ladder C31).
 
 Real Storage and a real DaemonOrchestrator throughout (tests-prove-logic); the
 youtube/reddit fetchers are poisoned to raise if ever invoked, which is how
@@ -27,7 +28,6 @@ from typer.testing import CliRunner
 
 from prismis_daemon.__main__ import app
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.injection_check import InjectionChecker
 from prismis_daemon.interest import InterestServices
 from prismis_daemon.models import ContentItem
@@ -82,7 +82,6 @@ def _build_orchestrator(
         youtube_fetcher=poison,
         file_fetcher=poison,
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 
@@ -153,9 +152,6 @@ def test_dry_run_cost_estimate_is_the_summed_p99_real_cost_per_action(
     # (0.04) would produce a visibly different estimate below.
     for cost in (0.01, 0.10, 0.01):
         logger.log("llm.call", action="summarize", status="success", cost_usd=cost)
-    # evaluate: p99 of [0.004, 0.006] = 0.006
-    for cost in (0.004, 0.006):
-        logger.log("llm.call", action="evaluate", status="success", cost_usd=cost)
     # classify_kind: p99 of [0.001] = 0.001
     logger.log("llm.call", action="classify_kind", status="success", cost_usd=0.001)
     # noise that must not count toward the estimate: a failed call, an
@@ -169,7 +165,7 @@ def test_dry_run_cost_estimate_is_the_summed_p99_real_cost_per_action(
     _seed_unreadable_youtube_item(storage, "two")
     _seed_unreadable_youtube_item(storage, "three")
 
-    expected_per_item = 0.10 + 0.006 + 0.001
+    expected_per_item = 0.10 + 0.001
     assert upper_bound_cost_estimate(get_obs_logger().base_dir) == pytest.approx(
         expected_per_item
     )
@@ -178,6 +174,32 @@ def test_dry_run_cost_estimate_is_the_summed_p99_real_cost_per_action(
 
     assert report.selected == 3
     assert report.estimated_cost == pytest.approx(expected_per_item * 3)
+
+
+def test_dry_run_cost_estimate_holds_no_evaluate_cost(
+    test_db: Path, isolated_xdg_env: Path
+) -> None:
+    """
+    story-ladder C31: an observability log holding priced summarize, evaluate and
+    classify_kind calls of $0.002, $0.003 and $0.001: the per-item estimate is $0.003,
+    from the summarize and classify_kind calls alone.
+    BREAKS: a refetch is quoted for an evaluate call that no item makes any more.
+    """
+    config = Config.from_file()
+    storage = Storage(test_db)
+    orchestrator = _build_orchestrator(config, storage, _PoisonFetcher())
+    logger = get_obs_logger()
+    for action, cost in (
+        ("summarize", 0.002),
+        ("evaluate", 0.003),
+        ("classify_kind", 0.001),
+    ):
+        logger.log("llm.call", action=action, status="success", cost_usd=cost)
+    _seed_unreadable_youtube_item(storage, "one")
+
+    report = run_refetch(orchestrator, "youtube", limit=50, dry_run=True)
+
+    assert report.estimated_cost == pytest.approx(0.003)
 
 
 def test_dry_run_cost_estimate_with_no_history_is_zero(

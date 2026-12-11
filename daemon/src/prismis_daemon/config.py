@@ -120,6 +120,11 @@ class Config:
     # which no new item is ever listed, and it also classifies kind, checks injection
     # and asks the interest questions.
     llm_kind_service: str
+    # Interest questions: the [services.<name>] table that compiles context.md's
+    # bullets into the question set (an anthropic-adapter service on
+    # claude-haiku-5-5); llm_kind_service asks the set, and the ladder ranks each story
+    # by the answers. Required: without it no story climbs past what its sources say.
+    llm_compile_service: str
 
     # Reddit settings
     reddit_client_id: str
@@ -153,13 +158,6 @@ class Config:
     deep_extract_exclude: list[str] = field(
         default_factory=list
     )  # source types to skip for deep extraction (e.g. ["reddit"])
-
-    # Interest questions: the [services.<name>] table that compiles context.md's
-    # bullets into the question set (an anthropic-adapter service on
-    # claude-haiku-5-5). The interest step runs only when this is set (llm_kind_service
-    # asks the set); None = disabled, and items store no interest answers and no
-    # matched_interests.
-    llm_compile_service: str | None = None
 
     # Hacker News settings: top comments read per HN story from the Firebase API
     # (0 = unlimited). A config file without [hackernews] gets the default.
@@ -382,6 +380,15 @@ class Config:
                 "same-story pairs; without it no new item is ever listed."
             )
 
+        compile_service = llm.get("compile_service")
+        if not isinstance(compile_service, str) or not compile_service:
+            raise ValueError(
+                "Missing required config field: llm.compile_service -- name the "
+                '[services.<name>] table (adapter = "anthropic") that compiles '
+                "context.md into interest questions; without it no item is asked "
+                "about your interests and the ladder ranks no story by them."
+            )
+
         services = parse_services(config_dict)
 
         # Handle environment variable expansion
@@ -407,7 +414,7 @@ class Config:
                 auto_extract=llm.get("auto_extract", "none"),
                 deep_extract_exclude=llm.get("deep_extract_exclude", []),
                 llm_kind_service=kind_service,
-                llm_compile_service=llm.get("compile_service"),
+                llm_compile_service=compile_service,
                 services=services,
                 reddit_client_id=reddit_client_id,
                 reddit_client_secret=reddit_client_secret,

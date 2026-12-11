@@ -28,7 +28,7 @@ def test_daemon_orchestration_with_test_database(
     - Uses the test_db fixture for a clean database
     - Uses real Storage, Fetcher, Analyzer configured for testing
     - Reads its feed from the local stub's /feed.xml and has the production model's
-      recorded replies served for the summarizer and evaluator calls
+      recorded replies served for the summarizer calls
     - Runs the orchestration logic
     - Verifies it works end-to-end
 
@@ -44,7 +44,6 @@ def test_daemon_orchestration_with_test_database(
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
     from prismis_daemon.summarizer import ContentSummarizer
-    from prismis_daemon.evaluator import ContentEvaluator
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -61,7 +60,6 @@ def test_daemon_orchestration_with_test_database(
     youtube_fetcher = YouTubeFetcher(max_items=1)
     file_fetcher = FileFetcher()
     summarizer = ContentSummarizer(config_obj.llm_light_service)
-    evaluator = ContentEvaluator(config_obj.llm_light_service)
 
     # Capture console output
     output = StringIO()
@@ -80,7 +78,6 @@ def test_daemon_orchestration_with_test_database(
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
         summarizer=summarizer,
-        evaluator=evaluator,
         config=config_obj,
         console=test_console,
     )
@@ -97,18 +94,16 @@ def test_daemon_orchestration_with_test_database(
     assert "Getting active sources" in output_str
     assert "Processing complete" in output_str
 
-    # Verify data was stored - check each priority level
-    high_content = storage.get_content_by_priority("high")
-    med_content = storage.get_content_by_priority("medium")
-    low_content = storage.get_content_by_priority("low")
-
-    all_content = high_content + med_content + low_content
-    assert len(all_content) > 0, "Content should be stored in database"
+    # Verify data was stored. No interest step is wired here, so the ladder ranks no
+    # story and the item keeps the NULL priority every new item is stored with.
+    rows = storage.conn.execute("SELECT id FROM content").fetchall()
+    assert len(rows) > 0, "Content should be stored in database"
 
     # Verify content has all expected fields
-    first_item = all_content[0]
+    first_item = storage.get_content_by_id(rows[0]["id"])
+    assert first_item is not None
     assert first_item["title"] is not None
-    assert first_item["priority"] in ["high", "medium", "low"]
+    assert first_item["priority"] is None
     assert first_item["analysis"] is not None
 
 
@@ -228,7 +223,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
     from prismis_daemon.summarizer import ContentSummarizer
-    from prismis_daemon.evaluator import ContentEvaluator
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -244,7 +238,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
     youtube_fetcher = YouTubeFetcher()
     file_fetcher = FileFetcher()
     summarizer = ContentSummarizer(config_obj.llm_light_service)
-    evaluator = ContentEvaluator(config_obj.llm_light_service)
 
     # Track execution times
     execution_times = []
@@ -268,7 +261,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
         summarizer=summarizer,
-        evaluator=evaluator,
         config=config_obj,
         console=test_console,
     )
@@ -340,7 +332,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
     from prismis_daemon.summarizer import ContentSummarizer
-    from prismis_daemon.evaluator import ContentEvaluator
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -356,7 +347,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
     youtube_fetcher = YouTubeFetcher()
     file_fetcher = FileFetcher()
     summarizer = ContentSummarizer(config_obj.llm_light_service)
-    evaluator = ContentEvaluator(config_obj.llm_light_service)
 
     # Capture output
     output = StringIO()
@@ -369,7 +359,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
         summarizer=summarizer,
-        evaluator=evaluator,
         config=config_obj,
         console=test_console,
     )

@@ -4,7 +4,7 @@ Drives the production orchestrator over one named source against a throwaway
 temp-XDG database and reports what each link did, mined from the observability
 JSONL the run itself writes.
 
-This module reimplements no link. Fetch, summarize, evaluate, classify kind,
+This module reimplements no link. Fetch, summarize, classify kind, ask interest,
 deep-extract, store and embed all happen inside
 `DaemonOrchestrator.fetch_source_content`, which is called once with a synthetic
 source dict.
@@ -25,11 +25,11 @@ from rich.table import Table
 from .config import Config
 from .database import init_db
 from .deep_extractor import ContentDeepExtractor
-from .evaluator import ContentEvaluator
 from .fetchers.file import FileFetcher
 from .fetchers.reddit import RedditFetcher
 from .fetchers.rss import RSSFetcher
 from .fetchers.youtube import YouTubeFetcher
+from .interest import InterestServices
 from .kind_classifier import KindClassifier
 from .observability import get_logger, set_run_id
 from .orchestrator import DaemonOrchestrator
@@ -38,10 +38,10 @@ from .summarizer import ContentSummarizer
 
 VALID_SOURCE_TYPES = ("rss", "reddit", "youtube", "file")
 
-# The substring both the summarizer and the evaluator raise when the shared circuit is
-# open. The orchestrator's per-item error entry carrying it is what the refusal count
-# reads; the llm.call event with status "circuit_open" each refusal also emits is left
-# out of call counts, since no call was made.
+# The substring the summarizer raises when the shared circuit is open. The
+# orchestrator's per-item error entry carrying it is what the refusal count reads; the
+# llm.call event with status "circuit_open" each refusal also emits is left out of call
+# counts, since no call was made.
 CIRCUIT_OPEN_MARKER = "circuit breaker is open"
 
 # The two error prefixes the orchestrator itself writes into stats["errors"].
@@ -56,8 +56,8 @@ FAILING_STATUSES = ("error", "circuit-open")
 class LinkStatus:
     """One pipeline link's outcome in the rendered report.
 
-    name: "fetch" | "dedup" | "summarize" | "evaluate" | "kind" | "deep_extract"
-          | "store" | "embed"
+    name: "fetch" | "dedup" | "summarize" | "kind" | "deep_extract" | "store"
+          | "embed"
     status: "ran" | "empty" | "never-reached" | "skipped-by-flag"
             | "skipped" | "circuit-open" | "error"
     """
@@ -499,14 +499,6 @@ def render_report(
             "the shared LLM circuit",
             circuit_preempts=True,
         ),
-        _llm_link(
-            "evaluate",
-            events,
-            stats,
-            "evaluate",
-            "never-reached",
-            "summarize hit the open circuit first; evaluate never attempted, the circuit",
-        ),
         kind,
         deep,
         _store_link(events, stats),
@@ -586,12 +578,12 @@ def build_orchestrator(
         youtube_fetcher=YouTubeFetcher(config=config),
         file_fetcher=FileFetcher(config=config, storage=storage),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
         console=console,
         embedder=Embedder(),
         deep_extractor=deep_extractor,
         kind_classifier=kind_classifier,
+        interest=InterestServices.from_config(config),
     )
 
 
@@ -620,13 +612,19 @@ def execute_chain(
             return 1, []
 
         if full:
-            # The deep service itself stays real; only the priority threshold is
-            # overridden, so --full's promise is deterministic instead of depending
-            # on whatever auto_extract the operator has set.
+            # The deep service itself stays real; only the threshold is overridden,
+            # so --full deep-extracts every item matching a High, Medium or Low
+            # interest whatever auto_extract the operator has set.
             config = dataclasses.replace(config, auto_extract="all")
 
         storage, source = setup_isolated_run(source_url, source_type)
         orchestrator = build_orchestrator(config, storage, console, full=full)
+        if full:
+            # The deep gate reads each item's interest level, so --full compiles
+            # context.md into this run's throwaway database first, as a daemon cycle
+            # does. Without --full nothing reads the level: no compile is paid for,
+            # and each item's interest ask fails for want of a stored set.
+            orchestrator.refresh_interest_set()
 
         stats = orchestrator.fetch_source_content(source)
     finally:

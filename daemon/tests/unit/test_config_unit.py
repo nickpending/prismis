@@ -3,7 +3,9 @@
 llm.kind_service is required (story-identity C29): the decisions service confirms
 same-story pairs, so without it every new item would stay pending, hidden from every
 reader. A config without it is refused at load, naming the key, instead of a daemon
-that runs and lists nothing new.
+that runs and lists nothing new. llm.compile_service is required the same way
+(story-ladder C21): the ladder ranks stories by the interest answers its compiled
+questions give, and the shipped template names one (C34).
 """
 
 import logging
@@ -376,3 +378,37 @@ def test_the_shipped_template_loads_with_its_kind_service(tmp_path: Path) -> Non
     config = Config.from_file(path)
 
     assert config.llm_kind_service in config.services
+
+
+def test_a_config_without_compile_service_is_refused_naming_it(tmp_path: Path) -> None:
+    """
+    story-ladder C21: the shipped template with light_service and kind_service but its
+    compile_service line removed is refused at load with an error naming
+    llm.compile_service.
+    BREAKS: the daemon starts with no interest questions, and the ladder folds every
+    story that is not a breakout away.
+    """
+    lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()
+    kept = [line for line in lines if not line.startswith("compile_service")]
+    path = tmp_path / "config.toml"
+    path.write_text("\n".join(kept) + "\n")
+    assert "light_service" in path.read_text() and "kind_service" in path.read_text()
+
+    with pytest.raises(ValueError, match=r"llm\.compile_service"):
+        Config.from_file(path)
+
+
+def test_the_shipped_template_compiles_on_anthropic_haiku(tmp_path: Path) -> None:
+    """
+    story-ladder C34: the template a fresh install writes loads with compile_service
+    naming a service whose adapter is anthropic and whose model is claude-haiku-5-5.
+    BREAKS: requiring compile_service breaks every fresh install, or a fresh install
+    compiles its questions on a model they were never measured on.
+    """
+    path = tmp_path / "config.toml"
+    path.write_text(DEFAULT_CONFIG_TOML.format(api_key="k"))
+
+    config = Config.from_file(path)
+
+    service = config.services[config.llm_compile_service]
+    assert (service.adapter, service.model) == ("anthropic", "claude-haiku-5-5")

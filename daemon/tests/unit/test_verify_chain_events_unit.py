@@ -115,8 +115,12 @@ def test_a_run_crossing_midnight_reads_the_previous_days_events_first(
     run_id = str(uuid.uuid4())
     now = datetime.now()
     event_a = {"event": "llm.call", "run_id": run_id, "action": "summarize"}
-    event_b = {"event": "llm.call", "run_id": run_id, "action": "evaluate"}
-    event_c = {"event": "llm.call", "run_id": "a-different-run", "action": "evaluate"}
+    event_b = {"event": "llm.call", "run_id": run_id, "action": "classify_kind"}
+    event_c = {
+        "event": "llm.call",
+        "run_id": "a-different-run",
+        "action": "classify_kind",
+    }
     previous_day = (now - timedelta(days=1)).strftime("%Y-%m-%d")
     today = now.strftime("%Y-%m-%d")
     (tmp_path / f"{previous_day}_events.jsonl").write_text(json.dumps(event_a) + "\n")

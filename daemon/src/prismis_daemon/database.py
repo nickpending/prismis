@@ -272,6 +272,26 @@ def _migrate_6_story_identity(conn: sqlite3.Connection) -> None:
     )
 
 
+# Each table's column migration 7 adds, with the DDL that adds it, in schema.sql's form.
+_LADDER_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("sources", "standing", "standing TEXT CHECK(standing IN ('demoted', 'strong'))"),
+    ("drift_checks", "measure", "measure TEXT NOT NULL DEFAULT 'null_priority'"),
+)
+
+
+def _migrate_7_source_standing_and_drift_measure(conn: sqlite3.Connection) -> None:
+    """Add sources.standing, NULL (unmarked) on every existing source, and
+    drift_checks.measure, 'null_priority' on every existing check -- the measure every
+    check before it took. Additive: each column is added only when absent, like
+    _migrate_3_source_naughty, and its default fills the existing rows, so no UPDATE
+    runs and no other cell changes.
+    """
+    for table, name, ddl in _LADDER_COLUMNS:
+        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if name not in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")  # nosec B608 -- table and DDL come from _LADDER_COLUMNS, not input
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
@@ -280,6 +300,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_4_source_health,
     _migrate_5_interest_questions,
     _migrate_6_story_identity,
+    _migrate_7_source_standing_and_drift_measure,
 ]
 
 

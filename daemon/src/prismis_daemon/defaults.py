@@ -25,10 +25,10 @@ light_service = "openrouter"
 # copies of a story already listed -- without it no new item is ever listed -- and it also
 # classifies each item's kind and checks it for text addressed to an AI reader.
 kind_service = "kind"
-# Optional: Interest-question compile service (adapter = "anthropic"). context.md's bullets
-# are compiled into yes/no questions whenever they change, and the kind service asks every
-# new item those questions. Leave unset to disable.
-# compile_service = "claude"
+# Required: the interest-question compile service (adapter = "anthropic"). context.md's
+# bullets are compiled into yes/no questions whenever they change, and the kind service asks
+# every new item those questions; the answers place each story on its rung.
+compile_service = "claude"
 # Auto-extract threshold: "none" | "high" | "all"
 auto_extract = "none"
 # Source types to skip for deep extraction (low signal-to-noise)
@@ -57,13 +57,13 @@ api_key = "env:OPENROUTER_API_KEY"
 # model = "openai/gpt-5.4"
 # api_key = "env:OPENROUTER_API_KEY"
 
-# Example interest-question compile service (uncomment, and uncomment compile_service above).
-# It calls Anthropic's Messages API directly; its cost comes from prismis's own price table.
-# [services.claude]
-# adapter = "anthropic"
-# base_url = "https://api.anthropic.com"
-# model = "claude-haiku-5-5"
-# api_key = "env:ANTHROPIC_API_KEY"
+# The interest-question compile service compile_service names. It calls Anthropic's
+# Messages API directly; its cost comes from prismis's own price table.
+[services.claude]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-haiku-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"  # Reddit API client ID
@@ -106,9 +106,10 @@ low_read = 7
 learn_from_votes = false
 
 [drift]
-# Every cycle compares the unprioritized share of the last 24 hours with its usual
-# level (the median of the 28 days before). The check flags when the share is at least
-# this far above usual: 0.20 = 20 percentage points. Raise it if quiet weekends flag.
+# Every cycle compares the share of the last 24 hours' new stories the ladder folded away
+# (rung 4) with its usual level (the median of the 28 days before). The check flags when
+# the share is at least this far above or below usual: 0.20 = 20 percentage points.
+# Raise it if quiet weekends flag.
 # threshold = 0.20
 """
 
@@ -183,7 +184,9 @@ def ensure_config() -> bool:
 Created default configuration at {config_dir}/
 
 Next steps:
-  1. Set OPENROUTER_API_KEY in ~/.config/prismis/.env (OPENROUTER_API_KEY=your-key)
+  1. Set OPENROUTER_API_KEY in ~/.config/prismis/.env (OPENROUTER_API_KEY=your-key),
+     and ANTHROPIC_API_KEY for the [services.claude] table that compiles context.md
+     into interest questions; until a compile succeeds, new items wait unlisted
   2. Optionally point the [services.openrouter] table in config.toml at another provider
   3. Write your own context.md: run `prismis-cli context bootstrap`, paste its output
      into a chatbot, and save the context it returns to ~/.config/prismis/context.md

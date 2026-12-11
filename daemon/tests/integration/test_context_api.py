@@ -173,6 +173,7 @@ def create_api_client_with_config(
         llm_light_service=full_config.llm_light_service,
         llm_deep_service=full_config.llm_deep_service,
         llm_kind_service=full_config.llm_kind_service,
+        llm_compile_service=full_config.llm_compile_service,
         auto_extract=full_config.auto_extract,
         deep_extract_exclude=full_config.deep_extract_exclude,
         # Reddit settings

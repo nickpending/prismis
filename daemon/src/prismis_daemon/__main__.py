@@ -27,7 +27,6 @@ from .config import Config, default_config_path
 from .context_parser import check_context_md
 from .database import init_db
 from .defaults import ensure_config
-from .evaluator import ContentEvaluator
 from .fetchers.file import FileFetcher
 from .fetchers.reddit import RedditFetcher
 from .fetchers.rss import RSSFetcher
@@ -127,7 +126,7 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     """Wire every pipeline component into a DaemonOrchestrator for one config+storage.
 
     Shared by run_scheduler and the --once branch of main: both built the same
-    fetchers, summarizer, evaluator, optional deep_extractor and
+    fetchers, summarizer, optional deep_extractor and
     kind_classifier/injection_checker from the same config fields, in the same order,
     then diverged only after (one calls build_scheduler, the other calls run_once()).
     """
@@ -137,7 +136,6 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     file_fetcher = FileFetcher(config=config, storage=storage)
 
     summarizer = ContentSummarizer(config.llm_light_service)
-    evaluator = ContentEvaluator(config.llm_light_service)
 
     # Optional deep extractor — only when llm_deep_service is configured.
     deep_extractor = None
@@ -161,14 +159,13 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
         summarizer=summarizer,
-        evaluator=evaluator,
         config=config,
         console=console,
         deep_extractor=deep_extractor,
         kind_classifier=kind_classifier,
         injection_checker=injection_checker,
-        # The interest step runs only when both llm.compile_service and
-        # llm.kind_service are set.
+        # llm.compile_service compiles the interest set and llm.kind_service asks it;
+        # Config.from_file requires both.
         interest=InterestServices.from_config(config),
     )
 
@@ -364,7 +361,7 @@ def validate_llm_config(config: Config) -> None:
             config.llm_light_service,
             config.llm_deep_service,
             config.llm_kind_service,
-            config.llm_compile_service,
+            compile_service=config.llm_compile_service,
         )
         console.print(
             f"[green]✅ Light service: {escape(str(config.llm_light_service))} ({escape(str(result['light']))})[/green]"
@@ -398,18 +395,12 @@ def validate_llm_config(config: Config) -> None:
             console.print(
                 f"[green]✅ Compile service: {escape(str(config.llm_compile_service))} ({escape(str(result['compile']))})[/green]"
             )
-        elif result["compile"] == "unreachable":
+        else:
             console.print(
                 f"[yellow]⚠️  Compile service: {escape(str(config.llm_compile_service))} unreachable "
                 f"({escape(str(result['compile_error']))}) — a context.md edit's compile "
                 f"will fail: items keep being asked the last stored question set and the "
                 f"failure is counted in interest_compile_failure[/yellow]"
-            )
-        else:
-            console.print("[dim]Compile service: not configured[/dim]")
-        if config.llm_compile_service is None:
-            console.print(
-                "[dim]Interest questions: off -- they need compile_service[/dim]"
             )
     except ValueError as e:
         console.print(

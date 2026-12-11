@@ -107,7 +107,8 @@ def questions() -> None:
     if data is None:
         console.print(
             "[yellow]No interest questions compiled yet: the daemon compiles them "
-            "from context.md once kind_service and compile_service are set[/yellow]"
+            "from context.md with compile_service at the start of its next cycle, "
+            "and keeps the last set while a compile fails[/yellow]"
         )
         return
     console.print(

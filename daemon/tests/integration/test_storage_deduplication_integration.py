@@ -22,7 +22,8 @@ to `decisions_server`, a loopback endpoint answering as Jev does. The decisions
 endpoint is the one stand-in.
 """
 
-from collections.abc import Callable
+import itertools
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ from conftest import (
     add_pending_content,
     clean_injection,
     configure_decisions_service,
+    interest_answers,
     story_row,
 )
 from prismis_daemon.embeddings import Embedder
@@ -921,3 +923,593 @@ def test_a_clean_copy_of_a_clean_story_is_asked_about_and_joins(
         }
     ]
     assert _story_id(storage, row) == lead
+
+
+def test_a_re_analysis_keeps_the_stored_rung_and_priority(test_db: Path) -> None:
+    """
+    story-ladder C16: a stored row at rung 1 and priority 'high', stored again under its
+    external_id with priority NULL and a new summary: the summary is the new one, and
+    the priority and rung the ladder wrote stay.
+    BREAKS: every refetch or repair writes a NULL priority over the ladder's, and a
+    rung-1 story's members fall out of the list until the next cycle.
+    """
+    storage = Storage(test_db)
+    item = {
+        "source_id": _source(storage, "FeedA"),
+        "external_id": "laddered",
+        "title": "Laddered",
+        "url": "https://e.com/laddered",
+        "summary": "Old summary.",
+    }
+    content_id, _ = storage.create_or_update_content(item)
+    storage.conn.execute(
+        "UPDATE content SET rung = 1, priority = 'high', story_id = id WHERE id = ?",
+        (content_id,),
+    )
+    storage.conn.commit()
+
+    storage.create_or_update_content(
+        item | {"summary": "New summary.", "priority": None}
+    )
+
+    row = storage.conn.execute(
+        "SELECT summary, priority, rung FROM content WHERE id = ?", (content_id,)
+    ).fetchone()
+    assert tuple(row) == ("New summary.", "high", 1)
+
+
+# The ladder (story-ladder C1-C10): rows placed in stories as the grouping pass places
+# them, each carrying answers to one stored interest set, ranked by the real
+# rank_stories over the real database. No request leaves the test.
+
+LADDER_SET = "ladder-set"
+_STORY_NUMBERS = itertools.count()
+LADDER_TIERS = {
+    "q_high": "high",
+    "q_medium": "medium",
+    "q_low": "low",
+    "q_not": "not_interested",
+}
+
+
+def _ladder_set(storage: Storage) -> None:
+    storage.store_interest_set(
+        LADDER_SET,
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": f"{tier} bullet",
+                "question": f"Is it {tier}?",
+                "true": "yes",
+                "false": "no",
+            }
+            for key, tier in LADDER_TIERS.items()
+        ],
+    )
+
+
+def _answers(**scores: float) -> dict[str, Any]:
+    """An analysis whose interest record answers the stored set: each named question
+    its score, every other question and the substantive one 0.1."""
+    answers = dict.fromkeys(LADDER_TIERS, 0.1) | {"substantive": 0.9} | scores
+    return {"interest": {"set": LADDER_SET, "answers": answers}}
+
+
+def _story(
+    storage: Storage,
+    sources: list[str],
+    *,
+    analyses: Sequence[dict[str, Any] | None] | None = None,
+    contents: list[str] | None = None,
+    days_ago: float = 0,
+) -> list[str]:
+    """One story with a row from each of `sources`, in order, the first its lead, each
+    fetched a minute after the one before and the last `days_ago` days back. Row i
+    carries `analyses[i]` (no interest record when None) and `contents[i]`."""
+    rows: list[str] = []
+    story = next(_STORY_NUMBERS)
+    for i, source_id in enumerate(sources):
+        rows.append(
+            _row(
+                storage,
+                source_id,
+                f"Story {story} row {i}",
+                (contents or [])[i] if contents else NSA_TEXT,
+                days_ago=days_ago + (len(sources) - 1 - i) / 1440,
+                analysis=(analyses or [None] * len(sources))[i],
+            )
+        )
+    assert storage.start_story(rows[0])
+    for row in rows[1:]:
+        assert storage.join_story(row, rows[0]) == rows[0]
+    return rows
+
+
+def _ladder(storage: Storage, content_id: str) -> tuple[int | None, str | None]:
+    row = storage.conn.execute(
+        "SELECT rung, priority FROM content WHERE id = ?", (content_id,)
+    ).fetchone()
+    return row["rung"], row["priority"]
+
+
+def _standing(storage: Storage, name: str, standing: str | None) -> str:
+    source_id = _source(storage, name)
+    if standing is not None:
+        assert storage.set_source_standing(source_id, standing)
+    return source_id
+
+
+def test_a_high_match_carried_by_three_sources_is_rung_1(test_db: Path) -> None:
+    """
+    story-ladder C1: an open story of three members from three unflagged sources, one
+    answering the High question 0.8 and every other question 0.1: every member has
+    rung 1 and priority 'high'.
+    BREAKS: a story the reader asked for, reported by three outlets, sits below the
+    fold beside items that only matched a Medium interest.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(), _answers(q_high=0.8), _answers()],
+    )
+
+    rank_stories(storage)
+
+    assert [_ladder(storage, row) for row in rows] == [(1, "high")] * 3
+
+
+def test_a_strong_source_lifts_a_lone_high_match_to_rung_1(test_db: Path) -> None:
+    """
+    story-ladder C2: two single-member stories answering the High question 0.8, the
+    first from an unflagged source and the second from a strong one: the first is rung
+    2 'medium', the second rung 1 'high'.
+    BREAKS: a source the reader trusts above the rest is ranked as one it never marked.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (plain,) = _story(
+        storage, [_standing(storage, "Plain", None)], analyses=[_answers(q_high=0.8)]
+    )
+    (strong,) = _story(
+        storage,
+        [_standing(storage, "Strong", "strong")],
+        analyses=[_answers(q_high=0.8)],
+    )
+
+    rank_stories(storage)
+
+    assert _ladder(storage, plain) == (2, "medium")
+    assert _ladder(storage, strong) == (1, "high")
+
+
+def test_a_medium_match_is_rung_2_and_a_low_match_rung_3(test_db: Path) -> None:
+    """
+    story-ladder C3: a three-source story answering only the Medium question 0.8 and a
+    single-member story answering only the Low question 0.8: the first's members are
+    rung 2 'medium', the second's lead rung 3 'low'.
+    BREAKS: a Medium interest corroborated by three outlets climbs to rung 1, or a Low
+    interest is listed beside the Medium ones.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    medium = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(q_medium=0.8), _answers(), _answers()],
+    )
+    (low,) = _story(
+        storage, [_source(storage, "LowFeed")], analyses=[_answers(q_low=0.8)]
+    )
+
+    rank_stories(storage)
+
+    assert [_ladder(storage, row) for row in medium] == [(2, "medium")] * 3
+    assert _ladder(storage, low) == (3, "low")
+
+
+def test_not_interested_folds_a_low_match_away_but_not_a_high_one(
+    test_db: Path,
+) -> None:
+    """
+    story-ladder C4: a story answering Not Interested 0.9 and Low 0.9, and one
+    answering Not Interested 0.9 and High 0.9: the first is rung 4, priority NULL and
+    not listed; the second rung 2 'medium' and listed.
+    BREAKS: an item the reader said they do not want is listed for the Low interest it
+    brushed, or a High interest is hidden because Jev also said yes to Not Interested.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (folded,) = _story(
+        storage, [_source(storage, "FeedA")], analyses=[_answers(q_not=0.9, q_low=0.9)]
+    )
+    (kept,) = _story(
+        storage,
+        [_source(storage, "FeedB")],
+        analyses=[_answers(q_not=0.9, q_high=0.9)],
+    )
+
+    rank_stories(storage)
+
+    assert _ladder(storage, folded) == (4, None)
+    assert _ladder(storage, kept) == (2, "medium")
+    listed = {row["id"] for row in storage.iter_content_list(100)}
+    assert folded not in listed
+    assert kept in listed
+
+
+def test_eight_independent_sources_break_a_story_out_to_rung_1(test_db: Path) -> None:
+    """
+    story-ladder C5: a story from eight unflagged sources matching nothing, one member
+    answering Not Interested 0.9: every member is rung 1 'high'.
+    BREAKS: the story every outlet is running is folded away because it matched none of
+    the reader's interests.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(8)],
+        analyses=[_answers(q_not=0.9)] + [_answers()] * 7,
+    )
+
+    rank_stories(storage)
+
+    assert [_ladder(storage, row) for row in rows] == [(1, "high")] * 8
+
+
+def test_a_cross_post_counts_once_and_a_demoted_source_counts_toward_breakout(
+    test_db: Path,
+) -> None:
+    """
+    story-ladder C6: a story matching nothing from seven sources, one a subreddit link
+    post, plus a post from an eighth source, another subreddit, linking the same URL:
+    seven independent sources, rung 4. A second story whose eighth member is a demoted
+    source's row with its own link: eight sources, rung 1.
+    BREAKS: one link cross-posted to two subreddits breaks a story out as if eight
+    outlets carried it, or a demoted source's coverage stops counting as coverage.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    link_post = "Link: https://example.com/a\n\n" + NSA_TEXT
+    feeds = [_source(storage, f"Feed{i}") for i in range(6)]
+    cross = _story(
+        storage,
+        [
+            *feeds,
+            _source(storage, "r/netsec", "reddit"),
+            _source(storage, "r/cybersecurity", "reddit"),
+        ],
+        analyses=[_answers()] * 8,
+        contents=[NSA_TEXT] * 6 + [link_post, link_post],
+    )
+    demoted = _story(
+        storage,
+        [
+            *feeds,
+            _source(storage, "r/crypto", "reddit"),
+            _standing(storage, "D", "demoted"),
+        ],
+        analyses=[_answers()] * 8,
+        contents=[NSA_TEXT] * 6 + [link_post, NSA_TEXT],
+    )
+
+    rank_stories(storage)
+
+    assert _record(storage, cross[0])["source_count"] == 7
+    assert _ladder(storage, cross[0]) == (4, None)
+    assert _record(storage, demoted[0])["source_count"] == 8
+    assert _ladder(storage, demoted[0]) == (1, "high")
+
+
+def test_a_strong_source_alone_holds_rung_3(test_db: Path) -> None:
+    """
+    story-ladder C7: two single-member stories matching nothing, one from a strong
+    source and one from an unflagged source: the first is rung 3 'low', the second
+    rung 4 with priority NULL.
+    BREAKS: a source the reader marked strong is folded away whenever its item misses
+    the interest list.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (strong,) = _story(
+        storage, [_standing(storage, "Strong", "strong")], analyses=[_answers()]
+    )
+    (plain,) = _story(storage, [_source(storage, "Plain")], analyses=[_answers()])
+
+    rank_stories(storage)
+
+    assert _ladder(storage, strong) == (3, "low")
+    assert _ladder(storage, plain) == (4, None)
+
+
+def test_a_demoted_source_never_lifts_a_story(test_db: Path) -> None:
+    """
+    story-ladder C8: a story whose only member is from a demoted source answering High
+    0.9, and a story led by an unflagged member matching nothing that holds a demoted
+    member answering High 0.9: both are rung 4, priority NULL.
+    BREAKS: a source the reader demoted still puts its stories on the first rung, alone
+    or through a story it joined.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    demoted_source = _standing(storage, "Demoted", "demoted")
+    (alone,) = _story(storage, [demoted_source], analyses=[_answers(q_high=0.9)])
+    joined = _story(
+        storage,
+        [_source(storage, "Plain"), demoted_source],
+        analyses=[_answers(), _answers(q_high=0.9)],
+    )
+
+    rank_stories(storage)
+
+    assert _ladder(storage, alone) == (4, None)
+    assert [_ladder(storage, row) for row in joined] == [(4, None)] * 2
+
+
+def test_unasked_file_led_and_closed_stories_keep_their_rung(test_db: Path) -> None:
+    """
+    story-ladder C9: an open story whose only member has no interest answers, priority
+    'medium' and rung NULL; a file source's row leading its own story with priority
+    'high' that answers High 0.9; and a closed story (its member fetched 8 days ago)
+    answering High 0.9 with rung NULL: all three keep rung NULL and their priority.
+    BREAKS: the first cycle after deploy hides every item stored before interest
+    questions existed, demotes a file the reader wrote, or re-ranks stories nobody can
+    join any more.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (unasked,) = _story(storage, [_source(storage, "Old")])
+    (filed,) = _story(
+        storage,
+        [_source(storage, "Notes", "file")],
+        analyses=[_answers(q_high=0.9)],
+    )
+    (closed,) = _story(
+        storage,
+        [_source(storage, "Closed")],
+        analyses=[_answers(q_high=0.9)],
+        days_ago=8,
+    )
+    storage.conn.execute(
+        "UPDATE content SET priority = CASE id WHEN ? THEN 'medium' WHEN ? THEN 'high'"
+        " ELSE 'low' END",
+        (unasked, filed),
+    )
+    storage.conn.commit()
+
+    rank_stories(storage)
+
+    assert _ladder(storage, unasked) == (None, "medium")
+    assert _ladder(storage, filed) == (None, "high")
+    assert _ladder(storage, closed) == (None, "low")
+
+
+def test_marking_a_source_strong_re_ranks_its_open_story(test_db: Path) -> None:
+    """
+    story-ladder C10: a single-member story matching nothing from an unflagged source,
+    ranked once at rung 4; its source is then marked strong and the pass runs again:
+    the lead is rung 3 'low'.
+    BREAKS: marking a source takes effect only on stories it has not yet reported.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    source_id = _source(storage, "Feed")
+    (lead,) = _story(storage, [source_id], analyses=[_answers()])
+    rank_stories(storage)
+    assert _ladder(storage, lead) == (4, None)
+
+    assert storage.set_source_standing(source_id, "strong")
+    rank_stories(storage)
+
+    assert _ladder(storage, lead) == (3, "low")
+
+
+# A story of demoted sources' rows handing its lead to the first unflagged row
+# (story-ladder C11, C12, C35), and the pass re-asking a failed interest record before
+# it places a row (C13, C14).
+
+
+def test_an_unflagged_joiner_takes_the_lead_from_a_demoted_story(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-ladder C11: an open story led by its only member, from a demoted source, and
+    two pending readable rows from unflagged sources whose interest asks succeeded, Jev
+    answering same_story 0.9: the first pending row leads the story, every member's
+    story_id is its id, and the demoted row and the second pending row are members.
+    BREAKS: a story a demoted source reported first stays led by that row, and the
+    ladder folds every later copy of it away with it.
+    """
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    demoted = _placed(
+        storage,
+        embedder,
+        _standing(storage, "Demoted", "demoted"),
+        NSA_TITLE,
+        NSA_TEXT,
+        days_ago=1 / 24,
+        analysis=_answers(),
+    )
+    first = _row(
+        storage,
+        _source(storage, "FeedA"),
+        NSA_TITLE,
+        NSA_TEXT,
+        days_ago=2 / 1440,
+        analysis=_answers(),
+    )
+    second = _row(
+        storage,
+        _source(storage, "FeedB"),
+        NSA_TITLE,
+        NSA_TEXT,
+        days_ago=1 / 1440,
+        analysis=_answers(),
+    )
+    jev.answer = same_story(0.9)
+
+    counts = group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert [_story_id(storage, row) for row in (first, demoted, second)] == [first] * 3
+    assert _record(storage, first)["members"] == [first, demoted, second]
+    assert counts.joined == 2
+
+
+def test_a_lost_lead_passes_to_the_earliest_unflagged_member(test_db: Path) -> None:
+    """
+    story-ladder C12: a story led by an unflagged source's row whose members, in
+    arrival order, are a demoted source's row and then an unflagged source's row; the
+    lead's source is removed: the unflagged member leads, the demoted row its member.
+    BREAKS: removing a source hands its stories to a demoted copy, and the ladder folds
+    them away.
+    """
+    storage = Storage(test_db)
+    lead_source = _source(storage, "Leaving")
+    lead, demoted, plain = _story(
+        storage,
+        [
+            lead_source,
+            _standing(storage, "Demoted", "demoted"),
+            _source(storage, "Kept"),
+        ],
+    )
+
+    assert storage.remove_source(lead_source)
+
+    assert _story_id(storage, plain) == plain
+    assert _story_id(storage, demoted) == plain
+    assert storage.get_content_by_id(lead) is None
+    assert _record(storage, plain)["members"] == [plain, demoted]
+
+
+def test_joining_a_demoted_story_moves_its_record_to_the_joiner(test_db: Path) -> None:
+    """
+    story-ladder C35: a story led by a demoted source's row whose record lists it
+    alone, and a pending row from an unflagged source; join_story places the row in
+    that story: it returns the joiner as the lead, the joiner's record lists both rows
+    with itself first, and the former lead's analysis has no story key.
+    BREAKS: two story records describe one story, and the list shows the stale one.
+    """
+    storage = Storage(test_db)
+    (demoted,) = _story(storage, [_standing(storage, "Demoted", "demoted")])
+    assert _record(storage, demoted)["members"] == [demoted]
+    joiner = _row(storage, _source(storage, "Plain"), NSA_TITLE, NSA_TEXT)
+
+    assert storage.join_story(joiner, demoted) == joiner
+
+    assert _record(storage, joiner)["members"] == [joiner, demoted]
+    former = storage.get_content_by_id(demoted)
+    assert former is not None
+    assert "story" not in former["analysis"]
+
+
+def _failed_interest() -> dict[str, Any]:
+    return {"interest": {"set": LADDER_SET, "failed": "provider down"}}
+
+
+def _interest_or_same_story(
+    interest: Callable[[dict[str, Any]], DecisionAnswer], same: float
+) -> Callable[[dict[str, Any]], DecisionAnswer]:
+    """Jev answering a same_story request `same` and any other request as `interest`
+    does."""
+
+    def answer(body: dict[str, Any]) -> DecisionAnswer:
+        if "same_story" in (body.get("questions") or {}):
+            return same_story(same)(body)
+        return interest(body)
+
+    return answer
+
+
+def test_a_failed_interest_record_whose_re_ask_fails_stays_pending(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-ladder C13: an open story with a candidate member, and a pending readable row
+    with its title whose analysis.interest records a failed ask; Jev fails every
+    interest request and would confirm the copy: the row stays pending with reason
+    'interest_failed', and no same_story request was sent.
+    BREAKS: a row with no interest answers joins a story the ladder then ranks without
+    them, or the pass spends a same_story ask on a row it cannot place.
+    """
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    _placed(storage, embedder, _source(storage, "FeedA"), NSA_TITLE, NSA_TEXT)
+    row = _row(
+        storage,
+        _source(storage, "FeedB"),
+        NSA_TITLE,
+        NSA_TEXT,
+        analysis=_failed_interest(),
+    )
+    jev.answer = _interest_or_same_story(
+        lambda body: (500, {"error": "provider down"}), 0.9
+    )
+
+    counts = group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    stored = storage.get_content_by_id(row)
+    assert stored is not None
+    assert _story_id(storage, row) is None
+    assert stored["analysis"]["story_pending"]["reason"] == "interest_failed"
+    assert counts.pending == {"interest_failed": 1}
+    assert jev.requests, "the interest re-ask was never sent"
+    assert [r for r in jev.requests if "same_story" in r["questions"]] == []
+
+
+def test_a_failed_interest_record_is_re_asked_before_the_row_is_placed(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    story-ladder C14: a pending readable row whose analysis.interest records a failed
+    ask, a stored set, Jev answering every interest question 0.2 and same_story 0.1:
+    the row's interest holds an answer for every question of the set and no failed
+    key, and the row leads a story of its own.
+    BREAKS: one provider outage leaves rows with no answers for good, and the ladder
+    never ranks their stories.
+    """
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    _placed(storage, embedder, _source(storage, "FeedA"), NSA_TITLE, NSA_TEXT)
+    row = _row(
+        storage,
+        _source(storage, "FeedB"),
+        NSA_TITLE,
+        NSA_TEXT,
+        analysis=_failed_interest(),
+    )
+    jev.answer = _interest_or_same_story(interest_answers({}, default=0.2), 0.1)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    stored = storage.get_content_by_id(row)
+    assert stored is not None
+    interest = stored["analysis"]["interest"]
+    assert set(interest.get("answers", {})) == {*LADDER_TIERS, "substantive"}
+    assert "failed" not in interest
+    assert _story_id(storage, row) == row
+    assert [r for r in jev.requests if "same_story" in r["questions"]]

@@ -1,9 +1,11 @@
-"""Drift check: has the unprioritized share of new items moved well off its usual level?
+"""Drift check: has the share of new stories folded away moved well off its usual level?
 
-Every daemon cycle measures the share of items created in the trailing 24 hours that
-have a null priority, compares it with the median of the shares of the 28 previous
-24-hour windows, and stores the decision. A regression in scoring (a model swap, a
-prompt edit, an over-applying carve-out) shows up as that share rising and staying up.
+Every daemon cycle measures the share of the stories the ladder ranked, created in the
+trailing 24 hours, that it put on rung 4 -- folded away, listed nowhere -- compares it
+with the median of the shares of the 28 previous 24-hour windows, and stores the
+decision. A regression in the interest questions or Jev's answers shows up as that
+share moving and staying moved: up when stories fold away that should not, down when
+rungs 1-2 flood.
 
 The decision (`decide`) is pure; `run_drift_check` reads the windows from storage,
 decides, stores the row and logs the `drift.check` event.
@@ -22,6 +24,11 @@ MIN_WINDOW_ITEMS = 20
 MIN_BASELINE_WINDOWS = 14
 DEFAULT_THRESHOLD = 0.20
 
+# What this check measures, stored on its row: the rung-4 share of new laddered
+# stories. Rows from before it carry 'null_priority', the share of listed items with no
+# priority.
+MEASURE = "rung4_share"
+
 # Shares are fractions; a deviation computed from two of them carries float noise that
 # would move a check sitting exactly on a boundary (0.5 - 0.3 is 0.19999999999999996).
 _DEVIATION_DIGITS = 10
@@ -31,9 +38,10 @@ _DEVIATION_DIGITS = 10
 class DriftCheck:
     """One drift check: the measurement, the baseline it used, and the decision.
 
-    `deviation` is None when the check did not judge, and `reason` then names each
-    minimum that was not met. `baseline_windows` is how many qualifying daily windows
-    stood behind the baseline.
+    `window_items` is the new laddered stories in the trailing 24 hours and
+    `window_null` those of them on rung 4. `deviation` is None when the check did not
+    judge, and `reason` then names each minimum that was not met. `baseline_windows` is
+    how many qualifying daily windows stood behind the baseline.
     """
 
     checked_at: str
@@ -46,6 +54,7 @@ class DriftCheck:
     threshold: float
     flagged: bool
     reason: str | None
+    measure: str = MEASURE
 
 
 def decide(
@@ -59,20 +68,25 @@ def decide(
 
     Args:
         checked_at: ISO 8601 time of the check.
-        windows: (items, null-priority items) per 24-hour window, newest first; index 0
+        windows: (stories, rung-4 stories) per 24-hour window, newest first; index 0
             is the trailing window being judged, the rest are the baseline candidates.
-        threshold: Share difference at which the check flags.
+        threshold: Share difference, either way, at which the check flags.
         previous: The latest stored check as a dict, or None.
 
-    A flagged previous check pins its baseline: this check compares against that
-    baseline instead of recomputing one, stays flagged while the share is at least
-    half the threshold above it, and clears below that. An unflagged previous check
-    recomputes the baseline and flags at the full threshold.
+    The share is judged in both directions: the check flags when it sits at least the
+    threshold above or below the baseline.
 
-    A check that cannot judge (too few items, too little history) is not a judgement,
-    so it does not clear a standing flag: while the previous check was flagged it stays
-    flagged and keeps the pinned baseline, with the reason saying it did not judge.
-    Without a standing flag it is not flagged.
+    A flagged previous check of this check's MEASURE pins its baseline: this check
+    compares against that baseline instead of recomputing one, stays flagged while the
+    share is at least half the threshold away from it, and clears inside that. An
+    unflagged previous check recomputes the baseline and flags at the full threshold. A
+    previous check of another measure neither pins nor lends its baseline: its share
+    measured something else.
+
+    A check that cannot judge (too few stories, too little history) is not a judgement,
+    so it does not clear a standing flag: while the previous check of this measure was
+    flagged it stays flagged and keeps the pinned baseline, with the reason saying it
+    did not judge. Without a standing flag it is not flagged.
     """
     window_items, window_null = windows[0]
     share = window_null / window_items if window_items else None
@@ -81,6 +95,7 @@ def decide(
     pinned_windows = 0
     if (
         previous is not None
+        and previous.get("measure") == MEASURE
         and previous["flagged"]
         and previous["baseline"] is not None
     ):
@@ -125,7 +140,7 @@ def decide(
         )
 
     deviation = round(share - baseline, _DEVIATION_DIGITS)
-    flagged = deviation >= (threshold / 2 if pinned else threshold)
+    flagged = abs(deviation) >= (threshold / 2 if pinned else threshold)
     return DriftCheck(
         checked_at=checked_at,
         window_items=window_items,

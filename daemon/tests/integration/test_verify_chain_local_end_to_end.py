@@ -25,18 +25,34 @@ object.
 
 import os
 from pathlib import Path
+from typing import Any
 
 from rich.console import Console
 
 from prismis_daemon.verify_chain import execute_chain
 
 from conftest import (
+    DecisionAnswer,
     DecisionsServer,
+    MessagesServer,
+    compile_every_bullet,
+    configure_compile_service,
     configure_decisions_service,
     configure_local_services,
+    jev_answer,
 )
 
-_DEFAULT_LINKS = ("fetch", "dedup", "summarize", "evaluate", "store", "embed")
+_DEFAULT_LINKS = ("fetch", "dedup", "summarize", "store", "embed")
+
+
+def _jev_matching_every_interest(body: dict[str, Any]) -> DecisionAnswer:
+    """Jev's default answers, and 0.9 on every interest question asked."""
+    status, payload = jev_answer(body)
+    for key in body.get("questions") or {}:
+        payload["answers"].setdefault(
+            key, {"type": "noul", "noul": 0.9, "confidence": 0.9}
+        )
+    return status, payload
 
 
 def test_chain_runs_every_default_link_against_local_services(
@@ -46,7 +62,7 @@ def test_chain_runs_every_default_link_against_local_services(
     tmp_path: Path,
 ) -> None:
     """
-    INVARIANT: The chain drives all six default links and reports each, with no
+    INVARIANT: The chain drives all five default links and reports each, with no
                credential, no third party and no spend
     BREAKS: The composition is exercisable only on the deploy host, so a clone cannot
             run it and a wiring regression is caught by a billed run or not at all
@@ -87,18 +103,23 @@ def test_chain_runs_every_default_link_against_local_services(
 def test_full_chain_deep_extracts_and_reports_no_notify_link(
     local_pipeline_stub: str,
     decisions_server: DecisionsServer,
+    messages_server: MessagesServer,
     isolated_xdg_env: Path,
     tmp_path: Path,
 ) -> None:
     """
-    INVARIANT: --full still runs and reports deep extraction, and reports no notify
-               link, against local services
+    INVARIANT: --full compiles the interest questions, still runs and reports deep
+               extraction of the items matching them, and reports no notify link,
+               against local services
     BREAKS: removing the notifier takes --full's deep extraction with it, or the report
             keeps a link for a notifier that no longer exists
     """
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, local_pipeline_stub)
     configure_decisions_service(cfg_home, decisions_server.url)
+    configure_compile_service(cfg_home, messages_server.url)
+    messages_server.answer = compile_every_bullet
+    decisions_server.answer = _jev_matching_every_interest
     os.environ["XDG_DATA_HOME"] = str(tmp_path / "data")
 
     exit_code, links = execute_chain(

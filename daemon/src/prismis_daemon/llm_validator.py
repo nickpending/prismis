@@ -28,28 +28,29 @@ def validate_llm_services(
     light_service: str,
     deep_service: str | None,
     kind_service: str | None = None,
-    compile_service: str | None = None,
+    *,
+    compile_service: str,
 ) -> dict:
     """Validate every configured LLM service.
 
-    Light service must succeed (raises on failure). Deep, kind and compile services
-    are each optional; failure is logged as a warning (non-fatal) and returned as
-    status="unreachable" -- gh #82's point is that the kind service degrades exactly
-    like deep, not that it blocks startup. The compile service's failure message is
-    returned beside its status, since its failure is otherwise seen only when
-    context.md next changes.
+    Light service must succeed (raises on failure). Deep and kind services are each
+    optional, and the compile service is required; a failure of any of the three is
+    logged as a warning (non-fatal) and returned as status="unreachable" -- gh #82's
+    point is that the kind service degrades exactly like deep, not that it blocks
+    startup. The compile service's failure message is returned beside its status,
+    since its failure is otherwise seen only when context.md next changes.
 
     Args:
         light_service: Required light service name
         deep_service: Optional deep service name (None = disabled)
         kind_service: Optional kind service name (None = disabled)
-        compile_service: Optional interest-compile service name (None = disabled)
+        compile_service: The interest-compile service name
 
     Returns:
         {"light": "ok",
          "deep": "ok" | "unreachable" | "not_configured",
          "kind": "ok" | "unreachable" | "not_configured",
-         "compile": "ok" | "unreachable" | "not_configured"}, plus
+         "compile": "ok" | "unreachable"}, plus
         "compile_error", the failure's message, when compile is "unreachable"
     """
     # Light: fatal on failure
@@ -91,24 +92,21 @@ def validate_llm_services(
 
     # Compile: non-fatal, same shape as deep. The compile runs only when context.md's
     # bullets change, so an unreachable service is reported here, at startup.
-    if compile_service is None:
-        result["compile"] = "not_configured"
-    else:
-        try:
-            llm_client.health_check(service=compile_service)
-            result["compile"] = "ok"
-        except (
-            llm_client.ConfigError,
-            openai.OpenAIError,
-            anthropic.AnthropicError,
-        ) as e:
-            logger.warning(
-                f"Compile service '{compile_service}' unreachable: {e}. "
-                f"A context.md edit's compile will fail: the last stored question set "
-                f"stays in use and the failure is counted in the cycle's "
-                f"interest_compile_failure."
-            )
-            result["compile"] = "unreachable"
-            result["compile_error"] = str(e)
+    try:
+        llm_client.health_check(service=compile_service)
+        result["compile"] = "ok"
+    except (
+        llm_client.ConfigError,
+        openai.OpenAIError,
+        anthropic.AnthropicError,
+    ) as e:
+        logger.warning(
+            f"Compile service '{compile_service}' unreachable: {e}. "
+            f"A context.md edit's compile will fail: the last stored question set "
+            f"stays in use and the failure is counted in the cycle's "
+            f"interest_compile_failure."
+        )
+        result["compile"] = "unreachable"
+        result["compile_error"] = str(e)
 
     return result

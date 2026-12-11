@@ -42,6 +42,7 @@ max_days_lookback = 30
 [llm]
 service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "test-id"
@@ -148,11 +149,16 @@ def test_validate_llm_services_light_ok_deep_none() -> None:
     """
     with patch(_HEALTH_CHECK_MOCK) as mock_hc:
         mock_hc.return_value = None
-        result = validate_llm_services("prismis-openai", None)
+        result = validate_llm_services(
+            "prismis-openai", None, compile_service="prismis-anthropic-compile"
+        )
 
     assert result["light"] == "ok"
     assert result["deep"] == "not_configured"
-    mock_hc.assert_called_once_with(service="prismis-openai")
+    assert [c.kwargs["service"] for c in mock_hc.call_args_list] == [
+        "prismis-openai",
+        "prismis-anthropic-compile",
+    ]
 
 
 def test_validate_llm_services_light_ok_deep_ok() -> None:
@@ -163,7 +169,11 @@ def test_validate_llm_services_light_ok_deep_ok() -> None:
     """
     with patch(_HEALTH_CHECK_MOCK) as mock_hc:
         mock_hc.return_value = None
-        result = validate_llm_services("prismis-openai", "prismis-openai-deep")
+        result = validate_llm_services(
+            "prismis-openai",
+            "prismis-openai-deep",
+            compile_service="prismis-anthropic-compile",
+        )
 
     assert result["light"] == "ok"
     assert result["deep"] == "ok"
@@ -184,15 +194,21 @@ def test_validate_llm_services_deep_failure_is_non_fatal() -> None:
             raise llm_client.ConfigError("Unknown service: prismis-openai-deep")
 
     with patch(_HEALTH_CHECK_MOCK, side_effect=_side_effect):
-        result = validate_llm_services("prismis-openai", "prismis-openai-deep")
+        result = validate_llm_services(
+            "prismis-openai",
+            "prismis-openai-deep",
+            compile_service="prismis-anthropic-compile",
+        )
 
     assert result["light"] == "ok", "light must be ok when it succeeds"
     assert result["deep"] == "unreachable", (
         "deep failure must yield 'unreachable', not propagate an exception"
     )
-    assert calls == ["prismis-openai", "prismis-openai-deep"], (
-        "health_check must be called for both services in order"
-    )
+    assert calls == [
+        "prismis-openai",
+        "prismis-openai-deep",
+        "prismis-anthropic-compile",
+    ], "health_check must be called for every service in order"
 
 
 def test_validate_llm_services_light_failure_raises() -> None:
@@ -200,10 +216,12 @@ def test_validate_llm_services_light_failure_raises() -> None:
     INVARIANT (SC-14): Light service health_check failure MUST propagate — caller
     (validate_llm_config in __main__.py) catches it and calls sys.exit(1).
     BREAKS: Daemon starts with a broken light service and silently fails on every
-    summarization / evaluation call.
+    summarization call.
     """
     with patch(
         _HEALTH_CHECK_MOCK, side_effect=unreachable_service_error("Connection refused")
     ):
         with pytest.raises(openai.APIConnectionError, match="Connection refused"):
-            validate_llm_services("prismis-openai", None)
+            validate_llm_services(
+                "prismis-openai", None, compile_service="prismis-anthropic-compile"
+            )

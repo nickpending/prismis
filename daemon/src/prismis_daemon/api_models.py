@@ -73,6 +73,31 @@ class APIResponse(BaseModel):
     data: dict[str, Any] | None = Field(None, description="Response data if any")
 
 
+# A source's standing for the ladder: the operator's flag on it, or null when unmarked.
+SourceStanding = Literal["demoted", "strong"]
+
+_STANDING_DESCRIPTION = (
+    "The operator's flag for the ladder: 'demoted' never lifts a story and loses the "
+    "lead to an unflagged copy, 'strong' lifts a lone High match to rung 1 and an "
+    "unmatched story to rung 3; null when unmarked"
+)
+
+
+class SourceStandingRequest(BaseModel):
+    """Request model for setting a source's standing; null unmarks it."""
+
+    standing: SourceStanding | None = Field(..., description=_STANDING_DESCRIPTION)
+
+
+class SourceRecord(BaseModel):
+    """What a source's stories did over the last 90 days: the stories it led onto
+    rung 1 or 2, and the up and down votes on them."""
+
+    led: int = Field(0, description="Stories it led created within 90 days at rung 1-2")
+    up: int = Field(0, description="Upvotes on those stories")
+    down: int = Field(0, description="Downvotes on those stories")
+
+
 class SourceResponse(BaseModel):
     """Response model for a single source."""
 
@@ -109,6 +134,13 @@ class SourceResponse(BaseModel):
     kept_at: datetime | None = Field(default=None, description="When it was kept")
     created_at: datetime | None = Field(
         default=None, description="When the source was added"
+    )
+    standing: SourceStanding | None = Field(
+        default=None, description=_STANDING_DESCRIPTION
+    )
+    record: SourceRecord = Field(
+        default_factory=lambda: SourceRecord(led=0, up=0, down=0),
+        description="Its stories on rung 1-2 over the last 90 days and their votes",
     )
 
     @field_serializer(

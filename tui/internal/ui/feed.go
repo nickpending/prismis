@@ -88,15 +88,23 @@ func buildViewStateString(m Model) string {
 }
 
 // driftWarningText is the header's drift line, or "" when there is no flagged check.
-// The wording matches the daemon's console line and the web status bar: a missing
-// share reads "too few items to measure" and a missing baseline "?".
+// The wording matches the daemon's console line and the web status bar: a rung4_share
+// check reads its share as new stories folded away, any other as unprioritized items; a
+// missing share reads "too few stories to measure" (or items) and a missing baseline "?".
 func driftWarningText(check *db.DriftCheck) string {
 	if check == nil || !check.Flagged {
 		return ""
 	}
+	folded := check.Measure == db.MeasureRung4Share
 	measured := "too few items to measure"
+	if folded {
+		measured = "too few stories to measure"
+	}
 	if check.Share != nil {
 		measured = fmt.Sprintf("%.0f%% of the last 24 hours' items are unprioritized", *check.Share*100)
+		if folded {
+			measured = fmt.Sprintf("%.0f%% of the last 24 hours' new stories were folded away", *check.Share*100)
+		}
 	}
 	usual := "?"
 	if check.Baseline != nil {

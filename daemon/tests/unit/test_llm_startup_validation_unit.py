@@ -53,6 +53,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -90,6 +91,7 @@ max_days_lookback = 30
 light_service = "prismis-openai"
 deep_service = "prismis-openai-deep"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -126,6 +128,7 @@ max_days_lookback = 30
 [llm]
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -163,6 +166,7 @@ max_days_lookback = 30
 light_service = "prismis-openai"
 deep_service = "prismis-openai-deep"
 kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -370,7 +374,9 @@ def test_INVARIANT_deep_service_failure_is_non_fatal() -> None:
                     "Deep service failure must not cause SystemExit — violates graceful degradation"
                 )
 
-        assert call_count[0] == 2, "Both light and deep health checks must be called"
+        assert call_count[0] == 3, (
+            "the light, deep and compile health checks must all be called"
+        )
 
     finally:
         import shutil
@@ -380,7 +386,7 @@ def test_INVARIANT_deep_service_failure_is_non_fatal() -> None:
 
 def test_INVARIANT_deep_service_not_configured_skipped() -> None:
     """
-    INVARIANT: When deep_service is None (not configured), only light is checked.
+    INVARIANT: When deep_service is None (not configured), it is never checked.
     BREAKS: Validator attempts health check on None service, crashes at startup.
     """
     temp_dir, config_path = _create_config_dir(VALID_CONFIG_TOML)
@@ -390,16 +396,16 @@ def test_INVARIANT_deep_service_not_configured_skipped() -> None:
 
         assert config.llm_deep_service is None, "deep_service must default to None"
 
-        call_count = [0]
+        checked: list[str] = []
 
         def mock_health_check(service: str) -> None:
-            call_count[0] += 1
+            checked.append(service)
 
         with patch(_HEALTH_CHECK_MOCK, side_effect=mock_health_check):
             validate_llm_config(config)
 
-        assert call_count[0] == 1, (
-            "Only light service health check must fire when deep_service is None"
+        assert checked == ["prismis-openai", "prismis-anthropic-compile"], (
+            "only the light and compile health checks fire when deep_service is None"
         )
 
     finally:
@@ -593,17 +599,12 @@ def test_an_unreachable_compile_service_is_returned_unreachable_with_its_message
     assert result["compile"] == "unreachable"
     assert "compile-claude" in result["compile_error"]
     assert "claude-gone-1" in result["compile_error"]
-    assert validate_llm_services("light-claude", None, None)["compile"] == (
-        "not_configured"
-    )
 
     config_path = isolated_xdg_env / "config.toml"
     config_path.write_text(
         config_path.read_text()
         .replace('light_service = "openrouter"', 'light_service = "light-claude"')
-        .replace(
-            "auto_extract = ", 'compile_service = "compile-claude"\nauto_extract = ', 1
-        )
+        .replace('compile_service = "claude"', 'compile_service = "compile-claude"', 1)
     )
     validate_llm_config(Config.from_file(config_path))
     out = " ".join(capsys.readouterr().out.split())

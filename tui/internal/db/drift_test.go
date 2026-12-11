@@ -83,6 +83,31 @@ func TestLatestDriftCheckReturnsHighestIDRow(t *testing.T) {
 	}
 }
 
+func TestLatestDriftCheckCarriesItsMeasure(t *testing.T) {
+	raw := driftDB(t)
+	insertDrift(t, raw, 1, 0.62, 0.54)
+	check, err := LatestDriftCheck()
+	if err != nil || check == nil {
+		t.Fatalf("LatestDriftCheck: %v, %+v", err, check)
+	}
+	if check.Measure != "null_priority" {
+		t.Errorf("a row stored without a measure is null_priority, got %q", check.Measure)
+	}
+
+	if _, err := raw.Exec(`INSERT INTO drift_checks
+		(checked_at, window_items, window_null, share, baseline, baseline_windows, deviation, threshold, flagged, reason, measure)
+		VALUES ('2026-10-17T00:00:00+00:00', 40, 12, 0.3, 0.6, 7, -0.3, 0.2, 1, NULL, 'rung4_share')`); err != nil {
+		t.Fatalf("insert drift check: %v", err)
+	}
+	check, err = LatestDriftCheck()
+	if err != nil || check == nil {
+		t.Fatalf("LatestDriftCheck: %v, %+v", err, check)
+	}
+	if check.Measure != MeasureRung4Share {
+		t.Errorf("want measure %q, got %q", MeasureRung4Share, check.Measure)
+	}
+}
+
 func TestLatestDriftCheckEmptyTableIsNilWithoutError(t *testing.T) {
 	driftDB(t)
 	check, err := LatestDriftCheck()

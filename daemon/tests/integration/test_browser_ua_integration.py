@@ -35,7 +35,6 @@ from prismis_daemon.api import app
 from prismis_daemon.article_extractor import _BROWSER_USER_AGENT, _USER_AGENT
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.fetchers.file import FileFetcher
 from prismis_daemon.fetchers.reddit import RedditFetcher
 from prismis_daemon.fetchers.rss import RSSFetcher
@@ -171,7 +170,6 @@ def _orchestrator(
         youtube_fetcher=_NullFetcher(),
         file_fetcher=file_fetcher or _NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
-        evaluator=ContentEvaluator(config.llm_light_service),
         config=config,
     )
 

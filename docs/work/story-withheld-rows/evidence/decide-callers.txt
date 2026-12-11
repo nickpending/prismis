@@ -1,0 +1,6 @@
+daemon/src/prismis_daemon/drift.py:151:    check = decide(
+daemon/src/prismis_daemon/kind_classifier.py:312:        result = decide(state, service=self.service_name, action="classify_kind")
+daemon/src/prismis_daemon/injection_check.py:159:            result = kind_classifier.decide(
+daemon/src/prismis_daemon/interest.py:472:        result = kind_classifier.decide(
+daemon/src/prismis_daemon/story.py:254:                    result = kind_classifier.decide(
+# drift.py's decide is drift.decide, the module's own local function (no model call); the other four are kind_classifier.decide, the Jev decisions call: 4 Jev callers, of which story.py's same_story pair ask is the 1 whose state carries two items.

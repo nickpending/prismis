@@ -1,0 +1,4 @@
+Push-time security review of 7cda4d4 (security-guidance plugin), finding on daemon/src/prismis_daemon/story.py, verbatim:
+
+[MEDIUM] [LLM prompt injection / content suppression] for members in _candidates(stories, title_vector, opening_vector): ... result = kind_classifier.decide(state, service=service, action=ACTION, questions={QUESTION_NAME: QUESTION}) ... if score >= kind_classifier.CONFIDENCE_THRESHOLD: joined = member.story_id
+Suggested fix: Exclude rows whose analysis.injection is flagged or missing (apply KEEP_SQL) from open_story_members and from the pending rows the grouping pass sends to Jev. Flagged or unchecked rows should lead their own story, the way file sources do, and should never be candidate members.

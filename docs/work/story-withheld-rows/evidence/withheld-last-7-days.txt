@@ -1,0 +1,4 @@
+Production prismis.db on <host>, read 2026-12-11 with sqlite3 -readonly:
+SELECT COUNT(*), checked clean (injection.flagged = false), flagged (injection.flagged = true), unchecked (no injection key), file-source rows
+FROM content c LEFT JOIN sources s ON s.id = c.source_id WHERE datetime(c.fetched_at) >= datetime('now','-7 days');
+885|867|18|0|14

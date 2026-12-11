@@ -36,6 +36,7 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 light_service = "openrouter"   # required: summaries, priority and context analysis
 # deep_service = "deep"        # optional: second-pass synthesis on HIGH items
 # kind_service = "kind"        # optional: tags each item with one of ten kinds
+# compile_service = "claude"   # optional: compiles context.md into interest questions
 auto_extract = "none"          # "none" | "high" | "all": which items get the deep pass
 deep_extract_exclude = ["reddit"]
 
@@ -49,7 +50,8 @@ api_key  = "env:OPENROUTER_API_KEY"
 `.env` when a call is made. A literal key, or a missing variable, fails with an error naming the
 service and the variable. Leave `api_key` out for a keyless local server.
 
-Every service except the kind service speaks the OpenAI chat-completions API, so any compatible
+A service speaks the OpenAI chat-completions API unless its `adapter` names another
+(`"decisions"` for the kind service, `"anthropic"` for the compile service), so any compatible
 endpoint works:
 
 ```toml
@@ -76,7 +78,25 @@ api_key  = "env:OPENROUTER_API_KEY"
 [services.local]
 base_url = "http://localhost:8080/v1"
 model    = "llama3"
+
+# Interest-question compiling through Anthropic's Messages API (put ANTHROPIC_API_KEY in .env)
+[services.claude]
+adapter  = "anthropic"
+base_url = "https://api.anthropic.com"
+model    = "claude-haiku-5-5"
+api_key  = "env:ANTHROPIC_API_KEY"
 ```
+
+With both `kind_service` and `compile_service` set, the daemon turns each context.md bullet into
+one or more yes/no questions. It compiles them at the start of the first cycle that sees the
+bullets change, and the kind service asks every new item the whole set. `matched_interests` is the
+High, Medium and Low bullets whose questions an item answers yes to (a score of 0.7 or more).
+`prismis-cli context questions` shows the current set, grouped by tier and bullet. A failed
+compile keeps the last set in use and is retried next cycle. An item whose ask failed is stored
+with the failure recorded and no `matched_interests`. Startup checks the compile service and
+reports it unreachable without stopping the daemon. An anthropic service's cost comes from
+prismis's own price table, by model (claude-haiku-5-5 and claude-sonnet-5-5). Any other model
+records no cost.
 
 Optional `app_title` and `app_url` set the attribution headers OpenRouter shows. With no
 `deep_service` the daemon runs light-only; a deep-pass failure never blocks an item from being

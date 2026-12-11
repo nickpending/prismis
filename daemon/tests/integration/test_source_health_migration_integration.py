@@ -17,7 +17,7 @@ from pathlib import Path
 
 import sqlite_vec
 
-from prismis_daemon.database import init_db
+from prismis_daemon.database import _MIGRATIONS, init_db
 
 OLD_SCHEMA = (
     Path(__file__).parent.parent / "fixtures" / "schema_before_source_health.sql"
@@ -124,7 +124,8 @@ def test_opening_a_previous_release_database_reactivates_only_struck_off_sources
     INVARIANT: init_db on a user_version 3 database sets active 1 on the source with
                active 0 and error_count 5, leaves the operator-paused source at active
                0, backfills newest_item_at from the newest stored item, leaves every
-               other cell as it was, writes a backup and stamps user_version 4
+               other cell as it was, writes a backup and stamps the latest
+               user_version, migrations after 4 included
     BREAKS: the source the five-strike rule switched off stays off forever with
             nothing saying so, or the upgrade resumes a source the operator paused
     """
@@ -133,7 +134,7 @@ def test_opening_a_previous_release_database_reactivates_only_struck_off_sources
 
     init_db(db)
 
-    assert _rows(db, "PRAGMA user_version") == [(4,)]
+    assert _rows(db, "PRAGMA user_version") == [(len(_MIGRATIONS),)]
     assert db.with_name(db.name + ".bak-tz").exists(), "no backup beside the database"
     kept = _rows(db, f"SELECT {_SOURCE_COLUMNS} FROM sources ORDER BY id")  # nosec B608 -- the column list is this test's own constant
     expected = [

@@ -13,8 +13,10 @@ callers now refuse a call while their service's circuit is open, not just two of
 
 from dataclasses import dataclass
 
-from .circuit_breaker import get_circuit_breaker
-from .llm_client import CompleteResult, complete
+import anthropic
+
+from .circuit_breaker import QUOTA_STATUS_CODES, QuotaError, get_circuit_breaker
+from .llm_client import CompleteResult, Effort, complete
 from .observability import log as obs_log
 
 # The most UTF-8 bytes of article text any prompt carries. Sized for the 400,000-token
@@ -81,7 +83,13 @@ def build_messages(system_prompt: str, user_prompt: str) -> list[dict[str, str]]
 
 
 def call_llm_with_circuit_breaker(
-    service_name: str, system_prompt: str, user_prompt: str, action: str
+    service_name: str,
+    system_prompt: str,
+    user_prompt: str,
+    action: str,
+    *,
+    effort: Effort | None = None,
+    max_tokens: int | None = None,
 ) -> CompleteResult:
     """Call the LLM behind service_name's circuit breaker, recording the outcome.
 
@@ -92,12 +100,18 @@ def call_llm_with_circuit_breaker(
         action: the obs_log "action" field (e.g. "evaluate", "summarize",
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
+        effort: complete()'s effort, sent to an anthropic-adapter service
+        max_tokens: complete()'s max_tokens; None leaves it to the service
 
     Returns:
         The CompleteResult from llm_client.complete() on success.
 
     Raises:
         RuntimeError: if the circuit is open (quota exhausted). No LLM call is made.
+        QuotaError: an anthropic-adapter service answered 402 or 429, raised from the
+            anthropic SDK's own error; the anthropic SDK's errors are no type the
+            breaker reads, so the quota statuses are mapped here, as submit_decision
+            maps the decisions call's.
         Exception: whatever complete() itself raised, re-raised after being recorded
             as a circuit-breaker failure and logged.
     """
@@ -121,6 +135,8 @@ def call_llm_with_circuit_breaker(
             system_prompt=system_prompt,
             service=service_name,
             json=True,
+            effort=effort,
+            max_tokens=max_tokens,
         )
 
         tokens = {
@@ -145,8 +161,14 @@ def call_llm_with_circuit_breaker(
         circuit.record_success()
 
     except Exception as e:
+        failure: Exception = e
+        if (
+            isinstance(e, anthropic.APIStatusError)
+            and e.status_code in QUOTA_STATUS_CODES
+        ):
+            failure = QuotaError(str(e), status_code=e.status_code)
         # Record failure for circuit breaker (may open circuit)
-        circuit.record_failure(e)
+        circuit.record_failure(failure)
 
         obs_log(
             "llm.call",
@@ -155,6 +177,8 @@ def call_llm_with_circuit_breaker(
             status="error",
             error=str(e),
         )
+        if failure is not e:
+            raise failure from e
         raise  # Re-raise to preserve existing error handling
 
     return result

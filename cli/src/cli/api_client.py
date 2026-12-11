@@ -432,6 +432,19 @@ class APIClient:
         data = self._send_json("GET", "/api/archive/status")
         return data.get("data", {})
 
+    def get_context_questions(self) -> dict[str, Any] | None:
+        """Get the interest question set items are currently asked.
+
+        Returns:
+            Dict with context_hash, compiled_at, questions and substantive, or None
+            when the daemon has compiled no set yet
+
+        Raises:
+            RuntimeError: If API request fails
+        """
+        data = self._send_json("GET", "/api/context/questions")
+        return data.get("data")
+
     def search(
         self,
         query: str,

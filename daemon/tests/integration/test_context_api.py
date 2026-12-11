@@ -5,6 +5,8 @@ INVARIANTS PROTECTED:
 2. LLM receives flagged items and context - integration works end-to-end
 3. No flagged items returns clear error - API validates input
 4. Malformed context.md handled gracefully - parser doesn't crash
+5. GET /api/context/questions serves the latest stored interest question set
+   (context-interest-questions C15)
 
 The LLM calls are the production model's REAL replies, recorded once and replayed by
 `local_pipeline_stub` under the `no_network` fixture (`recorded_llm` marker); nothing
@@ -18,7 +20,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import add_new_content, configure_local_services, load_config
+from conftest import (
+    TEST_API_KEY,
+    add_new_content,
+    configure_local_services,
+    load_config,
+)
 from prismis_daemon.api import app, get_config, get_storage
 from prismis_daemon.config import Config
 from prismis_daemon.models import ContentItem
@@ -408,3 +415,58 @@ def test_context_api_suggestion_quality(
         # Topic shouldn't just be generic
         generic_topics = ["interesting", "important", "relevant", "useful", "good"]
         assert topic.lower() not in generic_topics, f"Topic too generic: {topic}"
+
+
+def _question(key: str, tier: str, bullet: str) -> dict[str, str]:
+    return {
+        "key": key,
+        "tier": tier,
+        "bullet": bullet,
+        "question": f"Is the item's main subject {bullet}?",
+        "true": f"The item is about {bullet}.",
+        "false": "The item's main subject is a different topic.",
+    }
+
+
+def test_context_questions_serves_the_latest_stored_set(test_db: Path) -> None:
+    """
+    C15: GET /api/context/questions answers data null before any set is stored; with two
+    sets stored one after the other, it answers the later one -- its hash, compile time
+    and every question with key, tier, verbatim bullet, question and both criteria --
+    with the substantive question beside them. Read through the real Storage over the
+    real database.
+    BREAKS: the API serves an older set than the one items are being asked, or a
+    question without the bullet it came from, and the user cannot check the compile.
+    """
+    storage = Storage(test_db)
+
+    async def override_get_storage():  # type: ignore[no-untyped-def]
+        yield storage
+
+    app.dependency_overrides[get_storage] = override_get_storage
+    client = TestClient(app)
+    headers = {"X-API-Key": TEST_API_KEY}
+
+    before = client.get("/api/context/questions", headers=headers)
+    storage.store_interest_set("first-hash", [_question("q1", "high", "Chess")])
+    storage.store_interest_set(
+        "second-hash",
+        [
+            _question("q1", "high", "Local model inference"),
+            _question("q2", "not_interested", "Celebrity gossip"),
+        ],
+    )
+    after = client.get("/api/context/questions", headers=headers)
+
+    assert before.status_code == 200, before.text
+    assert before.json()["data"] is None
+    assert after.status_code == 200, after.text
+    data = after.json()["data"]
+    assert data["context_hash"] == "second-hash"
+    assert data["compiled_at"]
+    assert data["questions"] == [
+        _question("q1", "high", "Local model inference"),
+        _question("q2", "not_interested", "Celebrity gossip"),
+    ]
+    assert data["substantive"]["key"] == "substantive"
+    assert data["substantive"]["bullet"] is None

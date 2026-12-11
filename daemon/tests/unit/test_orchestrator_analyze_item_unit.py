@@ -5,7 +5,8 @@ merge with fetcher metrics, kind classification, the deep-extraction gate with
 the title_only skip, create_or_update_content, embedding) lives in one method
 that takes an item and its source and returns what it stored. This file drives
 that method directly, not through fetch_source_content -- the seam job 2's
-refetch command reuses.
+refetch command reuses. C9 of context-interest-questions: the interest step asked
+there is the one producer of matched_interests.
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
 database, the real ContentSummarizer/ContentEvaluator driven through llm-core's
@@ -20,17 +21,25 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.evaluator import ContentEvaluator
+from prismis_daemon.interest import InterestServices
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import configure_local_services
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionsServer,
+    configure_decisions_service,
+    configure_local_services,
+    interest_answers,
+)
 
 _READABLE_CONTENT = (
     "Researchers at the university published a new study this week examining "
@@ -209,3 +218,81 @@ def test_analyze_and_store_item_kind_failure_does_not_block_storage(
     assert "kind" not in stored["analysis"], (
         "INV-002: a failed kind classification must leave no kind key"
     )
+
+
+_TIERED_SET = [
+    ("q1", "high", "Local model inference", 0.9),
+    ("q2", "medium", "SQLite extensions", 0.69),
+    ("q3", "low", "Chess openings", 0.7),
+    ("q4", "not_interested", "Celebrity gossip", 0.95),
+]
+
+
+def test_the_interest_step_is_the_one_producer_of_matched_interests(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    stub_overrides: dict[str, Any],
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    C9: with a stored set whose High question scores 0.9, Medium 0.69, Low 0.7 and Not
+    Interested 0.95, and an evaluator answering matched_interests ['evaluator topic'],
+    the stored analysis.interest.answers holds a score for every question and the
+    substantive question, and matched_interests is exactly the High and Low questions'
+    source bullets in context.md order, without the evaluator's topic.
+    BREAKS: two producers write matched_interests and the evaluator's free text
+    overwrites the bullets; a 0.69 answer or a Not Interested match counts as interest.
+    """
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    config = _real_config(local_pipeline_stub)
+    stub_overrides.update(priority="high", matched_interests=["evaluator topic"])
+    decisions_server.answer = interest_answers(
+        {key: score for key, _tier, _bullet, score in _TIERED_SET}, default=0.2
+    )
+    storage = Storage(test_db)
+    storage.store_interest_set(
+        "set-hash",
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": bullet,
+                "question": f"Is the item's main subject {bullet}?",
+                "true": f"The item is about {bullet}.",
+                "false": "The item's main subject is a different topic.",
+            }
+            for key, tier, bullet, _score in _TIERED_SET
+        ],
+    )
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    orchestrator = _build_orchestrator(config, storage)
+    orchestrator.interest = InterestServices(
+        compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
+    )
+    item = ContentItem(
+        source_id=source_id,
+        external_id="interest-001",
+        title="Interest Article",
+        url="https://example.com/interest",
+        content=_READABLE_CONTENT,
+    )
+
+    result = orchestrator.analyze_and_store_item(
+        item, {"id": source_id, "type": "rss", "name": "Test Feed"}
+    )
+
+    assert result is not None and result["interest_failure"] is None
+    stored = storage.get_content_by_id(result["content_id"])
+    assert stored is not None
+    assert stored["priority"] == "high", "priority still comes from the evaluator"
+    assert stored["analysis"]["interest"] == {
+        "set": "set-hash",
+        "answers": {"q1": 0.9, "q2": 0.69, "q3": 0.7, "q4": 0.95, "substantive": 0.2},
+    }
+    assert stored["analysis"]["matched_interests"] == [
+        "Local model inference",
+        "Chess openings",
+    ]
+    asked = decisions_server.requests[0]
+    assert asked["state"] == {"title": "Interest Article", "lead": _READABLE_CONTENT}

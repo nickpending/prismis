@@ -15,6 +15,13 @@ from .deep_extractor import ContentDeepExtractor
 from .drift import run_drift_check
 from .evaluator import ContentEvaluator
 from .injection_check import InjectionChecker
+from .interest import (
+    InterestServices,
+    compile_questions,
+    context_bullets,
+    context_hash,
+    interest_fields,
+)
 from .kind_classifier import KindClassifier
 from .models import ContentItem, FetchedItems
 from .observability import log as obs_log
@@ -54,6 +61,7 @@ class DaemonOrchestrator:
         kind_classifier: KindClassifier | None = None,
         clock: Callable[[], datetime] | None = None,
         injection_checker: InjectionChecker | None = None,
+        interest: InterestServices | None = None,
     ):
         """Initialize orchestrator with dependencies.
 
@@ -76,6 +84,9 @@ class DaemonOrchestrator:
                 for every backoff and health decision. Defaults to the system clock.
             injection_checker: Optional InjectionChecker storing each item's judgement
                 of whether its text addresses an AI reader. None disables the check.
+            interest: Optional services of the interest step, which compiles
+                context.md into a question set when its bullets change and asks each
+                item that set. None disables the step.
         """
         self.storage = storage
         self.rss_fetcher = rss_fetcher
@@ -96,6 +107,7 @@ class DaemonOrchestrator:
         self.deep_extractor = deep_extractor
         self.kind_classifier = kind_classifier
         self.injection_checker = injection_checker
+        self.interest = interest
         self.clock: Callable[[], datetime] = clock or _utc_now
         # The context.md text scoring uses: the startup copy until a cycle re-reads it.
         self.context = config.context
@@ -115,6 +127,55 @@ class DaemonOrchestrator:
             logger.exception(
                 "Could not re-read context.md; scoring with the text last read"
             )
+
+    def refresh_interest_set(self) -> str | None:
+        """Compile and store a new interest question set when context.md's bullets no
+        longer match the latest stored set's; return why a compile failed, else None.
+
+        Compiles only on a hash mismatch, so an unchanged context.md costs no call. A
+        failed or refused compile stores nothing: the last stored set stays the one
+        items are asked, and the next cycle, seeing the same mismatch, retries. Each
+        compile, and why it ran or failed, is logged as one `interest.compile` event.
+        """
+        if self.interest is None:
+            return None
+        current = context_hash(context_bullets(self.context))
+        latest = self.storage.latest_interest_set()
+        previous = latest["context_hash"] if latest is not None else None
+        if previous == current:
+            return None
+        try:
+            compiled = compile_questions(self.context, self.interest.compile_service)
+            self.storage.store_interest_set(compiled.context_hash, compiled.rows())
+        except Exception as e:
+            reason = str(e) or type(e).__name__
+            logger.warning(
+                "Interest compile failed; asking the last stored set: %s",
+                reason,
+                exc_info=True,
+            )
+            obs_log(
+                "interest.compile",
+                status="error",
+                context_hash=current,
+                kept=previous,
+                error=reason,
+            )
+            self.console.print(
+                f"[yellow]⚠️  Interest compile failed, keeping the last set: {escape(reason)}[/yellow]"
+            )
+            return reason
+        obs_log(
+            "interest.compile",
+            status="success",
+            context_hash=compiled.context_hash,
+            previous=previous,
+            questions=len(compiled.questions),
+        )
+        self.console.print(
+            f"🧭 Compiled {len(compiled.questions)} interest questions from context.md"
+        )
+        return None
 
     @staticmethod
     def _should_deep_extract(
@@ -154,13 +215,14 @@ class DaemonOrchestrator:
 
         The per-item pipeline shared by the fetch loop and (job 2) refetch:
         summarize, evaluate, build_llm_analysis, merge with fetcher metrics,
-        kind classification, the injection check, the deep-extraction gate
-        (skipped for a title_only item), create_or_update_content, embedding.
+        kind classification, the injection check, the interest ask, the
+        deep-extraction gate (skipped for a title_only item),
+        create_or_update_content, embedding.
 
-        Kind classification, injection check and deep extraction failures never
-        raise (INV-002): each is caught here and reported back in the return
-        dict for the caller to fold into its own stats, rather than failing the
-        item.
+        Kind classification, injection check, interest ask and deep extraction
+        failures never raise (INV-002): each is caught here and reported back in
+        the return dict for the caller to fold into its own stats, rather than
+        failing the item.
 
         Args:
             item: ContentItem with content, title, url and any fetcher
@@ -171,8 +233,9 @@ class DaemonOrchestrator:
             None if summarization returned nothing (nothing was stored,
             mirroring the fetch loop's own skip). Otherwise a dict with
             content_id, is_new, item_dict, priority, evaluation,
-            merged_analysis, kind_classify_failure, injection_check_failure and
-            deep_extract_failure (the last three None when nothing failed).
+            merged_analysis, kind_classify_failure, injection_check_failure,
+            interest_failure and deep_extract_failure (the last four None when
+            nothing failed).
         """
         source_type = source.get("type", "rss")
 
@@ -268,6 +331,29 @@ class DaemonOrchestrator:
                 )
                 # Do NOT re-raise — the item stores without a judgement (INV-002)
 
+        # Interest questions, after the summarizer because a youtube item's lead is
+        # its fresh summary: the latest stored set asked over the item's title and
+        # lead. The one producer of matched_interests. A failed ask stores the item
+        # with `interest` recording the failure and no matched_interests, and is
+        # returned for the caller to count (INV-002).
+        interest_failure: str | None = None
+        if self.interest is not None:
+            fields, reason = interest_fields(
+                self.storage.latest_interest_set(),
+                title=item.title,
+                content=item.content,
+                source_type=source_type,
+                summary=summary_result.summary,
+                service=self.interest.ask_service,
+            )
+            merged_analysis.update(fields)
+            if reason is not None:
+                interest_failure = f"Interest ask failed for '{item.title}': {reason}"
+                self.console.print(
+                    f"       ⚠️  Interest ask failed: {escape(reason)}",
+                    style="yellow",
+                )
+
         item_dict = item.to_dict()
         # File sources always HIGH priority (user explicitly added)
         priority = (
@@ -356,6 +442,7 @@ class DaemonOrchestrator:
             "merged_analysis": merged_analysis,
             "kind_classify_failure": kind_classify_failure,
             "injection_check_failure": injection_check_failure,
+            "interest_failure": interest_failure,
             "deep_extract_failure": deep_extract_failure,
         }
 
@@ -401,6 +488,9 @@ class DaemonOrchestrator:
             # Items stored without an injection judgement because the check failed or
             # was answered malformed; kept out of "errors" for the same reason.
             "injection_check_failures": [],
+            # Items stored with a failed interest ask recorded in analysis.interest;
+            # kept out of "errors" for the same reason.
+            "interest_failures": [],
         }
 
         try:
@@ -588,6 +678,8 @@ class DaemonOrchestrator:
                         stats["injection_check_failures"].append(
                             result["injection_check_failure"]
                         )
+                    if result["interest_failure"]:
+                        stats["interest_failures"].append(result["interest_failure"])
                     if result["deep_extract_failure"]:
                         stats["deep_extract_failures"].append(
                             result["deep_extract_failure"]
@@ -661,10 +753,16 @@ class DaemonOrchestrator:
             "deep_extract_failures": [],
             "kind_classify_failures": [],
             "injection_check_failures": [],
+            "interest_failures": [],
+            # Why this cycle's interest compile failed, None when it ran clean or
+            # did not need to run.
+            "interest_compile_failure": None,
         }
 
-        # Score this cycle against context.md as it is on disk now.
+        # Score this cycle against context.md as it is on disk now, and ask its items
+        # the question set compiled from its bullets.
         self.refresh_context()
+        stats["interest_compile_failure"] = self.refresh_interest_set()
 
         # Get active sources
         self.console.print("📡 Getting active sources...")
@@ -729,6 +827,7 @@ class DaemonOrchestrator:
                 stats["injection_check_failures"].extend(
                     source_stats["injection_check_failures"]
                 )
+                stats["interest_failures"].extend(source_stats["interest_failures"])
 
                 # fetch_source_content reports a failed fetch in its stats rather than
                 # raising, so the except below never sees it (#75).
@@ -782,6 +881,8 @@ class DaemonOrchestrator:
             deep_extract_failures=len(stats["deep_extract_failures"]),
             kind_classify_failures=len(stats["kind_classify_failures"]),
             injection_check_failures=len(stats["injection_check_failures"]),
+            interest_failures=len(stats["interest_failures"]),
+            interest_compile_failure=stats["interest_compile_failure"],
         )
 
         return stats
@@ -848,12 +949,16 @@ class DaemonOrchestrator:
             # Preserve any other fetcher-specific data. `content_basis` is not the
             # fetcher's: a fresh analysis without it means the article is now present,
             # so a stored one must not survive. Nor is `injection`: a judgement is about
-            # the content it was made on, and this analysis is of the content now.
+            # the content it was made on, and this analysis is of the content now. Nor
+            # are `interest` and `matched_interests`, the interest step's answers about
+            # that content: a failed or skipped ask must not leave older ones standing.
             for key, value in existing_analysis.items():
                 if key not in merged and key not in (
                     "metrics",
                     "content_basis",
                     "injection",
+                    "interest",
+                    "matched_interests",
                     # Retired by the removal of vote learning: nothing writes it any more.
                     "preference_influenced",
                 ):

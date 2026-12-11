@@ -3,13 +3,18 @@
 Success criteria covered: SC-3 (check_context_md on a missing section, a fence line and
 the prompt's output shape), C5 of vote-carveouts (one walk in one module; the analyzer's
 topic lists equal what the regex parser it replaced returned, check_context_md's problems
-and counts equal what the earlier line walk returned).
+and counts equal what the earlier line walk returned), and C4-C6 of
+context-interest-questions (the interest compile reads the counted bullets through the
+same walk, assigns keys, tiers and source bullets by code, and refuses a set that
+leaves a bullet uncovered or names a bullet id).
 """
 
 import importlib.util
+import json
 import os
 import random
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +27,21 @@ from prismis_daemon.context_parser import (
     check_context_md,
     parse_context,
 )
-from conftest import LOCAL_LIGHT_SERVICE, configure_local_services
+from prismis_daemon.interest import (
+    CompileRefused,
+    compile_questions,
+    context_bullets,
+    context_hash,
+)
+from conftest import (
+    LOCAL_COMPILE_SERVICE,
+    LOCAL_LIGHT_SERVICE,
+    MessagesAnswer,
+    MessagesServer,
+    configure_compile_service,
+    configure_local_services,
+    messages_reply,
+)
 
 _CONTEXT_PY = Path(__file__).resolve().parents[3] / "cli" / "src" / "cli" / "context.py"
 
@@ -308,3 +327,210 @@ def test_the_walk_equals_both_replaced_parsers_on_random_texts(seed: int) -> Non
 
     assert parse_context(text).topics() == _regex_topics(text), repr(text)
     assert check_context_md(text) == _line_walk_check(text), repr(text)
+
+
+# ---------------------------------------------------------------------------
+# The interest compile (context-interest-questions C4-C6): context.md's counted
+# bullets, read by the same walk, become a question set with one call on the compile
+# service. `messages_server` plays Anthropic's Messages endpoint; compile_questions,
+# call_llm_with_circuit_breaker and llm_client.complete run for real.
+# ---------------------------------------------------------------------------
+
+_INTEREST_CONTEXT = """# Context
+
+Prose the compile ignores.
+
+## High Priority Topics
+- Local model inference, quantization or tokens per second
+- Rust systems programming
+
+## Medium Priority Topics
+- SQLite extensions
+
+## Low Priority Topics
+- Conference announcements
+
+## Not Interested
+- Crypto and web3
+"""
+
+
+def _entry(bullet: str, subject: str, *, false: str | None = None) -> dict[str, str]:
+    return {
+        "bullet": bullet,
+        "question": f"Is the item's main subject {subject}?",
+        "true": f"The item is about {subject}.",
+        "false": false or "The item's main subject is a different topic.",
+    }
+
+
+# b1 split in two; answered out of bullet order, as a model may.
+_FULL_ANSWER = [
+    _entry("b2", "Rust systems programming"),
+    _entry("b1", "running models locally"),
+    _entry("b1", "quantization"),
+    _entry("b3", "a SQLite extension"),
+    _entry("b5", "crypto"),
+    _entry("b4", "a conference announcement"),
+]
+
+
+@pytest.fixture
+def compile_service(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> MessagesServer:
+    configure_compile_service(isolated_xdg_env.parent, messages_server.url)
+    return messages_server
+
+
+def _answering(server: MessagesServer, entries: list[dict[str, str]]) -> None:
+    server.answer = lambda body: messages_reply(json.dumps({"questions": entries}))
+
+
+def test_a_compile_keys_tiers_and_sources_every_question_by_code(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    C4: with two High bullets, one Medium, one Low and one Not Interested, and an
+    answer naming bullet ids with one High bullet split in two, the set has one question
+    per answered entry, keyed q1..qn in context.md's bullet order, each carrying its
+    bullet's tier and text verbatim; its hash is the same for a context.md differing
+    only in prose outside the bullets. The call is Haiku at adaptive thinking, medium
+    effort and 16,000 max tokens.
+    BREAKS: a tier or bullet the model writes can drift from context.md; a hash over the
+    whole file recompiles on every prose edit.
+    """
+    _answering(compile_service, _FULL_ANSWER)
+
+    compiled = compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert [q.key for q in compiled.questions] == ["q1", "q2", "q3", "q4", "q5", "q6"]
+    assert [(q.tier, q.bullet, q.question) for q in compiled.questions] == [
+        (
+            "high",
+            "Local model inference, quantization or tokens per second",
+            "Is the item's main subject running models locally?",
+        ),
+        (
+            "high",
+            "Local model inference, quantization or tokens per second",
+            "Is the item's main subject quantization?",
+        ),
+        (
+            "high",
+            "Rust systems programming",
+            "Is the item's main subject Rust systems programming?",
+        ),
+        (
+            "medium",
+            "SQLite extensions",
+            "Is the item's main subject a SQLite extension?",
+        ),
+        (
+            "low",
+            "Conference announcements",
+            "Is the item's main subject a conference announcement?",
+        ),
+        ("not_interested", "Crypto and web3", "Is the item's main subject crypto?"),
+    ]
+    sent = compile_service.requests[0]
+    assert sent["model"] == "claude-haiku-5-5"
+    assert sent["thinking"] == {"type": "adaptive"}
+    assert sent["output_config"] == {"effort": "medium"}
+    assert sent["max_tokens"] == 16_000
+    assert "b5 [not_interested]: Crypto and web3" in sent["messages"][0]["content"]
+
+    reworded = _INTEREST_CONTEXT.replace(
+        "Prose the compile ignores.", "Other prose,\n\n   rewritten."
+    ).replace("## Low Priority Topics\n", "## Low Priority Topics\n\nSome notes.\n")
+    assert compile_questions(reworded, LOCAL_COMPILE_SERVICE).context_hash == (
+        compiled.context_hash
+    )
+    edited = _INTEREST_CONTEXT.replace("- Crypto and web3", "- Crypto")
+    assert context_hash(context_bullets(edited)) != compiled.context_hash
+
+
+def test_a_compile_that_leaves_a_bullet_uncovered_is_refused(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    C5: an answer that leaves one counted bullet with no question raises a refusal
+    naming that bullet, and no set is returned.
+    BREAKS: a partial set is stored and that bullet's interest is never asked.
+    """
+    _answering(compile_service, [e for e in _FULL_ANSWER if e["bullet"] != "b4"])
+
+    with pytest.raises(CompileRefused) as exc_info:
+        compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert "b4" in str(exc_info.value)
+    assert "Conference announcements" in str(exc_info.value)
+
+
+def test_a_compile_whose_question_names_a_bullet_id_is_refused(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    C6: an answer covering every bullet whose one false criterion says "covered by b3"
+    raises a refusal naming that question, and no set is returned.
+    BREAKS: Jev never sees the bullet ids, so a criterion pointing at one reads as
+    nonsense and skews that question's answers.
+    """
+    entries = [dict(e) for e in _FULL_ANSWER]
+    entries[4] = _entry("b5", "crypto", false="Anything covered by b3.")
+    _answering(compile_service, entries)
+
+    with pytest.raises(CompileRefused) as exc_info:
+        compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    message = str(exc_info.value)
+    assert "q6" in message and "Is the item's main subject crypto?" in message
+    assert "b3" in message
+
+
+@pytest.mark.parametrize(
+    ("answer", "named"),
+    [
+        (
+            lambda body: messages_reply(
+                json.dumps({"questions": [*_FULL_ANSWER, _entry("b9", "x")]})
+            ),
+            "unknown bullet id: 'b9'",
+        ),
+        (
+            lambda body: messages_reply(
+                json.dumps(
+                    {
+                        "questions": [
+                            *_FULL_ANSWER[:-1],
+                            {**_FULL_ANSWER[-1], "true": " "},
+                        ]
+                    }
+                )
+            ),
+            "empty 'true'",
+        ),
+        (
+            lambda body: messages_reply(
+                json.dumps({"questions": _FULL_ANSWER}), stop_reason="max_tokens"
+            ),
+            "cut at max_tokens",
+        ),
+    ],
+    ids=["unknown-bullet-id", "empty-field", "max-tokens-cut"],
+)
+def test_a_compile_answer_breaking_a_rule_is_refused_naming_the_rule(
+    compile_service: MessagesServer,
+    answer: Callable[[dict[str, Any]], MessagesAnswer],
+    named: str,
+) -> None:
+    """
+    INVARIANT: an entry naming a bullet id the prompt did not issue, an entry with an
+               empty field, and a reply cut at max_tokens each refuse the whole compile
+    BREAKS: a question tied to no bullet, a blank criterion, or the front of a cut reply
+            is stored as a complete set
+    """
+    compile_service.answer = answer
+
+    with pytest.raises(CompileRefused, match=re.escape(named)):
+        compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)

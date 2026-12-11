@@ -1,10 +1,11 @@
-"""Unit tests for the drift_checks table's migration and schema (C7).
+"""Unit tests for the additive table migrations: drift_checks (migration 2) and
+interest_questions (migration 5).
 
-The database "from before this change" is built by taking a fresh database and
-removing the one thing this change adds: the table, and the user_version stamp that
+The database "from before" a migration is built by taking a fresh database and
+removing the one thing the migration adds: the table, and the user_version stamp that
 says it is there.
 
-Success criteria covered: C7.
+Success criteria covered: drift-check C7, context-interest-questions C14.
 """
 
 import sqlite3
@@ -63,9 +64,7 @@ def test_starting_an_existing_database_adds_the_table_and_keeps_every_row(
 
     conn = _connect(db)
     try:
-        assert (
-            conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS) == 4
-        )
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         assert conn.execute("SELECT COUNT(*) FROM drift_checks").fetchone()[0] == 0
         assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
     finally:
@@ -143,5 +142,61 @@ def test_a_fresh_database_is_stamped_at_the_latest_version(tmp_path: Path) -> No
     conn = _connect(db)
     try:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
+    finally:
+        conn.close()
+
+
+_INTEREST_COLUMNS = [
+    "id",
+    "context_hash",
+    "key",
+    "position",
+    "tier",
+    "bullet",
+    "question",
+    "criteria_true",
+    "criteria_false",
+    "compiled_at",
+]
+
+
+def test_a_version_4_database_gains_interest_questions_and_keeps_every_content_row(
+    tmp_path: Path,
+) -> None:
+    """
+    C14: init_db on a database at user_version 4 holding content rows leaves it at
+    user_version 5 with an empty interest_questions table of the stored-set columns,
+    and every content row exactly as it was.
+    BREAKS: without migration 5 the database stays at version 4, and the cycle's read
+    of the latest stored set fails on a missing table.
+    """
+    db = tmp_path / "prismis.db"
+    init_db(db)
+    conn = _connect(db)
+    conn.execute("DROP TABLE interest_questions")
+    conn.execute("PRAGMA user_version = 4")
+    conn.executemany(
+        "INSERT INTO content (id, external_id, title, url, priority, analysis, created_at)"
+        " VALUES (?, ?, ?, 'https://example.com', ?, ?, '2026-12-01T00:00:00+00:00')",
+        [
+            ("c1", "e1", "one", None, None),
+            ("c2", "e2", "two", "high", '{"matched_interests": ["a topic"]}'),
+        ],
+    )
+    conn.commit()
+    before = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+    conn.close()
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
+        columns = conn.execute("PRAGMA table_info(interest_questions)").fetchall()
+        assert [c[1] for c in columns] == _INTEREST_COLUMNS
+        assert (
+            conn.execute("SELECT COUNT(*) FROM interest_questions").fetchone()[0] == 0
+        )
+        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
     finally:
         conn.close()

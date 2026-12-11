@@ -20,7 +20,8 @@ with no LLM call.
 
 `--dry-run` reports the selection count and an upper-bound cost estimate
 derived from the 99th-percentile real summarize/evaluate/classify_kind cost in the
-observability log, making no extraction, LLM call or write. A real run reports
+observability log, plus the injection check's and interest ask's per-item cost when
+those steps are on, making no extraction, LLM call or write. A real run reports
 each item's outcome and ends with the counts and the real cost of the calls it
 actually made: the sum of the costs those calls returned, metered by
 `llm_client.metered_spend` as each chat completion and decisions call is made, so it
@@ -60,8 +61,8 @@ REFETCH_TYPES = ("youtube", "rss", "reddit")
 # The obs_log "action" values of the one-call-per-item steps of
 # analyze_and_store_item (llm_call.py, kind_classifier.py) -- the three the
 # dry-run cost estimate sums the 99th percentile of. The injection check makes one
-# call per chunk instead, so it is bounded per whole check (injection_check.py's
-# injection.check event), not per call.
+# call per chunk and the interest ask one per packed request instead, so each is
+# bounded per whole step (the injection.check and interest.ask events), not per call.
 _COST_ACTIONS = ("summarize", "evaluate", "classify_kind")
 
 
@@ -148,21 +149,36 @@ def upper_bound_cost_estimate(
     return sum(_percentile_99(values) for values in costs.values() if values)
 
 
-def upper_bound_injection_check_cost(base_dir: Path) -> float:
-    """Upper-bound per-item injection-check cost: the 99th percentile of the summed
-    real cost of whole, successful checks (injection.check events) across every
-    observability file in `base_dir`. A check asks one call per 4,000-character
-    chunk, and the items a refetch recovers are the long ones, so one call's cost is
-    no bound. With no priced check on record, 0.
+def upper_bound_step_cost(base_dir: Path, event: str) -> float:
+    """Upper-bound per-item cost of a step that makes several calls per item: the
+    99th percentile of the summed real cost its successful `event` events record
+    across every observability file in `base_dir`. With no priced event on record, 0.
     """
     costs = [
         float(entry["cost_usd"])
         for entry in _iter_events(base_dir)
-        if entry.get("event") == "injection.check"
+        if entry.get("event") == event
         and entry.get("status") == "success"
         and isinstance(entry.get("cost_usd"), (int, float))
     ]
     return _percentile_99(costs) if costs else 0.0
+
+
+def upper_bound_injection_check_cost(base_dir: Path) -> float:
+    """Upper-bound per-item injection-check cost: the 99th percentile of the summed
+    real cost of whole, successful checks (injection.check events). A check asks one
+    call per 4,000-character chunk, and the items a refetch recovers are the long
+    ones, so one call's cost is no bound.
+    """
+    return upper_bound_step_cost(base_dir, "injection.check")
+
+
+def upper_bound_interest_ask_cost(base_dir: Path) -> float:
+    """Upper-bound per-item interest-ask cost: the 99th percentile of the summed real
+    cost of whole, successful asks (interest.ask events). A large question set is
+    asked in several requests, so one call's cost is no bound.
+    """
+    return upper_bound_step_cost(base_dir, "interest.ask")
 
 
 def _percentile_99(values: list[float]) -> float:
@@ -324,6 +340,9 @@ def run_refetch(
         # analyze_and_store_item runs the injection check only when one is wired.
         if orchestrator.injection_checker is not None:
             per_item_cost += upper_bound_injection_check_cost(base_dir)
+        # ... and the interest ask only when the interest step is on.
+        if orchestrator.interest is not None:
+            per_item_cost += upper_bound_interest_ask_cost(base_dir)
         return RefetchReport(
             source_type=source_type,
             dry_run=True,

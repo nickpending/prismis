@@ -1,11 +1,16 @@
-"""Direct openai-SDK LLM client: complete(), health_check(), config.toml service resolution.
+"""Direct LLM client: complete(), health_check(), config.toml service resolution.
 
-All six prismis services speak one wire format -- OpenAI's chat-completions API, whether
-the host is api.openai.com or openrouter.ai -- so this module owns the whole LLM surface:
-a [services.<name>] resolver over prismis's own config.toml, an environment-variable key
-read, complete(), health_check() and a JSON extractor. No other prismis module talks to
-the openai SDK or resolves a service. It also owns the spend meter: inside a
-`metered_spend` block, every priced call's returned cost is summed as it is made.
+A service's `adapter` picks its wire format. The default, "openai", is OpenAI's
+chat-completions API, whether the host is api.openai.com or openrouter.ai; "anthropic"
+is Anthropic's Messages API through the official anthropic SDK. This module owns the
+whole LLM surface: a [services.<name>] resolver over prismis's own config.toml, an
+environment-variable key read, complete(), health_check() and a JSON extractor. No other
+prismis module talks to either SDK or resolves a service. It also owns the spend meter:
+inside a `metered_spend` block, every priced call's returned cost is summed as it is made.
+
+Cost is the provider's billed cost where the provider returns one (OpenRouter). Anthropic
+returns token counts only, so an anthropic call is priced from ANTHROPIC_PRICES; a model
+the table does not list is unpriced (cost None), as an api.openai.com call is.
 
 A service's `api_key` is always `env:NAME`: the key is read from the process environment
 at call time and never lives in a config file. A service with no `api_key` is keyless
@@ -25,8 +30,11 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from anthropic import Anthropic
+from anthropic import omit as anthropic_omit
+from anthropic.types import OutputConfigParam
 from openai import Omit, OpenAI, omit
 from openai.types.chat import (
     ChatCompletionMessageParam,
@@ -194,6 +202,115 @@ def _is_openrouter(base_url: str) -> bool:
     return "openrouter.ai" in base_url
 
 
+ANTHROPIC_ADAPTER = "anthropic"
+
+# A request whose prompt is over this many input tokens is billed at a model's long-
+# prompt rate, where the model has one.
+LONG_PROMPT_TOKENS = 100_000
+
+# The max_tokens an anthropic call sends when its caller sets none: Messages requires one.
+ANTHROPIC_DEFAULT_MAX_TOKENS = 16_000
+
+
+@dataclass(frozen=True)
+class AnthropicPrice:
+    """USD per million tokens: input and output, and the long-prompt pair for a prompt
+    over LONG_PROMPT_TOKENS (the base pair when the model has no separate rate)."""
+
+    input: float
+    output: float
+    long_input: float | None = None
+    long_output: float | None = None
+
+
+# Anthropic returns token counts, not a billed cost, so its calls are priced here. A
+# model not listed is unpriced: its calls return cost None rather than a guess.
+ANTHROPIC_PRICES: dict[str, AnthropicPrice] = {
+    "claude-haiku-5-5": AnthropicPrice(0.10, 0.50, long_input=0.50, long_output=2.50),
+    "claude-sonnet-5-5": AnthropicPrice(2.00, 10.00),
+}
+
+
+def anthropic_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
+    """The USD cost of one Messages call, from ANTHROPIC_PRICES; None for a model the
+    table does not list."""
+    price = ANTHROPIC_PRICES.get(model)
+    if price is None:
+        return None
+    long_prompt = input_tokens > LONG_PROMPT_TOKENS
+    input_rate = (
+        price.long_input
+        if long_prompt and price.long_input is not None
+        else price.input
+    )
+    output_rate = (
+        price.long_output
+        if long_prompt and price.long_output is not None
+        else price.output
+    )
+    return (input_tokens * input_rate + output_tokens * output_rate) / 1_000_000
+
+
+@functools.cache
+def _shared_anthropic_client(base_url: str, api_key: str) -> Anthropic:
+    """The Anthropic client for one base_url and key, shared by every call, for the
+    reason `_client_for` shares the OpenAI one. The timeout is set explicitly: a
+    thinking compile ran 75 s in the experiment, past the OpenAI client's 60 s."""
+    return Anthropic(base_url=base_url, api_key=api_key, max_retries=3, timeout=600.0)
+
+
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+def _complete_anthropic(
+    svc: ServiceConfig,
+    api_key: str | None,
+    *,
+    prompt: str,
+    system_prompt: str | None,
+    model: str,
+    max_tokens: int | None,
+    effort: Effort | None,
+    start: float,
+) -> CompleteResult:
+    """One Messages call through the anthropic SDK, with adaptive thinking.
+
+    An unset max_tokens is ANTHROPIC_DEFAULT_MAX_TOKENS. The answer is the reply's text blocks joined; its thinking blocks are not the answer.
+    There is no JSON-object mode: a caller wanting JSON asks for it in the prompt and
+    reads it with extract_json. Raises the anthropic SDK's typed exceptions on
+    provider failure.
+    """
+    client = _shared_anthropic_client(svc.base_url, api_key or "not-required")
+    output_config: OutputConfigParam | None = (
+        {"effort": effort} if effort is not None else None
+    )
+    response = client.messages.create(
+        model=model,
+        max_tokens=max_tokens
+        if max_tokens is not None
+        else ANTHROPIC_DEFAULT_MAX_TOKENS,
+        messages=[{"role": "user", "content": prompt}],
+        system=system_prompt if system_prompt is not None else anthropic_omit,
+        thinking={"type": "adaptive"},
+        output_config=output_config if output_config is not None else anthropic_omit,
+    )
+    text = "".join(block.text for block in response.content if block.type == "text")
+    tokens = TokenUsage(
+        input=response.usage.input_tokens, output=response.usage.output_tokens
+    )
+    cost = anthropic_cost(response.model, tokens.input, tokens.output)
+    record_cost(cost)
+    return CompleteResult(
+        text=text,
+        model=response.model,
+        provider=svc.adapter,
+        tokens=tokens,
+        finish_reason="max_tokens" if response.stop_reason == "max_tokens" else "stop",
+        duration_ms=int((time.monotonic() - start) * 1000),
+        cost=cost,
+    )
+
+
 _JSON_FENCE = re.compile(r"```(?:json)?\s*\n?([\s\S]*?)\n?```")
 
 
@@ -224,10 +341,16 @@ def complete(
     model: str | None = None,
     max_tokens: int | None = None,
     json: bool = False,
+    effort: Effort | None = None,
 ) -> CompleteResult:
     """Execute a single-turn completion against the resolved service.
 
-    Raises the openai SDK's typed exceptions (RateLimitError, APIStatusError, ...) on
+    A service with adapter = "anthropic" goes through the Messages API with adaptive
+    thinking, and `effort` (when given) as its output_config.effort; `json` asks for
+    nothing there (Messages has no JSON-object mode). Every other service goes through
+    chat completions, where `effort` is not sent.
+
+    Raises the SDK's typed exceptions (RateLimitError, APIStatusError, ...) on
     provider failure. Never catches and returns empty text -- a swallowed failure here
     would look like real output everywhere downstream.
     """
@@ -245,6 +368,18 @@ def complete(
     if not resolved_model:
         raise ValueError(
             "Model name required: pass model= in complete() or set model in [services.<name>] of config.toml"
+        )
+
+    if svc.adapter == ANTHROPIC_ADAPTER:
+        return _complete_anthropic(
+            svc,
+            api_key,
+            prompt=prompt,
+            system_prompt=system_prompt,
+            model=resolved_model,
+            max_tokens=max_tokens,
+            effort=effort,
+            start=start,
         )
 
     messages: list[ChatCompletionMessageParam] = []
@@ -275,7 +410,9 @@ def complete(
     # openrouter.ai. Cost for api.openai.com services stays None: a static
     # pricing table is exactly the broken mechanism the old client had, and
     # reintroducing a local estimate for one host only would resurrect the same
-    # staleness problem for half the fleet.
+    # staleness problem for half the fleet. The anthropic adapter is the one recorded
+    # exception (ANTHROPIC_PRICES, docs/architecture/decisions.md): Anthropic returns no
+    # cost at all, and the compile its one model runs must be priced.
     extra_body: dict[str, object] | None = (
         {"usage": {"include": True}} if _is_openrouter(svc.base_url) else None
     )
@@ -323,15 +460,19 @@ def health_check(service: str) -> None:
     actually call exists, which is strictly more useful (SC-7).
 
     Raises ConfigError naming the service and model if the model is absent from the
-    provider's list. Raises the openai SDK's own typed exception if the endpoint is
-    unreachable or auth fails.
+    provider's list. Raises the SDK's own typed exception (the openai SDK's, or the
+    anthropic SDK's for an anthropic-adapter service) if the endpoint is unreachable or
+    auth fails.
     """
     svc = resolve_service(service)
     api_key = load_api_key(svc)
-    client = _client_for(svc, api_key)
-
-    models = client.models.list()
-    ids = {m.id for m in models}
+    if svc.adapter == ANTHROPIC_ADAPTER:
+        anthropic_client = _shared_anthropic_client(
+            svc.base_url, api_key or "not-required"
+        )
+        ids = {m.id for m in anthropic_client.models.list()}
+    else:
+        ids = {m.id for m in _client_for(svc, api_key).models.list()}
 
     if svc.model is not None and svc.model not in ids:
         raise ConfigError(

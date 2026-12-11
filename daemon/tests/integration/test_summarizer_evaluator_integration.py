@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from conftest import LOCAL_LIGHT_SERVICE, configure_local_services
+from prismis_daemon.analysis import build_llm_analysis
 from prismis_daemon.summarizer import ContentSummarizer
 from prismis_daemon.evaluator import ContentEvaluator, PriorityLevel
 
@@ -269,22 +270,11 @@ def test_complete_analysis_pipeline(stub_service: str, full_config) -> None:
     # May or may not have matched interests depending on context
     assert isinstance(evaluation.matched_interests, list)
 
-    # Simulate what orchestrator would store
-    analysis_json = {
-        "reading_summary": summary_result.reading_summary,
-        "alpha_insights": summary_result.alpha_insights,
-        "patterns": summary_result.patterns,
-        "matched_interests": evaluation.matched_interests,
-        "metadata": summary_result.metadata,
-    }
+    # What the pipeline stores, through its one assembler: the evaluation's reasoning,
+    # and not its matched_interests, whose one producer is the interest step.
+    analysis_json = build_llm_analysis(summary_result, evaluation, content)
 
-    # Verify we have all the data needed for storage
-    assert "reading_summary" in analysis_json
-    assert "alpha_insights" in analysis_json
-    assert "patterns" in analysis_json
-    assert "matched_interests" in analysis_json
-
-    # This would go to database with:
-    # - summary: summary_result.summary (400 char brief)
-    # - analysis: analysis_json (full structured data)
-    # - priority: evaluation.priority.value ("high")
+    assert analysis_json["reading_summary"] == summary_result.reading_summary
+    assert analysis_json["alpha_insights"] == summary_result.alpha_insights
+    assert analysis_json["priority_reasoning"] == evaluation.reasoning
+    assert "matched_interests" not in analysis_json

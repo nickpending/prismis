@@ -23,13 +23,18 @@ light_service = "openrouter"
 # deep_service = "openrouter-deep"
 # Optional: Kind classification service (decisions endpoint, adapter = "decisions"). Leave unset to disable.
 # kind_service = "kind"
+# Optional: Interest-question compile service (adapter = "anthropic"). With kind_service also set,
+# context.md's bullets are compiled into yes/no questions whenever they change, and the kind
+# service asks every new item those questions. Leave unset to disable.
+# compile_service = "claude"
 # Auto-extract threshold: "none" | "high" | "all"
 auto_extract = "none"
 # Source types to skip for deep extraction (low signal-to-noise)
 deep_extract_exclude = ["reddit"]
 
 [services.openrouter]
-# Every service speaks the OpenAI chat-completions API. api_key is always env:NAME -- the key
+# A service speaks the OpenAI chat-completions API unless its adapter says otherwise
+# ("decisions", "anthropic"). api_key is always env:NAME -- the key
 # is read from that environment variable (or ~/.config/prismis/.env), never stored here.
 # Omit api_key for a keyless local server. For OpenAI itself, set
 # base_url = "https://api.openai.com/v1", a model such as "gpt-5-mini", and api_key = "env:OPENAI_API_KEY".
@@ -42,6 +47,14 @@ api_key = "env:OPENROUTER_API_KEY"
 # base_url = "https://openrouter.ai/api/v1"
 # model = "openai/gpt-5.4"
 # api_key = "env:OPENROUTER_API_KEY"
+
+# Example interest-question compile service (uncomment, and uncomment compile_service above).
+# It calls Anthropic's Messages API directly; its cost comes from prismis's own price table.
+# [services.claude]
+# adapter = "anthropic"
+# base_url = "https://api.anthropic.com"
+# model = "claude-haiku-5-5"
+# api_key = "env:ANTHROPIC_API_KEY"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"  # Reddit API client ID

@@ -1,5 +1,6 @@
-"""Unit tests for llm_client -- the openai-SDK module owning complete(),
-health_check(), config.toml service resolution and JSON extraction.
+"""Unit tests for llm_client -- the module owning complete(), health_check(),
+config.toml service resolution and JSON extraction, over the openai SDK and, for an
+anthropic-adapter service, the anthropic SDK (context-interest-questions C17-C19).
 
 Real collaborators throughout, per the constitution: a local HTTP server standing in
 for the provider (the one boundary permitted to fake) plays the provider. Each test
@@ -22,15 +23,27 @@ from unittest.mock import (
     patch,
 )  # claudex-guard: allow-mock -- httpx2, not prismis_daemon
 
+import anthropic
 import httpx2
 import openai
 import pytest
 
+from conftest import (
+    MessagesServer,
+    messages_error,
+    messages_reply,
+    write_anthropic_service,
+)
 from prismis_daemon import llm_client
-from prismis_daemon.circuit_breaker import get_circuit_breaker, reset_circuit_breaker
+from prismis_daemon.circuit_breaker import (
+    QuotaError,
+    get_circuit_breaker,
+    reset_circuit_breaker,
+)
 from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.evaluator import ContentEvaluator
+from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 from prismis_daemon.llm_client import CompleteResult
 from prismis_daemon.summarizer import ContentSummarizer
 
@@ -697,3 +710,139 @@ def test_health_check_passes_when_model_is_listed() -> None:
         _write_service(service, base_url, model="present-model")
 
         llm_client.health_check(service=service)  # must not raise
+
+
+# ---------------------------------------------------------------------------
+# The anthropic adapter: a service with adapter = "anthropic" goes through the
+# anthropic SDK's Messages call. `messages_server` plays the Messages endpoint, the
+# provider boundary; complete() and call_llm_with_circuit_breaker run for real.
+# ---------------------------------------------------------------------------
+
+
+def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_priced_cost(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    C17: complete() on an anthropic-adapter service on claude-haiku-5-5, given effort
+    "medium", sends a Messages request carrying thinking {type: adaptive} and
+    output_config.effort medium, and prices its 2,000 input and 3,000 output tokens at
+    $0.10 / $0.50 per MTok: 0.0017, added to the open metered_spend.
+    BREAKS: sending every service through the openai SDK makes no Messages request and
+    returns cost None.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude", messages_server.url, "claude-haiku-5-5"
+    )
+    messages_server.answer = lambda body: messages_reply(
+        '{"ok": true}', model=body["model"], input_tokens=2_000, output_tokens=3_000
+    )
+
+    with llm_client.metered_spend() as spend:
+        result = llm_client.complete(
+            prompt="Compile these", service="claude", effort="medium"
+        )
+
+    assert len(messages_server.requests) == 1
+    sent = messages_server.requests[0]
+    assert sent["thinking"] == {"type": "adaptive"}
+    assert sent["output_config"] == {"effort": "medium"}
+    assert sent["model"] == "claude-haiku-5-5"
+    assert result.text == '{"ok": true}', "only the text block is the answer"
+    assert result.provider == "anthropic"
+    assert result.cost == pytest.approx(2_000 * 0.10 / 1e6 + 3_000 * 0.50 / 1e6)
+    assert result.cost == pytest.approx(0.0017)
+    assert spend.total == pytest.approx(0.0017)
+
+
+@pytest.mark.parametrize(
+    ("model", "input_tokens", "output_tokens", "expected"),
+    [
+        ("claude-unlisted-9", 2_000, 3_000, None),
+        ("claude-haiku-5-5", 120_000, 1_000, 120_000 * 0.50 / 1e6 + 1_000 * 2.50 / 1e6),
+    ],
+    ids=["unlisted-model-unpriced", "long-prompt-higher-rate"],
+)
+def test_anthropic_cost_comes_from_the_price_table_by_model_and_prompt_size(
+    isolated_xdg_env: Path,
+    messages_server: MessagesServer,
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    expected: float | None,
+) -> None:
+    """
+    C18: a model the price table does not list returns cost None, as an unpriced
+    OpenRouter call does, and adds nothing to the meter; a claude-haiku-5-5 prompt of
+    over 100,000 tokens is priced at the $0.50 / $2.50 per MTok rate.
+    BREAKS: a guessed price for an unlisted model records a cost nobody billed; the
+    base rate on a long prompt under-records it by five times.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude-priced", messages_server.url, model
+    )
+    messages_server.answer = lambda body: messages_reply(
+        "ok",
+        model=body["model"],
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+    )
+
+    with llm_client.metered_spend() as spend:
+        result = llm_client.complete(prompt="hi", service="claude-priced")
+
+    assert len(messages_server.requests) == 1
+    if expected is None:
+        assert result.cost is None
+        assert spend.total == 0.0
+    else:
+        assert result.cost == pytest.approx(expected)
+        assert spend.total == pytest.approx(expected)
+
+
+def test_an_anthropic_429_raises_the_breakers_quota_error_and_counts_a_quota_failure(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    C19: an anthropic-adapter service whose provider answers HTTP 429, called through
+    call_llm_with_circuit_breaker, raises QuotaError carrying status 429 from the SDK's
+    own error, and the service's breaker counts one quota failure.
+    BREAKS: an unmapped SDK error leaves the breaker to guess from text, and a quota
+    refusal the breaker does not count never opens the circuit.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude-quota", messages_server.url, "claude-haiku-5-5"
+    )
+    messages_server.answer = lambda body: messages_error(429)
+
+    with pytest.raises(QuotaError) as exc_info:
+        call_llm_with_circuit_breaker(
+            "claude-quota", "system", "user", "interest_compile", effort="medium"
+        )
+
+    assert len(messages_server.requests) == 1
+    assert exc_info.value.status_code == 429
+    assert isinstance(exc_info.value.__cause__, anthropic.RateLimitError)
+    assert get_circuit_breaker("claude-quota").failure_count == 1
+
+
+def test_an_anthropic_service_health_check_lists_the_models_endpoint(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    INVARIANT: health_check on an anthropic-adapter service asks Anthropic's model list,
+               and names the service and model when the model is not on it
+    BREAKS: checking an anthropic service through the openai SDK reports a working key
+            unreachable at every startup
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude-health", messages_server.url, "claude-gone-1"
+    )
+    messages_server.models = ["claude-haiku-5-5"]
+
+    with pytest.raises(llm_client.ConfigError) as exc_info:
+        llm_client.health_check(service="claude-health")
+
+    assert "claude-health" in str(exc_info.value)
+    assert "claude-gone-1" in str(exc_info.value)
+    messages_server.models = ["claude-gone-1"]
+    llm_client.health_check(service="claude-health")  # listed: must not raise

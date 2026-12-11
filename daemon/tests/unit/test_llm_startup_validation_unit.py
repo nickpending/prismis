@@ -1,5 +1,6 @@
-"""Unit tests for LLM startup validation logic — updated for dual-service (Task 1.1)
-and for the kind service (gh #82, SC-2)."""
+"""Unit tests for LLM startup validation logic — updated for dual-service (Task 1.1),
+for the kind service (gh #82, SC-2) and for the interest compile service
+(context-interest-questions C22)."""
 
 import sys
 import tempfile
@@ -18,9 +19,12 @@ from prismis_daemon.config import Config
 from conftest import (
     LOCAL_DECISIONS_SERVICE,
     DecisionsServer,
+    MessagesServer,
     configure_decisions_service,
     unreachable_service_error,
+    write_anthropic_service,
 )
+from prismis_daemon.llm_validator import validate_llm_services
 
 # llm_validator.py IS the wrapper around llm_client — mocking through it is correct
 _HEALTH_CHECK_MOCK = (
@@ -563,3 +567,48 @@ def test_a_kind_service_out_of_credit_at_startup_degrades_instead_of_crashing(
     out = " ".join(capsys.readouterr().out.split())
     assert f"Kind service: {LOCAL_DECISIONS_SERVICE} unreachable" in out
     assert len(decisions_server.requests) == 1
+
+
+def test_an_unreachable_compile_service_is_returned_unreachable_with_its_message(
+    capsys, isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    C22: with llm.compile_service naming a service whose health check fails -- its
+    model is not on the provider's list -- validate_llm_services returns the compile
+    service unreachable with the failure's message and does not raise, and startup
+    prints it. Both services are anthropic services on a loopback Messages endpoint;
+    nothing of prismis's is stood in for.
+    BREAKS: an unchecked compile service is found broken only when context.md next
+    changes, and a raising check stops the daemon over an optional step.
+    """
+    cfg_home = isolated_xdg_env.parent
+    write_anthropic_service(cfg_home, "light-claude", messages_server.url)
+    write_anthropic_service(
+        cfg_home, "compile-claude", messages_server.url, "claude-gone-1"
+    )
+    messages_server.models = ["claude-haiku-5-5"]
+
+    result = validate_llm_services(
+        "light-claude", None, None, compile_service="compile-claude"
+    )
+
+    assert result["light"] == "ok"
+    assert result["compile"] == "unreachable"
+    assert "compile-claude" in result["compile_error"]
+    assert "claude-gone-1" in result["compile_error"]
+    assert validate_llm_services("light-claude", None, None)["compile"] == (
+        "not_configured"
+    )
+
+    config_path = isolated_xdg_env / "config.toml"
+    config_path.write_text(
+        config_path.read_text()
+        .replace('light_service = "openrouter"', 'light_service = "light-claude"')
+        .replace(
+            "auto_extract = ", 'compile_service = "compile-claude"\nauto_extract = ', 1
+        )
+    )
+    validate_llm_config(Config.from_file(config_path))
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Compile service: compile-claude unreachable" in out
+    assert "claude-gone-1" in out

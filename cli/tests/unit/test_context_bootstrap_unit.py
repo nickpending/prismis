@@ -1,7 +1,8 @@
 """`prismis-cli context bootstrap` prints the one prompt, client-only, and cannot drift.
 
 Success criteria covered: SC-1 (client-only, exact stdout), SC-2 (sections and question
-count against the daemon's REQUIRED_CONTEXT_SECTIONS).
+count against the daemon's REQUIRED_CONTEXT_SECTIONS). `prismis-cli context questions`
+shows the interest questions compiled from context.md (context-interest-questions C16).
 """
 
 import re
@@ -19,7 +20,9 @@ from cli.context import (
     CONTEXT_EXAMPLE_END,
     OUTPUT_SPEC_MARKER,
 )
+from conftest import LiveDaemon
 from prismis_daemon.context_parser import REQUIRED_CONTEXT_SECTIONS
+from prismis_daemon.storage import Storage
 
 CLI_SRC = Path(__file__).resolve().parents[2] / "src"
 
@@ -131,3 +134,68 @@ def test_prompt_asks_for_source_add_lines_in_accepted_forms() -> None:
     assert "reddit://" in spec
     assert "youtube.com" in spec
     assert "~/.config/prismis/context.md" in spec
+
+
+def _question(key: str, tier: str, bullet: str, question: str) -> dict[str, str]:
+    return {
+        "key": key,
+        "tier": tier,
+        "bullet": bullet,
+        "question": question,
+        "true": "It is.",
+        "false": "It is not.",
+    }
+
+
+def test_questions_prints_the_latest_set_grouped_by_tier_then_bullet(
+    live_daemon: LiveDaemon,
+) -> None:
+    """
+    C16: `prismis-cli context questions`, against a real daemon over a real socket,
+    prints the latest stored set grouped by tier in High, Medium, Low, Not Interested
+    order, each question under its verbatim source bullet, then the substantive
+    question; before any set it says none is compiled.
+    BREAKS: the user cannot see which question stands for which of their bullets, or
+    reads a stale set.
+    """
+    before = CliRunner().invoke(app, ["context", "questions"])
+    with Storage(live_daemon.db_path) as storage:
+        storage.store_interest_set(
+            "older", [_question("q1", "high", "Old bullet", "Is it the old one?")]
+        )
+        storage.store_interest_set(
+            "latest",
+            [
+                _question(
+                    "q1", "high", "Local model inference", "Is it about local models?"
+                ),
+                _question("q2", "high", "Local model inference", "Does it run one?"),
+                _question("q3", "medium", "SQLite extensions", "Is it about SQLite?"),
+                _question("q4", "not_interested", "Celebrity gossip", "Is it gossip?"),
+            ],
+        )
+
+    result = CliRunner().invoke(app, ["context", "questions"])
+
+    assert before.exit_code == 0, before.output
+    assert "No interest questions compiled yet" in " ".join(before.output.split())
+    assert result.exit_code == 0, result.output
+    assert "Old bullet" not in result.output
+    # The in-process daemon's own request log shares the captured output; the
+    # command's listing starts at its first tier heading.
+    lines = [line.strip() for line in result.output.splitlines() if line.strip()]
+    assert any(line.startswith("Interest questions (compiled") for line in lines)
+    assert lines[lines.index("High") :] == [
+        "High",
+        "- Local model inference",
+        "q1: Is it about local models?",
+        "q2: Does it run one?",
+        "Medium",
+        "- SQLite extensions",
+        "q3: Is it about SQLite?",
+        "Not Interested",
+        "- Celebrity gossip",
+        "q4: Is it gossip?",
+        "Every item",
+        "substantive: Does the item carry substantive content?",
+    ]

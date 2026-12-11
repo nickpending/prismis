@@ -11,13 +11,18 @@ Protects:
   and RSS_NO_CONTENT_FALLBACK are defined once here and is_readable recognizes exactly
   what they produce, so the writer and the checker cannot drift into two copies of the
   same sentence.
+- The interest lead built over that content (context-interest-questions C1-C3): reddit
+  chrome and AutoModerator dropped, a youtube item read through its summary, a file
+  diff read as its added text.
 """
 
 import pytest
 
+from prismis_daemon.interest import lead
 from prismis_daemon.readability import (
     DISCUSSION_HEADER,
     RSS_NO_CONTENT_FALLBACK,
+    format_discussion,
     format_reddit_link_only,
     format_youtube_no_transcript,
     is_readable,
@@ -378,3 +383,79 @@ def test_prose_containing_a_markdown_link_is_readable() -> None:
     )
 
     assert readability_failure(content) is None
+
+
+# ---------------------------------------------------------------------------
+# The interest lead (context-interest-questions C1-C3): the text Jev reads is an item's
+# content de-chromed by its source type's rule, whitespace collapsed, at most 1,500
+# characters. Reddit content is built by the fetchers' own format_discussion.
+# ---------------------------------------------------------------------------
+
+
+def test_a_reddit_lead_keeps_the_post_and_human_comments_without_the_chrome() -> None:
+    """
+    C1: a reddit item's lead holds the post body and then, after ' Comments: ', alice's
+    comment text; none of AutoModerator's comment, no '**u/' marker, no line-leading
+    '>', whitespace collapsed, at most 1,500 characters.
+    BREAKS: Jev reading AutoModerator's boilerplate and the comment chrome answers over
+    text that says nothing about the post, and a long thread pushes the post out.
+    """
+    body = "Has anyone   benchmarked\n\nquantized Qwen on an M4?"
+    content = body + format_discussion(
+        [
+            {"author": "AutoModerator", "body": "Please read the subreddit rules."},
+            {"author": "alice", "body": "Yes, 40 tokens per second at Q4."},
+        ],
+        author_prefix="u/",
+    )
+    assert "**u/AutoModerator:**" in content and "\n> " in content
+
+    text = lead(content + " padding" * 400, "reddit", "an unrelated summary")
+
+    assert text.startswith(
+        "Has anyone benchmarked quantized Qwen on an M4? Comments: "
+        "Yes, 40 tokens per second at Q4."
+    )
+    assert "subreddit rules" not in text
+    assert "**u/" not in text
+    assert ">" not in text
+    assert "  " not in text and "\n" not in text
+    assert len(text) == 1500
+
+
+def test_a_youtube_lead_is_its_summary_not_its_transcript() -> None:
+    """
+    C2: a youtube item's lead is its summary's text, whitespace collapsed, holding none
+    of the transcript.
+    BREAKS: a talk's transcript opens on its warm-up, so a lead cut from it answers
+    every question over the speaker's hello.
+    """
+    transcript = "Hi everyone, welcome back to the channel, smash that like button."
+    summary = "A talk on  sandboxing\ncoding agents in Docker."
+
+    text = lead(transcript, "youtube", summary)
+
+    assert text == "A talk on sandboxing coding agents in Docker."
+
+
+def test_a_file_diff_lead_keeps_the_added_text_without_the_diff_headers() -> None:
+    """
+    C3: a file item whose content is a unified diff keeps its added lines' text without
+    their leading '+', and none of the ---, +++ or @@ header lines.
+    BREAKS: Jev reads the diff's file names and hunk offsets as the item's subject.
+    """
+    content = (
+        "--- CHANGELOG.md\n"
+        "+++ CHANGELOG.md\n"
+        "@@ -1,3 +1,5 @@\n"
+        "+## 2.1.0\n"
+        "+- Added subagent hooks\n"
+        " ## 2.0.0\n"
+    )
+
+    text = lead(content, "file", None)
+
+    assert text == "## 2.1.0 - Added subagent hooks ## 2.0.0"
+    assert "CHANGELOG.md" not in text
+    assert "@@" not in text
+    assert "+" not in text

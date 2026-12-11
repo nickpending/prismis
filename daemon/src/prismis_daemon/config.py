@@ -154,6 +154,13 @@ class Config:
     # are stored without a kind, the same as an install that predates this feature.
     llm_kind_service: str | None = None
 
+    # Interest questions: the [services.<name>] table that compiles context.md's
+    # bullets into the question set (an anthropic-adapter service on
+    # claude-haiku-5-5). The interest step runs only when this and llm_kind_service,
+    # which asks the set, are both set; None = disabled, and items store no interest
+    # answers and no matched_interests.
+    llm_compile_service: str | None = None
+
     # Hacker News settings: top comments read per HN story from the Firebase API
     # (0 = unlimited). A config file without [hackernews] gets the default.
     hackernews_max_comments: int = 5
@@ -392,6 +399,7 @@ class Config:
                 auto_extract=llm.get("auto_extract", "none"),
                 deep_extract_exclude=llm.get("deep_extract_exclude", []),
                 llm_kind_service=llm.get("kind_service"),
+                llm_compile_service=llm.get("compile_service"),
                 services=services,
                 reddit_client_id=reddit_client_id,
                 reddit_client_secret=reddit_client_secret,

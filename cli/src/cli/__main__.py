@@ -75,7 +75,11 @@ app.add_typer(archive.app, name="archive", help="Archive management")
 app.add_typer(
     embeddings.app, name="embeddings", help="Semantic search index management"
 )
-app.add_typer(context.app, name="context", help="Bootstrap your context.md")
+app.add_typer(
+    context.app,
+    name="context",
+    help="Bootstrap your context.md and show the interest questions compiled from it",
+)
 app.add_typer(analyze.app, name="analyze", help="Content analysis and repair")
 
 # Add single-command modules as direct commands

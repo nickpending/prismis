@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Annotated
 
+import anthropic
 import httpx
 import openai
 import typer
@@ -31,6 +32,7 @@ from .fetchers.file import FileFetcher
 from .fetchers.reddit import RedditFetcher
 from .fetchers.rss import RSSFetcher
 from .fetchers.youtube import YouTubeFetcher
+from .interest import InterestServices
 from .locking import acquire_daemon_lock
 from .observability import get_logger as get_obs_logger
 from .orchestrator import DaemonOrchestrator
@@ -168,6 +170,9 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
         deep_extractor=deep_extractor,
         kind_classifier=kind_classifier,
         injection_checker=injection_checker,
+        # The interest step runs only when both llm.compile_service and
+        # llm.kind_service are set.
+        interest=InterestServices.from_config(config),
     )
 
 
@@ -359,7 +364,10 @@ def validate_llm_config(config: Config) -> None:
     try:
         console.print("🧪 Testing LLM service connections...")
         result = _validate_llm_services(
-            config.llm_light_service, config.llm_deep_service, config.llm_kind_service
+            config.llm_light_service,
+            config.llm_deep_service,
+            config.llm_kind_service,
+            config.llm_compile_service,
         )
         console.print(
             f"[green]✅ Light service: {escape(str(config.llm_light_service))} ({escape(str(result['light']))})[/green]"
@@ -389,12 +397,30 @@ def validate_llm_config(config: Config) -> None:
             )
         else:
             console.print("[dim]Kind service: not configured[/dim]")
+        if result["compile"] == "ok":
+            console.print(
+                f"[green]✅ Compile service: {escape(str(config.llm_compile_service))} ({escape(str(result['compile']))})[/green]"
+            )
+        elif result["compile"] == "unreachable":
+            console.print(
+                f"[yellow]⚠️  Compile service: {escape(str(config.llm_compile_service))} unreachable "
+                f"({escape(str(result['compile_error']))}) — a context.md edit's compile "
+                f"will fail: items keep being asked the last stored question set and the "
+                f"failure is counted in interest_compile_failure[/yellow]"
+            )
+        else:
+            console.print("[dim]Compile service: not configured[/dim]")
+        if (config.llm_compile_service is None) != (config.llm_kind_service is None):
+            console.print(
+                "[dim]Interest questions: off -- they need both kind_service and "
+                "compile_service[/dim]"
+            )
     except ValueError as e:
         console.print(
             f"[bold red]❌ LLM configuration error: {escape(str(e))}[/bold red]"
         )
         sys.exit(1)
-    except (llm_client.ConfigError, openai.OpenAIError) as e:
+    except (llm_client.ConfigError, openai.OpenAIError, anthropic.AnthropicError) as e:
         console.print(
             f"[bold red]❌ LLM connection failed: {escape(str(e))}[/bold red]"
         )
@@ -823,7 +849,7 @@ def verify(
         console.print(
             f"[green]✓ light service reachable ({escape(str(config.llm_light_service))})[/green]"
         )
-    except (llm_client.ConfigError, openai.OpenAIError) as e:
+    except (llm_client.ConfigError, openai.OpenAIError, anthropic.AnthropicError) as e:
         console.print(
             f"[red]✗ light service unreachable ({escape(str(config.llm_light_service))}): {escape(str(e))}[/red]"
         )
@@ -838,7 +864,11 @@ def verify(
             console.print(
                 f"[green]✓ deep service reachable ({escape(str(config.llm_deep_service))})[/green]"
             )
-        except (llm_client.ConfigError, openai.OpenAIError) as e:
+        except (
+            llm_client.ConfigError,
+            openai.OpenAIError,
+            anthropic.AnthropicError,
+        ) as e:
             console.print(
                 f"[red]✗ deep service unreachable ({escape(str(config.llm_deep_service))}): {escape(str(e))}[/red]"
             )

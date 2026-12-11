@@ -4,14 +4,20 @@ subtype: decisions
 project: "prismis"
 status: active
 created: "2026-04-07"
-updated: "2026-10-28"
-last_change: "remove-notifier (#103): daemon desktop notifier removed, a leftover [notifications] section is ignored with a warning, verify-chain notify link dropped ([2026-10-28]). Prior: self-contained-llm-config (services in config.toml, env-only keys, apiconf removed, migrate-config rewritten) ([2026-10-07]). Prior: cli-parity (report rendered in CLI, daemon report formatters removed, TUI hydration), fetch-address-guard, title-only-reasons ([2026-10-04]). Prior: tz-aware-timestamps (+00:00 storage, user_version migration, _rfc3339 simplified) ([2026-10-03]). Prior: async-offload + pinned-deps ([2026-10-02]). Prior: content-kind (#77): ten-kind classification via Jev/OpenRouter Decisions endpoint ([2026-09-28]). Prior: openai-sdk-migration: daemon LLM calls go through a direct openai-SDK client (llm_client.py), replacing llm-core ([2026-09-25]); same migration's uv lock re-resolution upper-bounds praw to <8 until test_reddit_validation_unit.py is updated for prawcore 4's Session shape. Every unexpected API failure returns a generic 500 with detail redacted to the log (#76, commit 66cb94e); internal collaborators are no longer mocked in daemon or CLI tests, enforced by a structural guard test (no-internal-mocks, #73, #62)"
+updated: "2026-12-10"
+last_change: "context-interest-questions: direct anthropic adapter priced by prismis's own table, the exception to provider-billed cost ([2026-12-10]). Prior: remove-notifier (#103): daemon desktop notifier removed, a leftover [notifications] section is ignored with a warning, verify-chain notify link dropped ([2026-10-28]). Prior: self-contained-llm-config (services in config.toml, env-only keys, apiconf removed, migrate-config rewritten) ([2026-10-07]). Prior: cli-parity (report rendered in CLI, daemon report formatters removed, TUI hydration), fetch-address-guard, title-only-reasons ([2026-10-04]). Prior: tz-aware-timestamps (+00:00 storage, user_version migration, _rfc3339 simplified) ([2026-10-03]). Prior: async-offload + pinned-deps ([2026-10-02]). Prior: content-kind (#77): ten-kind classification via Jev/OpenRouter Decisions endpoint ([2026-09-28]). Prior: openai-sdk-migration: daemon LLM calls go through a direct openai-SDK client (llm_client.py), replacing llm-core ([2026-09-25]); same migration's uv lock re-resolution upper-bounds praw to <8 until test_reddit_validation_unit.py is updated for prawcore 4's Session shape. Every unexpected API failure returns a generic 500 with detail redacted to the log (#76, commit 66cb94e); internal collaborators are no longer mocked in daemon or CLI tests, enforced by a structural guard test (no-internal-mocks, #73, #62)"
 tags: [architecture, decisions]
 ---
 
 # Decisions
 
 Architectural decisions and their rationale. Most recent first.
+
+## Claude is called directly through an anthropic adapter, priced by prismis's own table (context-interest-questions) [2026-12-10]
+
+**Context:** The interest-question compile needs Haiku 5.5 with adaptive thinking at a chosen effort. Every other call goes through `llm_client.complete()` over the OpenAI chat-completions wire format, and cost comes from the figure the provider bills (OpenRouter's `usage.cost`). Anthropic's Messages API returns token counts but no cost.
+**Choice:** `complete()` dispatches on the service's `adapter` field. `adapter = "anthropic"` sends the call through the official `anthropic` SDK's `messages.create` with `thinking: {type: adaptive}`, and with `output_config.effort` when the caller passes `effort`. Its cost is computed from the returned input and output tokens and `ANTHROPIC_PRICES` in `llm_client.py`, which holds a per-model rate and a higher rate for prompts over 100K tokens. An unlisted model records cost None, as an unpriced OpenRouter call does. The SDK's 402 and 429 become the breaker's `QuotaError` in `call_llm_with_circuit_breaker`, and `health_check()` lists the models endpoint the same way.
+**Why:** The compile needs the adaptive-thinking and effort controls of Anthropic's own API, and the call is made once per context.md edit. This is the one exception to the provider-billed-cost rule of the openai-sdk-migration decision below. Accepted cost: when Anthropic changes its prices, the recorded Claude cost is wrong by the difference until the table is edited. The Anthropic console's figure is the check.
 
 ## Spec-kit retired: ember verify is the only gate, make test and CI are proof (retire-speckit) [2026-10-29]
 

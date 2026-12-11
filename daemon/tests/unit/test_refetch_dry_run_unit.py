@@ -6,7 +6,8 @@ log -- not a hard-coded constant, not a median or mean, not a sum of every cost
 ever logged. These tests seed the observability log directly (real
 ObservabilityLogger, real JSONL files) and drive
 `upper_bound_cost_estimate`/`run_refetch` against it, rather than reading
-the arithmetic off the source.
+the arithmetic off the source. The injection check and the interest ask
+(context-interest-questions C20) add a whole step's p99 cost when they run.
 
 Real Storage and a real DaemonOrchestrator throughout (tests-prove-logic); the
 youtube/reddit fetchers are poisoned to raise if ever invoked, which is how
@@ -28,6 +29,7 @@ from prismis_daemon.__main__ import app
 from prismis_daemon.config import Config
 from prismis_daemon.evaluator import ContentEvaluator
 from prismis_daemon.injection_check import InjectionChecker
+from prismis_daemon.interest import InterestServices
 from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger as get_obs_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
@@ -250,6 +252,37 @@ def test_dry_run_cost_estimate_leaves_out_the_check_when_it_does_not_run(
     report = run_refetch(orchestrator, "youtube", limit=50, dry_run=True)
 
     assert report.estimated_cost == pytest.approx(0.01 * 2)
+
+
+def test_dry_run_cost_estimate_adds_a_whole_interest_ask_when_it_runs(
+    test_db: Path, isolated_xdg_env: Path
+) -> None:
+    """
+    C20: with the interest step on, the refetch dry-run's per-item estimate adds the
+    99th-percentile summed cost of a whole successful ask (interest.ask events) to the
+    per-call costs; with it off, no ask cost is estimated.
+    BREAKS: a refetch is quoted without the ask it pays for on every item, or by one
+    request when a large set is asked in several.
+    """
+    config = Config.from_file()
+    storage = Storage(test_db)
+    logger = get_obs_logger()
+    logger.log("llm.call", action="summarize", status="success", cost_usd=0.01)
+    for cost in (0.0003, 0.002, 0.0005):
+        logger.log("interest.ask", status="success", cost_usd=cost, requests=2)
+    # A failed ask must not set the bound.
+    logger.log("interest.ask", status="error", cost_usd=9.0)
+    _seed_unreadable_youtube_item(storage, "one")
+    _seed_unreadable_youtube_item(storage, "two")
+    off = _build_orchestrator(config, storage, _PoisonFetcher())
+    on = _build_orchestrator(config, storage, _PoisonFetcher())
+    on.interest = InterestServices(compile_service="unused", ask_service="unused")
+
+    with_ask = run_refetch(on, "youtube", limit=50, dry_run=True)
+    without_ask = run_refetch(off, "youtube", limit=50, dry_run=True)
+
+    assert with_ask.estimated_cost == pytest.approx((0.01 + 0.002) * 2)
+    assert without_ask.estimated_cost == pytest.approx(0.01 * 2)
 
 
 def test_refetch_extraction_honours_the_configured_allow_list(

@@ -196,12 +196,44 @@ def _migrate_4_source_health(conn: sqlite3.Connection) -> None:
     )
 
 
+_INTEREST_QUESTIONS_DDL = """
+CREATE TABLE IF NOT EXISTS interest_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    context_hash TEXT NOT NULL,
+    key TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    tier TEXT NOT NULL CHECK(tier IN ('high', 'medium', 'low', 'not_interested')),
+    bullet TEXT NOT NULL,
+    question TEXT NOT NULL,
+    criteria_true TEXT NOT NULL,
+    criteria_false TEXT NOT NULL,
+    compiled_at TEXT NOT NULL
+)
+"""
+
+_INTEREST_QUESTIONS_INDEX_DDL = """
+CREATE INDEX IF NOT EXISTS idx_interest_questions_set
+    ON interest_questions(context_hash, compiled_at)
+"""
+
+
+def _migrate_5_interest_questions(conn: sqlite3.Connection) -> None:
+    """Add the interest_questions table. Additive: no existing row or table is touched.
+
+    schema.sql runs before the migrations and already creates the table, so on a
+    started database this is a guard and the version bump, like _migrate_2_drift_checks.
+    """
+    conn.execute(_INTEREST_QUESTIONS_DDL)
+    conn.execute(_INTEREST_QUESTIONS_INDEX_DDL)
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
     _migrate_2_drift_checks,
     _migrate_3_source_naughty,
     _migrate_4_source_health,
+    _migrate_5_interest_questions,
 ]
 
 

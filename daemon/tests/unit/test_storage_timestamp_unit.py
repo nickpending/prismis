@@ -126,6 +126,20 @@ def _exercise_every_write_path(storage: Storage) -> None:
     check()
     run_drift_check(storage, 0.20)
     check()
+    storage.store_interest_set(
+        "set-hash",
+        [
+            {
+                "key": "q1",
+                "tier": "high",
+                "bullet": "Topic",
+                "question": "Is the item's main subject Topic?",
+                "true": "It is.",
+                "false": "It is not.",
+            }
+        ],
+    )
+    check()
 
     # Backdate so archive_old_content selects the low-priority item.
     conn.execute(

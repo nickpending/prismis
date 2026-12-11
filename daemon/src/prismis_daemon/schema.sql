@@ -118,6 +118,26 @@ CREATE TABLE IF NOT EXISTS drift_checks (
     reason TEXT
 );
 
+-- Interest questions: every set compiled from context.md's bullets, one row per
+-- question, never updated or deleted, so the set hash an item's analysis.interest
+-- records always resolves. A set is the rows sharing (context_hash, compiled_at); the
+-- latest set is the one holding the highest id.
+CREATE TABLE IF NOT EXISTS interest_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    context_hash TEXT NOT NULL,  -- SHA-256 of the ordered (tier, bullet) list
+    key TEXT NOT NULL,  -- q1..qn, assigned by code
+    position INTEGER NOT NULL,  -- 0-based order within the set
+    tier TEXT NOT NULL CHECK(tier IN ('high', 'medium', 'low', 'not_interested')),
+    bullet TEXT NOT NULL,  -- the source bullet, verbatim
+    question TEXT NOT NULL,
+    criteria_true TEXT NOT NULL,
+    criteria_false TEXT NOT NULL,
+    compiled_at TEXT NOT NULL  -- ISO 8601 with +00:00
+);
+
+CREATE INDEX IF NOT EXISTS idx_interest_questions_set
+    ON interest_questions(context_hash, compiled_at);
+
 -- Triggers to update updated_at timestamps
 CREATE TRIGGER IF NOT EXISTS update_sources_timestamp
 AFTER UPDATE ON sources

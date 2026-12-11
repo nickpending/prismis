@@ -691,6 +691,14 @@ def stub_requests() -> list[dict[str, Any]]:
     return []
 
 
+@pytest.fixture
+def stub_overrides() -> dict[str, Any]:
+    """Keys `local_pipeline_stub` sets over its canned completion payload, for a test
+    whose summarizer or evaluator must answer something else (say, a non-empty
+    matched_interests). Empty unless the test fills it; both resolve to one dict."""
+    return {}
+
+
 def message_text(request: dict[str, Any], role: str) -> str:
     """The text of the first `role` message in one stub request."""
     return next(m["content"] for m in request["messages"] if m["role"] == role)
@@ -698,7 +706,9 @@ def message_text(request: dict[str, Any], role: str) -> str:
 
 @pytest.fixture
 def local_pipeline_stub(
-    llm_recorder: LlmRecorder | None, stub_requests: list[dict[str, Any]]
+    llm_recorder: LlmRecorder | None,
+    stub_requests: list[dict[str, Any]],
+    stub_overrides: dict[str, Any],
 ) -> Iterator[str]:
     """A local HTTP server standing in for both third parties the chain touches.
 
@@ -813,6 +823,7 @@ def local_pipeline_stub(
                         "reasoning": "stubbed",
                         "synthesis": DEEP_EXTRACT_STUB_SYNTHESIS,
                         "quotables": [],
+                        **stub_overrides,
                     }
                 ),
                 DEEP_EXTRACT_STUB_MODEL,
@@ -1332,6 +1343,194 @@ def configure_decisions_service(cfg_home: Path, url: str) -> None:
         f'model = "{DECISIONS_MODEL}"\n'
     )
     path.write_text(text)
+
+
+# Messages-endpoint stand-in ----------------------------------------------------------
+# Anthropic's Messages API answers a POST to /v1/messages with a message whose content
+# is thinking and text blocks and whose usage counts tokens. `messages_server` answers the
+# same way over a real loopback socket, so a test drives the real anthropic SDK through
+# llm_client.complete instead of standing in for either.
+LOCAL_COMPILE_SERVICE = "prismis-compile-stub"
+COMPILE_MODEL = "claude-haiku-5-5"
+
+MessagesAnswer = tuple[int, dict[str, Any]]
+
+
+def messages_reply(
+    text: str,
+    *,
+    model: str = COMPILE_MODEL,
+    input_tokens: int = 2_000,
+    output_tokens: int = 3_000,
+    stop_reason: str = "end_turn",
+) -> MessagesAnswer:
+    """A 200 Messages reply: a thinking block, then `text` as the one text block."""
+    return 200, {
+        "id": "msg_stub",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": [
+            {"type": "thinking", "thinking": "Considering.", "signature": "sig"},
+            {"type": "text", "text": text},
+        ],
+        "stop_reason": stop_reason,
+        "stop_sequence": None,
+        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
+    }
+
+
+def messages_error(status: int, error_type: str = "rate_limit_error") -> MessagesAnswer:
+    """An error reply with `status`, in the Messages API's error shape."""
+    return status, {"type": "error", "error": {"type": error_type, "message": "no"}}
+
+
+class MessagesServer:
+    """A loopback Messages endpoint; `requests` lists each body it was sent, in order.
+
+    `answer` decides each reply from the request body; the default answers "{}".
+    `models` is what GET /v1/models lists.
+    """
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.requests: list[dict[str, Any]] = []
+        self.answer: Callable[[dict[str, Any]], MessagesAnswer] = lambda body: (
+            messages_reply("{}", model=body["model"])
+        )
+        self.models: list[str] = [COMPILE_MODEL]
+
+
+@pytest.fixture
+def messages_server() -> Iterator[MessagesServer]:
+    """A loopback server answering POST /v1/messages and GET /v1/models as Anthropic
+    does."""
+    import http.server
+
+    lock = threading.Lock()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def _reply(self, status: int, payload: dict[str, Any]) -> None:
+            raw = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            # The SDK retries a refusal with backoff unless told not to.
+            self.send_header("x-should-retry", "false")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path.split("?")[0] != "/v1/models":
+                self._reply(*messages_error(404, "not_found_error"))
+                return
+            data = [
+                {
+                    "type": "model",
+                    "id": m,
+                    "display_name": m,
+                    "created_at": "2026-01-01T00:00:00Z",
+                }
+                for m in handle.models
+            ]
+            self._reply(
+                200,
+                {"data": data, "has_more": False, "first_id": None, "last_id": None},
+            )
+
+        def do_POST(self) -> None:
+            if self.path != "/v1/messages":
+                self._reply(*messages_error(404, "not_found_error"))
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length))
+            with lock:
+                handle.requests.append(body)
+                status, payload = handle.answer(body)
+            self._reply(status, payload)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    host, port = server.server_address[0], server.server_address[1]
+    handle = MessagesServer(f"http://{host!s}:{port}")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield handle
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
+
+
+def write_anthropic_service(
+    cfg_home: Path, name: str, url: str, model: str = COMPILE_MODEL
+) -> None:
+    """Append a keyless [services.<name>] table with adapter = "anthropic" at `url`."""
+    path = cfg_home / "prismis" / "config.toml"
+    path.write_text(
+        path.read_text()
+        + f'\n[services.{name}]\nadapter = "anthropic"\nbase_url = "{url}"\n'
+        f'model = "{model}"\n'
+    )
+
+
+def configure_compile_service(cfg_home: Path, url: str) -> None:
+    """Set the sealed config's [llm] compile_service to an anthropic service at `url`."""
+    path = cfg_home / "prismis" / "config.toml"
+    text = path.read_text()
+    marker = "auto_extract = "
+    assert marker in text, "the sealed config template must still hold this key"
+    path.write_text(
+        text.replace(
+            marker, f'compile_service = "{LOCAL_COMPILE_SERVICE}"\n{marker}', 1
+        )
+    )
+    write_anthropic_service(cfg_home, LOCAL_COMPILE_SERVICE, url)
+
+
+_COMPILE_PROMPT_BULLET = re.compile(r"^(b\d+) \[[a-z_]+\]: (.+)$", re.MULTILINE)
+
+
+def compile_every_bullet(body: dict[str, Any]) -> MessagesAnswer:
+    """The compile model's answer to a compile request: one question per bullet id the
+    prompt issued, naming the bullet's text."""
+    prompt = body["messages"][0]["content"]
+    questions = [
+        {
+            "bullet": bullet_id,
+            "question": f"Is the item's main subject {text}?",
+            "true": f"The item is about {text}.",
+            "false": "The item's main subject is a different topic.",
+        }
+        for bullet_id, text in _COMPILE_PROMPT_BULLET.findall(prompt)
+    ]
+    return messages_reply(json.dumps({"questions": questions}), model=body["model"])
+
+
+def interest_answers(
+    scores: dict[str, float], default: float = 0.1
+) -> Callable[[dict[str, Any]], DecisionAnswer]:
+    """Jev's answer to interest-question requests: each asked key's noul from `scores`,
+    `default` for any other key."""
+
+    def _answer(body: dict[str, Any]) -> DecisionAnswer:
+        return 200, {
+            "model": DECISIONS_MODEL,
+            "answers": {
+                key: {
+                    "type": "noul",
+                    "noul": scores.get(key, default),
+                    "confidence": 0.9,
+                }
+                for key in body.get("questions") or {}
+            },
+            "usage": {"cost": DECISION_COST},
+        }
+
+    return _answer
 
 
 @pytest.fixture

@@ -3,7 +3,9 @@
 The daemon used to score with the context Config read at startup, so the user's own
 :context edit did nothing until a restart. Every test here drives the orchestrator's real
 run_once with the LLM answered by `local_pipeline_stub` and reads what the evaluator sent
-from the requests the stub received.
+from the requests the stub received. The interest question set follows the same file:
+it is recompiled at the start of the cycle that first sees its bullets change, and kept
+when that compile fails (context-interest-questions C7, C8, C11).
 """
 
 import logging
@@ -18,12 +20,24 @@ from prismis_daemon.api import app, get_storage
 from prismis_daemon.config import Config
 from prismis_daemon.defaults import DEFAULT_CONTEXT_MD
 from prismis_daemon.evaluator import ContentEvaluator
+from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import TEST_API_KEY, configure_local_services, message_text
+from conftest import (
+    TEST_API_KEY,
+    DecisionsServer,
+    MessagesServer,
+    compile_every_bullet,
+    configure_compile_service,
+    configure_decisions_service,
+    configure_local_services,
+    interest_answers,
+    message_text,
+    messages_error,
+)
 
 _READABLE = (
     "Researchers at the university published a new study this week examining "
@@ -236,3 +250,149 @@ def test_context_suggest_reads_context_md_as_it_is_on_disk(
         stub_requests[0], "system"
     )
     assert _NEW_BULLET.removeprefix("- ") in prompt
+
+
+# ---------------------------------------------------------------------------
+# The interest question set follows context.md's bullets cycle by cycle
+# (context-interest-questions C7, C8, C11). The compile model is `messages_server`, Jev
+# is `decisions_server`, the light model is `local_pipeline_stub`; the database, the
+# orchestrator and every module between run for real.
+# ---------------------------------------------------------------------------
+
+
+def _stored_set(storage: Storage, context: str) -> str:
+    """Store a compiled set for `context`'s bullets, one question per bullet, as a
+    cycle's compile would; return its hash."""
+    bullets = context_bullets(context)
+    digest = context_hash(bullets)
+    storage.store_interest_set(
+        digest,
+        [
+            {
+                "key": f"q{n}",
+                "tier": tier,
+                "bullet": bullet,
+                "question": f"Is the item's main subject {bullet}?",
+                "true": f"The item is about {bullet}.",
+                "false": "The item's main subject is a different topic.",
+            }
+            for n, (tier, bullet) in enumerate(bullets, 1)
+        ],
+    )
+    return digest
+
+
+def _stored_item(storage: Storage, external_id: str) -> dict[str, Any] | None:
+    row = storage.conn.execute(
+        "SELECT id FROM content WHERE external_id = ?", (external_id,)
+    ).fetchone()
+    return storage.get_content_by_id(row["id"]) if row is not None else None
+
+
+@pytest.fixture
+def interest_env(
+    cycle_env: tuple[DaemonOrchestrator, Path],
+    isolated_xdg_env: Path,
+    messages_server: MessagesServer,
+    decisions_server: DecisionsServer,
+) -> tuple[DaemonOrchestrator, Path, str]:
+    """`cycle_env`'s orchestrator with the interest step on -- compile_service and
+    kind_service configured -- over a database already holding the set compiled from
+    the current context.md; and that set's hash."""
+    orchestrator, context_path = cycle_env
+    configure_compile_service(isolated_xdg_env.parent, messages_server.url)
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    config = Config.from_file()
+    interest = InterestServices.from_config(config)
+    assert interest is not None
+    orchestrator.config = config
+    orchestrator.interest = interest
+    messages_server.answer = compile_every_bullet
+    decisions_server.answer = interest_answers({})
+    return orchestrator, context_path, _stored_set(orchestrator.storage, _FIRST_CONTEXT)
+
+
+def test_a_cycle_compiles_only_when_the_bullets_changed(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+) -> None:
+    """
+    C7: a cycle over an unchanged context.md makes no compile call; after a bullet is
+    added on disk, the next cycle makes exactly one, and the latest stored set is then
+    the edited bullets' set, holding a question for the new bullet.
+    BREAKS: compiling every cycle pays a compile and waits on it each time; never
+    recompiling leaves a new bullet unasked forever.
+    """
+    orchestrator, context_path, _first_hash = interest_env
+
+    first = orchestrator.run_once()
+    assert messages_server.requests == []
+    context_path.write_text(_SECOND_CONTEXT)
+    second = orchestrator.run_once()
+
+    assert first["interest_compile_failure"] is None
+    assert second["interest_compile_failure"] is None
+    assert len(messages_server.requests) == 1
+    latest = orchestrator.storage.latest_interest_set()
+    assert latest is not None
+    assert latest["context_hash"] == context_hash(context_bullets(_SECOND_CONTEXT))
+    new_bullet = _NEW_BULLET.removeprefix("- ")
+    assert [q["tier"] for q in latest["questions"] if q["bullet"] == new_bullet] == [
+        "high"
+    ]
+
+
+def test_a_failed_compile_keeps_the_last_set_and_counts_the_failure(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+) -> None:
+    """
+    C8: with context.md's bullets edited and the compile provider failing, the cycle's
+    stats carry the compile failure, the latest stored set is still the earlier one,
+    and the item the cycle analyses is asked that set.
+    BREAKS: a failed compile leaves items unasked, or stores a partial set, and nothing
+    in the cycle's record says the set is stale.
+    """
+    orchestrator, context_path, first_hash = interest_env
+    context_path.write_text(_SECOND_CONTEXT)
+    messages_server.answer = lambda body: messages_error(500, "api_error")
+
+    stats = orchestrator.run_once()
+
+    assert stats["interest_compile_failure"], stats
+    assert len(messages_server.requests) == 1
+    latest = orchestrator.storage.latest_interest_set()
+    assert latest is not None and latest["context_hash"] == first_hash
+    assert stats["total_new"] == 1, stats["errors"]
+    stored = _stored_item(orchestrator.storage, "cycle-item-1")
+    assert stored is not None
+    assert stored["analysis"]["interest"]["set"] == first_hash
+    assert "answers" in stored["analysis"]["interest"]
+
+
+def test_a_failed_ask_stores_the_item_with_the_failure_and_no_matched_interests(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    C11: with the decisions provider failing on the interest request, the cycle still
+    stores its new item; its analysis.interest records the set's hash and a failure
+    reason with no answers, it has no matched_interests key, and the cycle's stats list
+    one interest failure.
+    BREAKS: an item whose ask failed looks like one that matched nothing, and the
+    failure is in no record.
+    """
+    orchestrator, _context_path, first_hash = interest_env
+    decisions_server.answer = lambda body: (500, {"error": "provider exploded"})
+
+    stats = orchestrator.run_once()
+
+    assert stats["total_new"] == 1, stats["errors"]
+    assert len(stats["interest_failures"]) == 1, stats
+    stored = _stored_item(orchestrator.storage, "cycle-item-1")
+    assert stored is not None
+    interest = stored["analysis"]["interest"]
+    assert interest["set"] == first_hash
+    assert "500" in interest["failed"]
+    assert "answers" not in interest
+    assert "matched_interests" not in stored["analysis"]

@@ -55,9 +55,10 @@ def title_only_reason(
 def evaluation_fields(evaluation: ContentEvaluation) -> dict[str, Any]:
     """The analysis keys an evaluation owns -- the one producer, shared by the
     full pass (build_llm_analysis) and `analyze priority`, which re-evaluates
-    without re-summarizing."""
+    without re-summarizing. matched_interests is not one of them: its one producer
+    is the interest step (interest.interest_fields), so the evaluator's own list
+    decides its priority and is not stored."""
     return {
-        "matched_interests": evaluation.matched_interests,
         "priority_reasoning": evaluation.reasoning,
     }
 

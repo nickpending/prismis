@@ -50,6 +50,7 @@ from .auth import verify_api_key
 from .config import Config
 from .context_analyzer import ContextAnalyzer
 from .deep_extractor import CircuitOpenError
+from .interest import substantive_row
 from .kind_classifier import KINDS
 from .observability import log as obs_log
 from .reports import ReportGenerator
@@ -1903,6 +1904,35 @@ async def analyze_context(
         raise  # Re-raise validation errors
     except Exception as e:
         raise _server_error("Failed to analyze context", e) from e
+
+
+@app.get("/api/context/questions", dependencies=[Depends(verify_api_key)])
+async def get_context_questions(
+    storage: Storage = Depends(get_storage),
+) -> dict:
+    """The interest question set every item is asked: the latest one compiled from
+    context.md's bullets, each question with its tier and verbatim source bullet,
+    and the substantive question asked beside them.
+
+    Returns:
+        JSON response whose data is {context_hash, compiled_at, questions,
+        substantive}, or null when no set has been compiled yet
+    """
+    try:
+        latest = await asyncio.to_thread(storage.latest_interest_set)
+    except Exception as e:
+        raise _server_error("Failed to read the interest question set", e) from e
+    if latest is None:
+        return {
+            "success": True,
+            "message": "No interest question set has been compiled yet",
+            "data": None,
+        }
+    return {
+        "success": True,
+        "message": f"{len(latest['questions'])} interest questions",
+        "data": {**latest, "substantive": substantive_row()},
+    }
 
 
 @app.get("/api/statistics", dependencies=[Depends(verify_api_key)])

@@ -10,11 +10,16 @@ Invariants protected:
   - content past MAX_CONTENT_BYTES is asked over its first MAX_CONTENT_BYTES bytes only,
     with no cut note in any chunk, and its offsets still slice the stored content;
     content within the bound is asked whole and judged in the same six keys as before
+  - the interest ask on the same decisions service (context-interest-questions C10,
+    C23): a set is packed into requests each under 32,000 bytes, asked once per
+    question, logged as one interest.ask event with its summed cost, and failed whole
+    by one malformed answer
 
 Real submit_decision over a real socket to `decisions_server`; nothing of prismis's is
 stood in for.
 """
 
+import json
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -34,6 +39,7 @@ from conftest import (
 from prismis_daemon import injection_check
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.injection_check import InjectionChecker
+from prismis_daemon.interest import SUBSTANTIVE_KEY, Question, ask, question_map
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.verify_chain import read_run_events
@@ -302,3 +308,138 @@ def test_a_whole_check_is_logged_once_with_its_summed_cost_and_chunk_count(
     assert events[0]["status"] == "success"
     assert events[0]["chunks"] == 3
     assert events[0]["cost_usd"] == pytest.approx(3 * DECISION_COST)
+
+
+# ---------------------------------------------------------------------------
+# The interest ask (context-interest-questions C10, C23): the same decisions service
+# asked a compiled question set over an item's title and lead, through the real
+# submit_decision to `decisions_server`.
+# ---------------------------------------------------------------------------
+
+# The request size past which TypeSafe runs a request in its long-context mode.
+_LONG_CONTEXT_BYTES = 32_000
+
+
+def _large_set(count: int = 20) -> tuple[Question, ...]:
+    """A set whose rendered questions serialize to well over 32,000 bytes."""
+    return tuple(
+        Question(
+            key=f"q{i}",
+            tier="high",
+            bullet=f"Bullet {i}",
+            question=f"Is the item's main subject topic {i}?",
+            true=f"Topic {i} is the subject. " + "An example of it. " * 90,
+            false="The item's main subject is a different topic.",
+        )
+        for i in range(1, count + 1)
+    )
+
+
+@pytest.fixture
+def interest_service(
+    isolated_xdg_env: Path, decisions_server: DecisionsServer
+) -> DecisionsServer:
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    return decisions_server
+
+
+def _priced_answers(
+    server: DecisionsServer, costs: Callable[[int], float]
+) -> Callable[[dict[str, Any]], DecisionAnswer]:
+    """Jev answering every question in a request with a noul of 0.5, the request's
+    cost read from `costs` by its 1-based number."""
+
+    def _answer(body: dict[str, Any]) -> DecisionAnswer:
+        return 200, {
+            "model": "typesafe/jev-1.13",
+            "answers": {
+                key: {"type": "noul", "noul": 0.5, "confidence": 0.9}
+                for key in body["questions"]
+            },
+            "usage": {"cost": costs(len(server.requests))},
+        }
+
+    return _answer
+
+
+def test_a_set_over_the_request_bound_is_packed_into_requests_each_under_it(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    C10: a set whose rendered questions serialize to more than 32,000 bytes is sent as
+    two or more requests, each request's serialized questions and state under 32,000
+    bytes as recorded at the endpoint, together asking every question and the
+    substantive question exactly once, and every question's score comes back.
+    BREAKS: sending the set as one request runs it in TypeSafe's long-context mode,
+    slower and less accurate; dropping or repeating a question across requests leaves
+    a score missing or paid twice.
+    """
+    questions = _large_set()
+    state = {"title": "T", "lead": "L" * 1500}
+    assert len(json.dumps({"questions": question_map(questions), "state": state})) > (
+        _LONG_CONTEXT_BYTES
+    )
+    interest_service.answer = _priced_answers(interest_service, lambda n: 0.0001)
+
+    answers = ask("T", "L" * 1500, questions, LOCAL_DECISIONS_SERVICE)
+
+    requests = interest_service.requests
+    assert len(requests) >= 2
+    for request in requests:
+        sent = json.dumps(
+            {"questions": request["questions"], "state": request["state"]}
+        )
+        assert len(sent.encode()) < _LONG_CONTEXT_BYTES
+        assert request["state"] == state
+    asked = [key for request in requests for key in request["questions"]]
+    expected = [q.key for q in questions] + [SUBSTANTIVE_KEY]
+    assert sorted(asked) == sorted(expected), "every question asked exactly once"
+    assert answers == dict.fromkeys(expected, 0.5)
+
+
+def test_an_ask_logs_one_event_with_its_summed_cost_and_request_count(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    C23: a set asked of one item in two requests whose answers cost 0.0001 and 0.0002
+    leaves one interest.ask event with cost 0.0003 and a request count of 2.
+    BREAKS: without the summed event a cost estimate has only per-request costs to bound
+    an ask whose request count grows with the set.
+    """
+    run_id = str(uuid.uuid4())
+    set_run_id(run_id)
+    interest_service.answer = _priced_answers(interest_service, lambda n: 0.0001 * n)
+
+    ask("T", "L" * 1500, _large_set(), LOCAL_DECISIONS_SERVICE)
+
+    assert len(interest_service.requests) == 2
+    events = [
+        e
+        for e in read_run_events(get_logger().base_dir, run_id)
+        if e.get("event") == "interest.ask"
+    ]
+    assert len(events) == 1, events
+    assert events[0]["status"] == "success"
+    assert events[0]["requests"] == 2
+    assert events[0]["cost_usd"] == pytest.approx(0.0003)
+
+
+def test_one_answer_out_of_range_fails_the_whole_ask(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: an answer that is not a noul score in [0, 1] fails the whole ask
+    BREAKS: a partial answer set is stored as if every question had been answered
+    """
+    priced = _priced_answers(interest_service, lambda n: 0.0001)
+
+    def _one_bad(body: dict[str, Any]) -> DecisionAnswer:
+        status, payload = priced(body)
+        if "q3" in payload["answers"]:
+            payload["answers"]["q3"]["noul"] = 1.5
+        return status, payload
+
+    interest_service.answer = _one_bad
+
+    with pytest.raises(ValueError, match="q3 answered with no score in"):
+        ask("T", "lead", _large_set(4), LOCAL_DECISIONS_SERVICE)

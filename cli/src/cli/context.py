@@ -1,12 +1,29 @@
-"""Context command: print the prompt that bootstraps a user's context.md.
+"""Context commands: print the prompt that bootstraps a user's context.md, and show
+the interest questions the daemon compiled from it.
 
-Client-only on purpose: no daemon import, no network, no LLM call. The prompt is a
-module constant so a test can read the same string the command prints.
+`bootstrap` is client-only on purpose: no daemon import, no network, no LLM call. The
+prompt is a module constant so a test can read the same string the command prints.
+`questions` reads the daemon's API, as every other read command does; it imports the
+API client itself, so the module loads standalone with nothing beyond typer and rich
+(the daemon's context check loads it by path to read the prompt).
 """
 
 import typer
+from rich.console import Console
+from rich.markup import escape
 
-app = typer.Typer(help="Bootstrap your context.md")
+app = typer.Typer(
+    help="Bootstrap your context.md and show the interest questions compiled from it"
+)
+console = Console()
+
+# The order `questions` prints the tiers in, with each tier's heading.
+_TIER_HEADINGS = (
+    ("high", "High"),
+    ("medium", "Medium"),
+    ("low", "Low"),
+    ("not_interested", "Not Interested"),
+)
 
 # The example block between the two marker lines is the shape of the context.md the
 # chatbot returns; the daemon's `verify` context check must pass on it.
@@ -75,3 +92,45 @@ I will save Part 1 to ~/.config/prismis/context.md and run Part 2 in a terminal.
 def bootstrap() -> None:
     """Print a prompt to paste into any chatbot; it interviews you and writes context.md."""
     typer.echo(BOOTSTRAP_PROMPT, nl=False)
+
+
+@app.command("questions")
+def questions() -> None:
+    """Show the interest questions every item is asked, by tier and source bullet."""
+    from .api_client import APIClient
+
+    try:
+        data = APIClient().get_context_questions()
+    except RuntimeError as e:
+        console.print(f"[red]✗ Error: {escape(str(e))}[/red]")
+        raise typer.Exit(1) from e
+    if data is None:
+        console.print(
+            "[yellow]No interest questions compiled yet: the daemon compiles them "
+            "from context.md once kind_service and compile_service are set[/yellow]"
+        )
+        return
+    console.print(
+        f"[bold]Interest questions[/bold] [dim](compiled {escape(str(data['compiled_at']))}, "
+        f"set {escape(str(data['context_hash'])[:12])})[/dim]"
+    )
+    for tier, heading in _TIER_HEADINGS:
+        in_tier = [q for q in data["questions"] if q["tier"] == tier]
+        if not in_tier:
+            continue
+        console.print(f"\n[bold]{escape(heading)}[/bold]")
+        bullets: dict[str, list[dict]] = {}
+        for question in in_tier:
+            bullets.setdefault(question["bullet"], []).append(question)
+        for bullet, asked in bullets.items():
+            console.print(f"  - {escape(bullet)}")
+            for question in asked:
+                console.print(
+                    f"      {escape(question['key'])}: {escape(question['question'])}"
+                )
+    substantive = data.get("substantive")
+    if substantive:
+        console.print("\n[bold]Every item[/bold]")
+        console.print(
+            f"      {escape(substantive['key'])}: {escape(substantive['question'])}"
+        )

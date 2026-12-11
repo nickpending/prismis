@@ -2103,6 +2103,95 @@ class Storage:
         check["flagged"] = bool(check["flagged"])
         return check
 
+    def store_interest_set(
+        self, context_hash: str, questions: list[dict[str, str]]
+    ) -> str:
+        """Store one compiled interest question set, in one commit; return its
+        compiled_at. Rows are never updated or deleted: every set stays resolvable by
+        the hash an item's analysis records.
+
+        Args:
+            context_hash: The set's identity, the hash of its ordered (tier, bullet) list
+            questions: In order, each with key, tier, bullet, question, true and false
+
+        Raises:
+            ValueError: If `questions` is empty -- an empty set would read back as no set
+            sqlite3.Error: If the write fails; nothing of the set is stored
+        """
+        if not questions:
+            raise ValueError("An interest question set holds at least one question")
+        compiled_at = utc_now_iso()
+        try:
+            self.conn.executemany(
+                """
+                INSERT INTO interest_questions (
+                    context_hash, key, position, tier, bullet, question,
+                    criteria_true, criteria_false, compiled_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        context_hash,
+                        q["key"],
+                        position,
+                        q["tier"],
+                        q["bullet"],
+                        q["question"],
+                        q["true"],
+                        q["false"],
+                        compiled_at,
+                    )
+                    for position, q in enumerate(questions)
+                ],
+            )
+            self.conn.commit()
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to store interest question set: {e}") from e
+        return compiled_at
+
+    def latest_interest_set(self) -> dict[str, Any] | None:
+        """The most recently stored interest question set, or None before the first.
+
+        Returns:
+            {"context_hash", "compiled_at", "questions"}, the questions in order, each
+            with key, tier, bullet, question, true and false.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        head = self.conn.execute(
+            "SELECT context_hash, compiled_at FROM interest_questions"
+            " ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if head is None:
+            return None
+        rows = self.conn.execute(
+            """
+            SELECT key, tier, bullet, question, criteria_true, criteria_false
+            FROM interest_questions
+            WHERE context_hash = ? AND compiled_at = ?
+            ORDER BY position
+            """,
+            (head["context_hash"], head["compiled_at"]),
+        ).fetchall()
+        return {
+            "context_hash": head["context_hash"],
+            "compiled_at": head["compiled_at"],
+            "questions": [
+                {
+                    "key": row["key"],
+                    "tier": row["tier"],
+                    "bullet": row["bullet"],
+                    "question": row["question"],
+                    "true": row["criteria_true"],
+                    "false": row["criteria_false"],
+                }
+                for row in rows
+            ],
+        }
+
     def count_unprioritized(self, days: int | None = None) -> int:
         """Count unprioritized content items, optionally filtered by age.
 

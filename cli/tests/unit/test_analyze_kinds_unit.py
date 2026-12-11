@@ -915,7 +915,7 @@ def test_priority_rescores_only_unarchived_items_in_the_window_and_keeps_the_res
     reread.close()
     assert item is not None and old is not None and archived is not None
     assert item["priority"] == "high"
-    assert item["analysis"]["matched_interests"] == ["fresh topic"]
+    assert item["analysis"]["matched_interests"] == [], "the evaluator's are not stored"
     assert item["analysis"]["priority_reasoning"] == "matches fresh topic"
     assert "preference_influenced" not in item["analysis"], "the stale key is dropped"
     assert item["analysis"]["reading_summary"] == "keep me"

@@ -93,7 +93,8 @@ def repair(
     """Repair content items with missing or incomplete analysis.
 
     Prompts for confirmation before analyzing each item (costs ~$0.02/item).
-    Updates summary, priority, and analysis fields using LLM.
+    Updates summary, priority, and analysis fields using LLM, and, when the interest
+    step is configured, asks the latest interest question set after the summary.
     """
     _check_local_mode("analyze repair")
     try:
@@ -122,6 +123,7 @@ def repair(
             from prismis_daemon.analysis import build_llm_analysis, content_basis
             from prismis_daemon.config import Config
             from prismis_daemon.evaluator import ContentEvaluator
+            from prismis_daemon.interest import InterestServices, interest_fields
             from prismis_daemon.observability import log as obs_log
             from prismis_daemon.summarizer import ContentSummarizer
 
@@ -129,6 +131,10 @@ def repair(
             config = Config.from_file()
             summarizer = ContentSummarizer(config.llm_light_service)
             evaluator = ContentEvaluator(config.llm_light_service)
+            # The interest step, as the daemon runs it: on when both kind_service and
+            # compile_service are set, asking the latest stored question set.
+            interest = InterestServices.from_config(config)
+            interest_set = storage.latest_interest_set() if interest else None
 
             # Track repair operation start
             start_time = time.time()
@@ -209,7 +215,25 @@ def repair(
                         if stored_fetch_outcome:
                             analysis["fetch_outcome"] = stored_fetch_outcome
 
-                    # Step 4: Update atomically
+                    # Step 4: Ask the interest questions after the summary, the one
+                    # producer of matched_interests; a failed ask is recorded in
+                    # analysis.interest and the item is stored all the same.
+                    if interest is not None:
+                        fields, interest_failure = interest_fields(
+                            interest_set,
+                            title=item["title"],
+                            content=item["content"],
+                            source_type=item.get("source_type") or "rss",
+                            summary=summary_result.summary,
+                            service=interest.ask_service,
+                        )
+                        analysis.update(fields)
+                        if interest_failure:
+                            console.print(
+                                f"  [yellow]⚠ Interest ask failed: {escape(interest_failure)}[/yellow]"
+                            )
+
+                    # Step 5: Update atomically
                     item_dict = item.copy()
                     item_dict.update(
                         {
@@ -560,9 +584,11 @@ def priority(
 
     For when scoring itself went wrong (a bad prompt, gh #96) or context.md changed:
     each unarchived item with a summary fetched in the last --since-days days (newest
-    first, at most --limit) is evaluated again, and its priority, matched_interests
-    and priority_reasoning are replaced. The summary, kind and every other field are
-    kept, and so are read, favorited and votes.
+    first, at most --limit) is evaluated again, and its priority and
+    priority_reasoning are replaced; when the interest step is configured it is also
+    asked the latest interest question set again, which replaces its interest answers
+    and matched_interests. The summary, kind and every other field are kept, and so
+    are read, favorited and votes.
     """
     _check_local_mode("analyze priority")
     failed = 0
@@ -570,12 +596,17 @@ def priority(
         from prismis_daemon.analysis import evaluation_fields
         from prismis_daemon.config import Config
         from prismis_daemon.evaluator import ContentEvaluator
+        from prismis_daemon.interest import InterestServices, interest_fields
         from prismis_daemon.observability import get_logger as get_obs_logger
         from prismis_daemon.observability import log as obs_log
-        from prismis_daemon.refetch import upper_bound_cost_estimate
+        from prismis_daemon.refetch import (
+            upper_bound_cost_estimate,
+            upper_bound_interest_ask_cost,
+        )
         from prismis_daemon.storage import Storage
 
         config = Config.from_file()
+        interest = InterestServices.from_config(config)
         with Storage() as storage:
             items = storage.get_content_for_rescore(limit=limit, since_days=since_days)
             if not items:
@@ -585,15 +616,19 @@ def priority(
                 return
 
             total = len(items)
-            per_item = upper_bound_cost_estimate(
-                get_obs_logger().base_dir, actions=("evaluate",)
-            )
+            base_dir = get_obs_logger().base_dir
+            per_item = upper_bound_cost_estimate(base_dir, actions=("evaluate",))
+            basis = f"99th-percentile evaluate cost ${per_item:.5f}"
+            if interest is not None:
+                ask_cost = upper_bound_interest_ask_cost(base_dir)
+                per_item += ask_cost
+                basis += f" + interest ask cost ${ask_cost:.5f}"
             console.print(
                 f"[bold]{escape(str(total))} items to re-score[/bold] (fetched in the last {escape(str(since_days))} days)"
             )
             console.print(
                 f"[dim]Estimated cost: at most ${escape(f'{per_item * total:.2f}')} "
-                f"(99th-percentile evaluate cost ${escape(f'{per_item:.5f}')} per item)[/dim]"
+                f"({escape(basis)} per item)[/dim]"
             )
             if dry_run:
                 return
@@ -602,6 +637,8 @@ def priority(
                 return
 
             evaluator = ContentEvaluator(config.llm_light_service)
+            interest_set = storage.latest_interest_set() if interest else None
+            interest_failed = 0
             start_time = time.time()
             obs_log(
                 "cli.priority.start", source="cli", items=total, since_days=since_days
@@ -636,6 +673,24 @@ def priority(
                 analysis.update(evaluation_fields(evaluation))
                 # Retired by the removal of vote learning: nothing writes it any more.
                 analysis.pop("preference_influenced", None)
+                if interest is not None:
+                    # The old answers go: a failed ask leaves no matched_interests,
+                    # so it never reads as an ask that matched nothing.
+                    analysis.pop("matched_interests", None)
+                    fields, interest_failure = interest_fields(
+                        interest_set,
+                        title=item["title"],
+                        content=item.get("content"),
+                        source_type=item.get("source_type") or "rss",
+                        summary=item.get("summary"),
+                        service=interest.ask_service,
+                    )
+                    analysis.update(fields)
+                    if interest_failure:
+                        interest_failed += 1
+                        console.print(
+                            f"[{escape(str(idx))}/{escape(str(total))}] [yellow]⚠ Interest ask failed: {escape(interest_failure)}[/yellow]"
+                        )
                 storage.update_priority(item["id"], new_priority, analysis)
                 obs_log(
                     "cli.priority.item",
@@ -658,6 +713,7 @@ def priority(
                 rescored=total - failed,
                 changed=changed,
                 failed=failed,
+                interest_failed=interest_failed,
             )
 
             console.print("\n[bold]Re-score Complete[/bold]")
@@ -671,6 +727,11 @@ def priority(
             if failed > 0:
                 console.print(
                     f"  ✗ Failed: [red]{escape(str(failed))}[/red] items (scores kept)"
+                )
+            if interest_failed > 0:
+                console.print(
+                    f"  ⚠ Interest ask failed: [yellow]{escape(str(interest_failed))}[/yellow] items "
+                    "(re-scored, recorded without matched interests)"
                 )
             if config.llm_deep_service and any(
                 n2 == "high" and o != "high" for o, n2 in transitions

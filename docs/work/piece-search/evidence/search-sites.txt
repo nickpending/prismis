@@ -1,0 +1,39 @@
+# piece-search class sweep: every site that writes, reads or cleans a search vector, or forms the text a vector embeds
+# command: grep -rnE 'vec_content|add_embedding\(|generate_embedding\(|search_content\(|_embed_text\(|get_content_without_embeddings|embeddings WHERE|FROM embeddings|cleanup_orphaned' daemon/src cli/src tui/internal macos/Sources --include='*.py' --include='*.go' --include='*.swift' --include='*.sql'
+# run at b57bd01
+daemon/src/prismis_daemon/story.py:256:                    embedder.generate_embedding(row.get("title") or ""),
+daemon/src/prismis_daemon/story.py:257:                    embedder.generate_embedding(
+daemon/src/prismis_daemon/schema.sql:104:CREATE VIRTUAL TABLE IF NOT EXISTS vec_content USING vec0(
+daemon/src/prismis_daemon/embeddings.py:35:    def generate_embedding(self, text: str, title: str = "") -> List[float]:
+daemon/src/prismis_daemon/storage.py:1873:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:2875:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:2888:    def cleanup_orphaned_vectors(self) -> int:
+daemon/src/prismis_daemon/storage.py:2889:        """Clean up orphaned vectors from vec_content table.
+daemon/src/prismis_daemon/storage.py:2905:                SELECT COUNT(*) FROM vec_content
+daemon/src/prismis_daemon/storage.py:2916:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:2926:    def add_embedding(
+daemon/src/prismis_daemon/storage.py:2956:                "DELETE FROM vec_content WHERE content_id = ?", (content_id,)
+daemon/src/prismis_daemon/storage.py:2959:                "INSERT INTO vec_content (content_id, embedding) VALUES (?, ?)",
+daemon/src/prismis_daemon/storage.py:2997:    def search_content(
+daemon/src/prismis_daemon/storage.py:3038:            # First get top candidates by similarity from vec_content
+daemon/src/prismis_daemon/storage.py:3051:                "WHERE m.id IN (SELECT content_id FROM vec_content) AND "
+daemon/src/prismis_daemon/storage.py:3065:                "SELECT content_id, distance FROM vec_content"  # nosec B608 -- candidate_query is fixed fragments with ? placeholders
+daemon/src/prismis_daemon/storage.py:3164:                WHERE id NOT IN (SELECT content_id FROM embeddings)
+daemon/src/prismis_daemon/storage.py:3173:    def get_content_without_embeddings(self, limit: int = 100) -> list[dict[str, Any]]:
+daemon/src/prismis_daemon/storage.py:3189:                """WHERE c.id NOT IN (SELECT content_id FROM embeddings)
+daemon/src/prismis_daemon/orchestrator.py:424:            embedding = self.embedder.generate_embedding(
+daemon/src/prismis_daemon/orchestrator.py:428:            self.storage.add_embedding(content_id, embedding)
+daemon/src/prismis_daemon/orchestrator.py:651:                                embedding = self.embedder.generate_embedding(
+daemon/src/prismis_daemon/orchestrator.py:654:                                self.storage.add_embedding(content_id, embedding)
+daemon/src/prismis_daemon/orchestrator.py:1078:        batch = self.storage.get_content_without_embeddings(limit=limit)
+daemon/src/prismis_daemon/orchestrator.py:1090:                embedding = self.embedder.generate_embedding(
+daemon/src/prismis_daemon/orchestrator.py:1095:                    self.storage.add_embedding(
+daemon/src/prismis_daemon/api.py:71:def _embed_text(text: str, title: str = "") -> list[float]:
+daemon/src/prismis_daemon/api.py:79:    return Embedder().generate_embedding(text=text, title=title)
+daemon/src/prismis_daemon/api.py:1301:        results = storage.search_content(
+daemon/src/prismis_daemon/api.py:1567:            storage.add_embedding(content_id, emb)
+cli/src/cli/embeddings.py:43:            count = storage.cleanup_orphaned_vectors()
+cli/src/cli/embeddings.py:66:            cursor = storage.conn.execute("SELECT COUNT(*) FROM embeddings")
+cli/src/cli/embeddings.py:142:                    batch = storage.get_content_without_embeddings(limit=batch_size)
+cli/src/cli/embeddings.py:150:                            embedding = embedder.generate_embedding(
+cli/src/cli/embeddings.py:156:                                storage.add_embedding(

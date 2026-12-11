@@ -1,0 +1,5 @@
+# Piece KNN at each depth search_content may reach, covering indexes present, real-db copy on <host> (deep.py.txt), 2026-12-11
+k=500: median 586 ms, max 2244 ms
+k=1000: median 462 ms, max 462 ms
+k=2000: median 471 ms, max 473 ms
+k=4000: median 470 ms, max 472 ms

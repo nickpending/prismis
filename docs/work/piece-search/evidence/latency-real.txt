@@ -1,0 +1,22 @@
+# Piece search on a .backup copy of <host>'s live db (45,881 articles): one random unit vector per 200 words of content, today's visibility join (real_probe.py.txt), run 2026-12-11
+sqlite-vec v0.1.9 | sqlite 3.50.4
+articles 45881, pieces 242274, built in 18 s
+pieces 242274, pieces whose story lead is visible 242272
+k=100: median 11590 ms, max 12826 ms, distinct leads 97
+k=500: median 9914 ms, max 11189 ms, distinct leads 487
+k=1000: median 11108 ms, max 12593 ms, distinct leads 942
+k=2000: median 11779 ms, max 12644 ms, distinct leads 1808
+k=4000: median 11606 ms, max 12225 ms, distinct leads 3416
+k=1000 + source filter 'hacker': median 10915 ms, max 11475 ms, distinct leads 877
+
+# Where the time goes, and the covering index (diag.py.txt), same copy
+vec_content rows 45885
+indexes on content: ['idx_content_story', 'idx_content_user_feedback', 'idx_content_interesting', 'idx_content_archived', 'idx_content_fetched', 'idx_content_source', 'idx_content_published', 'idx_content_read', 'idx_content_priority', 'sqlite_autoindex_content_2', 'sqlite_autoindex_content_1']
+[as is] piece candidate subquery alone: median 9600 ms, rows 242272
+[as is] piece knn k=1000, no filter: median 383 ms, rows 1000
+[as is] piece knn k=1000 + candidate: median 10430 ms, rows 1000
+[as is] today's search shape (vec_content, LIMIT 100): median 8598 ms, rows 100
+[covering index content(id, story_id, rung, source_id)] piece candidate subquery alone: median 62 ms, rows 242272
+[covering index content(id, story_id, rung, source_id)] piece knn k=1000, no filter: median 353 ms, rows 1000
+[covering index content(id, story_id, rung, source_id)] piece knn k=1000 + candidate: median 465 ms, rows 1000
+[covering index content(id, story_id, rung, source_id)] today's search shape (vec_content, LIMIT 100): median 150 ms, rows 100

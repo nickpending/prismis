@@ -1,0 +1,36 @@
+"""Cost of the kind and author filters in #127's piece search on the real-db copy (covering
+index present from diag.py), per piece versus resolved once per lead.
+
+usage: filters.py COPY_DB"""
+import random, sqlite3, statistics, sys, time
+import sqlite_vec
+db = sqlite3.connect(sys.argv[1])
+db.enable_load_extension(True); sqlite_vec.load(db); db.enable_load_extension(False)
+rng = random.Random(11)
+def unit():
+    v = [rng.gauss(0, 1) for _ in range(384)]; s = sum(x * x for x in v) ** 0.5
+    return sqlite_vec.serialize_float32([x / s for x in v])
+VIS = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+KIND = " AND json_extract(c.analysis, '$.kind') IN ('news','release')"
+PER_PIECE = f"SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id JOIN content c ON c.id = m.story_id WHERE {VIS}{KIND}"
+PER_LEAD = (f"SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id WHERE m.story_id IN "
+            f"(SELECT c.id FROM content c WHERE {VIS}{KIND})")
+def t(label, sql, mk, reps=3):
+    ts = []
+    for _ in range(reps):
+        a = mk(); s = time.monotonic(); n = len(db.execute(sql, a).fetchall()); ts.append(time.monotonic() - s)
+    print(f"{label}: median {statistics.median(ts)*1000:.0f} ms, rows {n}", flush=True)
+t("kind filter per piece, subquery alone", PER_PIECE, lambda: ())
+t("kind filter per lead, subquery alone", PER_LEAD, lambda: ())
+t("piece knn k=1000, kind filter per lead", f"SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ({PER_LEAD}) ORDER BY distance LIMIT 1000", lambda: (unit(),))
+db.execute("CREATE INDEX IF NOT EXISTS idx_probe_story_filters ON content(id, story_id, rung, source_id,"
+           " json_extract(analysis, '$.kind'), LOWER(json_extract(analysis, '$.metrics.author')))")
+db.commit()
+print("-- with expression index content(id, story_id, rung, source_id, kind, lower(author))", flush=True)
+t("kind filter per piece, subquery alone", PER_PIECE, lambda: ())
+t("kind filter per lead, subquery alone", PER_LEAD, lambda: ())
+t("piece knn k=1000, kind filter per lead", f"SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ({PER_LEAD}) ORDER BY distance LIMIT 1000", lambda: (unit(),))
+AUTH = (f"SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id WHERE m.story_id IN "
+        f"(SELECT c.id FROM content c WHERE {VIS} AND LOWER(json_extract(c.analysis, '$.metrics.author')) LIKE '%' || LOWER(?) || '%')")
+t("piece knn k=1000, author filter per lead", f"SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ({AUTH}) ORDER BY distance LIMIT 1000", lambda: (unit(), "simon"))
+print(db.execute("EXPLAIN QUERY PLAN " + PER_LEAD).fetchall())

@@ -1,0 +1,5 @@
+# Pieces cut on the model's own tokens over the 300-article sample of piece-tokens.txt (token_pieces.py.txt), on <host>, 2026-12-11
+window 254 tokens; articles 300, pieces 2266, pieces over max_seq_length when re-tokenized 23
+characters per full piece: median 1084, mean 1058
+characters per piece over all pieces: 992
+catalog characters 274101715; at 992 characters a piece: about 276341 pieces

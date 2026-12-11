@@ -1,0 +1,2 @@
+# /api/search api.request events in <host>s observability log, December 2026
+n 49, median 1436 ms, max 1780 ms

@@ -1,0 +1,10 @@
+# Tokens per 200-word piece of real content under all-MiniLM-L6-v2's tokenizer, and encode speed, on <host> with the daemon's installed environment (piece_tokens.py.txt), 2026-12-11
+max_seq_length 256
+articles 300, pieces 1953, full 200-word pieces 1656
+tokens per full piece: median 279, p75 312, p90 376, p95 421, max 1091
+120-word pieces fitting in 256 tokens: 1676/1785
+150-word pieces fitting in 256 tokens: 1471/1739
+160-word pieces fitting in 256 tokens: 1348/1722
+180-word pieces fitting in 256 tokens: 960/1692
+200-word pieces fitting in 256 tokens: 336/1656
+encoded 1000 pieces in 27.8 s = 36.0 pieces/s

@@ -1,0 +1,10 @@
+# Kind and author filters in piece search on the real-db copy with the covering index already present (filters.py.txt), 2026-12-11
+kind filter per piece, subquery alone: median 5364 ms, rows 39022
+kind filter per lead, subquery alone: median 4887 ms, rows 39022
+piece knn k=1000, kind filter per lead: median 6733 ms, rows 1000
+-- with expression index content(id, story_id, rung, source_id, kind, lower(author))
+kind filter per piece, subquery alone: median 20 ms, rows 39022
+kind filter per lead, subquery alone: median 23 ms, rows 39022
+piece knn k=1000, kind filter per lead: median 169 ms, rows 1000
+piece knn k=1000, author filter per lead: median 43 ms, rows 216
+[(4, 0, 107, 'SEARCH m USING INDEX idx_content_story (story_id=?)'), (8, 0, 0, 'LIST SUBQUERY 1'), (12, 8, 212, 'SCAN c USING COVERING INDEX idx_probe_story_filters'), (30, 8, 0, 'CREATE BLOOM FILTER'), (40, 0, 56, 'SEARCH p USING COVERING INDEX idx_pieces_content (content_id=?)')]

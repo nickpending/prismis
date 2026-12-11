@@ -349,6 +349,45 @@ def test_search_returns_the_lead_once_with_its_best_members_similarity(
     assert results[0]["relevance_score"] == 0.86
 
 
+def test_search_drops_a_hit_whose_lead_is_deleted_while_it_reads(
+    test_db: Path,
+) -> None:
+    """
+    INVARIANT: a story whose lead another connection deletes between search's mapping
+               of hits to leads and its read of those leads is dropped from that
+               search; every other hit is still returned
+    BREAKS: the lead read misses the deleted lead, the lookup raises KeyError, and one
+            concurrent prune or source removal turns the whole search into a 500
+    """
+    storage = Storage(test_db)
+    gone_source = storage.add_source("https://gone.com/feed", "rss", "Gone")
+    other_source = storage.add_source("https://other.com/feed", "rss", "Other")
+    lead = story_row(storage, gone_source, "lead", story="lead")
+    member = story_row(storage, other_source, "member", story=lead)
+    survivor = story_row(storage, other_source, "survivor", story="lead")
+    storage.add_embedding(member, unit_vector(0))
+    storage.add_embedding(survivor, unit_vector(0))
+
+    # The daemon's cycle writes on a connection of its own. It removes the lead's
+    # source the moment search starts reading the leads its hits mapped to.
+    cycle = Storage(test_db)
+    removed: list[str] = []
+
+    def remove_mid_search(statement: str) -> None:
+        if "WHERE c.id IN" in statement and not removed:
+            removed.append(statement)
+            cycle.remove_source(gone_source)
+
+    storage.conn.set_trace_callback(remove_mid_search)
+    try:
+        results = storage.search_content(unit_vector(0), limit=20, min_score=0.0)
+    finally:
+        storage.conn.set_trace_callback(None)
+
+    assert storage.get_content_by_id(lead) is None, "the lead must be gone mid-search"
+    assert [r["id"] for r in results] == [survivor]
+
+
 def test_drift_counts_a_story_once(test_db: Path) -> None:
     """
     C6: within one window, a rung-NULL lead, its member and a pending row, every one
@@ -602,3 +641,40 @@ def test_archival_judges_a_story_by_its_newest_member(test_db: Path) -> None:
         rows["stale"][1]: 1,
     }
     assert archived == 2
+
+
+def test_archival_judges_a_pending_row_by_its_own_priority_and_age(
+    test_db: Path,
+) -> None:
+    """
+    INVARIANT: a row still pending (no story) is archived by its own priority, read
+               state and fetched_at, as every row was before stories: an unread low
+               row fetched 20 days ago goes with low_unread at 7 days, one fetched a
+               day ago stays
+    BREAKS: a title-only row or one whose same-story ask keeps failing stays pending
+            and unarchived for good, piling up in the table
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    stale = story_row(storage, source_id, "stale", story=None, priority="low")
+    fresh = story_row(storage, source_id, "fresh", story=None, priority="low")
+    _set_fetched(storage, stale, 20)
+    _set_fetched(storage, fresh, 1)
+
+    archived = storage.archive_old_content(
+        {
+            "high_read": None,
+            "medium_unread": 30,
+            "medium_read": 14,
+            "low_unread": 7,
+            "low_read": 7,
+        }
+    )
+
+    state = dict(
+        storage.conn.execute(
+            "SELECT id, archived_at IS NOT NULL FROM content"
+        ).fetchall()
+    )
+    assert state == {stale: 1, fresh: 0}
+    assert archived == 1

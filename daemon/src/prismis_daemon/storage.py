@@ -2863,7 +2863,11 @@ class Storage:
             scored: list[tuple[float, dict[str, Any]]] = []
             results: list[dict[str, Any]] = []
             for lead_id, similarity in best.items():
-                content = lead_by_id[lead_id]
+                # A lead the cycle's connection deleted after the hits were mapped
+                # is not read back; its story drops out of this search.
+                content = lead_by_id.get(lead_id)
+                if content is None:
+                    continue
 
                 # Priority weight (minor boost for high-priority content)
                 priority_weights = {"high": 1.0, "medium": 0.5, "low": 0.0}
@@ -3140,8 +3144,13 @@ class Storage:
             # Single complex UPDATE with priority-aware windows. Only a lead is judged,
             # by its own priority and read state against its story's newest member's
             # fetched_at, so a story still gathering copies stays; its members are
-            # archived with it. A favorited or annotated row is never archived.
-            newest = self._STORY_NEWEST_SQL.format(lead="l.id")
+            # archived with it. A pending row (no story yet) is judged alone, by its own
+            # fetched_at. A favorited or annotated row is never archived.
+            newest = (
+                "COALESCE("
+                + self._STORY_NEWEST_SQL.format(lead="l.id")
+                + ", datetime(l.fetched_at))"
+            )
             query = (
                 """
                 UPDATE content
@@ -3149,9 +3158,9 @@ class Storage:
                 WHERE archived_at IS NULL
                   AND favorited = 0
                   AND notes IS NULL
-                  AND story_id IN (
+                  AND COALESCE(story_id, id) IN (
                     SELECT l.id FROM content l
-                    WHERE l.story_id = l.id
+                    WHERE (l.story_id = l.id OR l.story_id IS NULL)
                       AND l.archived_at IS NULL
                       AND l.favorited = 0
                       AND l.notes IS NULL

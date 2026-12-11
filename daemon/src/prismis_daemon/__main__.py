@@ -385,15 +385,15 @@ def validate_llm_config(config: Config) -> None:
             console.print(
                 f"[green]✅ Kind service: {escape(str(config.llm_kind_service))} ({escape(str(result['kind']))})[/green]"
             )
-        elif result["kind"] == "unreachable":
+        else:
             console.print(
                 f"[yellow]⚠️  Kind service: {escape(str(config.llm_kind_service))} unreachable — "
-                f"items are stored without a kind or an injection judgement and the "
-                f"failures are counted in kind_classify_failures and "
+                f"a new item similar to an open story stays pending and is listed "
+                f"nowhere until a later cycle's same-story ask succeeds (story_pending "
+                f"ask_failed); items are stored without a kind or an injection "
+                f"judgement and the failures are counted in kind_classify_failures and "
                 f"injection_check_failures[/yellow]"
             )
-        else:
-            console.print("[dim]Kind service: not configured[/dim]")
         if result["compile"] == "ok":
             console.print(
                 f"[green]✅ Compile service: {escape(str(config.llm_compile_service))} ({escape(str(result['compile']))})[/green]"

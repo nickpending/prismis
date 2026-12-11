@@ -81,7 +81,7 @@ Error responses:
 - `200` - Success
 - `201` - Created
 - `400` - Bad Request
-- `401` - Unauthorized (missing/invalid API key)
+- `403` - Forbidden (missing/invalid API key)
 - `404` - Not Found
 - `422` - Validation Error
 - `500` - Server Error
@@ -521,7 +521,8 @@ Get entry with AI-generated summary.
 **`GET /api/entries/{content_id}/members`**
 
 List the story an entry belongs to: its lead first, then its other copies by `fetched_at`. An
-entry not yet placed in a story is listed alone. An unknown id returns 404.
+entry not yet placed in a story is listed alone. An unknown id returns 404. A request without the
+API key is refused with 403 and no row, like every `/api/entries` route.
 
 **Response:**
 ```json

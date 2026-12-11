@@ -502,11 +502,14 @@ def test_kind_service_and_deep_service_unreachable_warnings_describe_what_actual
     the deep extractor when llm_deep_service is set, so an unreachable deep service
     does not disable deep extraction -- each attempt fails, the item keeps its light
     summary, and the failure is counted.
+    The kind warning also says that a new item similar to an open story stays pending,
+    listed nowhere, while the same-story ask cannot be made.
     BREAKS: An operator reads "deep extraction disabled" or a bare "kind service
     unreachable" and assumes classification/extraction cleanly stops, when INV-002
     actually keeps attempting it on every item and silently racks up counted
     failures -- the behaviour the operator needs to know about is invisible in the
-    message.
+    message. Or the operator is not told that new copies of open stories vanish from
+    every list until the service is back.
     """
     temp_dir, config_path = _create_config_dir(DUAL_AND_KIND_SERVICE_CONFIG_TOML)
 
@@ -533,6 +536,9 @@ def test_kind_service_and_deep_service_unreachable_warnings_describe_what_actual
         assert "deep_extract_failures" in out
         assert "without a kind" in out
         assert "kind_classify_failures" in out
+        # The kind service also confirms same-story pairs: while it is down a new item
+        # with a similar open story is left pending, which no reader lists.
+        assert "stays pending and is listed nowhere" in out
     finally:
         import shutil
 

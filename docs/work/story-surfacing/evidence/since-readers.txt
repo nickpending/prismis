@@ -1,0 +1,32 @@
+# at e8087e0: content time windows and recency sorts a story's promotion must reach
+
+## since-window filters on fetched_at
+$ git grep -n "datetime(c.fetched_at) > datetime(?)" -- daemon/src
+daemon/src/prismis_daemon/storage.py:1040:                query += " AND datetime(c.fetched_at) > datetime(?)"
+daemon/src/prismis_daemon/storage.py:1092:                query += " AND datetime(c.fetched_at) > datetime(?)"
+daemon/src/prismis_daemon/storage.py:1167:            where += " AND datetime(c.fetched_at) > datetime(?)"
+daemon/src/prismis_daemon/storage.py:1382:                query += " AND datetime(c.fetched_at) > datetime(?)"
+
+## recency sorts of listed content
+$ git grep -n -E "published_at (DESC|ASC)" -- daemon/src/prismis_daemon/storage.py tui/internal/db/queries.go
+daemon/src/prismis_daemon/storage.py:1045:            query += " ORDER BY c.published_at DESC LIMIT ?"
+daemon/src/prismis_daemon/storage.py:1106:            query += " ORDER BY c.priority ASC, c.published_at DESC"
+daemon/src/prismis_daemon/storage.py:1147:            " c.published_at DESC, c.id"
+daemon/src/prismis_daemon/storage.py:1149:        "date": "c.published_at DESC, c.id",
+daemon/src/prismis_daemon/storage.py:1150:        "unread": "c.read ASC, c.published_at DESC, c.id",
+tui/internal/db/queries.go:100:	query += " ORDER BY c.published_at DESC"
+tui/internal/db/queries.go:272:		query += " ORDER BY c.published_at DESC"
+tui/internal/db/queries.go:274:		query += " ORDER BY c.published_at ASC"
+tui/internal/db/queries.go:317:		return contentSelectBase + archived + cond + " ORDER BY c.published_at DESC"
+tui/internal/db/queries.go:564:	query += " ORDER BY c.published_at DESC"
+
+## the menu bar last-looked mark
+$ git grep -n "fetchedAt" -- macos/Sources
+macos/Sources/PrismisCore/APIClient.swift:39:  public let fetchedAt: Date?
+macos/Sources/PrismisCore/APIClient.swift:44:    fetchedAt: Date? = nil, publishedAt: Date? = nil
+macos/Sources/PrismisCore/APIClient.swift:51:    self.fetchedAt = fetchedAt
+macos/Sources/PrismisCore/APIClient.swift:58:    case fetchedAt = "fetched_at"
+macos/Sources/PrismisCore/APIClient.swift:75:    fetchedAt = Self.time(c, .fetchedAt)
+macos/Sources/PrismisCore/PanelPresentation.swift:78:    (item.publishedAt ?? item.fetchedAt).map { ago($0, now: now) }
+macos/Sources/PrismisCore/Poller.swift:75:    let newest = (rows + fresh).compactMap(\.fetchedAt).max()
+macos/Sources/PrismisCore/Poller.swift:87:        item: item, isNew: item.fetchedAt.map { DaemonTime.isAfter($0, lastLooked) } ?? false)

@@ -3,7 +3,7 @@ import Foundation
 /// What the panel and the icon show after a poll: the newest rows, how many items are new since the
 /// operator last looked, and why the latest poll failed, if it did.
 public struct PollSnapshot: Sendable, Equatable {
-  /// One listed item, and whether it was fetched after the last-looked time.
+  /// One listed item, and whether it arrived (surfaced, else fetched) after the last-looked time.
   public struct Row: Sendable, Equatable, Identifiable {
     public let item: Item
     public let isNew: Bool
@@ -18,10 +18,11 @@ public struct PollSnapshot: Sendable, Equatable {
 
   /// The last good rows, newest first. A failed poll leaves them as they were.
   public var rows: [Row] = []
-  /// How many items the daemon listed as fetched after the last-looked time, at most `Poller.newLimit`.
-  /// A failed poll leaves it as it was.
+  /// How many items the daemon listed as arrived (surfaced, else fetched) after the last-looked time, at
+  /// most `Poller.newLimit`. A failed poll leaves it as it was.
   public var newCount = 0
-  /// The newest `fetched_at` among the rows and the new items: what opening the panel stores.
+  /// The newest arrival time (`Item.arrivedAt`: `surfaced_at`, else `fetched_at`) among the rows and the
+  /// new items: what opening the panel stores.
   public var newestFetched: Date?
   /// Set when the latest poll failed; nil after a poll that got both lists.
   public var failure: PollFailure?
@@ -31,9 +32,10 @@ public struct PollSnapshot: Sendable, Equatable {
   public init() {}
 }
 
-/// One poll: the newest rows and the items fetched since the operator last looked, two requests to the
-/// daemon. The first poll with no last-looked time stores the newest `fetched_at` it saw and counts
-/// nothing new, so a fresh install starts quiet. A failed poll keeps the last rows and count. Every
+/// One poll: the newest rows and the items that arrived since the operator last looked, two requests to the
+/// daemon. An item arrives when it is fetched, and again when the daemon's ladder raises its story into
+/// rung 1 or 2 (`Item.arrivedAt`). The first poll with no last-looked time stores the newest arrival time
+/// it saw and counts nothing new, so a fresh install starts quiet. A failed poll keeps the last rows and count. Every
 /// decision goes to `log`.
 public actor Poller {
   /// The rows the panel lists.
@@ -72,7 +74,7 @@ public actor Poller {
           + "\(snapshot.newCount) new")
       return snapshot
     }
-    let newest = (rows + fresh).compactMap(\.fetchedAt).max()
+    let newest = (rows + fresh).compactMap(\.arrivedAt).max()
     snapshot.failure = nil
     snapshot.newestFetched = newest
 
@@ -84,7 +86,7 @@ public actor Poller {
     }
     snapshot.rows = rows.map { item in
       PollSnapshot.Row(
-        item: item, isNew: item.fetchedAt.map { DaemonTime.isAfter($0, lastLooked) } ?? false)
+        item: item, isNew: item.arrivedAt.map { DaemonTime.isAfter($0, lastLooked) } ?? false)
     }
     snapshot.newCount = fresh.count
     log(
@@ -93,10 +95,10 @@ public actor Poller {
     return snapshot
   }
 
-  /// No last look yet: the newest fetch time listed becomes it, so nothing listed now counts as new.
+  /// No last look yet: the newest arrival time listed becomes it, so nothing listed now counts as new.
   private func seed(_ newest: Date?, listed: Int) {
     guard let newest else {
-      log("no last-looked time, and no fetch time in \(listed) rows; starting quiet")
+      log("no last-looked time, and no fetch or surfaced time in \(listed) rows; starting quiet")
       return
     }
     do {
@@ -107,9 +109,9 @@ public actor Poller {
     }
   }
 
-  /// The panel-open action, run once the panel shows `shown`: stores the newest `fetched_at` among its
-  /// rows and new items, so the next poll counts only what was fetched after this look. A time no later
-  /// than the stored one leaves the store as it is.
+  /// The panel-open action, run once the panel shows `shown`: stores the newest arrival time among its
+  /// rows and new items, so the next poll counts only what arrived after this look. A time no later than
+  /// the stored one leaves the store as it is.
   public func panelOpened(showing shown: PollSnapshot) {
     guard let newest = shown.newestFetched else { return }
     if let current = store.lastLooked, newest <= current { return }

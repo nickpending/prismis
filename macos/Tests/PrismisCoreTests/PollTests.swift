@@ -137,4 +137,37 @@ struct LookFixture {
     #expect(snapshot.newCount == 1)
     #expect(snapshot.rows.map(\.isNew) == [false, true])
   }
+
+  // MARK: story-surfacing C19 — a story the daemon's ladder raised is new from its surfaced time
+
+  /// A row fetched an hour before the last look and surfaced ten minutes after it: the daemon's `since`
+  /// window lists it by its surfaced time, so the poll marks it new and counts it, and opening the panel
+  /// stores its surfaced time as the last look.
+  @Test func aRowSurfacedAfterTheLastLookIsNewAndItsSurfacedTimeIsStored() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let t = wholeSecond(Date())
+    let raised = item(
+      itemID(1), "Raised", fetched: t.addingTimeInterval(-3600),
+      surfaced: t.addingTimeInterval(600))
+    let older = item(itemID(2), "Older", fetched: t.addingTimeInterval(-1800))
+    server.list([raised, older])
+    let file = try lastLookedFile(t)
+    let p = poller(server, store: file)
+
+    let snapshot = await p.poll()
+
+    #expect(snapshot.failure == nil)
+    #expect(snapshot.rows.map(\.isNew) == [true, false])
+    #expect(snapshot.newCount == 1)
+    #expect(IconState(snapshot: snapshot) == .new)
+
+    await p.panelOpened(showing: snapshot)
+
+    let stored = storedTime(file)
+    #expect(
+      sameInstant(stored, raised.surfacedAt),
+      "stored \(String(describing: stored)), the surfaced time is \(String(describing: raised.surfacedAt))"
+    )
+  }
 }

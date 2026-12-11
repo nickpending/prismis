@@ -124,6 +124,15 @@ def _exercise_every_write_path(storage: Storage) -> None:
     check()
     storage.add_embedding(first, [0.1] * 384, "model-x")
     check()
+    # A first rung, then a rise into rung 1: the rise stamps the lead's surfaced_at, at
+    # the pass time given and at the default one.
+    storage.write_rungs({first: (3, "low")})
+    check()
+    storage.write_rungs({first: (1, "high")}, datetime(2026, 1, 4, tzinfo=UTC))
+    check()
+    storage.write_rungs({first: (3, "low")})
+    storage.write_rungs({first: (2, "medium")})
+    check()
     run_drift_check(storage, 0.20)
     check()
     storage.store_interest_set(

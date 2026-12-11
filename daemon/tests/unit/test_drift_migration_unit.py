@@ -1,12 +1,12 @@
 """Unit tests for the additive migrations: drift_checks (migration 2),
-interest_questions (migration 5), the story columns (migration 6), and sources.standing
-with drift_checks.measure (migration 7).
+interest_questions (migration 5), the story columns (migration 6), sources.standing
+with drift_checks.measure (migration 7), and content.surfaced_at (migration 8).
 
 The database "from before" a migration is built by taking a fresh database and
 removing what the migration adds, and the user_version stamp that says it is there.
 
 Success criteria covered: drift-check C7, context-interest-questions C14,
-story-identity C1, story-ladder C26.
+story-identity C1, story-ladder C26, story-surfacing C14.
 """
 
 import sqlite3
@@ -342,3 +342,64 @@ def test_a_version_6_database_gains_standing_and_the_drift_measure(
             conn.execute("UPDATE sources SET standing = 'loud' WHERE id = 's1'")
     finally:
         conn.close()
+
+
+def _version_7_database(path: Path) -> list[tuple]:
+    """Build a database as it stood at user_version 7, before content.surfaced_at,
+    holding two content rows; return them."""
+    init_db(path)
+    conn = _connect(path)
+    if "surfaced_at" in {row[1] for row in conn.execute("PRAGMA table_info(content)")}:
+        conn.execute("ALTER TABLE content DROP COLUMN surfaced_at")
+    conn.execute("PRAGMA user_version = 7")
+    conn.executemany(
+        "INSERT INTO content (id, external_id, title, url, priority, read, story_id,"
+        " rung, created_at, updated_at)"
+        " VALUES (?, ?, ?, 'https://example.com', ?, ?, ?, ?,"
+        " '2026-12-01T00:00:00+00:00', '2026-12-02T00:00:00+00:00')",
+        [
+            ("c1", "e1", "one", "high", 1, "c1", 1),
+            ("c2", "e2", "two", None, 0, "c2", 4),
+        ],
+    )
+    conn.commit()
+    rows = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+    conn.close()
+    return rows
+
+
+def test_a_version_7_database_gains_surfaced_at_null_on_every_row(
+    tmp_path: Path,
+) -> None:
+    """
+    story-surfacing C14: init_db on a database at user_version 7 holding content rows
+    leaves it at user_version 8 with a content.surfaced_at column that is NULL on every
+    row, every other column unchanged, and the same content columns a fresh database
+    has.
+    BREAKS: without migration 8 an upgraded database has no surfaced_at, and every
+    window and sort that reads it fails on a missing column.
+    """
+    db = tmp_path / "prismis.db"
+    before = _version_7_database(db)
+
+    init_db(db)
+
+    fresh = tmp_path / "fresh.db"
+    init_db(fresh)
+    conn = _connect(db)
+    fresh_conn = _connect(fresh)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert len(_MIGRATIONS) == 8
+        assert conn.execute(
+            "SELECT id, surfaced_at FROM content ORDER BY id"
+        ).fetchall() == [("c1", None), ("c2", None)]
+        after = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+        assert _kept_columns(after, before) == before
+        assert (
+            conn.execute("PRAGMA table_info(content)").fetchall()
+            == fresh_conn.execute("PRAGMA table_info(content)").fetchall()
+        )
+    finally:
+        conn.close()
+        fresh_conn.close()

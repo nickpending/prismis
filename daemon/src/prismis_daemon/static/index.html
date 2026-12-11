@@ -1580,22 +1580,25 @@
 
                     const interestCount = matchedInterests.length;
 
-                    // Handle null published_at (treat as epoch - oldest possible)
-                    const publishedAt = item.published_at ? new Date(item.published_at) : new Date(0);
+                    // Recency as the daemon's sorts read it: surfaced_at when the
+                    // ladder raised the story, else published_at; neither is the
+                    // epoch, the oldest possible.
+                    const recencyTime = item.surfaced_at || item.published_at;
+                    const recency = recencyTime ? new Date(recencyTime) : new Date(0);
 
                     return {
                         item: item,
                         interestCount: interestCount,
-                        publishedAt: publishedAt
+                        recency: recency
                     };
                 });
 
-                // Sort by interestCount DESC, then publishedAt DESC
+                // Sort by interestCount DESC, then recency DESC
                 rankedItems.sort((a, b) => {
                     if (b.interestCount !== a.interestCount) {
                         return b.interestCount - a.interestCount;
                     }
-                    return b.publishedAt - a.publishedAt;
+                    return b.recency - a.recency;
                 });
 
                 // Take top 3 (or fewer if <3 available)

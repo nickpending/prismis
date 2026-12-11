@@ -225,6 +225,37 @@ def test_rung_1_stories_sort_by_source_count_then_interests_matched(
     assert _ids(_read(storage, 10, sort_by="priority")) == ["C", "A", "D", "B"]
 
 
+def test_a_surfaced_lead_sorts_by_its_surfacing_in_the_date_and_priority_sorts(
+    test_db: Path,
+) -> None:
+    """
+    story-surfacing C13: three listed medium leads, A published five days ago and
+    surfaced now, B published yesterday and C two days ago, neither surfaced: the date
+    and the priority sorts both order them A, B, C. B's published_at is stored
+    space-separated at -12:00 and C's at +14:00, so a plain string compare of the
+    recency key would put C ahead of B.
+    BREAKS: a story the ladder just raised sorts where its lead first arrived, below a
+    page of newer items, or a feed's local offset reorders the list.
+    """
+    storage = Storage(test_db)
+    source = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    for name in ("A", "B", "C"):
+        _plant(storage.conn, source, name, priority="medium", published_hours_ago=0)
+    for name, published, surfaced in (
+        ("A", (NOW - timedelta(days=5)).isoformat(), NOW.isoformat()),
+        ("B", "2026-05-31 00:00:00-12:00", None),
+        ("C", "2026-05-31T02:00:00+14:00", None),
+    ):
+        storage.conn.execute(
+            "UPDATE content SET published_at = ?, surfaced_at = ? WHERE id = ?",
+            (published, surfaced, name),
+        )
+    storage.conn.commit()
+
+    assert _ids(_read(storage, 10, sort_by="date")) == ["A", "B", "C"]
+    assert _ids(_read(storage, 10, sort_by="priority")) == ["A", "B", "C"]
+
+
 def test_date_sort_is_published_newest_first_across_priorities(
     storage: Storage,
 ) -> None:

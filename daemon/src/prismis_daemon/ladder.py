@@ -22,7 +22,9 @@ once), demoted sources included. A source's standing is the flag the operator se
 it: 'demoted', 'strong', or none.
 
 `rank_stories` runs the rule over every open story with interest answers and no file
-lead, and writes each story's rung and priority onto every one of its rows.
+lead, and writes each story's rung and priority onto every one of its rows. A story it
+raises a rung has its lead set unread, and one it raises into rung 1 or 2 has its lead's
+surfaced_at set to the pass time (storage's write_rungs).
 """
 
 from __future__ import annotations
@@ -105,12 +107,15 @@ def rung(tiers: set[str], source_count: int, strong: bool, unflagged: bool) -> i
 
 @dataclass
 class LadderCounts:
-    """What one pass did: stories ranked, rows whose rung or priority it changed, and
-    the stories on each rung."""
+    """What one pass did: stories ranked, rows whose rung or priority it changed, the
+    stories on each rung, the stories it raised a rung (their lead set unread), and those
+    of them it raised into rung 1 or 2 (their lead surfaced)."""
 
     ranked: int = 0
     changed: int = 0
     rungs: dict[int, int] = field(default_factory=dict)
+    risen: int = 0
+    surfaced: int = 0
 
 
 def rank_stories(
@@ -120,6 +125,7 @@ def rank_stories(
 ) -> LadderCounts:
     """Place every story the ladder reads on its rung and write the rung and its
     priority onto each of the story's rows (storage's write_rungs); return the counts.
+    `now` is the pass time a surfaced lead is stamped with (the current time when None).
 
     Without `story_ids` the stories are those open at `now`; with them, the stories
     those leads lead, open or closed (`analyze priority`). Either way a story is ranked
@@ -165,13 +171,18 @@ def rank_stories(
         placed[story_id] = (story_rung, RUNG_PRIORITY[story_rung])
         counts.rungs[story_rung] = counts.rungs.get(story_rung, 0) + 1
 
-    counts.changed = storage.write_rungs(placed)
+    writes = storage.write_rungs(placed, now)
+    counts.changed = writes["changed"]
+    counts.risen = writes["risen"]
+    counts.surfaced = writes["surfaced"]
     counts.ranked = len(placed)
     obs_log(
         "story.ladder",
         status="success",
         ranked=counts.ranked,
         changed=counts.changed,
+        risen=counts.risen,
+        surfaced=counts.surfaced,
         rungs={str(r): n for r, n in sorted(counts.rungs.items())},
     )
     return counts

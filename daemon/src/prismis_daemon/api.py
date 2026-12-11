@@ -891,6 +891,7 @@ _COMPACT_FIELDS = frozenset(
         "title_only",
         "title_only_reason",
         "published_at",
+        "surfaced_at",
         "source_name",
         "summary",
     }

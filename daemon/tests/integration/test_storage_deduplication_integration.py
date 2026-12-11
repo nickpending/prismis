@@ -23,6 +23,7 @@ endpoint is the one stand-in.
 """
 
 import itertools
+import json
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1513,3 +1514,239 @@ def test_a_failed_interest_record_is_re_asked_before_the_row_is_placed(
     assert "failed" not in interest
     assert _story_id(storage, row) == row
     assert [r for r in jev.requests if "same_story" in r["questions"]]
+
+
+# Surfacing (story-surfacing C1-C6, C20): a story the ladder raises a rung returns its
+# lead to unread, and one raised into rung 1 or 2 stamps the lead's surfaced_at with the
+# pass time. Each story is first ranked by the real rank_stories, its answers then
+# change, and the pass runs again at a known time.
+
+
+def _reanswer(storage: Storage, content_id: str, **scores: float) -> None:
+    """Replace the row's interest answers with `_answers(**scores)`'s, as a re-ask
+    whose answers changed would leave them."""
+    storage.conn.execute(
+        "UPDATE content SET analysis = json_set(analysis, '$.interest', json(?))"
+        " WHERE id = ?",
+        (json.dumps(_answers(**scores)["interest"]), content_id),
+    )
+    storage.conn.commit()
+
+
+def _surfacing(storage: Storage, content_id: str) -> tuple[int | None, int, str | None]:
+    """The row's (rung, read, surfaced_at)."""
+    row = storage.conn.execute(
+        "SELECT rung, read, surfaced_at FROM content WHERE id = ?", (content_id,)
+    ).fetchone()
+    return row["rung"], row["read"], row["surfaced_at"]
+
+
+def test_a_story_raised_into_rung_1_surfaces_its_read_lead(test_db: Path) -> None:
+    """
+    story-surfacing C1: an open story at rung 3 from three unflagged sources whose lead
+    is read, and answers that now match a High question: after rank_stories at T the
+    lead has surfaced_at T and read 0, every row rung 1, and the member's surfaced_at
+    is NULL.
+    BREAKS: a story the reader asked for climbs to the top of the ladder yet stays where
+    its lead first arrived, already read, and is never seen again.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(q_low=0.8), _answers(), _answers()],
+    )
+    rank_stories(storage)
+    assert storage.mark_content_read(rows[0])
+    assert _surfacing(storage, rows[0]) == (3, 1, None)
+    _reanswer(storage, rows[1], q_high=0.8)
+    now = datetime.now(UTC)
+
+    counts = rank_stories(storage, now=now)
+
+    assert _surfacing(storage, rows[0]) == (1, 0, now.isoformat())
+    assert [_surfacing(storage, row) for row in rows[1:]] == [(1, 0, None)] * 2
+    assert (counts.risen, counts.surfaced) == (1, 1)
+
+
+def test_a_story_raised_from_rung_2_to_rung_1_surfaces_again(test_db: Path) -> None:
+    """
+    story-surfacing C2: an open story at rung 2 from three unflagged sources whose lead
+    is read, with a High match it gained only now: after rank_stories at T the lead has
+    rung 1, surfaced_at T and read 0.
+    BREAKS: a story already on the second rung never reaches the reader again when it
+    climbs to the first.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(q_medium=0.8), _answers(), _answers()],
+    )
+    rank_stories(storage)
+    assert storage.mark_content_read(rows[0])
+    assert _surfacing(storage, rows[0]) == (2, 1, None)
+    _reanswer(storage, rows[2], q_high=0.8)
+    now = datetime.now(UTC)
+
+    rank_stories(storage, now=now)
+
+    assert _surfacing(storage, rows[0]) == (1, 0, now.isoformat())
+
+
+def test_a_story_raised_from_rung_4_to_rung_3_is_unread_but_not_surfaced(
+    test_db: Path,
+) -> None:
+    """
+    story-surfacing C3: an open story at rung 4 whose lead is read and whose answers now
+    place it on rung 3: after rank_stories at T the lead has read 0 and surfaced_at
+    NULL.
+    BREAKS: a Low story stamped as surfaced floods the window with old items, or one the
+    reader read before it was listed stays read when it is listed.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (lead,) = _story(storage, [_source(storage, "Feed")], analyses=[_answers()])
+    rank_stories(storage)
+    assert storage.mark_content_read(lead)
+    assert _surfacing(storage, lead) == (4, 1, None)
+    _reanswer(storage, lead, q_low=0.8)
+
+    counts = rank_stories(storage, now=datetime.now(UTC))
+
+    assert _surfacing(storage, lead) == (3, 0, None)
+    assert (counts.risen, counts.surfaced) == (1, 0)
+
+
+def test_a_source_joining_a_story_on_its_rung_changes_nothing(test_db: Path) -> None:
+    """
+    story-surfacing C4: an open story at rung 2 whose lead is read and has surfaced_at
+    S, and a second source's row joining it so its source count grows while its rung
+    stays 2: after rank_stories at T the lead keeps read 1 and surfaced_at S, and the
+    joined member is rung 2 with surfaced_at NULL.
+    BREAKS: every new copy of a story the reader already read sends it back to unread
+    and to the top of the window, or the joiner's NULL rung reads as a rise.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (lead,) = _story(
+        storage, [_source(storage, "FeedA")], analyses=[_answers(q_medium=0.8)]
+    )
+    rank_stories(storage)
+    surfaced = "2026-12-10T08:00:00+00:00"
+    storage.conn.execute(
+        "UPDATE content SET surfaced_at = ? WHERE id = ?", (surfaced, lead)
+    )
+    storage.conn.commit()
+    assert storage.mark_content_read(lead)
+    joiner = _row(
+        storage, _source(storage, "FeedB"), "Joiner", NSA_TEXT, analysis=_answers()
+    )
+    assert storage.join_story(joiner, lead) == lead
+    assert _record(storage, lead)["source_count"] == 2
+    assert _surfacing(storage, joiner) == (None, 0, None)
+
+    rank_stories(storage, now=datetime.now(UTC))
+
+    assert _surfacing(storage, lead) == (2, 1, surfaced)
+    assert _surfacing(storage, joiner) == (2, 0, None)
+
+
+def test_a_story_first_ranked_is_not_surfaced(test_db: Path) -> None:
+    """
+    story-surfacing C5: an open story never ranked (rung NULL) whose lead is read and
+    whose answers place it on rung 1: after rank_stories at T the lead has rung 1,
+    keeps read 1 and has surfaced_at NULL, and so does its member's surfaced_at.
+    BREAKS: the first cycle after deploy surfaces every open story at once and marks
+    everything the reader read unread.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(q_high=0.8), _answers(), _answers()],
+    )
+    assert storage.mark_content_read(rows[0])
+    assert _surfacing(storage, rows[0]) == (None, 1, None)
+
+    rank_stories(storage, now=datetime.now(UTC))
+
+    assert _surfacing(storage, rows[0]) == (1, 1, None)
+    assert _surfacing(storage, rows[1]) == (1, 0, None)
+
+
+def test_a_story_that_falls_a_rung_is_not_surfaced(test_db: Path) -> None:
+    """
+    story-surfacing C6: an open story at rung 1 whose lead is unread, and answers that
+    now place it on rung 2: after rank_stories at T the lead has rung 2, read 0 and
+    surfaced_at NULL.
+    BREAKS: a story losing its High match is stamped as newly surfaced and jumps to the
+    top of the window as it falls.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    rows = _story(
+        storage,
+        [_source(storage, f"Feed{i}") for i in range(3)],
+        analyses=[_answers(q_high=0.8), _answers(), _answers()],
+    )
+    rank_stories(storage)
+    assert _surfacing(storage, rows[0]) == (1, 0, None)
+    _reanswer(storage, rows[0], q_medium=0.8)
+
+    rank_stories(storage, now=datetime.now(UTC))
+
+    assert _surfacing(storage, rows[0]) == (2, 0, None)
+
+
+def test_a_lead_taking_over_a_demoted_story_surfaces_when_it_rises(
+    test_db: Path,
+) -> None:
+    """
+    story-surfacing C20: an open rung-4 story led by a demoted source's row, joined by
+    an unflagged source's row that takes the lead, with answers that place the story on
+    rung 2: after rank_stories at T the new lead has rung 2 and surfaced_at T, and the
+    demoted member's surfaced_at is NULL.
+    BREAKS: the new lead carries no rung of its own, so a story rising out of a demoted
+    source's fold reads as a first ranking and never surfaces.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (demoted,) = _story(
+        storage,
+        [_standing(storage, "Demoted", "demoted")],
+        analyses=[_answers(q_medium=0.8)],
+    )
+    rank_stories(storage)
+    assert _surfacing(storage, demoted) == (4, 0, None)
+    joiner = _row(
+        storage,
+        _source(storage, "Plain"),
+        "Joiner",
+        NSA_TEXT,
+        analysis=_answers(q_medium=0.8),
+    )
+    assert storage.join_story(joiner, demoted) == joiner
+    now = datetime.now(UTC)
+
+    rank_stories(storage, now=now)
+
+    assert _surfacing(storage, joiner) == (2, 0, now.isoformat())
+    assert _surfacing(storage, demoted) == (2, 0, None)

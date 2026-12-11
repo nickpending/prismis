@@ -155,6 +155,42 @@ def test_since_hours_excludes_items_outside_the_window(
     assert "research" not in kinds
 
 
+def test_since_hours_holds_a_lead_from_its_surfacing(
+    kinds_storage: Storage, kinds_client: TestClient
+) -> None:
+    """
+    story-surfacing C12: a lead of kind 'paper' fetched three days ago and surfaced an
+    hour ago, and no other lead of that kind: the kinds GET /api/kinds?since_hours=24
+    lists include 'paper'.
+    BREAKS: the web page's kind filter never offers the kind of a story the ladder
+    raised, though its window lists the story.
+    """
+    content_id = add_new_content(
+        kinds_storage,
+        ContentItem(
+            source_id=kinds_storage.get_all_sources()[0]["id"],
+            external_id="surfaced-paper-1",
+            title="A paper the ladder raised",
+            url="https://example.com/surfaced-paper-1",
+            content="A paper",
+            fetched_at=datetime.now(timezone.utc) - timedelta(days=3),
+            analysis={"kind": "paper", "kind_confidence": 0.9},
+        ),
+    )
+    kinds_storage.conn.execute(
+        "UPDATE content SET surfaced_at = ? WHERE id = ?",
+        ((datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(), content_id),
+    )
+    kinds_storage.conn.commit()
+
+    response = kinds_client.get(
+        "/api/kinds?since_hours=24", headers={"X-API-Key": TEST_API_KEY}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["kinds"] == ["paper", "release", "tutorial"]
+
+
 def test_archived_items_never_contribute_a_kind(kinds_client: TestClient) -> None:
     """
     INVARIANT (SC-1): an archived item's kind never appears, even though it would

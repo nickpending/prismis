@@ -102,6 +102,41 @@ func TestBuildRefreshCmd_ThreadsIsAutoRefreshAndPreservesCursor(t *testing.T) {
 	}
 }
 
+// story-surfacing C17, through the remote load: the daemon serves an item published five
+// days ago and surfaced now beside one published yesterday, never surfaced, and the
+// remote list newest first puts the surfaced item first, carrying its surfaced time.
+// BREAKS: the API's surfaced_at never reaches db.ContentItem, and the remote TUI
+// re-sorts a story the ladder raised back to where its lead first arrived.
+func TestFetchItemsRemote_SortsASurfacedItemByItsSurfacing(t *testing.T) {
+	remoteTestConfig(t)
+	now := time.Now().UTC()
+	surfaced := now.Truncate(time.Second)
+	body := fmt.Sprintf(`{"success":true,"message":"","data":{"items":[`+
+		`{"id":"yesterday","title":"Y","priority":"high","published_at":%q,"surfaced_at":null},`+
+		`{"id":"surfaced","title":"S","priority":"high","published_at":%q,"surfaced_at":%q}`+
+		`],"total":2}}`,
+		now.Add(-24*time.Hour).Format(time.RFC3339),
+		now.Add(-5*24*time.Hour).Format(time.RFC3339),
+		surfaced.Format(time.RFC3339))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(server.Close)
+
+	result := fetchItemsRemote(Model{remoteURL: server.URL, showAll: true, sortNewest: true, filterType: "all"})
+
+	if result.err != nil {
+		t.Fatalf("fetchItemsRemote: %v", result.err)
+	}
+	if len(result.items) != 2 || result.items[0].ID != "surfaced" || result.items[1].ID != "yesterday" {
+		t.Fatalf("remote list %v, want [surfaced yesterday]", result.items)
+	}
+	if !result.items[0].Surfaced.Equal(surfaced) {
+		t.Errorf("surfaced item's Surfaced = %v, want %v", result.items[0].Surfaced, surfaced)
+	}
+}
+
 // TestBuildRefreshCmd_CursorOutOfBounds verifies an out-of-bounds cursor
 // leaves targetItemID empty instead of panicking or reading stale data.
 func TestBuildRefreshCmd_CursorOutOfBounds(t *testing.T) {

@@ -1470,6 +1470,7 @@ func fetchItemsRemote(m Model) itemsLoadedMsg {
 			Content:             apiItem.Content,
 			Analysis:            analysis,
 			Published:           apiItem.PublishedAt.Time,
+			Surfaced:            apiItem.SurfacedAt.Time,
 			Read:                apiItem.Read,
 			Favorited:           apiItem.Favorited,
 			InterestingOverride: apiItem.InterestingOverride,
@@ -1657,18 +1658,26 @@ func distinctKindsFromItems(items []db.ContentItem) []string {
 	return kinds
 }
 
-// sortItemsByDate sorts items in place by published date
+// recency is when an item sorts by date: the daemon's ladder's surfaced time when it
+// raised the item's story, else its published time - the daemon's recency key.
+func recency(item db.ContentItem) time.Time {
+	if !item.Surfaced.IsZero() {
+		return item.Surfaced
+	}
+	return item.Published
+}
+
+// sortItemsByDate sorts items in place by recency (surfaced, else published)
 func sortItemsByDate(items []db.ContentItem, newest bool) {
-	// Sort using Go's sort.Slice
 	for i := 0; i < len(items)-1; i++ {
 		for j := i + 1; j < len(items); j++ {
 			swap := false
 			if newest {
 				// Newest first: later dates come first
-				swap = items[j].Published.After(items[i].Published)
+				swap = recency(items[j]).After(recency(items[i]))
 			} else {
 				// Oldest first: earlier dates come first
-				swap = items[j].Published.Before(items[i].Published)
+				swap = recency(items[j]).Before(recency(items[i]))
 			}
 			if swap {
 				items[i], items[j] = items[j], items[i]

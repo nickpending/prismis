@@ -22,6 +22,7 @@ type ContentItem struct {
 	Content             string
 	Analysis            string // JSON field containing reading_summary, alpha_insights, patterns
 	Published           time.Time
+	Surfaced            time.Time // when the daemon's ladder last raised the story into rung 1 or 2; zero: never
 	Read                bool
 	Favorited           bool   // Whether item is favorited
 	InterestingOverride bool   // Whether item is flagged as interesting for context analysis
@@ -36,14 +37,17 @@ func queryContent(priorityFilter string, readFilter *bool) ([]ContentItem, error
 	return queryContentWithFilter(priorityFilter, readFilter, true)
 }
 
-// contentSelectBase is the column list, JOIN, and "WHERE 1=1" seed queryContentWithFilter
-// and GetContentWithFilters both build their own additional "AND ..." conditions onto via
-// string concatenation - the two used to hand-write this exact string themselves.
-const contentSelectBase = `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
-	                 c.published_at, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id
+// contentSelect is the column list, JOIN, and "WHERE 1=1" seed every list read
+// (queryContentWithFilter, GetContentWithFilters, GetAllContent, GetUnprioritizedContent)
+// builds its own additional "AND ..." conditions onto, selecting the surfaced time the
+// schema s has.
+func contentSelect(s listSchema) string {
+	return `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
+	                 c.published_at, ` + s.surfaced + `, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id
 	          FROM content c
 	          JOIN sources s ON c.source_id = s.id
 	          WHERE 1=1`
+}
 
 // storyVisible is the condition a row of `content c` is listed under: it leads its story
 // (story_id = id) at rung NULL or 1-3, so a story is listed once, as its lead, and a row
@@ -52,13 +56,41 @@ const contentSelectBase = `SELECT c.id, c.title, c.url, c.summary, c.priority, c
 // every daemon reader of the list applies.
 const storyVisible = " AND c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
-// queryVisible runs the query build makes with the story condition. A database the
-// daemon has not migrated yet has no story_id or rung column; on it the query is rerun
-// without the condition, so every row is listed as it was before stories.
-func queryVisible(db *sql.DB, build func(cond string) string, args ...any) (*sql.Rows, error) {
-	rows, err := db.Query(build(storyVisible), args...)
-	if isMissingColumn(err) {
-		return db.Query(build(""), args...)
+// recencyKey is where a row of `content c` sorts by recency: a lead the daemon's ladder
+// raised into rung 1 or 2 at its surfaced_at, every other row at its published_at, both
+// read as UTC instants whatever offset they were stored with. It is the daemon's
+// RECENCY_SQL in daemon/src/prismis_daemon/storage.py.
+const recencyKey = "datetime(COALESCE(c.surfaced_at, c.published_at))"
+
+// listSchema is what a content read takes from the database's schema: the story
+// condition it lists under, the surfaced time it selects and the recency it sorts by.
+type listSchema struct {
+	cond     string // storyVisible, or "" before the story columns
+	surfaced string // the surfaced_at column, or NULL before it
+	recency  string // recencyKey, or published_at before surfaced_at
+}
+
+// listSchemas are the schemas queryVisible tries, newest first: the daemon's current one,
+// one before surfaced_at (migration 8), and one before the story columns (migration 6).
+var listSchemas = []listSchema{
+	{cond: storyVisible, surfaced: "c.surfaced_at", recency: recencyKey},
+	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at"},
+	{cond: "", surfaced: "NULL", recency: "c.published_at"},
+}
+
+// queryVisible runs the query build makes for the daemon's current schema. A database
+// the daemon has not migrated yet lacks the newer columns; on it the query is rerun for
+// each older schema in turn, so a database without surfaced_at still lists only story
+// leads, by published_at, and one without the story columns lists every row as it was
+// before stories.
+func queryVisible(db *sql.DB, build func(s listSchema) string, args ...any) (*sql.Rows, error) {
+	var rows *sql.Rows
+	var err error
+	for _, s := range listSchemas {
+		rows, err = db.Query(build(s), args...)
+		if !isMissingColumn(err) {
+			return rows, err
+		}
 	}
 	return rows, err
 }
@@ -72,7 +104,7 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 	}
 	// Note: Don't close the pool connection - it's managed globally
 
-	// The conditions after the story condition, on contentSelectBase's JOIN
+	// The conditions after the story condition, on contentSelect's JOIN
 	query := ""
 
 	var args []any
@@ -97,9 +129,9 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 		query += " AND c.priority IS NOT NULL AND c.priority != ''"
 	}
 
-	query += " ORDER BY c.published_at DESC"
-
-	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query }, args...)
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return contentSelect(s) + s.cond + query + " ORDER BY " + s.recency + " DESC"
+	}, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query content: %w", err)
 	}
@@ -109,15 +141,17 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 }
 
 // scanContentRows reads every row from a content-JOIN-sources query built with the same
-// 15-column SELECT (queryContentWithFilter, GetContentWithFilters, GetAllContent, and
-// GetUnprioritizedContent all share it) into a []ContentItem, applying the same
-// nullable-field and RFC3339 timestamp handling every caller used to repeat. Callers keep
-// their own defer rows.Close() - this only consumes rows via rows.Next()/rows.Err().
+// 16-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
+// GetAllContent, and GetUnprioritizedContent all share it) into a []ContentItem,
+// applying the same nullable-field and RFC3339 timestamp handling every caller used to
+// repeat. Callers keep their own defer rows.Close() - this only consumes rows via
+// rows.Next()/rows.Err().
 func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 	var items []ContentItem
 	for rows.Next() {
 		var item ContentItem
 		var publishedStr sql.NullString
+		var surfacedStr sql.NullString
 		var priority sql.NullString
 		var summary sql.NullString
 		var content sql.NullString
@@ -135,6 +169,7 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 			&content,
 			&analysis,
 			&publishedStr,
+			&surfacedStr,
 			&item.Read,
 			&item.Favorited,
 			&item.InterestingOverride,
@@ -175,6 +210,9 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 			if parsed, err := time.Parse(time.RFC3339, publishedStr.String); err == nil {
 				item.Published = parsed
 			}
+		}
+		if surfaced := parseStoredTime(surfacedStr); surfaced != nil {
+			item.Surfaced = *surfaced
 		}
 
 		items = append(items, item)
@@ -218,7 +256,7 @@ func GetContentWithFilters(priority string, showUnprioritized bool, showAll bool
 		return nil, 0, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	// The conditions after the story condition, on contentSelectBase's JOIN
+	// The conditions after the story condition, on contentSelect's JOIN
 	query := ""
 
 	var args []any
@@ -267,14 +305,15 @@ func GetContentWithFilters(priority string, showUnprioritized bool, showAll bool
 		args = append(args, filterType)
 	}
 
-	// Add sort order
+	// Sort order: by recency (surfaced_at when set, else published_at)
+	direction := " ASC"
 	if sortNewest {
-		query += " ORDER BY c.published_at DESC"
-	} else {
-		query += " ORDER BY c.published_at ASC"
+		direction = " DESC"
 	}
 
-	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query }, args...)
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return contentSelect(s) + s.cond + query + " ORDER BY " + s.recency + direction
+	}, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query content: %w", err)
 	}
@@ -313,8 +352,8 @@ func GetAllContent(showArchived bool) ([]ContentItem, error) {
 		archived = " AND c.archived_at IS NOT NULL"
 	}
 
-	rows, err := queryVisible(db, func(cond string) string {
-		return contentSelectBase + archived + cond + " ORDER BY c.published_at DESC"
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return contentSelect(s) + archived + s.cond + " ORDER BY " + s.recency + " DESC"
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to query content: %w", err)
@@ -561,9 +600,9 @@ func GetUnprioritizedContent(showAll bool) ([]ContentItem, int, error) {
 		query += " AND c.read = 0"
 	}
 
-	query += " ORDER BY c.published_at DESC"
-
-	rows, err := queryVisible(db, func(cond string) string { return contentSelectBase + cond + query })
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return contentSelect(s) + s.cond + query + " ORDER BY " + s.recency + " DESC"
+	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query unprioritized content: %w", err)
 	}
@@ -589,8 +628,8 @@ func countQuery(where, errContext string) (int, error) {
 		return 0, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	rows, err := queryVisible(db, func(cond string) string {
-		return "SELECT COUNT(*) FROM content c WHERE " + where + cond
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return "SELECT COUNT(*) FROM content c WHERE " + where + s.cond
 	})
 	if err != nil {
 		return 0, fmt.Errorf("failed to %s: %w", errContext, err)
@@ -754,7 +793,7 @@ func GetDistinctKinds(showArchived bool) ([]string, error) {
 		query += " AND c.archived_at IS NULL"
 	}
 
-	rows, err := queryVisible(db, func(cond string) string { return query + cond + " ORDER BY kind" })
+	rows, err := queryVisible(db, func(s listSchema) string { return query + s.cond + " ORDER BY kind" })
 	if err != nil {
 		return nil, fmt.Errorf("failed to query distinct kinds: %w", err)
 	}

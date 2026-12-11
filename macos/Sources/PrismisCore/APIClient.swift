@@ -34,14 +34,20 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
   /// The daemon's kind, mirrored from the analysis; nil when the item has none.
   public let kind: String?
   public let summary: String?
-  /// When the daemon fetched it, on the daemon's clock: what newness and the last-looked time are read
-  /// from.
+  /// When the daemon fetched it, on the daemon's clock.
   public let fetchedAt: Date?
   public let publishedAt: Date?
+  /// When the daemon's ladder last raised its story into rung 1 or 2, on the daemon's clock; nil when it
+  /// never did, or the daemon is older than the field.
+  public let surfacedAt: Date?
+
+  /// When it arrived for the new count, on the daemon's clock: its surfaced time, else its fetch time, the
+  /// time the daemon's `since` window reads. What newness and the last-looked time are read from.
+  public var arrivedAt: Date? { surfacedAt ?? fetchedAt }
 
   public init(
     id: String, title: String, sourceName: String?, kind: String? = nil, summary: String? = nil,
-    fetchedAt: Date? = nil, publishedAt: Date? = nil
+    fetchedAt: Date? = nil, publishedAt: Date? = nil, surfacedAt: Date? = nil
   ) {
     self.id = id
     self.title = title
@@ -50,6 +56,7 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     self.summary = summary
     self.fetchedAt = fetchedAt
     self.publishedAt = publishedAt
+    self.surfacedAt = surfacedAt
   }
 
   enum CodingKeys: String, CodingKey {
@@ -57,6 +64,7 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     case sourceName = "source_name"
     case fetchedAt = "fetched_at"
     case publishedAt = "published_at"
+    case surfacedAt = "surfaced_at"
   }
 
   private struct Analysis: Decodable { let kind: String? }
@@ -74,6 +82,7 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     kind = named?.isEmpty == false ? named : nil
     fetchedAt = Self.time(c, .fetchedAt)
     publishedAt = Self.time(c, .publishedAt)
+    surfacedAt = Self.time(c, .surfacedAt)
   }
 
   private static func time(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {
@@ -135,8 +144,8 @@ public struct APIClient: Sendable {
     let data: Payload
   }
 
-  /// The request a poll makes: the four filters, at most `limit` items, only those fetched after `since`
-  /// when it is set, and the key in `X-API-Key`.
+  /// The request a poll makes: the four filters, at most `limit` items, only those that arrived (surfaced,
+  /// else fetched) after `since` when it is set, and the key in `X-API-Key`.
   public func request(since: Date? = nil, limit: Int) -> URLRequest {
     var root = config.baseURL.absoluteString
     while root.hasSuffix("/") { root.removeLast() }

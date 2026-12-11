@@ -243,6 +243,7 @@ def test_compact_search_carries_only_its_kept_fields(
         "title_only_reason",
         "relevance_score",
         "published_at",
+        "surfaced_at",
         "source_name",
         "summary",
     }, sorted(item)

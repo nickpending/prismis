@@ -52,6 +52,29 @@ func TestSortItemsByDate(t *testing.T) {
 	}
 }
 
+// story-surfacing C17: two items, one published five days ago with a surfaced time of
+// now, one published yesterday with none: newest first puts the surfaced item first,
+// oldest first puts it last.
+// BREAKS: the TUI re-sorts a story the daemon's ladder just raised back to where its
+// lead first arrived, whatever order the daemon served.
+func TestSortItemsByDatePlacesASurfacedItemByItsSurfacing(t *testing.T) {
+	now := time.Now()
+	items := []db.ContentItem{
+		{ID: "yesterday", Published: now.Add(-24 * time.Hour)},
+		{ID: "surfaced", Published: now.Add(-5 * 24 * time.Hour), Surfaced: now},
+	}
+
+	sortItemsByDate(items, true)
+	if items[0].ID != "surfaced" || items[1].ID != "yesterday" {
+		t.Errorf("newest first: got [%s %s], want [surfaced yesterday]", items[0].ID, items[1].ID)
+	}
+
+	sortItemsByDate(items, false)
+	if items[0].ID != "yesterday" || items[1].ID != "surfaced" {
+		t.Errorf("oldest first: got [%s %s], want [yesterday surfaced]", items[0].ID, items[1].ID)
+	}
+}
+
 // TestFilterTypeCycling verifies the source type filter cycling
 func TestFilterTypeCycling(t *testing.T) {
 	filterTypes := []string{"all", "rss", "reddit", "youtube"}

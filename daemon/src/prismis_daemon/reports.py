@@ -5,6 +5,18 @@ from typing import List, Optional, Dict, Any
 from dataclasses import dataclass, field
 
 
+def _aware(value: Optional[datetime]) -> Optional[datetime]:
+    """`value` with a timezone: a naive stored time is UTC. None stays None."""
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _parse_time(value: Optional[str]) -> Optional[datetime]:
+    """A stored ISO 8601 time, timezone-aware; None for a NULL cell."""
+    return _aware(datetime.fromisoformat(value)) if value else None
+
+
 @dataclass
 class ContentSummary:
     """Summary of a single content item for reports."""
@@ -13,20 +25,19 @@ class ContentSummary:
     source_name: str
     url: str
     summary: str
-    published_at: datetime
+    published_at: Optional[datetime]  # None: the feed gave no publication time
     priority: str
     analysis: Optional[Dict[str, Any]] = None
+    # When the ladder last raised the item's story into rung 1 or 2; None: never.
+    surfaced_at: Optional[datetime] = None
 
     def time_ago(self) -> str:
         """Get human-readable time since publication."""
         # Use timezone-aware datetime
         now = datetime.now(timezone.utc)
-        # Ensure published_at is timezone-aware
-        if self.published_at.tzinfo is None:
-            # Assume UTC if no timezone
-            pub_time = self.published_at.replace(tzinfo=timezone.utc)
-        else:
-            pub_time = self.published_at
+        pub_time = _aware(self.published_at)
+        if pub_time is None:
+            return "time unknown"
         delta = now - pub_time
 
         hours = int(delta.total_seconds() / 3600)
@@ -103,7 +114,8 @@ class DailyReport:
 
         Implements algorithm from task 3.1 design:
         - Primary ranking: matched_interests count (DESC)
-        - Tiebreaker: published_at (DESC - newest first)
+        - Tiebreaker: surfaced_at when set, else published_at (DESC - newest first),
+          the recency the daemon's list sorts read
         - Fallback: Show honest count (don't pad with medium priority)
 
         Returns:
@@ -124,22 +136,22 @@ class DailyReport:
 
             interest_count = len(matched_interests)
 
-            # Handle null published_at (treat as epoch - oldest possible)
-            published_at = item.published_at
-            if published_at is None:
-                published_at = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            # Neither time set (treat as epoch - oldest possible)
+            recency = _aware(item.surfaced_at or item.published_at)
+            if recency is None:
+                recency = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
             ranked_items.append(
                 {
                     "item": item,
                     "interest_count": interest_count,
-                    "published_at": published_at,
+                    "recency": recency,
                 }
             )
 
-        # Sort by interest_count DESC, then published_at DESC
+        # Sort by interest_count DESC, then recency DESC
         ranked_items.sort(
-            key=lambda x: (x["interest_count"], x["published_at"]), reverse=True
+            key=lambda x: (x["interest_count"], x["recency"]), reverse=True
         )
 
         # Take top 3 (or fewer if <3 available)
@@ -183,9 +195,10 @@ class ReportGenerator:
                 source_name=item.get("source_name", "Unknown"),
                 url=item["url"],
                 summary=item.get("summary", ""),
-                published_at=datetime.fromisoformat(item["published_at"]),
+                published_at=_parse_time(item["published_at"]),
                 priority=item["priority"],
                 analysis=item.get("analysis"),
+                surfaced_at=_parse_time(item["surfaced_at"]),
             )
 
             if item["priority"] == "high":

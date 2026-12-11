@@ -99,7 +99,8 @@ type ContentItem struct {
 	Summary             string          `json:"summary"`
 	PublishedAt         apiTime         `json:"published_at"`
 	FetchedAt           apiTime         `json:"fetched_at"`
-	UpdatedAt           apiTime         `json:"updated_at"` // last row change; absent from an older daemon
+	SurfacedAt          apiTime         `json:"surfaced_at"` // the story's last rise into rung 1 or 2; zero: never, or an older daemon
+	UpdatedAt           apiTime         `json:"updated_at"`  // last row change; absent from an older daemon
 	Read                bool            `json:"read"`
 	Favorited           bool            `json:"favorited"`
 	InterestingOverride bool            `json:"interesting_override"`
@@ -684,7 +685,8 @@ func (c *APIClient) FetchEntries() ([]ContentItem, error) {
 
 // FetchEntriesSince retrieves content items whose row changed after the given
 // timestamp: new ones and ones re-scored, voted or read since, which `since`
-// (fetched_at) would miss until a restart.
+// (fetched_at, or surfaced_at once the ladder raised the story) would miss until a
+// restart.
 func (c *APIClient) FetchEntriesSince(since time.Time) ([]ContentItem, error) {
 	// RFC3339Nano preserves microseconds to prevent re-fetching same items
 	sinceParam := since.Format(time.RFC3339Nano)

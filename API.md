@@ -334,19 +334,21 @@ is streamed item by item.
 - `unread_only` (boolean, default: false): Only unread items
 - `include_archived` (boolean, default: false): Include archived items
 - `interesting_override` (boolean, optional): Filter by the interesting-override flag
-- `since` (ISO 8601 timestamp, optional): Only items fetched after this time
-- `since_hours` (integer 1–720, optional): Only items fetched in the last N hours
+- `since` (ISO 8601 timestamp, optional): Only items new after this time: a lead the ladder
+  raised into rung 1 or 2 is new from its `surfaced_at`, every other item from its `fetched_at`
+- `since_hours` (integer 1–720, optional): Only items new in the last N hours, by the same time
 - `changed_since` (ISO 8601 timestamp, optional): Only items whose row changed after this
   time (fetched, re-scored, voted, read, archived); the marker a syncing client advances from
   the `updated_at` of the rows it receives
 - `source` (string, optional): Filter by source name (case-insensitive substring)
-- `sort_by` (string, default: `priority`): `priority`, `date` or `unread`
+- `sort_by` (string, default: `priority`): `priority`, `date` or `unread`; each orders items
+  of equal standing newest first by `surfaced_at` when set, else `published_at`
 - `limit` (integer 1–10000, default: 50): Max items to return
 - `view` (string, default: `full`): `full` returns every field including `content` and the whole
   `analysis`; `list` omits `content` and cuts `analysis` to the keys a list needs
 - `compact` (boolean, default: false): Compact format for LLM consumption. Each item carries only
   `id`, `title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`, `published_at`,
-  `source_name`, `summary`, `duplicate_count` and `duplicate_sources`; every other field
+  `surfaced_at`, `source_name`, `summary`, `duplicate_count` and `duplicate_sources`; every other field
   (including `read`, `favorited`, `content` and `analysis`) is absent, not defaulted
 
 **Response** (`view=list`):
@@ -381,6 +383,7 @@ is streamed item by item.
         "has_deep_extraction": false,
         "published_at": "2024-01-15T09:00:00Z",
         "fetched_at": "2024-01-15T10:30:00Z",
+        "surfaced_at": "2024-01-17T08:00:00+00:00",
         "read": false,
         "favorited": false,
         "interesting_override": false,
@@ -402,7 +405,9 @@ is streamed item by item.
 ```
 
 `filters_applied` echoes every filter parameter, including the ones left at their defaults; it is
-shortened here. `relevance_score` is set only by search. `duplicate_count` and
+shortened here. `surfaced_at` is when the ladder last raised the item's story into rung 1 or 2
+from a lower rung, which also returns the item to unread; it is null for an item never raised,
+including one first ranked there. `relevance_score` is set only by search. `duplicate_count` and
 `duplicate_sources` come from the story record in `analysis.story` on every read: the number of
 sources that carried the story, a link cross-posted to several subreddits counted once, and their
 names. A story with one source has a count of 1 and null sources. Two items that only share a
@@ -421,8 +426,8 @@ has no database of its own -- the TUI solves the same problem locally).
 
 **Query Parameters:**
 - `since_hours` (integer, optional, 1-720): Hours to look back, the same
-  convenience parameter `GET /api/entries` takes. If omitted, considers all
-  non-archived content.
+  convenience parameter `GET /api/entries` takes, over the same time (`surfaced_at`
+  when set, else `fetched_at`). If omitted, considers all non-archived content.
 
 **Response:**
 ```json
@@ -651,7 +656,7 @@ Search content using semantic similarity (embeddings). Results are ranked by
   KNN candidate query like `kind`, and combines with `source` and `kind`.
 - `compact` (boolean, default: false): Compact format for LLM consumption. Each item carries only
   `id`, `title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`, `relevance_score`,
-  `published_at`, `source_name` and `summary`; every other field (including `read`, `favorited`,
+  `published_at`, `surfaced_at`, `source_name` and `summary`; every other field (including `read`, `favorited`,
   `content` and `analysis`) is absent, not defaulted
 - `kind` (string, optional): Filter by kind(s). Single value (`release`) or
   comma-separated (`release,question`), from the ten kinds declared in

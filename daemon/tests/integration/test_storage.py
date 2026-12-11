@@ -2,7 +2,8 @@
 
 Covers the story identity storage contract too (story-identity C2-C6, C23-C26, C31):
 which rows the readers list, and how analysis rewrites, deletes, prune and archival
-keep a story whole. Real sqlite-vec database throughout; no LLM is involved.
+keep a story whole; and archival aging a surfaced lead from its surfacing
+(story-surfacing C21). Real sqlite-vec database throughout; no LLM is involved.
 """
 
 from pathlib import Path
@@ -677,4 +678,51 @@ def test_archival_judges_a_pending_row_by_its_own_priority_and_age(
         ).fetchall()
     )
     assert state == {stale: 1, fresh: 0}
+    assert archived == 1
+
+
+def test_archival_ages_a_surfaced_lead_from_its_surfacing(test_db: Path) -> None:
+    """
+    story-surfacing C21: an unread medium lead whose story's newest member was fetched
+    40 days ago and which surfaced an hour ago, beside an unread medium lead fetched 40
+    days ago never surfaced, medium_unread at 30 days: the surfaced lead and its member
+    stay, the other lead is archived.
+    BREAKS: a story the ladder just raised is archived in the cycle it surfaces, so the
+    reader never sees it.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    surfaced = story_row(
+        storage, source_id, "surfaced", story="lead", rung=2, priority="medium"
+    )
+    member = story_row(
+        storage, source_id, "member", story=surfaced, rung=2, priority="medium"
+    )
+    unsurfaced = story_row(
+        storage, source_id, "unsurfaced", story="lead", rung=2, priority="medium"
+    )
+    for content_id in (surfaced, member, unsurfaced):
+        _set_fetched(storage, content_id, 40)
+    storage.conn.execute(
+        "UPDATE content SET surfaced_at = ? WHERE id = ?",
+        ((datetime.now(UTC) - timedelta(hours=1)).isoformat(), surfaced),
+    )
+    storage.conn.commit()
+
+    archived = storage.archive_old_content(
+        {
+            "high_read": None,
+            "medium_unread": 30,
+            "medium_read": 14,
+            "low_unread": 7,
+            "low_read": 7,
+        }
+    )
+
+    state = dict(
+        storage.conn.execute(
+            "SELECT id, archived_at IS NOT NULL FROM content"
+        ).fetchall()
+    )
+    assert state == {surfaced: 0, member: 0, unsurfaced: 1}
     assert archived == 1

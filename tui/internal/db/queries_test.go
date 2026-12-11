@@ -54,7 +54,8 @@ func createTestDB(t *testing.T) string {
 		user_feedback TEXT,
 		archived_at TIMESTAMP,
 		story_id TEXT,
-		rung INTEGER
+		rung INTEGER,
+		surfaced_at TIMESTAMP
 	);`
 
 	if _, err := db.Exec(schema); err != nil {
@@ -232,7 +233,8 @@ func TestGetContentByPriorityEmptyDB(t *testing.T) {
 		user_feedback TEXT,
 		archived_at TIMESTAMP,
 		story_id TEXT,
-		rung INTEGER
+		rung INTEGER,
+		surfaced_at TIMESTAMP
 	);`
 
 	if _, err := db.Exec(schema); err != nil {
@@ -734,6 +736,51 @@ func TestGetAllContent_ReturnsAllNonArchived(t *testing.T) {
 	}
 	if !priorities["high"] || !priorities["medium"] || !priorities["low"] {
 		t.Error("GetAllContent should include items of all priorities")
+	}
+}
+
+// TestGetAllContent_CarriesTheSurfacedTime: a row the daemon's ladder surfaced reads back
+// with that time as Surfaced, the +00:00 microsecond form write_rungs stores, and a row
+// never surfaced with a zero Surfaced.
+// BREAKS: the local list is re-sorted client-side (sortItemsByDate) with no surfaced
+// time, and a story the ladder raised drops back to where its lead first arrived.
+func TestGetAllContent_CarriesTheSurfacedTime(t *testing.T) {
+	resetDBForTest(t)
+	dbPath := createTestDB(t)
+	surfaced := time.Date(2026, 12, 11, 9, 30, 0, 123456000, time.UTC)
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := raw.Exec(`UPDATE content SET surfaced_at = ? WHERE id = '1'`,
+		"2026-12-11T09:30:00.123456+00:00"); err != nil {
+		t.Fatalf("stamp surfaced_at: %v", err)
+	}
+	raw.Close()
+
+	originalDBPathFunc := dbPathFunc
+	dbPathFunc = func() (string, error) {
+		return dbPath, nil
+	}
+	defer func() {
+		dbPathFunc = originalDBPathFunc
+		CloseDB()
+	}()
+
+	items, err := GetAllContent(false)
+	if err != nil {
+		t.Fatalf("GetAllContent failed: %v", err)
+	}
+
+	got := map[string]time.Time{}
+	for _, item := range items {
+		got[item.ID] = item.Surfaced
+	}
+	if !got["1"].Equal(surfaced) {
+		t.Errorf("item 1 Surfaced = %v, want %v", got["1"], surfaced)
+	}
+	if !got["3"].IsZero() {
+		t.Errorf("item 3 Surfaced = %v, want zero", got["3"])
 	}
 }
 

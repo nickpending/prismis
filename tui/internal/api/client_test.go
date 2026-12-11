@@ -781,6 +781,38 @@ func TestFetchEntriesRequest(t *testing.T) {
 	}
 }
 
+// story-surfacing C18: a GET /api/entries body whose first item carries surfaced_at, as
+// the daemon serializes it, and whose second carries null: the decoded first item's
+// surfaced time equals that instant, the second's is zero.
+// BREAKS: the remote TUI cannot tell a story the ladder raised from one fetched long
+// ago, and sorts it where its lead first arrived.
+func TestFetchEntriesDecodesSurfacedAt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true,"message":"ok","data":{"items":[` +
+			`{"id":"surfaced","title":"S","published_at":"2026-12-06T09:00:00+00:00","surfaced_at":"2026-12-11T09:30:00.123456+00:00"},` +
+			`{"id":"plain","title":"P","published_at":"2026-12-10T09:00:00+00:00","surfaced_at":null}` +
+			`],"total":2,"filters_applied":{}}}`))
+	}))
+	defer server.Close()
+
+	client := &APIClient{baseURL: server.URL, apiKey: "test", httpClient: &http.Client{Timeout: 5 * time.Second}}
+	items, err := client.FetchEntries()
+	if err != nil {
+		t.Fatalf("FetchEntries failed: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(items))
+	}
+	want := time.Date(2026, 12, 11, 9, 30, 0, 123456000, time.UTC)
+	if !items[0].SurfacedAt.Equal(want) {
+		t.Errorf("surfaced item's SurfacedAt = %v, want %v", items[0].SurfacedAt.Time, want)
+	}
+	if !items[1].SurfacedAt.IsZero() {
+		t.Errorf("unsurfaced item's SurfacedAt = %v, want zero", items[1].SurfacedAt.Time)
+	}
+}
+
 func TestFetchEntriesSinceRequest(t *testing.T) {
 	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

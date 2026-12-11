@@ -638,18 +638,10 @@ def _high_only_jev(body: dict[str, Any]) -> Answer:
     }
 
 
-def test_priority_re_ranks_the_story_its_items_belong_to(
-    interest_db: Path, decisions: _Decisions
-) -> None:
-    """
-    story-ladder C18: three rows fetched within the last day from three unflagged
-    sources forming one open story at rung 2, a stored interest set, and Jev answering
-    its High question 0.9: `analyze priority --since-days 1 --force` stores every row's
-    new answers, puts every member of the story on rung 1 with priority 'high', and
-    calls no light model -- the retired evaluator's call is not made.
-    BREAKS: a re-score leaves the story on the rung its old answers earned, or pays an
-    evaluate call per item for a priority the ladder overwrites.
-    """
+def _rung_2_story(interest_db: Path) -> list[str]:
+    """Three rows fetched within the last hour from three unflagged sources, forming
+    one open story at rung 2 'medium' whose answers miss the High question; return their
+    ids, the lead first."""
     recent = datetime.now(UTC) - timedelta(hours=1)
     with Storage(interest_db) as storage:
         ids = []
@@ -681,6 +673,23 @@ def test_priority_re_ranks_the_story_its_items_belong_to(
             (lead,),
         )
         storage.conn.commit()
+    return ids
+
+
+def test_priority_re_ranks_the_story_its_items_belong_to(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-ladder C18: three rows fetched within the last day from three unflagged
+    sources forming one open story at rung 2, a stored interest set, and Jev answering
+    its High question 0.9: `analyze priority --since-days 1 --force` stores every row's
+    new answers, puts every member of the story on rung 1 with priority 'high', and
+    calls no light model -- the retired evaluator's call is not made.
+    BREAKS: a re-score leaves the story on the rung its old answers earned, or pays an
+    evaluate call per item for a priority the ladder overwrites.
+    """
+    ids = _rung_2_story(interest_db)
+    lead = ids[0]
     decisions.answer = _high_only_jev
     calls: list[str] = []
 
@@ -705,3 +714,40 @@ def test_priority_re_ranks_the_story_its_items_belong_to(
     assert sorted((row[0], row[1], row[2]) for row in rungs) == sorted(
         (content_id, 1, "high") for content_id in ids
     )
+
+
+def test_priority_surfaces_the_read_story_it_raises(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-surfacing C7: a read story at rung 2 from three unflagged sources, fetched
+    within the last day, and Jev answering its High question 0.9: after
+    `analyze priority --since-days 1 --force` the story's lead has rung 1, read 0 and a
+    surfaced_at set during the run.
+    BREAKS: a re-score that raises a story the reader already read leaves it read and
+    where its lead first arrived, so the promotion never reaches them.
+    """
+    ids = _rung_2_story(interest_db)
+    lead = ids[0]
+    with Storage(interest_db) as storage:
+        assert storage.mark_content_read(lead)
+    decisions.answer = _high_only_jev
+
+    start = datetime.now(UTC)
+    with patch(  # claudex-guard: allow-mock
+        "prismis_daemon.llm_call.complete",
+        side_effect=_complete_replying([], []),
+    ):
+        result = runner.invoke(
+            app, ["analyze", "priority", "--since-days", "1", "--force"]
+        )
+    end = datetime.now(UTC)
+
+    assert result.exit_code == 0, result.output
+    with Storage(interest_db) as storage:
+        rung, read, surfaced_at = storage.conn.execute(
+            "SELECT rung, read, surfaced_at FROM content WHERE id = ?", (lead,)
+        ).fetchone()
+    assert (rung, read) == (1, 0)
+    assert surfaced_at is not None
+    assert start <= datetime.fromisoformat(surfaced_at) <= end

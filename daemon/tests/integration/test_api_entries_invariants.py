@@ -1,6 +1,6 @@
 """Integration tests for GET /api/entries endpoint - protecting invariants and handling failures."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Generator
 
@@ -299,3 +299,90 @@ def test_api_content_invalid_parameters(
         assert response.status_code == 200, f"Should accept valid request: {url}"
         data = response.json()
         assert data["success"] is True
+
+
+# Surfacing (story-surfacing C8, C9): a lead the ladder raised is new from its
+# surfaced_at, and every listed item carries surfaced_at.
+
+SURFACED_AT = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0)
+
+
+@pytest.fixture
+def surfacing_client(test_db: Path) -> Generator[TestClient, None, None]:
+    """Two leads fetched three days ago, "Surfaced" surfaced an hour ago
+    (SURFACED_AT) and "Never surfaced" not."""
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://example.com/rss", "rss", "RSS Source")
+    fetched = datetime.now(timezone.utc) - timedelta(days=3)
+    for title in ("Surfaced", "Never surfaced"):
+        add_new_content(
+            storage,
+            ContentItem(
+                external_id=title,
+                source_id=source_id,
+                title=title,
+                url=f"https://example.com/{title.replace(' ', '-')}",
+                published_at=fetched,
+                fetched_at=fetched,
+                priority="medium",
+            ),
+        )
+    storage.conn.execute(
+        "UPDATE content SET surfaced_at = ? WHERE title = 'Surfaced'",
+        (SURFACED_AT.isoformat(),),
+    )
+    storage.conn.commit()
+
+    def override_get_storage() -> Generator[Storage, None, None]:
+        yield storage
+
+    app.dependency_overrides[get_storage] = override_get_storage
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_the_since_window_holds_a_lead_from_its_surfacing(
+    surfacing_client: TestClient,
+) -> None:
+    """
+    story-surfacing C8: a lead fetched three days ago and surfaced an hour ago, and a
+    lead fetched three days ago never surfaced: GET /api/entries?since_hours=24 lists
+    the surfaced lead and not the other.
+    BREAKS: the web page, the CLI report and the menu bar never show a story the
+    ladder raised, because its lead arrived before their window.
+    """
+    response = surfacing_client.get(
+        "/api/entries?since_hours=24", headers={"X-API-Key": TEST_API_KEY}
+    )
+
+    assert response.status_code == 200, response.text
+    assert [i["title"] for i in response.json()["data"]["items"]] == ["Surfaced"]
+
+
+@pytest.mark.parametrize(
+    "query", ["", "?view=list", "?compact=true"], ids=["full", "list", "compact"]
+)
+def test_every_listed_item_carries_surfaced_at(
+    surfacing_client: TestClient, query: str
+) -> None:
+    """
+    story-surfacing C9: a listed lead with surfaced_at set and one without: in every
+    view GET /api/entries gives the first surfaced_at as an RFC 3339 time equal to the
+    stored instant, and the second surfaced_at null.
+    BREAKS: a client cannot tell a surfaced story from one fetched long ago, so the
+    menu bar's new count and the TUI's sort read the wrong time.
+    """
+    response = surfacing_client.get(
+        f"/api/entries{query}", headers={"X-API-Key": TEST_API_KEY}
+    )
+
+    assert response.status_code == 200, response.text
+    items = {i["title"]: i for i in response.json()["data"]["items"]}
+    assert "surfaced_at" in items["Surfaced"], sorted(items["Surfaced"])
+    assert "surfaced_at" in items["Never surfaced"], sorted(items["Never surfaced"])
+    surfaced = items["Surfaced"]["surfaced_at"]
+    assert surfaced.endswith("+00:00"), surfaced
+    assert datetime.fromisoformat(surfaced) == SURFACED_AT
+    assert items["Never surfaced"]["surfaced_at"] is None

@@ -177,6 +177,7 @@ def test_compact_carries_only_its_kept_fields(seeded, test_db: Path) -> None:  #
         "title_only",
         "title_only_reason",
         "published_at",
+        "surfaced_at",
         "source_name",
         "summary",
         "duplicate_count",

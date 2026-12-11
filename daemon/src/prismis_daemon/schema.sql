@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS content (
     updated_at TIMESTAMP DEFAULT (strftime('%Y-%m-%dT%H:%M:%f','now') || '+00:00'),
     story_id TEXT,  -- the id of the story's lead, a lead's own id; NULL = pending, listed nowhere
     rung INTEGER,  -- 1-4, NULL = not laddered; a lead is listed only at NULL or 1-3
+    surfaced_at TIMESTAMP,  -- a lead's: the ladder pass that last raised its story into rung 1-2; NULL = never
     FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
 );
 -- idx_content_story on content(story_id) is created by database.py, not here: this

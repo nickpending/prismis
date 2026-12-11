@@ -292,6 +292,19 @@ def _migrate_7_source_standing_and_drift_measure(conn: sqlite3.Connection) -> No
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")  # nosec B608 -- table and DDL come from _LADDER_COLUMNS, not input
 
 
+def _migrate_8_content_surfaced_at(conn: sqlite3.Connection) -> None:
+    """Add content.surfaced_at, NULL on every existing row: no story has risen yet.
+    Additive: the column is added only when absent, like
+    _migrate_7_source_standing_and_drift_measure, and no UPDATE runs.
+
+    Not in _TIMESTAMP_COLUMNS: migration 1 runs before this column exists, and its only
+    writer (storage's write_rungs) stores the +00:00 form migration 1 converts to.
+    """
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(content)")}
+    if "surfaced_at" not in columns:
+        conn.execute("ALTER TABLE content ADD COLUMN surfaced_at TIMESTAMP")
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
@@ -301,6 +314,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_5_interest_questions,
     _migrate_6_story_identity,
     _migrate_7_source_standing_and_drift_measure,
+    _migrate_8_content_surfaced_at,
 ]
 
 

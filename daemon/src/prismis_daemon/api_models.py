@@ -217,6 +217,10 @@ class ContentItemModel(BaseModel):
     has_deep_extraction: bool | None = None
     published_at: datetime | None = None
     fetched_at: datetime | None = None
+    # A lead's: when the ladder last raised its story into rung 1 or 2; None for one it
+    # never raised. The since window and the recency sorts read it before fetched_at
+    # and published_at.
+    surfaced_at: datetime | None = None
     read: bool = False
     favorited: bool = False
     interesting_override: bool = False
@@ -232,7 +236,7 @@ class ContentItemModel(BaseModel):
     duplicate_count: int | None = None
     duplicate_sources: list[str] | None = None
 
-    @field_serializer("published_at", "fetched_at", "archived_at")
+    @field_serializer("published_at", "fetched_at", "surfaced_at", "archived_at")
     def _serialize_published_fetched_archived(self, v: datetime | None) -> str | None:
         return _rfc3339(v)
 

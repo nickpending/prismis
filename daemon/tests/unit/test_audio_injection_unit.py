@@ -188,3 +188,131 @@ def test_an_unchecked_item_is_withheld_when_the_check_is_configured(
     assert "Mesh telemetry survey results" not in prompt
     assert _NOTED_SUMMARY not in prompt
     assert _WITHHELD in prompt
+
+
+# The report's window and order read a surfaced lead's surfaced_at (story-surfacing
+# C10, C11): the briefing speaks the report generate_daily_report builds.
+
+
+def _lead(
+    storage: Storage,
+    title: str,
+    *,
+    fetched_hours_ago: float,
+    published_at: str | None,
+    surfaced_hours_ago: float | None = None,
+    matched: int = 1,
+) -> None:
+    """A high lead fetched `fetched_hours_ago` hours back with `published_at` stored
+    as given, matching `matched` interests, surfaced `surfaced_hours_ago` hours back
+    when given."""
+    now = datetime.now(UTC)
+    source_id = storage.add_source(
+        f"https://{len(title)}.example.com/feed", "rss", title
+    )
+    content_id = add_new_content(
+        storage,
+        ContentItem(
+            source_id=source_id,
+            external_id=title,
+            title=title,
+            url=f"https://example.com/{title.replace(' ', '-')}",
+            summary=f"Summary of {title}.",
+            priority="high",
+            analysis={"matched_interests": [f"interest {n}" for n in range(matched)]},
+            fetched_at=now - timedelta(hours=fetched_hours_ago),
+        ),
+    )
+    surfaced = (
+        None
+        if surfaced_hours_ago is None
+        else (now - timedelta(hours=surfaced_hours_ago)).isoformat()
+    )
+    storage.conn.execute(
+        "UPDATE content SET published_at = ?, surfaced_at = ? WHERE id = ?",
+        (published_at, surfaced, content_id),
+    )
+    storage.conn.commit()
+
+
+def test_the_daily_report_holds_a_lead_from_its_surfacing(test_db: Path) -> None:
+    """
+    story-surfacing C10: a lead fetched three days ago and surfaced an hour ago, a lead
+    fetched three days ago never surfaced, and a lead fetched an hour ago: the daily
+    report for the last 24 hours holds the surfaced lead and the recently fetched one,
+    and not the old unsurfaced one.
+    BREAKS: the briefing never speaks a story the ladder raised, because its lead
+    arrived before the report's day.
+    """
+    storage = Storage(test_db)
+    published = (datetime.now(UTC) - timedelta(days=3)).isoformat()
+    _lead(
+        storage,
+        "Surfaced",
+        fetched_hours_ago=72,
+        published_at=published,
+        surfaced_hours_ago=1,
+    )
+    _lead(storage, "Old", fetched_hours_ago=72, published_at=published)
+    _lead(storage, "Recent", fetched_hours_ago=1, published_at=published)
+
+    report = ReportGenerator(storage).generate_daily_report(hours=24)
+
+    assert sorted(item.title for item in report.high_priority) == [
+        "Recent",
+        "Surfaced",
+    ]
+
+
+def test_the_daily_report_ranks_a_surfaced_lead_by_its_surfacing(
+    test_db: Path,
+) -> None:
+    """
+    story-surfacing C11: two leads in the report's window with one matched interest
+    each, one published yesterday and surfaced an hour ago, the other published two
+    hours ago and never surfaced: the surfaced lead comes first of the must-reads.
+    BREAKS: a story the ladder just raised is read out after everything published
+    since its lead arrived.
+    """
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    _lead(
+        storage,
+        "Surfaced",
+        fetched_hours_ago=2,
+        published_at=(now - timedelta(days=1)).isoformat(),
+        surfaced_hours_ago=1,
+    )
+    _lead(
+        storage,
+        "Fresh",
+        fetched_hours_ago=2,
+        published_at=(now - timedelta(hours=2)).isoformat(),
+    )
+
+    report = ReportGenerator(storage).generate_daily_report(hours=24)
+
+    assert [item.title for item in report.top_3_must_reads] == ["Surfaced", "Fresh"]
+
+
+def test_the_daily_report_holds_a_lead_with_no_published_time(test_db: Path) -> None:
+    """
+    INVARIANT: a lead whose feed gave no publication time (published_at NULL) is
+               reported, ranked after the dated ones, with its age unknown
+    BREAKS: one undated item in the day raises TypeError in generate_daily_report, and
+            the audio briefing fails for the whole day
+    """
+    storage = Storage(test_db)
+    _lead(
+        storage,
+        "Dated",
+        fetched_hours_ago=1,
+        published_at=(datetime.now(UTC) - timedelta(hours=3)).isoformat(),
+    )
+    _lead(storage, "Undated", fetched_hours_ago=1, published_at=None)
+
+    report = ReportGenerator(storage).generate_daily_report(hours=24)
+
+    assert [item.title for item in report.top_3_must_reads] == ["Dated", "Undated"]
+    undated = report.top_3_must_reads[1]
+    assert undated.time_ago() == "time unknown"

@@ -11,7 +11,7 @@ public enum LastLookedStoreError: Error, CustomStringConvertible {
   }
 }
 
-/// When the operator last looked, as one daemon `fetched_at` in one JSON file:
+/// When the operator last looked, as one daemon `surfaced_at` or `fetched_at` in one JSON file:
 /// `{"last_looked": "<ISO 8601 time>"}`. It is always a time the daemon wrote, never the Mac's clock, so
 /// the two machines' clocks never meet. A file that is absent or cannot be read holds no time.
 public struct LastLookedStore: Sendable {

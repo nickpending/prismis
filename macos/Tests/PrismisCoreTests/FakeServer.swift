@@ -62,16 +62,16 @@ final class FakeServer: @unchecked Sendable {
   func answer(_ status: Int) { reply = { _ in (status, Data()) } }
 
   /// Answers 200 with `items`, in the order given, as the daemon's list view answers its query: with
-  /// `since`, only the items whose `fetched_at` is after it, compared to the whole second as SQLite's
-  /// `datetime()` compares them; then the first `limit`.
+  /// `since`, only the items whose `surfaced_at`, else `fetched_at`, is after it, compared to the whole
+  /// second as SQLite's `datetime()` compares them; then the first `limit`.
   func list(_ items: [Item]) {
     reply = { request in
       var listed = items
       if let since = request.query["since"] {
         guard let mark = Self.daemonTime(since) else { return (422, Data()) }
         listed = listed.filter { item in
-          guard let fetched = item.fetchedAt else { return false }
-          return fetched.timeIntervalSince1970.rounded(.down)
+          guard let arrived = item.surfacedAt ?? item.fetchedAt else { return false }
+          return arrived.timeIntervalSince1970.rounded(.down)
             > mark.timeIntervalSince1970.rounded(.down)
         }
       }
@@ -109,6 +109,7 @@ final class FakeServer: @unchecked Sendable {
         "analysis": ["kind": item.kind as Any, "kind_confidence": 0.9],
         "fetched_at": item.fetchedAt.map(pythonTime) as Any,
         "published_at": item.publishedAt.map(pythonTime) as Any,
+        "surfaced_at": item.surfacedAt.map(pythonTime) as Any,
       ]
     }
     let envelope: [String: Any] = [
@@ -211,11 +212,11 @@ func tempDirectory(_ name: String) throws -> URL {
 
 func item(
   _ id: String, _ title: String, source: String? = "Feed", kind: String? = nil,
-  summary: String? = nil, fetched: Date? = nil, published: Date? = nil
+  summary: String? = nil, fetched: Date? = nil, published: Date? = nil, surfaced: Date? = nil
 ) -> Item {
   Item(
     id: id, title: title, sourceName: source, kind: kind, summary: summary, fetchedAt: fetched,
-    publishedAt: published)
+    publishedAt: published, surfacedAt: surfaced)
 }
 
 /// A UUID-shaped item id, distinct for each `n`.

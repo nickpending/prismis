@@ -1007,3 +1007,34 @@ def test_closing_a_linked_panel_clears_the_hash_without_a_history_entry(
     page.reload()
     _loaded(page)
     expect(page.locator("#detailPanel")).to_be_hidden()
+
+
+def test_must_reads_rank_a_surfaced_story_by_its_surfacing(pages: PageFactory) -> None:
+    """
+    INVARIANT: the page's must-reads break a matched-interest tie on surfaced_at when
+               set, else published_at, as the daemon's sorts and the daily report do:
+               a story published yesterday and surfaced an hour ago ranks above one
+               published two hours ago
+    BREAKS: the web page's must-reads disagree with the briefing, and a story the
+            ladder just raised sits below everything published since its lead arrived
+    """
+    page = pages.open()
+    _loaded(page)
+
+    titles = page.evaluate(
+        """() => {
+            const app = window.prismisApp;
+            const hour = 3600 * 1000;
+            const at = (hoursAgo) => new Date(Date.now() - hoursAgo * hour).toISOString();
+            const interests = {matched_interests: ['one']};
+            app.content = [
+                {title: 'Fresh', priority: 'high', analysis: interests,
+                 published_at: at(2), surfaced_at: null},
+                {title: 'Surfaced', priority: 'high', analysis: interests,
+                 published_at: at(24), surfaced_at: at(1)},
+            ];
+            return app.computeTop3MustReads().map(item => item.title);
+        }"""
+    )
+
+    assert titles == ["Surfaced", "Fresh"]

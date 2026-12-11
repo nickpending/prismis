@@ -80,6 +80,20 @@ STORY_OPEN_DAYS = 7
 # are listed nowhere. tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
+# When a content row aliased `c` is new, for every since window: a lead the ladder
+# raised into rung 1 or 2 (write_rungs) at its surfaced_at, every other row at its
+# fetched_at. fetched_at is stored in four historical string shapes (space or T
+# separator, with or without +00:00); datetime() normalizes it, where a raw string
+# compare treats every row from the bound's date as newer than it (#61).
+WINDOW_TIME_SQL = "datetime(COALESCE(c.surfaced_at, c.fetched_at))"
+
+# Where a content row aliased `c` sorts by recency: a surfaced lead at its surfaced_at,
+# every other row at its published_at. published_at keeps the offset its feed gave
+# (-12:00, +14:00, a space separator); datetime() reads both sides as UTC instants, so a
+# surfaced row and a published one compare by time, not by how they were written.
+# tui/internal/db/queries.go carries the same text as recencyKey.
+RECENCY_SQL = "datetime(COALESCE(c.surfaced_at, c.published_at))"
+
 
 def utc_now_iso() -> str:
     """Current UTC time as an ISO 8601 string with an explicit +00:00 offset.
@@ -108,6 +122,16 @@ class ContentListArgs(ContentListFilters, total=False):
 
     view: str
     sort_by: str
+
+
+class RungWrites(TypedDict):
+    """What one write_rungs call did: rows whose rung or priority changed, stories that
+    rose a rung (their lead set unread), and those of them raised into rung 1 or 2
+    (their lead's surfaced_at stamped)."""
+
+    changed: int
+    risen: int
+    surfaced: int
 
 
 class Storage:
@@ -316,6 +340,7 @@ class Storage:
             "priority": row["priority"],
             "published_at": row["published_at"],
             "fetched_at": row["fetched_at"],
+            "surfaced_at": row["surfaced_at"],
             "read": bool(row["read"]),
             "favorited": bool(row["favorited"]),
             "notes": row["notes"],
@@ -978,7 +1003,7 @@ class Storage:
                 """
                 SELECT id, source_id, external_id, title, url, content,
                        summary, analysis, priority, published_at, fetched_at,
-                       read, favorited, notes, created_at, updated_at
+                       surfaced_at, read, favorited, notes, created_at, updated_at
                 FROM content 
                 WHERE external_id = ?
                 """,
@@ -1009,13 +1034,14 @@ class Storage:
             limit: Maximum number of items to return
             include_archived: Include archived content if True
             source_filter: Filter by source name (case-insensitive substring match)
-            since: Only content fetched after this instant
+            since: Only content new after this instant: surfaced after it, or never
+                surfaced and fetched after it (WINDOW_TIME_SQL)
             kind_filter: Optional list of kind values (SC-2). Applied in the SQL
                 WHERE clause, before `LIMIT`, so an item of the requested kind older
                 than the newest `limit` items of another kind is still found.
 
         Returns:
-            List of content dictionaries
+            List of content dictionaries, newest first by RECENCY_SQL
         """
         try:
             # Build query with optional archived filter
@@ -1037,12 +1063,12 @@ class Storage:
                 params.append(source_filter)
 
             if since is not None:
-                query += " AND datetime(c.fetched_at) > datetime(?)"
+                query += f" AND {WINDOW_TIME_SQL} > datetime(?)"
                 params.append(since.isoformat())
 
             query += self._kind_filter_sql(kind_filter, params)
 
-            query += " ORDER BY c.published_at DESC LIMIT ?"
+            query += f" ORDER BY {RECENCY_SQL} DESC LIMIT ?"
             params.append(limit)
 
             cursor = self.conn.execute(query, tuple(params))
@@ -1064,15 +1090,17 @@ class Storage:
         """Get content since a specific timestamp, or all content if since is None.
 
         Args:
-            since: Timestamp to filter content (returns content published after this time).
-                   If None, returns all content regardless of time.
+            since: Timestamp to filter content (returns content new after this time:
+                   surfaced after it, or never surfaced and fetched after it --
+                   WINDOW_TIME_SQL). If None, returns all content regardless of time.
             include_archived: Include archived content if True
             source_filter: Filter by source name (case-insensitive substring match)
             kind_filter: Optional list of kind values (SC-2), applied in the SQL
                 WHERE clause rather than as a Python post-filter.
 
         Returns:
-            List of content dictionaries with source information
+            List of content dictionaries with source information, by priority and
+            then newest first by RECENCY_SQL
         """
         try:
             # Build query with optional time filter
@@ -1085,11 +1113,7 @@ class Storage:
 
             params: list[Any] = []
             if since is not None:
-                # fetched_at is stored in four historical string shapes (space or T
-                # separator, with or without +00:00); datetime() normalizes both sides,
-                # where a raw string compare treats every row from the bound's date
-                # as newer than it (#61).
-                query += " AND datetime(c.fetched_at) > datetime(?)"
+                query += f" AND {WINDOW_TIME_SQL} > datetime(?)"
                 params.append(since.isoformat())
 
             # Add archived filter unless explicitly including archived
@@ -1103,7 +1127,7 @@ class Storage:
 
             query += self._kind_filter_sql(kind_filter, params)
 
-            query += " ORDER BY c.priority ASC, c.published_at DESC"
+            query += f" ORDER BY c.priority ASC, {RECENCY_SQL} DESC"
 
             cursor = self.conn.execute(query, tuple(params))
 
@@ -1135,7 +1159,7 @@ class Storage:
 
     # ORDER BY per sort; priority orders high, medium, low, then NULL, and high rows --
     # rung 1 -- by their story's source count, then their matched interests' count,
-    # most first, before published_at.
+    # most first, before recency (RECENCY_SQL: surfaced_at, else published_at).
     _LIST_ORDER_BY: ClassVar[dict[str, str]] = {
         "priority": (
             "CASE c.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 "
@@ -1144,10 +1168,10 @@ class Storage:
             " THEN c.analysis ->> '$.story.source_count' END DESC,"
             " CASE WHEN c.priority = 'high' AND json_valid(c.analysis)"
             " THEN json_array_length(c.analysis, '$.matched_interests') END DESC,"
-            " c.published_at DESC, c.id"
+            f" {RECENCY_SQL} DESC, c.id"
         ),
-        "date": "c.published_at DESC, c.id",
-        "unread": "c.read ASC, c.published_at DESC, c.id",
+        "date": f"{RECENCY_SQL} DESC, c.id",
+        "unread": f"c.read ASC, {RECENCY_SQL} DESC, c.id",
     }
 
     @staticmethod
@@ -1164,12 +1188,13 @@ class Storage:
         where = " WHERE " + STORY_VISIBLE_SQL
         params: list[Any] = []
         if since is not None:
-            where += " AND datetime(c.fetched_at) > datetime(?)"
+            where += f" AND {WINDOW_TIME_SQL} > datetime(?)"
             params.append(since.isoformat())
         if changed_since is not None:
             # updated_at is stamped by the update_content_timestamp trigger on every
             # row change, so this is "rows changed since", the marker an open client
-            # syncs on; `since` is "rows fetched since", a window of new content.
+            # syncs on; `since` is "rows new since" (fetched, or surfaced: the window
+            # time), a window of new content.
             where += " AND datetime(c.updated_at) > datetime(?)"
             params.append(changed_since.isoformat())
         if not filters.get("include_archived", False):
@@ -1234,8 +1259,10 @@ class Storage:
                 dict for NULL, invalid or non-object analysis JSON), and
                 `has_deep_extraction` says whether analysis had `deep_extraction`.
             sort_by: "priority" (high, medium, low, none), "date" or "unread";
-                each ties on published_at newest first.
-            since: Only rows fetched after this instant.
+                each ties on recency newest first (RECENCY_SQL: surfaced_at when
+                set, else published_at).
+            since: Only rows new after this instant: surfaced after it, or never
+                surfaced and fetched after it (WINDOW_TIME_SQL).
             include_archived: Include archived rows if True.
             source_filter: Case-insensitive source name substring.
             kind_filter: Kind values, applied in WHERE before LIMIT.
@@ -1264,7 +1291,8 @@ class Storage:
                 )
                 columns = (
                     "c.id, c.source_id, c.external_id, c.title, c.url, c.summary,"
-                    " c.priority, c.published_at, c.fetched_at, c.updated_at, c.read,"
+                    " c.priority, c.published_at, c.fetched_at, c.surfaced_at,"
+                    " c.updated_at, c.read,"
                     " c.favorited, c.notes, c.interesting_override, c.user_feedback,"
                     f" CASE WHEN json_valid(c.analysis) THEN json_object({pairs})"
                     " END AS analysis_list,"
@@ -1328,6 +1356,7 @@ class Storage:
             "priority": row["priority"],
             "published_at": row["published_at"],
             "fetched_at": row["fetched_at"],
+            "surfaced_at": row["surfaced_at"],
             "updated_at": row["updated_at"],
             "read": bool(row["read"]),
             "favorited": bool(row["favorited"]),
@@ -1355,7 +1384,8 @@ class Storage:
         hidden copy carries.
 
         Args:
-            since: Only consider content fetched after this instant. If None,
+            since: Only consider content new after this instant: surfaced after it,
+                or never surfaced and fetched after it (WINDOW_TIME_SQL). If None,
                 considers all non-archived content regardless of time.
 
         Returns:
@@ -1379,7 +1409,7 @@ class Storage:
             )
             params: list[Any] = []
             if since is not None:
-                query += " AND datetime(c.fetched_at) > datetime(?)"
+                query += f" AND {WINDOW_TIME_SQL} > datetime(?)"
                 params.append(since.isoformat())
             query += " ORDER BY kind"
 
@@ -2518,19 +2548,46 @@ class Storage:
             for row in rows
         ]
 
-    def write_rungs(self, rungs: dict[str, tuple[int, str | None]]) -> int:
+    def write_rungs(
+        self, rungs: dict[str, tuple[int, str | None]], now: datetime | None = None
+    ) -> RungWrites:
         """Write each story's (rung, priority), keyed by its lead's id, onto every row
         of the story in one UPDATE per story, and commit once; return how many rows
-        changed. A row already holding both is not rewritten, so its updated_at -- the
-        marker a client syncs on -- moves only when its rung or priority does.
+        changed and how many stories rose and surfaced. A row already holding both is
+        not rewritten, so its updated_at -- the marker a client syncs on -- moves only
+        when its rung or priority does.
+
+        A story rises when its new rung is lower-numbered than the rung its rows carry
+        (the lowest non-NULL one: a row that just joined, or just took the lead,
+        carries none). A rise sets the lead's read to 0 and, into rung 1 or 2, its
+        surfaced_at to `now` (the pass time; the current UTC time when None). A story's
+        first rung, one that holds and one that falls change neither, and a member is
+        never stamped.
 
         Raises:
             sqlite3.Error: If database operation fails; nothing is written
         """
-        changed = 0
+        surfaced_at = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
+        writes = RungWrites(changed=0, risen=0, surfaced=0)
         try:
             for story_id, (rung, priority) in rungs.items():
-                changed += self.conn.execute(
+                (old_rung,) = self.conn.execute(
+                    "SELECT MIN(rung) FROM content WHERE story_id = ?", (story_id,)
+                ).fetchone()
+                if old_rung is not None and rung < old_rung:
+                    surfaces = rung <= 2
+                    lead = self.conn.execute(
+                        "UPDATE content SET read = 0,"
+                        " surfaced_at = COALESCE(:surfaced_at, surfaced_at)"
+                        " WHERE id = :story",
+                        {
+                            "surfaced_at": surfaced_at if surfaces else None,
+                            "story": story_id,
+                        },
+                    ).rowcount
+                    writes["risen"] += lead
+                    writes["surfaced"] += lead if surfaces else 0
+                writes["changed"] += self.conn.execute(
                     "UPDATE content SET rung = :rung, priority = :priority"
                     " WHERE story_id = :story"
                     " AND (rung IS NOT :rung OR priority IS NOT :priority)",
@@ -2540,7 +2597,7 @@ class Storage:
         except sqlite3.Error as e:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to write story rungs: {e}") from e
-        return changed
+        return writes
 
     def drift_window_counts(self, end: datetime, windows: int) -> list[tuple[int, int]]:
         """New laddered stories, and those on rung 4, for consecutive 24-hour windows
@@ -3330,15 +3387,19 @@ class Storage:
             )
 
             # Single complex UPDATE with priority-aware windows. Only a lead is judged,
-            # by its own priority and read state against its story's newest member's
-            # fetched_at, so a story still gathering copies stays; its members are
+            # by its own priority and read state against the later of its story's
+            # newest member's fetched_at and its own surfaced_at, so a story still
+            # gathering copies, or one the ladder just raised, stays; its members are
             # archived with it. A pending row (no story yet) is judged alone, by its own
             # fetched_at. A favorited or annotated row is never archived.
-            newest = (
+            arrived = (
                 "COALESCE("
                 + self._STORY_NEWEST_SQL.format(lead="l.id")
                 + ", datetime(l.fetched_at))"
             )
+            # Multi-argument MAX is NULL when either side is: a lead never surfaced
+            # falls back to its story's arrival.
+            newest = f"COALESCE(MAX({arrived}, datetime(l.surfaced_at)), {arrived})"
             query = (
                 """
                 UPDATE content

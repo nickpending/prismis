@@ -89,7 +89,7 @@
    "given": "one visible story holding 600 pieces nearer the query than any other piece, and 120 other visible stories holding one matching piece each",
    "when": "search_content runs with limit 100",
    "then": "it returns 100 results with distinct ids, the 600-piece story among them once",
-   "atBase": "At base pieces are not searched, so the 120 stories with no row vector near the query are not returned.",
+   "atBase": "At base pieces are not searched, and only the 100 nearest row vectors are read, so the 120 stories whose row vectors are far from the query are not returned.",
    "proof": [
     "daemon/tests/integration/test_piece_search_integration.py"
    ]
@@ -242,7 +242,7 @@
    "unit": "cli/src/cli/embeddings.py",
    "given": "three rows with row vectors and no pieces whose content totals 9,920 characters",
    "when": "prismis-cli embeddings generate runs",
-   "then": "before any piece is written it prints that it will piece 3 articles, about 10 pieces, about 1 minute or less, and then every row has pieces",
+   "then": "before any piece is written it prints that it will piece 3 articles, about 10 pieces (characters over 992, rounded up) and about 1 minute (pieces over 36 a second, rounded up to whole minutes), and then every row has pieces",
    "atBase": "At base generate writes row vectors only and prints nothing about pieces.",
    "proof": [
     "cli/tests/unit/test_embeddings_generate_unit.py"
@@ -308,6 +308,6 @@
   "prismis-cli embeddings generate pieces every unpieced row, resumes after a stop, and states its article count, piece estimate and time before writing.",
   "The daemon's straggler job pieces rows left without pieces.",
   "A migrated and a fresh database both hold the piece tables and the covering index, and the search query plan reads content through that index.",
-  "Search makes no network call."
+  "Search and piecing make no paid call: the model runs locally."
  ]
 }

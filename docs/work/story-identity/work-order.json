@@ -330,8 +330,8 @@
    "id": "C30",
    "given": "a story with a lead and a member",
    "when": "GET /api/entries/{content_id}/members is called without the API key",
-   "then": "the request is refused with 401 and no row is returned",
-   "atBase": "No members endpoint exists at base, so the request is answered 404 rather than 401; the endpoint behind verify_api_key makes it pass.",
+   "then": "the request is refused with 403, the status verify_api_key answers on every /api/entries route, and no row is returned",
+   "atBase": "No members endpoint exists at base, so the request is answered 404 rather than 403; the endpoint behind verify_api_key makes it pass.",
    "proof": [
     "daemon/tests/integration/test_api_story_integration.py"
    ],

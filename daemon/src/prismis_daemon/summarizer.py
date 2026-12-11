@@ -10,6 +10,11 @@ from .llm_client import extract_json
 
 logger = logging.getLogger(__name__)
 
+# The summarize call's output cap: about 1.3x the largest legitimate reply, 4,561 output
+# tokens over 4,999 calls in the production observability log, 2026-11-09 to
+# 2026-12-11 (#129). A reply that reaches it raises ReplyCut rather than being parsed.
+SUMMARIZE_MAX_TOKENS = 6_000
+
 
 @dataclass
 class ContentSummary:
@@ -165,7 +170,11 @@ class ContentSummarizer:
             )
 
             result = call_llm_with_circuit_breaker(
-                self.service_name, system_prompt, prompt, "summarize"
+                self.service_name,
+                system_prompt,
+                prompt,
+                "summarize",
+                max_tokens=SUMMARIZE_MAX_TOKENS,
             )
 
             # Extract and parse response

@@ -10,11 +10,20 @@ import time
 from pathlib import Path
 
 from .config import Config
+from .llm_call import log_call_failure, log_call_success
 from .llm_client import complete
 from .publisher import is_withheld, publisher_text
 from .reports import DailyReport
 
 logger = logging.getLogger(__name__)
+
+SCRIPT_ACTION = "audio_script"
+
+# The briefing-script call's output cap. Provisional: set without log evidence, at about
+# 2.5-3x the largest observed or experimental output (the prompt asks for 300-750
+# words); re-derive it from the production observability log once it holds 50 or more
+# audio_script calls (#129).
+SCRIPT_MAX_TOKENS = 4_000
 
 
 # No TTSEngine protocol needed - just use LspeakTTSEngine directly
@@ -46,6 +55,9 @@ class AudioScriptGenerator:
 
         Raises:
             ValueError: If report has no high priority content
+            RuntimeError: If the script call failed, chained from its error -- a
+                ReplyCut when the reply stopped at SCRIPT_MAX_TOKENS. Every call is
+                logged as an llm.call event with action "audio_script".
         """
         if not report.high_priority:
             raise ValueError("No high priority content available for briefing")
@@ -106,21 +118,23 @@ Generate the briefing script:"""
             result = complete(
                 prompt=prompt,
                 service=self.service_name,
+                max_tokens=SCRIPT_MAX_TOKENS,
             )
-
-            script = result.text.strip()
-
-            # Clean up any remaining markdown artifacts
-            script = script.replace("**", "")
-            script = script.replace("*", "")
-            script = script.replace("#", "")
-
-            logger.info(f"Generated Jarvis script: {len(script.split())} words")
-            return script
-
         except Exception as e:
+            log_call_failure(SCRIPT_ACTION, self.service_name, e)
             logger.error(f"Failed to generate Jarvis script: {e}")
             raise RuntimeError(f"LLM script generation failed: {e}") from e
+        log_call_success(SCRIPT_ACTION, result)
+
+        script = result.text.strip()
+
+        # Clean up any remaining markdown artifacts
+        script = script.replace("**", "")
+        script = script.replace("*", "")
+        script = script.replace("#", "")
+
+        logger.info(f"Generated Jarvis script: {len(script.split())} words")
+        return script
 
 
 # How long one lspeak run may take before it is killed and the briefing fails.

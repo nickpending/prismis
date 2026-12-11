@@ -221,10 +221,13 @@ def test_llm_link_with_processed_items_but_no_call_is_empty() -> None:
     assert links["summarize"].status == "empty"
 
 
-def test_llm_call_error_event_makes_the_link_an_error() -> None:
+@pytest.mark.parametrize("status", ["error", "cut"])
+def test_llm_call_error_event_makes_the_link_an_error(status: str) -> None:
     """
-    SC-3: a failed LLM call is an error, not an empty result.
-    BREAKS: a failing model reads as a model that had nothing to say.
+    SC-3: a failed LLM call is an error, not an empty result -- a call that raised, and
+    one whose reply was cut at its output cap (llm-output-cap).
+    BREAKS: a failing model reads as a model that had nothing to say, and a cut reply
+    reads as a link that ran.
     """
     events = [
         _fetch_complete(1),
@@ -232,7 +235,7 @@ def test_llm_call_error_event_makes_the_link_an_error() -> None:
             "event": "llm.call",
             "action": "summarize",
             "model": "gpt-test",
-            "status": "error",
+            "status": status,
             "error": "upstream refused",
         },
     ]

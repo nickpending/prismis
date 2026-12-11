@@ -11,6 +11,7 @@
           "content": "EXISTING CONTEXT:\nHigh priority: Rust programming language, Local-first software architecture, SQLite optimization\nMedium priority: Python performance optimization, Go concurrency patterns\nLow priority: JavaScript frameworks, CSS trends\n\nUPVOTED ITEMS (content user found valuable):\n\n1. CRDT Implementation Patterns in Distributed Systems (Test Source)\n   Common patterns for implementing CRDTs in production distributed systems.\n\n2. Building Offline-First Applications with CRDTs (Test Source)\n   How to use CRDTs to build applications that work offline and sync automatically when online.\n\n3. Introduction to Conflict-Free Replicated Data Types (Test Source)\n   CRDTs are data structures that can be replicated across multiple computers in a network, where replicas can be updated independently without coordination.\n\nAnalyze each item and recommend context.md improvements."
         }
       ],
+      "max_completion_tokens": 3000,
       "model": "openai/gpt-5.4-nano",
       "response_format": {
         "type": "json_object"

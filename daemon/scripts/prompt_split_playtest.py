@@ -88,11 +88,12 @@ def split_prompts(system_prompt: str) -> dict[str, str]:
 def _call(service: str, system_prompt: str, user_prompt: str, action: str) -> dict:
     from prismis_daemon.llm_call import call_llm_with_circuit_breaker
     from prismis_daemon.llm_client import extract_json
+    from prismis_daemon.summarizer import SUMMARIZE_MAX_TOKENS
 
     t0 = time.monotonic()
     try:
         result = call_llm_with_circuit_breaker(
-            service, system_prompt, user_prompt, action
+            service, system_prompt, user_prompt, action, max_tokens=SUMMARIZE_MAX_TOKENS
         )
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}

@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch  # claudex-guard: allow-mock
 import pytest
 from conftest import LOCAL_LIGHT_SERVICE, configure_local_services
 
+from prismis_daemon import llm_client
 from prismis_daemon.circuit_breaker import (
     CircuitState,
     get_circuit_breaker,
@@ -366,10 +367,13 @@ def test_diff_prompt_keeps_its_own_substantive_wording() -> None:
 
 class _ReplyStub:
     """An OpenAI-shaped completion endpoint at the real HTTP boundary whose reply
-    JSON is whatever `reply` holds when the request arrives."""
+    JSON and finish_reason are whatever `reply` and `finish_reason` hold when the
+    request arrives; `requests` lists each request body it received."""
 
     def __init__(self) -> None:
         self.reply: dict = {}
+        self.finish_reason = "stop"
+        self.requests: list[dict] = []
         outer = self
 
         class _Handler(http.server.BaseHTTPRequestHandler):
@@ -377,7 +381,8 @@ class _ReplyStub:
                 return
 
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                outer.requests.append(json.loads(raw))
                 payload = {
                     "id": "stub",
                     "object": "chat.completion",
@@ -389,7 +394,7 @@ class _ReplyStub:
                                 "role": "assistant",
                                 "content": json.dumps(outer.reply),
                             },
-                            "finish_reason": "stop",
+                            "finish_reason": outer.finish_reason,
                         }
                     ],
                     "usage": {
@@ -475,6 +480,31 @@ def test_summarize_with_analysis_parses_the_substantive_verdict(
 
     assert result is not None
     assert result.substantive is expected
+
+
+def test_a_summary_cut_at_its_cap_raises_instead_of_being_parsed(
+    isolated_xdg_env: Path, reply_stub: _ReplyStub
+) -> None:
+    """
+    llm-output-cap C6: a complete, valid summary JSON ended with finish_reason
+    "length": the request carries max_completion_tokens 6000 and the summarizer raises
+    ReplyCut rather than returning a summary built from the cut reply.
+    BREAKS: a summary the provider stopped mid-reply is stored as the item's whole
+    summary, and nothing records that it was cut.
+    """
+    reply_stub.reply = {**_REPLY_BASE, "substantive": True}
+    reply_stub.finish_reason = "length"
+    configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), reply_stub.base_url)
+
+    with pytest.raises(llm_client.ReplyCut):
+        ContentSummarizer(LOCAL_LIGHT_SERVICE).summarize_with_analysis(
+            content="A paragraph of content for the model to summarize.",
+            title="t",
+            url="https://example.com",
+            source_type="rss",
+        )
+
+    assert [r["max_completion_tokens"] for r in reply_stub.requests] == [6000]
 
 
 # --- hn-discussion SC-4: a discussion-basis item is summarized as discussion ---

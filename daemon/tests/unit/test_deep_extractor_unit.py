@@ -8,18 +8,25 @@ Error cases:
 - Empty content -> extract() returns None without LLM call
 - Malformed JSON from LLM -> extract() returns None
 - Missing "synthesis" key -> extract() returns None
+- A reply cut at its output cap -> extract() raises ReplyCut (llm-output-cap C7)
 """
 
 from __future__ import annotations
 
+import http.server
 import json
-from collections.abc import Iterator
+import threading
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch  # claudex-guard: allow-mock
 
 import pytest
 
+from prismis_daemon import llm_client
 from prismis_daemon.circuit_breaker import get_circuit_breaker, reset_circuit_breaker
 from prismis_daemon.deep_extractor import CircuitOpenError, ContentDeepExtractor
+from prismis_daemon.observability import get_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
 
 # Patch target -- the LLM provider boundary itself, which the constitution permits
@@ -250,3 +257,101 @@ def test_extract_missing_synthesis_key_returns_none() -> None:
         result = extractor.extract(content="Actual article content here.")
 
     assert result is None, "Missing 'synthesis' key must produce None, not raise"
+
+
+# ---------------------------------------------------------------------------
+# llm-output-cap C7: a deep reply cut at its cap raises, through a real complete()
+# against a loopback chat-completions server standing in for the provider.
+# ---------------------------------------------------------------------------
+
+# What the two production runaways looked like when they hit 65,536 tokens.
+_UNTERMINATED_SYNTHESIS = '{"synthesis": "**Counterintuitive:** the loop kept going and'
+
+
+@contextmanager
+def _length_cut_server(requests: list[dict]) -> Generator[str]:
+    """A loopback chat-completions endpoint answering every POST with the unterminated
+    synthesis and finish_reason "length", appending each request body to `requests`;
+    yields its base URL."""
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_POST(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            requests.append(json.loads(raw))
+            body = json.dumps(
+                {
+                    "id": "stub",
+                    "object": "chat.completion",
+                    "model": "stub-deep-model",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {
+                                "role": "assistant",
+                                "content": _UNTERMINATED_SYNTHESIS,
+                            },
+                            "finish_reason": "length",
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 900,
+                        "completion_tokens": 2_000,
+                        "total_tokens": 2_900,
+                    },
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
+
+
+def test_a_deep_reply_cut_at_its_cap_raises_and_logs_cut(
+    isolated_xdg_env: Path,
+) -> None:
+    """
+    llm-output-cap C7: the deep service answers an unterminated synthesis JSON with
+    finish_reason "length": the request carries max_completion_tokens 2000, extract
+    raises ReplyCut instead of returning None, and the log holds one llm.call event
+    with action deep_extract and status "cut".
+    BREAKS: the 2026-11-24 and 2026-12-07 runaways -- 65,536 tokens billed, the reply
+    dropped as unparseable, and the item indistinguishable from one never extracted.
+    """
+    requests: list[dict] = []
+    with _length_cut_server(requests) as base_url:
+        config_path = isolated_xdg_env / "config.toml"
+        config_path.write_text(
+            config_path.read_text()
+            + f'\n[services.deep-cut]\nbase_url = "{base_url}/v1"\nmodel = "m"\n'
+        )
+        with pytest.raises(llm_client.ReplyCut):
+            ContentDeepExtractor("deep-cut").extract(
+                content="Actual article content here.", title="T"
+            )
+
+    assert [r["max_completion_tokens"] for r in requests] == [2000]
+    events = [
+        json.loads(line)
+        for path in sorted(get_logger().base_dir.glob("*_events.jsonl"))
+        for line in path.read_text().splitlines()
+    ]
+    deep_calls = [
+        e
+        for e in events
+        if e.get("event") == "llm.call" and e.get("action") == "deep_extract"
+    ]
+    assert [e["status"] for e in deep_calls] == ["cut"]

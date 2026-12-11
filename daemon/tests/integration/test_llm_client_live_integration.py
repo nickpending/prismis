@@ -51,12 +51,18 @@ def _real_config_env(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
 
 
+# The output cap of every live call here. complete() sends it as max_completion_tokens,
+# which bounds a reasoning model's reasoning as well as its one-word answer, and a
+# reply that reaches it raises ReplyCut, so it sits far above what "ok" needs.
+LIVE_CAP = 1_000
+
+
 def test_openrouter_service_returns_real_cost() -> None:
     """SC-3: prismis-pt-luna (OpenRouter) returns a real, non-null billed cost."""
     result = llm_client.complete(
         prompt="Reply with exactly the word: ok",
         service="prismis-pt-luna",
-        max_tokens=5,
+        max_tokens=LIVE_CAP,
     )
     assert result.text
     assert isinstance(result.cost, float), (
@@ -70,7 +76,7 @@ def test_openai_service_returns_no_cost() -> None:
     result = llm_client.complete(
         prompt="Reply with exactly the word: ok",
         service="prismis-openai",
-        max_tokens=5,
+        max_tokens=LIVE_CAP,
     )
     assert result.text
     assert result.cost is None
@@ -96,7 +102,11 @@ def test_openai_service_rejects_extra_body_usage_include() -> None:
         client.chat.completions.create(
             model=svc.model or "gpt-4.1-mini",
             messages=[{"role": "user", "content": "Reply with exactly the word: ok"}],
-            max_tokens=5,
+            # The cap as complete() sends it, so the one difference from a call
+            # complete() would make is the usage.include extension: an api.openai.com
+            # reasoning model can reject max_tokens itself with the same
+            # BadRequestError, which would pass this test for the wrong reason.
+            max_completion_tokens=LIVE_CAP,
             extra_body={"usage": {"include": True}},
         )
 

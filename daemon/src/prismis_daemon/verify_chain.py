@@ -225,7 +225,8 @@ def _llm_link(
         e for e in _llm_events(events, action) if e.get("status") != "circuit_open"
     ]
     refused = _circuit_open_refusals(stats)
-    failures = [e for e in matching if e.get("status") == "error"]
+    # A reply cut at its output cap ("cut") failed its item as surely as an error did.
+    failures = [e for e in matching if e.get("status") in ("error", "cut")]
     successes = [e for e in matching if e.get("status") == "success"]
 
     if refused and (circuit_preempts or not matching):

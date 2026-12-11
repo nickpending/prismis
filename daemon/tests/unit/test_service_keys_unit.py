@@ -105,7 +105,7 @@ def test_unset_key_variable_is_refused_naming_service_and_variable(
     assert "SVC_KEY_TEST_UNSET" in str(err.value)
 
     with pytest.raises(ConfigError, match="SVC_KEY_TEST_UNSET"):
-        llm_client.complete("hi", service="needs-key")
+        llm_client.complete("hi", service="needs-key", max_tokens=100)
 
 
 def test_empty_key_variable_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -138,7 +138,7 @@ def test_literal_key_in_config_is_refused_and_never_echoed() -> None:
     assert secret not in str(err.value)
 
     with pytest.raises(ConfigError, match="literal-key"):
-        llm_client.complete("hi", service="literal-key")
+        llm_client.complete("hi", service="literal-key", max_tokens=100)
 
 
 def test_set_key_variable_reaches_the_provider_as_the_bearer_token(
@@ -151,7 +151,7 @@ def test_set_key_variable_reaches_the_provider_as_the_bearer_token(
     monkeypatch.setenv("SVC_KEY_TEST_SET", "sk-from-environment")
     with _provider() as (url, seen):
         _add_service("keyed", url, "env:SVC_KEY_TEST_SET")
-        llm_client.complete("hi", service="keyed")
+        llm_client.complete("hi", service="keyed", max_tokens=100)
     assert seen == ["Bearer sk-from-environment"]
 
 
@@ -166,7 +166,7 @@ def test_keyless_service_calls_without_any_key(monkeypatch: pytest.MonkeyPatch) 
     with _provider() as (url, seen):
         _add_service("keyless", url, None)
         assert llm_client.load_api_key(llm_client.resolve_service("keyless")) is None
-        result = llm_client.complete("hi", service="keyless")
+        result = llm_client.complete("hi", service="keyless", max_tokens=100)
     assert result.text == "ok"
     assert len(seen) == 1
     assert "sk-" not in (seen[0] or "")

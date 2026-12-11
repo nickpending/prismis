@@ -67,17 +67,34 @@ class CompleteResult:
     """Result of a completion -- the shape every call site already reads.
 
     Field names are the original client's (text, model, provider, tokens.input/output,
-    finish_reason, duration_ms, cost); callers were built against that shape and this
-    migration does not rename it.
+    duration_ms, cost); callers were built against that shape and this migration does
+    not rename it. A returned result is always a reply the provider ended on its own:
+    a reply ended at the caller's max_tokens raises ReplyCut instead.
     """
 
     text: str
     model: str
     provider: str
     tokens: TokenUsage
-    finish_reason: str  # "stop" | "max_tokens"
     duration_ms: int
     cost: float | None
+
+
+class ReplyCut(Exception):
+    """The provider ended a reply at the caller's output cap, so its text is incomplete.
+
+    Raised by complete() after the call's cost is on the spend meter. `cap` is the
+    max_tokens the call sent; `result` is the cut call's CompleteResult -- its partial
+    text, model, tokens, cost and duration -- for the caller's failure record.
+    """
+
+    def __init__(self, cap: int, result: CompleteResult) -> None:
+        super().__init__(
+            f"reply cut at its output cap of {cap} tokens "
+            f"({result.tokens.output} output tokens from {result.model})"
+        )
+        self.cap = cap
+        self.result = result
 
 
 @dataclass
@@ -208,9 +225,6 @@ ANTHROPIC_ADAPTER = "anthropic"
 # prompt rate, where the model has one.
 LONG_PROMPT_TOKENS = 100_000
 
-# The max_tokens an anthropic call sends when its caller sets none: Messages requires one.
-ANTHROPIC_DEFAULT_MAX_TOKENS = 16_000
-
 
 @dataclass(frozen=True)
 class AnthropicPrice:
@@ -269,16 +283,18 @@ def _complete_anthropic(
     prompt: str,
     system_prompt: str | None,
     model: str,
-    max_tokens: int | None,
+    max_tokens: int,
     effort: Effort | None,
     start: float,
 ) -> CompleteResult:
     """One Messages call through the anthropic SDK, with adaptive thinking.
 
-    An unset max_tokens is ANTHROPIC_DEFAULT_MAX_TOKENS. The answer is the reply's text blocks joined; its thinking blocks are not the answer.
-    There is no JSON-object mode: a caller wanting JSON asks for it in the prompt and
-    reads it with extract_json. Raises the anthropic SDK's typed exceptions on
-    provider failure.
+    max_tokens is sent as Messages' max_tokens, which bounds thinking and text
+    together. The answer is the reply's text blocks joined; its thinking blocks are
+    not the answer. There is no JSON-object mode: a caller wanting JSON asks for it in
+    the prompt and reads it with extract_json. Raises the anthropic SDK's typed
+    exceptions on provider failure, and ReplyCut, after metering its cost, for a reply
+    that stopped at max_tokens.
     """
     client = _shared_anthropic_client(svc.base_url, api_key or "not-required")
     output_config: OutputConfigParam | None = (
@@ -286,9 +302,7 @@ def _complete_anthropic(
     )
     response = client.messages.create(
         model=model,
-        max_tokens=max_tokens
-        if max_tokens is not None
-        else ANTHROPIC_DEFAULT_MAX_TOKENS,
+        max_tokens=max_tokens,
         messages=[{"role": "user", "content": prompt}],
         system=system_prompt if system_prompt is not None else anthropic_omit,
         thinking={"type": "adaptive"},
@@ -302,15 +316,17 @@ def _complete_anthropic(
     # keyed on; the API may echo a dated id, kept only as the result's model.
     cost = anthropic_cost(model, tokens.input, tokens.output)
     record_cost(cost)
-    return CompleteResult(
+    result = CompleteResult(
         text=text,
         model=response.model,
         provider=svc.adapter,
         tokens=tokens,
-        finish_reason="max_tokens" if response.stop_reason == "max_tokens" else "stop",
         duration_ms=int((time.monotonic() - start) * 1000),
         cost=cost,
     )
+    if response.stop_reason == "max_tokens":
+        raise ReplyCut(max_tokens, result)
+    return result
 
 
 _JSON_FENCE = re.compile(r"```(?:json)?\s*\n?([\s\S]*?)\n?```")
@@ -339,23 +355,36 @@ def complete(
     prompt: str,
     *,
     service: str,
+    max_tokens: int,
     system_prompt: str | None = None,
     model: str | None = None,
-    max_tokens: int | None = None,
     json: bool = False,
     effort: Effort | None = None,
 ) -> CompleteResult:
     """Execute a single-turn completion against the resolved service.
 
-    A service with adapter = "anthropic" goes through the Messages API with adaptive
-    thinking, and `effort` (when given) as its output_config.effort; `json` asks for
-    nothing there (Messages has no JSON-object mode). Every other service goes through
-    chat completions, where `effort` is not sent.
+    `max_tokens` is the reply's output cap, required of every caller: chat completions
+    receive it as max_completion_tokens, the budget that bounds reasoning and visible
+    output together, and the Messages API as max_tokens. A service with
+    adapter = "anthropic" goes through the Messages API with adaptive thinking, and
+    `effort` (when given) as its output_config.effort; `json` asks for nothing there
+    (Messages has no JSON-object mode). Every other service goes through chat
+    completions, where `effort` is not sent.
 
-    Raises the SDK's typed exceptions (RateLimitError, APIStatusError, ...) on
-    provider failure. Never catches and returns empty text -- a swallowed failure here
-    would look like real output everywhere downstream.
+    Raises ValueError, before the service is resolved or anything is sent, when
+    max_tokens is not a positive int. Raises ReplyCut, after the call's cost is on the
+    spend meter, when the provider ended the reply at the cap. Raises the SDK's typed
+    exceptions (RateLimitError, APIStatusError, ...) on provider failure. Never catches
+    and returns empty text -- a swallowed failure here would look like real output
+    everywhere downstream.
     """
+    if (
+        isinstance(max_tokens, bool)
+        or not isinstance(max_tokens, int)
+        or max_tokens <= 0
+    ):
+        raise ValueError(f"max_tokens must be a positive int, got {max_tokens!r}")
+
     # D-TEMP (docs/work/wo-openai-sdk-migration.md): no sampling-warmth kwarg here or on
     # any call site, ever. A controlled probe found it changes nothing on the
     # reasoning-class models prismis actually runs (openai/gpt-5.6-luna: identical
@@ -423,7 +452,7 @@ def complete(
     response = client.chat.completions.create(
         model=resolved_model,
         messages=messages,
-        max_tokens=max_tokens if max_tokens is not None else omit,
+        max_completion_tokens=max_tokens,
         response_format=response_format,
         extra_headers=extra_headers or None,
         extra_body=extra_body,
@@ -431,7 +460,6 @@ def complete(
 
     choice = response.choices[0]
     text = choice.message.content or ""
-    finish_reason = "max_tokens" if choice.finish_reason == "length" else "stop"
 
     usage = response.usage
     tokens = TokenUsage(
@@ -443,15 +471,17 @@ def complete(
 
     duration_ms = int((time.monotonic() - start) * 1000)
 
-    return CompleteResult(
+    result = CompleteResult(
         text=text,
         model=response.model,
         provider=svc.adapter,
         tokens=tokens,
-        finish_reason=finish_reason,
         duration_ms=duration_ms,
         cost=cost,
     )
+    if choice.finish_reason == "length":
+        raise ReplyCut(max_tokens, result)
+    return result
 
 
 def health_check(service: str) -> None:

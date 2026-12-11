@@ -5,7 +5,9 @@ circuit-breaker check, the complete() call, token/cost extraction, and the obs_l
 success/failure recording. This module is the one home for that mechanical part. JSON parsing and error handling (raise vs. return
 None) differ across the callers and stay with each of them, not here.
 
-Every caller refuses a call while its service's circuit is open.
+Every caller refuses a call while its service's circuit is open. log_call_success and
+log_call_failure are the one writer of an llm.call event for a complete() call, also
+for the deep extractor and the audio script, which call complete() themselves.
 """
 
 from dataclasses import dataclass
@@ -13,7 +15,7 @@ from dataclasses import dataclass
 import anthropic
 
 from .circuit_breaker import QUOTA_STATUS_CODES, QuotaError, get_circuit_breaker
-from .llm_client import CompleteResult, Effort, complete
+from .llm_client import CompleteResult, Effort, ReplyCut, complete
 from .observability import log as obs_log
 
 # The most UTF-8 bytes of article text any prompt carries. Sized for the 400,000-token
@@ -79,14 +81,70 @@ def build_messages(system_prompt: str, user_prompt: str) -> list[dict[str, str]]
     ]
 
 
+def _token_counts(result: CompleteResult) -> dict[str, int]:
+    return {
+        "prompt": result.tokens.input,
+        "completion": result.tokens.output,
+        "total": result.tokens.input + result.tokens.output,
+    }
+
+
+def log_call_success(action: str, result: CompleteResult) -> None:
+    """Write the llm.call event of a completed call: its model, tokens, cost and
+    duration, status "success".
+
+    The cost is the real billed cost for OpenRouter services and None for
+    api.openai.com services, which return no cost (see llm_client.py's complete()).
+    """
+    obs_log(
+        "llm.call",
+        action=action,
+        model=result.model,
+        tokens=_token_counts(result),
+        cost_usd=result.cost,
+        duration_ms=result.duration_ms,
+        status="success",
+    )
+
+
+def log_call_failure(action: str, service_name: str, error: Exception) -> None:
+    """Write the llm.call event of a call that raised `error`.
+
+    A ReplyCut is status "cut" with what the cut call spent -- its model, tokens,
+    cost, duration and the max_tokens cap it hit; anything else is status "error"
+    under the service's name. Both carry the error's text.
+    """
+    if isinstance(error, ReplyCut):
+        cut = error.result
+        obs_log(
+            "llm.call",
+            action=action,
+            model=cut.model,
+            tokens=_token_counts(cut),
+            cost_usd=cut.cost,
+            duration_ms=cut.duration_ms,
+            max_tokens=error.cap,
+            status="cut",
+            error=str(error),
+        )
+        return
+    obs_log(
+        "llm.call",
+        action=action,
+        model=service_name,
+        status="error",
+        error=str(error),
+    )
+
+
 def call_llm_with_circuit_breaker(
     service_name: str,
     system_prompt: str,
     user_prompt: str,
     action: str,
     *,
+    max_tokens: int,
     effort: Effort | None = None,
-    max_tokens: int | None = None,
 ) -> CompleteResult:
     """Call the LLM behind service_name's circuit breaker, recording the outcome.
 
@@ -97,8 +155,8 @@ def call_llm_with_circuit_breaker(
         action: the obs_log "action" field (e.g. "summarize", "deep_extract",
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
+        max_tokens: complete()'s required output cap, the caller's own constant
         effort: complete()'s effort, sent to an anthropic-adapter service
-        max_tokens: complete()'s max_tokens; None leaves it to the service
 
     Returns:
         The CompleteResult from llm_client.complete() on success.
@@ -109,6 +167,8 @@ def call_llm_with_circuit_breaker(
             anthropic SDK's own error; the anthropic SDK's errors are no type the
             breaker reads, so the quota statuses are mapped here, as submit_decision
             maps the decisions call's.
+        ReplyCut: the reply stopped at max_tokens; logged as status "cut", and never
+            counted toward opening the circuit.
         Exception: whatever complete() itself raised, re-raised after being recorded
             as a circuit-breaker failure and logged.
     """
@@ -136,23 +196,7 @@ def call_llm_with_circuit_breaker(
             max_tokens=max_tokens,
         )
 
-        tokens = {
-            "prompt": result.tokens.input,
-            "completion": result.tokens.output,
-            "total": result.tokens.input + result.tokens.output,
-        }
-
-        # Real billed cost for OpenRouter services; None for api.openai.com
-        # services, which return no cost (see llm_client.py's complete()).
-        obs_log(
-            "llm.call",
-            action=action,
-            model=result.model,
-            tokens=tokens,
-            cost_usd=result.cost,
-            duration_ms=result.duration_ms,
-            status="success",
-        )
+        log_call_success(action, result)
 
         # Record success for circuit breaker (closes if half-open)
         circuit.record_success()
@@ -167,13 +211,7 @@ def call_llm_with_circuit_breaker(
         # Record failure for circuit breaker (may open circuit)
         circuit.record_failure(failure)
 
-        obs_log(
-            "llm.call",
-            action=action,
-            model=service_name,
-            status="error",
-            error=str(e),
-        )
+        log_call_failure(action, service_name, e)
         if failure is not e:
             raise failure from e
         raise  # Re-raise to preserve existing error handling

@@ -8,6 +8,7 @@ from enum import Enum
 import httpx
 import openai
 
+from .llm_client import ReplyCut
 from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,11 @@ class CircuitBreaker:
         Returns:
             True if error indicates quota exhaustion
         """
+        # A reply cut at its cap is a reply the provider gave, never a refusal, and its
+        # message carries a model id and token counts the substring fallback below
+        # could misread, so it is decided by type before anything else.
+        if isinstance(error, ReplyCut):
+            return False
         # The openai SDK's typed exceptions are strictly better input than a substring
         # match on str(error): RateLimitError is always HTTP 429, and APIStatusError
         # carries the real status_code the provider sent, including 402 (payment

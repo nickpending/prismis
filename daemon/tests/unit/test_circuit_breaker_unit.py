@@ -9,6 +9,7 @@ import httpx2
 import openai
 import pytest
 
+from prismis_daemon import llm_client
 from prismis_daemon.circuit_breaker import (
     CircuitBreaker,
     CircuitState,
@@ -97,6 +98,36 @@ def test_is_quota_error_reads_an_httpx_status_error_by_status_not_by_its_url() -
     assert cb.is_quota_error(status_error(500)) is False
     assert cb.is_quota_error(status_error(402)) is True
     assert cb.is_quota_error(status_error(429)) is True
+
+
+def test_a_reply_cut_is_never_a_quota_error_whatever_its_message_holds() -> None:
+    """
+    llm-output-cap C5: a ReplyCut whose message holds "429" and "quota" -- as a model id
+    or token count can -- is not a quota error, and recording it three times leaves the
+    circuit closed at failure_count 0.
+    BREAKS: the substring fallback reads the cut's message as a rate limit, and three
+    cuts on a healthy service stop every call to it for an hour.
+    """
+    result = llm_client.CompleteResult(
+        text='{"summary": "cut',
+        model="vendor/quota-429-preview",
+        provider="openai",
+        tokens=llm_client.TokenUsage(input=10, output=429),
+        duration_ms=5,
+        cost=0.001,
+    )
+    cut = llm_client.ReplyCut(429, result)
+    assert "429" in str(cut) and "quota" in str(cut), (
+        "setup: the message must hold both"
+    )
+    cb = CircuitBreaker()
+
+    assert cb.is_quota_error(cut) is False
+    for _ in range(3):
+        cb.record_failure(cut)
+
+    assert cb.state == CircuitState.CLOSED
+    assert cb.failure_count == 0
 
 
 def test_different_service_names_return_different_instances() -> None:

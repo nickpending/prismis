@@ -34,7 +34,8 @@ import inspect
 import json as _json
 import os
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -64,10 +65,10 @@ class _NullFetcher:
         return []
 
 
-def _summary_payload(summary: str) -> bytes:
+def _summary_payload(summary: str, finish_reason: str = "stop") -> bytes:
     """An OpenAI-shaped chat-completion body serving the summarizer, mirroring
     conftest.local_pipeline_stub's canned response with a summary these tests read
-    back.
+    back, ended with `finish_reason`.
     """
     payload = {
         "id": "stub-completion",
@@ -91,7 +92,7 @@ def _summary_payload(summary: str) -> bytes:
                         }
                     ),
                 },
-                "finish_reason": "stop",
+                "finish_reason": finish_reason,
             }
         ],
         "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
@@ -104,6 +105,14 @@ def summary_llm_stub() -> Iterator[str]:
     """A local HTTP server answering llm-core's chat-completions call with a fixed
     summary, _SUMMARY_TEXT, these tests read back from the embedding text.
     """
+    with _chat_stub("stop") as base_url:
+        yield base_url
+
+
+@contextmanager
+def _chat_stub(finish_reason: str) -> Generator[str]:
+    """A local chat-completions server answering every call with _SUMMARY_TEXT's
+    payload ended with `finish_reason`; yields its base URL."""
 
     class _Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -115,7 +124,7 @@ def summary_llm_stub() -> Iterator[str]:
                 return
             length = int(self.headers.get("Content-Length", "0"))
             self.rfile.read(length)
-            body = _summary_payload(_SUMMARY_TEXT)
+            body = _summary_payload(_SUMMARY_TEXT, finish_reason)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -547,3 +556,65 @@ def test_the_deep_gate_reads_the_items_own_interest_level(
         assert result is not None and result["interest_failure"] is None, result
 
     assert extracted == ["High item"]
+
+
+def test_a_deep_reply_cut_at_its_cap_is_returned_as_the_items_deep_failure(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    summary_llm_stub: str,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    llm-output-cap C8: a real ContentDeepExtractor whose service answers
+    finish_reason "length", behind a summarizer that succeeds and an item whose High
+    interest passes the auto_extract 'high' gate: the item is stored without a
+    deep_extraction key and the returned deep_extract_failure names the output cap of
+    2000.
+    BREAKS: a cut deep reply parses to None, so the item is stored indistinguishable
+    from one never meant to be deep-extracted and the spent call leaves no failure.
+    """
+    from prismis_daemon.deep_extractor import ContentDeepExtractor
+    from prismis_daemon.models import ContentItem
+    from prismis_daemon.orchestrator import DaemonOrchestrator
+
+    config = _real_config(summary_llm_stub, decisions_server)
+    assert config.auto_extract == "high"
+    decisions_server.answer = interest_answers({"q_high": 0.9})
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+
+    with _chat_stub("length") as cut_url:
+        config_path = isolated_xdg_env / "config.toml"
+        config_path.write_text(
+            config_path.read_text()
+            + f'\n[services.deep-cut]\nbase_url = "{cut_url}/v1"\nmodel = "m"\n'
+        )
+        orchestrator = DaemonOrchestrator(
+            storage=storage,
+            rss_fetcher=_NullFetcher(),
+            reddit_fetcher=_NullFetcher(),
+            youtube_fetcher=_NullFetcher(),
+            file_fetcher=_NullFetcher(),
+            summarizer=ContentSummarizer(config.llm_light_service),
+            config=config,
+            deep_extractor=ContentDeepExtractor("deep-cut"),
+            embedder=_RecordingEmbedder(),
+        )
+        _ask_interest(orchestrator, storage, config)
+        result = orchestrator.analyze_and_store_item(
+            ContentItem(
+                source_id=source_id,
+                external_id="deep-cut-001",
+                title="High item",
+                url="https://example.com/deep-cut",
+                content="Substantial article content for the deep extraction.",
+            ),
+            {"id": source_id, "type": "rss", "name": "Feed"},
+        )
+
+    assert result is not None
+    assert result["deep_extract_failure"] is not None
+    assert "output cap of 2000" in result["deep_extract_failure"]
+    stored = storage.get_content_by_id(result["content_id"])
+    assert stored is not None
+    assert "deep_extraction" not in (stored.get("analysis") or {})

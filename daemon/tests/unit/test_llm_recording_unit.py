@@ -29,6 +29,8 @@ from prismis_daemon.llm_client import ConfigError
 
 MODULE = "test_llm_recording_unit"
 RECORDED_MODEL = "openai/gpt-5.4-nano"
+# The output cap `call` sends; every recorded request carries it.
+CAP = 100
 
 
 @pytest.fixture
@@ -109,10 +111,11 @@ def fake_provider() -> Iterator[FakeProvider]:
 
 
 def live_request(prompt: str) -> dict[str, Any]:
-    """What `llm_client.complete(prompt, service=LOCAL_LIGHT_SERVICE)` puts on the wire."""
+    """What `call` puts on the wire for `prompt`."""
     return {
         "model": "stub-model",
         "messages": [{"role": "user", "content": prompt}],
+        "max_completion_tokens": CAP,
     }
 
 
@@ -135,7 +138,7 @@ def entry(prompt: str, reply: str, model: str = RECORDED_MODEL) -> dict[str, Any
 
 def call(stub: str, isolated_xdg_env: Path, prompt: str) -> llm_client.CompleteResult:
     configure_local_services(isolated_xdg_env.parent, stub)
-    return llm_client.complete(prompt, service=LOCAL_LIGHT_SERVICE)
+    return llm_client.complete(prompt, service=LOCAL_LIGHT_SERVICE, max_tokens=CAP)
 
 
 def recording_path(directory: Path, request: pytest.FixtureRequest) -> Path:

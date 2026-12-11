@@ -64,7 +64,11 @@ MAX_REQUEST_BYTES = 32_000
 
 # The compile call: Haiku 5.5's adaptive thinking at medium effort split bundled
 # bullets where effort low did not (evidence/experiment-compile-notes.md), and a reply
-# of the experiment's 63 questions fits well inside the token bound.
+# of the experiment's 63 questions fits well inside the token bound. The bound is the
+# compile's output cap, thinking included; a reply that reaches it raises ReplyCut.
+# Provisional: set without log evidence, at about 2.5-3x the largest experimental
+# output; re-derive it from the production observability log once it holds 50 or more
+# interest_compile calls (#129).
 COMPILE_EFFORT: Effort = "medium"
 COMPILE_MAX_TOKENS = 16_000
 COMPILE_ACTION = "interest_compile"
@@ -308,13 +312,13 @@ def compile_questions(context_text: str, service: str) -> QuestionSet:
     Code, not the model, gives each question its key (q1..qn, in context.md's bullet
     order, a bullet's questions in answer order), its tier and its source bullet's text
     verbatim. The whole compile is refused (CompileRefused) when context.md has no
-    counted bullet, the reply was cut at max_tokens, the answer is no question list, an
-    entry names a bullet id the prompt did not issue or leaves a field empty, a
-    question's text names an issued bullet id (the classifier never sees the ids), or a
-    counted bullet has no question.
+    counted bullet, the answer is no question list, an entry names a bullet id the
+    prompt did not issue or leaves a field empty, a question's text names an issued
+    bullet id (the classifier never sees the ids), or a counted bullet has no question.
 
     Raises:
         CompileRefused: as above; no set is returned
+        ReplyCut: the reply stopped at COMPILE_MAX_TOKENS; no set is returned
         Exception: whatever the call itself raised
     """
     bullets = context_bullets(context_text)
@@ -328,10 +332,6 @@ def compile_questions(context_text: str, service: str) -> QuestionSet:
         effort=COMPILE_EFFORT,
         max_tokens=COMPILE_MAX_TOKENS,
     )
-    if result.finish_reason == "max_tokens":
-        raise CompileRefused(
-            f"the reply was cut at max_tokens ({COMPILE_MAX_TOKENS}) and is incomplete"
-        )
     answered = _parse_compile_answer(result.text, bullets)
 
     ordered = sorted(answered, key=lambda pair: pair[0])

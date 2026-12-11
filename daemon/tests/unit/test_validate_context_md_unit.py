@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from prismis_daemon import llm_client
 from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.context_parser import (
     CONTEXT_COUNTED_SECTIONS,
@@ -510,14 +511,8 @@ def test_a_compile_whose_question_names_a_bullet_id_is_refused(
             ),
             "empty 'true'",
         ),
-        (
-            lambda body: messages_reply(
-                json.dumps({"questions": _FULL_ANSWER}), stop_reason="max_tokens"
-            ),
-            "cut at max_tokens",
-        ),
     ],
-    ids=["unknown-bullet-id", "empty-field", "max-tokens-cut"],
+    ids=["unknown-bullet-id", "empty-field"],
 )
 def test_a_compile_answer_breaking_a_rule_is_refused_naming_the_rule(
     compile_service: MessagesServer,
@@ -525,12 +520,33 @@ def test_a_compile_answer_breaking_a_rule_is_refused_naming_the_rule(
     named: str,
 ) -> None:
     """
-    INVARIANT: an entry naming a bullet id the prompt did not issue, an entry with an
-               empty field, and a reply cut at max_tokens each refuse the whole compile
-    BREAKS: a question tied to no bullet, a blank criterion, or the front of a cut reply
-            is stored as a complete set
+    INVARIANT: an entry naming a bullet id the prompt did not issue and an entry with an
+               empty field each refuse the whole compile
+    BREAKS: a question tied to no bullet or a blank criterion is stored as part of a
+            complete set
     """
     compile_service.answer = answer
 
     with pytest.raises(CompileRefused, match=re.escape(named)):
         compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+
+def test_a_compile_cut_at_its_cap_raises_reply_cut_not_a_refusal(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    llm-output-cap C11: the compile service answers a whole question list with
+    stop_reason "max_tokens": the Messages request carries max_tokens 16000 and
+    compile_questions raises ReplyCut naming that cap, not CompileRefused.
+    BREAKS: the compile reads the cut itself and refuses it as a bad answer, so a cut
+            reads as a malformed reply and its cap and spend go unrecorded.
+    """
+    compile_service.answer = lambda body: messages_reply(
+        json.dumps({"questions": _FULL_ANSWER}), stop_reason="max_tokens"
+    )
+
+    with pytest.raises(llm_client.ReplyCut) as cut:
+        compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert [r["max_tokens"] for r in compile_service.requests] == [16_000]
+    assert cut.value.cap == 16_000

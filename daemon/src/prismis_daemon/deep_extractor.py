@@ -8,11 +8,19 @@ from datetime import UTC, datetime
 from typing import Any
 
 from .circuit_breaker import get_circuit_breaker
-from .llm_call import bound_content
+from .llm_call import bound_content, log_call_failure, log_call_success
 from .llm_client import complete, extract_json
 from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
+
+DEEP_EXTRACT_ACTION = "deep_extract"
+
+# The deep_extract call's output cap: the largest legitimate reply was 1,506 output
+# tokens over 1,518 calls in the production observability log, 2026-11-09 to
+# 2026-12-11, excluding the two runaways that ran to 65,536 tokens and were dropped as
+# unparseable (#129). A reply that reaches it raises ReplyCut rather than returning None.
+DEEP_EXTRACT_MAX_TOKENS = 2_000
 
 
 class CircuitOpenError(RuntimeError):
@@ -71,10 +79,12 @@ class ContentDeepExtractor:
 
         Returns:
             Dict with synthesis, quotables, model, extracted_at, or None if
-            content empty or LLM output invalid.
+            content empty or a reply that ended normally is invalid.
 
         Raises:
             CircuitOpenError: If circuit breaker is open (subclass of RuntimeError).
+            ReplyCut: The reply stopped at DEEP_EXTRACT_MAX_TOKENS; logged as an
+                      llm.call with status "cut".
             Exception: Any LLM error. Caller is responsible for handling
                        (orchestrator catches to honor INV-002).
         """
@@ -93,7 +103,7 @@ class ContentDeepExtractor:
             # The refusal is a decision, so it leaves a record like a call does (#72).
             obs_log(
                 "llm.call",
-                action="deep_extract",
+                action=DEEP_EXTRACT_ACTION,
                 model=self.service_name,
                 status="circuit_open",
             )
@@ -112,36 +122,17 @@ class ContentDeepExtractor:
                 system_prompt=system_prompt,
                 service=self.service_name,
                 json=True,
+                max_tokens=DEEP_EXTRACT_MAX_TOKENS,
             )
 
-            tokens = {
-                "prompt": result.tokens.input,
-                "completion": result.tokens.output,
-                "total": result.tokens.input + result.tokens.output,
-            }
-
-            obs_log(
-                "llm.call",
-                action="deep_extract",
-                model=result.model,
-                tokens=tokens,
-                cost_usd=result.cost,
-                duration_ms=result.duration_ms,
-                status="success",
-            )
+            log_call_success(DEEP_EXTRACT_ACTION, result)
 
             circuit.record_success()
 
         except Exception as e:
             circuit.record_failure(e)
 
-            obs_log(
-                "llm.call",
-                action="deep_extract",
-                model=self.service_name,
-                status="error",
-                error=str(e),
-            )
+            log_call_failure(DEEP_EXTRACT_ACTION, self.service_name, e)
             raise
 
         parsed = extract_json(result.text)

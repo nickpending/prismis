@@ -9,6 +9,11 @@ from .llm_client import extract_json
 
 logger = logging.getLogger(__name__)
 
+# The context_analysis call's output cap. Provisional: set without log evidence, at
+# about 2.5-3x the largest observed or experimental output; re-derive it from the
+# production observability log once it holds 50 or more context_analysis calls (#129).
+CONTEXT_ANALYSIS_MAX_TOKENS = 3_000
+
 
 class ContextAnalyzer:
     """Analyze flagged content items to suggest new topics for context.md."""
@@ -210,7 +215,11 @@ Analyze each item and recommend context.md improvements."""
             user_prompt = messages[1]["content"]
 
             result = call_llm_with_circuit_breaker(
-                self.service_name, system_prompt, user_prompt, "context_analysis"
+                self.service_name,
+                system_prompt,
+                user_prompt,
+                "context_analysis",
+                max_tokens=CONTEXT_ANALYSIS_MAX_TOKENS,
             )
 
             # Extract and parse response

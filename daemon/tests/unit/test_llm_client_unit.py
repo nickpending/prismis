@@ -36,6 +36,7 @@ from conftest import (
 )
 from prismis_daemon import llm_client
 from prismis_daemon.circuit_breaker import (
+    CircuitState,
     QuotaError,
     get_circuit_breaker,
     reset_circuit_breaker,
@@ -44,6 +45,7 @@ from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 from prismis_daemon.llm_client import CompleteResult
+from prismis_daemon.observability import get_logger
 from prismis_daemon.summarizer import ContentSummarizer
 
 # ---------------------------------------------------------------------------
@@ -98,7 +100,12 @@ def _running(handler_cls: type[http.server.BaseHTTPRequestHandler]) -> Generator
         thread.join(timeout=2.0)
 
 
-def _completion_body(content: str, *, finish_reason: str = "stop") -> bytes:
+def _completion_body(
+    content: str,
+    *,
+    finish_reason: str = "stop",
+    usage: dict[str, object] | None = None,
+) -> bytes:
     payload = {
         "id": "stub-completion",
         "object": "chat.completion",
@@ -110,16 +117,22 @@ def _completion_body(content: str, *, finish_reason: str = "stop") -> bytes:
                 "finish_reason": finish_reason,
             }
         ],
-        "usage": {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
+        "usage": usage
+        or {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
     }
     return json.dumps(payload).encode()
 
 
 def _content_handler(
-    content: str, *, finish_reason: str = "stop"
+    content: str,
+    *,
+    finish_reason: str = "stop",
+    usage: dict[str, object] | None = None,
+    requests: list[dict[str, object]] | None = None,
 ) -> type[http.server.BaseHTTPRequestHandler]:
-    """A handler answering every chat-completions POST with a fixed `content` string
-    and `finish_reason` (the provider's raw value, e.g. "stop" or "length")."""
+    """A handler answering every chat-completions POST with a fixed `content` string,
+    `finish_reason` (the provider's raw value, e.g. "stop" or "length") and `usage`,
+    appending each request body it receives to `requests` when given."""
 
     class _Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -130,8 +143,10 @@ def _content_handler(
                 self.send_error(404)
                 return
             length = int(self.headers.get("Content-Length", "0"))
-            self.rfile.read(length)
-            body = _completion_body(content, finish_reason=finish_reason)
+            raw = self.rfile.read(length)
+            if requests is not None:
+                requests.append(json.loads(raw))
+            body = _completion_body(content, finish_reason=finish_reason, usage=usage)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -179,7 +194,12 @@ def test_complete_reuses_one_connection_across_calls() -> None:
     try:
         _write_service("reuse-svc", f"http://127.0.0.1:{server.server_address[1]}")
         for _ in range(20):
-            assert llm_client.complete(prompt="hi", service="reuse-svc").text == "ok"
+            assert (
+                llm_client.complete(
+                    prompt="hi", service="reuse-svc", max_tokens=100
+                ).text
+                == "ok"
+            )
     finally:
         server.shutdown()
         server.server_close()
@@ -194,22 +214,32 @@ def test_complete_reuses_one_connection_across_calls() -> None:
 
 
 def test_complete_result_shape_matches_call_sites() -> None:
-    """SC-1: complete() exposes text, model, provider, tokens.input/output,
-    finish_reason, duration_ms, cost -- the attribute paths every call site reads."""
-    with _running(_content_handler("Hello from the stub.")) as base_url:
+    """
+    llm-output-cap C12: a reply the provider ended normally ("stop") under a cap of 100
+    returns a CompleteResult with its text, model, provider, tokens.input/output,
+    duration_ms and cost -- the attribute paths every call site reads -- and raises
+    nothing.
+    BREAKS: a cap that misreads a normal finish as a cut fails every call.
+    """
+    usage: dict[str, object] = {
+        "prompt_tokens": 10,
+        "completion_tokens": 12,
+        "total_tokens": 22,
+    }
+    with _running(_content_handler("Hello from the stub.", usage=usage)) as base_url:
         _write_service("result-shape-svc", base_url)
         result = llm_client.complete(
             prompt="Say hi",
             system_prompt="You are terse.",
             service="result-shape-svc",
+            max_tokens=100,
         )
 
     assert result.text == "Hello from the stub."
     assert result.model == "stub-model"
     assert result.provider == "openai"
-    assert result.tokens.input == 12
-    assert result.tokens.output == 4
-    assert result.finish_reason == "stop"
+    assert result.tokens.input == 10
+    assert result.tokens.output == 12
     assert isinstance(result.duration_ms, int)
     assert result.duration_ms >= 0
     # base_url is not openrouter.ai -- no usage.include extension sent, no cost back.
@@ -218,20 +248,67 @@ def test_complete_result_shape_matches_call_sites() -> None:
     assert result.cost is None
 
 
-def test_complete_maps_length_finish_reason_to_max_tokens() -> None:
-    """SC-1 / F-1-3: the provider's raw "length" finish_reason -- what it sends when a
-    response is truncated by max_tokens -- maps to CompleteResult.finish_reason's other
-    documented value, "max_tokens". Every other test in this file stubs "stop"; this is
-    the one place the gate exercises the ternary's if-branch, not only its else."""
-    with _running(
-        _content_handler("Truncated output...", finish_reason="length")
-    ) as base_url:
-        _write_service("length-finish-reason-svc", base_url)
-        result = llm_client.complete(
-            prompt="Say a lot", service="length-finish-reason-svc"
-        )
+def test_a_reply_ended_at_the_cap_raises_reply_cut_after_metering_its_cost() -> None:
+    """
+    llm-output-cap C1: a reply the provider ended with finish_reason "length" at 40
+    completion tokens, with a priced usage as OpenRouter returns it, called with
+    max_tokens 50 inside a metered_spend block: the request carries
+    max_completion_tokens 50, complete() raises ReplyCut whose cap is 50 and whose
+    result carries the reply's model, output tokens and cost, its message names the
+    cap, and the meter holds the call's cost.
+    BREAKS: an uncapped request lets a runaway reply bill 65,536 tokens, and a cut
+    reply returned as a result is parsed, stored or dropped as if it were complete.
+    """
+    requests: list[dict[str, object]] = []
+    usage: dict[str, object] = {
+        "prompt_tokens": 900,
+        "completion_tokens": 40,
+        "total_tokens": 940,
+        "cost": 0.00042,
+    }
+    handler = _content_handler(
+        '{"synthesis": "the reply ran o',
+        finish_reason="length",
+        usage=usage,
+        requests=requests,
+    )
+    with _running(handler) as base_url:
+        _write_service("cut-svc", base_url)
+        with llm_client.metered_spend() as spend:
+            with pytest.raises(llm_client.ReplyCut) as cut:
+                llm_client.complete(
+                    prompt="Say a lot", service="cut-svc", max_tokens=50
+                )
 
-    assert result.finish_reason == "max_tokens"
+    assert len(requests) == 1
+    assert requests[0]["max_completion_tokens"] == 50
+    assert "max_tokens" not in requests[0]
+    assert cut.value.cap == 50
+    assert cut.value.result.model == "stub-model"
+    assert cut.value.result.tokens.output == 40
+    assert cut.value.result.cost == pytest.approx(0.00042)
+    assert "output cap of 50 tokens" in str(cut.value)
+    assert spend.total == pytest.approx(0.00042)
+
+
+def test_complete_refuses_a_missing_or_non_positive_cap_before_any_request() -> None:
+    """
+    llm-output-cap C2: complete() called with no max_tokens raises TypeError, and with
+    max_tokens None or 0 raises ValueError naming max_tokens, and the server receives
+    no request for any of the three.
+    BREAKS: a call site that forgets its cap sends an unbounded request again.
+    """
+    requests: list[dict[str, object]] = []
+    with _running(_content_handler("ok", requests=requests)) as base_url:
+        _write_service("uncapped-svc", base_url)
+        with pytest.raises(TypeError):
+            llm_client.complete(prompt="hi", service="uncapped-svc")  # type: ignore[call-arg]  # ty: ignore[missing-argument]  # deliberately missing
+        with pytest.raises(ValueError, match="max_tokens"):
+            llm_client.complete(prompt="hi", service="uncapped-svc", max_tokens=None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]  # deliberately invalid
+        with pytest.raises(ValueError, match="max_tokens"):
+            llm_client.complete(prompt="hi", service="uncapped-svc", max_tokens=0)
+
+    assert len(requests) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -302,7 +379,7 @@ def test_complete_extracts_real_cost_for_an_openrouter_shaped_base_url() -> None
         return _openrouter_response(request, cost=9.2e-06)
 
     with patch.object(httpx2.Client, "send", _fake_send):
-        result = llm_client.complete(prompt="hi", service=service)
+        result = llm_client.complete(prompt="hi", service=service, max_tokens=100)
 
     assert len(sent_requests) == 1
     sent_body = json.loads(sent_requests[0].content)
@@ -346,7 +423,7 @@ def test_complete_does_not_send_extra_body_to_a_non_openrouter_base_url() -> Non
         )
 
     with patch.object(httpx2.Client, "send", _fake_send):
-        result = llm_client.complete(prompt="hi", service=service)
+        result = llm_client.complete(prompt="hi", service=service, max_tokens=100)
 
     assert len(sent_requests) == 1
     sent_body = json.loads(sent_requests[0].content)
@@ -421,6 +498,56 @@ def test_quota_error_raises_and_opens_circuit_after_third_call() -> None:
     )
 
 
+def _llm_call_events(action: str) -> list[dict[str, object]]:
+    """Every llm.call event for `action` this test logged, read back from the real
+    observability JSONL files under the sealed XDG_DATA_HOME."""
+    return [
+        event
+        for path in sorted(get_logger().base_dir.glob("*_events.jsonl"))
+        for event in map(json.loads, path.read_text().splitlines())
+        if event.get("event") == "llm.call" and event.get("action") == action
+    ]
+
+
+def test_cut_calls_through_the_breaker_log_cut_and_never_count_a_failure() -> None:
+    """
+    llm-output-cap C4: three calls through call_llm_with_circuit_breaker, action
+    "summarize" and max_tokens 30, to a server answering every call finish_reason
+    "length" at 30 completion tokens: each raises ReplyCut, the log holds three
+    llm.call events with status "cut", tokens.completion 30, max_tokens 30 and the
+    reply's model, none "error" or "success", and the circuit stays closed at
+    failure_count 0.
+    BREAKS: a cut logged as a success hides it; one logged as a plain error loses
+    what it spent; one counted by the breaker stops every call to a healthy service.
+    """
+    service = "cut-breaker-svc"
+    usage: dict[str, object] = {
+        "prompt_tokens": 10,
+        "completion_tokens": 30,
+        "total_tokens": 40,
+    }
+    handler = _content_handler(
+        '{"summary": "cut sho', finish_reason="length", usage=usage
+    )
+    with _running(handler) as base_url:
+        _write_service(service, base_url)
+        for _ in range(3):
+            with pytest.raises(llm_client.ReplyCut):
+                call_llm_with_circuit_breaker(
+                    service, "system", "user", "summarize", max_tokens=30
+                )
+
+    events = _llm_call_events("summarize")
+    assert [e["status"] for e in events] == ["cut", "cut", "cut"]
+    for event in events:
+        assert event["model"] == "stub-model"
+        assert event["tokens"] == {"prompt": 10, "completion": 30, "total": 40}
+        assert event["max_tokens"] == 30
+    breaker = get_circuit_breaker(service)
+    assert breaker.state is CircuitState.CLOSED
+    assert breaker.failure_count == 0
+
+
 # ---------------------------------------------------------------------------
 # SC-5: complete() works from inside a running event loop and from a plain thread.
 # ---------------------------------------------------------------------------
@@ -434,7 +561,9 @@ def test_complete_works_inside_running_event_loop_and_plain_thread() -> None:
         async def _call_inside_loop() -> CompleteResult:
             # Mirrors api.py's async handlers calling the LLM synchronously from
             # inside a running loop (F-ASYNC) -- complete() is a plain sync call.
-            return llm_client.complete(prompt="hi", service="event-loop-svc")
+            return llm_client.complete(
+                prompt="hi", service="event-loop-svc", max_tokens=100
+            )
 
         result_from_loop = asyncio.run(_call_inside_loop())
 
@@ -442,7 +571,9 @@ def test_complete_works_inside_running_event_loop_and_plain_thread() -> None:
 
         def _call_in_thread() -> None:
             thread_results.append(
-                llm_client.complete(prompt="hi", service="event-loop-svc")
+                llm_client.complete(
+                    prompt="hi", service="event-loop-svc", max_tokens=100
+                )
             )
 
         thread = threading.Thread(target=_call_in_thread)
@@ -487,7 +618,7 @@ def test_complete_sends_response_format_json_object_when_json_true() -> None:
         )
 
     with patch.object(httpx2.Client, "send", _fake_send):
-        llm_client.complete(prompt="hi", service=service, json=True)
+        llm_client.complete(prompt="hi", service=service, json=True, max_tokens=100)
 
     assert len(sent_requests) == 1
     sent_body = json.loads(sent_requests[0].content)
@@ -516,7 +647,7 @@ def test_complete_omits_response_format_when_json_false() -> None:
         )
 
     with patch.object(httpx2.Client, "send", _fake_send):
-        llm_client.complete(prompt="hi", service=service)
+        llm_client.complete(prompt="hi", service=service, max_tokens=100)
 
     assert len(sent_requests) == 1
     sent_body = json.loads(sent_requests[0].content)
@@ -599,6 +730,33 @@ def test_json_extraction_context_analyzer_no_json_logs_and_raises(
             )
 
     assert "Nope, no JSON here" in caplog.text
+
+
+def test_context_analysis_cut_at_its_cap_raises_reply_cut() -> None:
+    """
+    llm-output-cap C9: a complete, valid suggested_topics reply ended with
+    finish_reason "length": the request carries max_completion_tokens 3000 and the
+    analyzer raises ReplyCut rather than returning the suggestions.
+    BREAKS: a cut list of suggestions reaches the operator as the whole list.
+    """
+    requests: list[dict[str, object]] = []
+    reply = json.dumps(
+        {
+            "suggested_topics": [
+                {"topic": "Rust", "section": "high", "rationale": "Upvoted twice."}
+            ]
+        }
+    )
+    handler = _content_handler(reply, finish_reason="length", requests=requests)
+    with _running(handler) as base_url:
+        _write_service("context-cut", base_url)
+        with pytest.raises(llm_client.ReplyCut):
+            ContextAnalyzer("context-cut").analyze_flagged_items(
+                flagged_items=[{"title": "T", "summary": "S", "source_name": "src"}],
+                context_text="## High Priority Topics\n- x\n",
+            )
+
+    assert [r["max_completion_tokens"] for r in requests] == [3000]
 
 
 def test_json_extraction_deep_extractor_parses_fenced_reply() -> None:
@@ -708,7 +866,10 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
 
     with llm_client.metered_spend() as spend:
         result = llm_client.complete(
-            prompt="Compile these", service="local-claude", effort="medium"
+            prompt="Compile these",
+            service="local-claude",
+            effort="medium",
+            max_tokens=16_000,
         )
 
     assert len(messages_server.requests) == 1
@@ -721,6 +882,46 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
     assert result.cost == pytest.approx(2_000 * 0.10 / 1e6 + 3_000 * 0.50 / 1e6)
     assert result.cost == pytest.approx(0.0017)
     assert spend.total == pytest.approx(0.0017)
+
+
+def test_an_anthropic_reply_ended_at_the_cap_raises_reply_cut_after_metering_it(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    llm-output-cap C3: an anthropic-adapter service on claude-haiku-5-5 whose Messages
+    endpoint answers stop_reason "max_tokens" with 2,000 input and 300 output tokens,
+    called with max_tokens 300 and effort "medium" inside a metered_spend block: the
+    request carries max_tokens 300, complete() raises ReplyCut whose cap is 300 and
+    whose result costs 2000 x 0.10 / 1e6 + 300 x 0.50 / 1e6, and the meter holds it.
+    BREAKS: a cut compile returned as a result leaves each caller to notice the cut
+    itself, and one that does not stores the front of a reply as a whole one.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude-cut", messages_server.url, "claude-haiku-5-5"
+    )
+    messages_server.answer = lambda body: messages_reply(
+        '{"questions": [',
+        model=body["model"],
+        input_tokens=2_000,
+        output_tokens=300,
+        stop_reason="max_tokens",
+    )
+
+    with llm_client.metered_spend() as spend:
+        with pytest.raises(llm_client.ReplyCut) as cut:
+            llm_client.complete(
+                prompt="Compile these",
+                service="claude-cut",
+                max_tokens=300,
+                effort="medium",
+            )
+
+    assert len(messages_server.requests) == 1
+    assert messages_server.requests[0]["max_tokens"] == 300
+    assert cut.value.cap == 300
+    assert cut.value.result.cost == pytest.approx(2_000 * 0.10 / 1e6 + 300 * 0.50 / 1e6)
+    assert cut.value.result.cost == pytest.approx(0.00035)
+    assert spend.total == pytest.approx(0.00035)
 
 
 def test_an_anthropic_call_is_priced_by_the_model_it_requested_not_the_id_echoed_back(
@@ -744,7 +945,9 @@ def test_an_anthropic_call_is_priced_by_the_model_it_requested_not_the_id_echoed
     )
 
     with llm_client.metered_spend() as spend:
-        result = llm_client.complete(prompt="Compile these", service="local-claude")
+        result = llm_client.complete(
+            prompt="Compile these", service="local-claude", max_tokens=16_000
+        )
 
     assert result.model == "claude-haiku-5-5-20261201"
     assert result.cost == pytest.approx(0.0017)
@@ -785,7 +988,9 @@ def test_anthropic_cost_comes_from_the_price_table_by_model_and_prompt_size(
     )
 
     with llm_client.metered_spend() as spend:
-        result = llm_client.complete(prompt="hi", service="claude-priced")
+        result = llm_client.complete(
+            prompt="hi", service="claude-priced", max_tokens=16_000
+        )
 
     assert len(messages_server.requests) == 1
     if expected is None:
@@ -813,7 +1018,12 @@ def test_an_anthropic_429_raises_the_breakers_quota_error_and_counts_a_quota_fai
 
     with pytest.raises(QuotaError) as exc_info:
         call_llm_with_circuit_breaker(
-            "claude-quota", "system", "user", "interest_compile", effort="medium"
+            "claude-quota",
+            "system",
+            "user",
+            "interest_compile",
+            effort="medium",
+            max_tokens=16_000,
         )
 
     assert len(messages_server.requests) == 1

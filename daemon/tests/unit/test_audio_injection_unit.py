@@ -6,6 +6,8 @@ Invariants protected:
     names as data, cleaned so no field can break out of its line or the block
   - with the check configured, an item that is flagged or carries no judgement sends
     no title or summary, only a line saying an item from its source was withheld
+  - the script call is capped, and a reply cut at the cap fails the script and is
+    logged as status "cut" (llm-output-cap C10)
 
 Real collaborators: a real Storage over the sealed database, reports' own
 ReportGenerator, the real AudioScriptGenerator and llm_client.complete posting to
@@ -13,7 +15,12 @@ ReportGenerator, the real AudioScriptGenerator and llm_client.complete posting t
 """
 
 import dataclasses
+import http.server
+import json
 import os
+import threading
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,9 +28,11 @@ from typing import Any
 import pytest
 
 from conftest import add_new_content, configure_local_services, message_text
+from prismis_daemon import llm_client
 from prismis_daemon.audio import AudioScriptGenerator
 from prismis_daemon.config import Config
 from prismis_daemon.models import ContentItem
+from prismis_daemon.observability import get_logger
 from prismis_daemon.reports import ReportGenerator
 from prismis_daemon.storage import Storage
 
@@ -316,3 +325,99 @@ def test_the_daily_report_holds_a_lead_with_no_published_time(test_db: Path) -> 
     assert [item.title for item in report.top_3_must_reads] == ["Dated", "Undated"]
     undated = report.top_3_must_reads[1]
     assert undated.time_ago() == "time unknown"
+
+
+# llm-output-cap C10: the briefing script is capped, and its call leaves an llm.call
+# record whether it is cut or completes.
+
+_SCRIPT = "Good morning. I've been analyzing tech developments overnight..."
+
+
+@contextmanager
+def _script_server(finish_reasons: list[str]) -> Generator[list[dict[str, Any]]]:
+    """A loopback chat-completions endpoint answering its calls with _SCRIPT, ended
+    with `finish_reasons` in order; yields the request bodies it receives, and points
+    the sealed config's light service at it for the duration."""
+    requests: list[dict[str, Any]] = []
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_POST(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            requests.append(json.loads(raw))
+            body = json.dumps(
+                {
+                    "id": "stub",
+                    "object": "chat.completion",
+                    "model": "stub-model",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": _SCRIPT},
+                            "finish_reason": finish_reasons[len(requests) - 1],
+                        }
+                    ],
+                    "usage": {
+                        "prompt_tokens": 300,
+                        "completion_tokens": 4_000,
+                        "total_tokens": 4_300,
+                    },
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        configure_local_services(
+            Path(os.environ["XDG_CONFIG_HOME"]),
+            f"http://127.0.0.1:{server.server_address[1]}",
+        )
+        yield requests
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
+
+
+def test_a_briefing_script_cut_at_its_cap_fails_and_logs_cut(test_db: Path) -> None:
+    """
+    llm-output-cap C10: generate_script runs once against a reply ended with
+    finish_reason "length", then once against one ended "stop": both requests carry
+    max_completion_tokens 4000; the first raises RuntimeError whose __cause__ is a
+    ReplyCut and logs llm.call audio_script status "cut", the second returns the
+    script and logs llm.call audio_script status "success".
+    BREAKS: a script the provider stopped mid-sentence is read aloud as the whole
+    briefing, and the call that produced it leaves no record of what it spent.
+    """
+    storage = Storage(test_db)
+    _seed(storage, *_RUST)
+    report = ReportGenerator(storage).generate_daily_report()
+
+    with _script_server(["length", "stop"]) as requests:
+        generator = AudioScriptGenerator(Config.from_file())
+        with pytest.raises(RuntimeError) as failed:
+            generator.generate_script(report)
+        script = generator.generate_script(report)
+
+    assert isinstance(failed.value.__cause__, llm_client.ReplyCut)
+    assert script == _SCRIPT
+    assert [r["max_completion_tokens"] for r in requests] == [4000, 4000]
+    events = [
+        json.loads(line)
+        for path in sorted(get_logger().base_dir.glob("*_events.jsonl"))
+        for line in path.read_text().splitlines()
+    ]
+    statuses = [
+        e["status"]
+        for e in events
+        if e.get("event") == "llm.call" and e.get("action") == "audio_script"
+    ]
+    assert statuses == ["cut", "success"]

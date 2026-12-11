@@ -466,7 +466,6 @@ def _fake_complete_result(cost: float) -> CompleteResult:
         model="stub-model",
         provider="stub",
         tokens=TokenUsage(input=10, output=10),
-        finish_reason="stop",
         duration_ms=5,
         cost=cost,
     )
@@ -493,7 +492,9 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     orchestrator = _build_orchestrator(config, storage)
     _seed_recoverable(storage, article_server)
 
-    before = complete("A priced call outside any run.", service=LOCAL_LIGHT_SERVICE)
+    before = complete(
+        "A priced call outside any run.", service=LOCAL_LIGHT_SERVICE, max_tokens=100
+    )
     assert before.cost == pytest.approx(_CHAT_COST)
     chat_before = len(priced_chat_server.requests)
     decisions_before = len(decisions_server.requests)

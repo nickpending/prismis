@@ -49,6 +49,7 @@ Net product lines: +90
 - The 13 recorded fixture requests are edited to carry the cap rather than re-recorded, so their replies were produced by an uncapped call. (not a case: Test fixtures only: no production call reads them, and each recorded visible reply is far under its purpose's cap (docs/work/llm-output-cap/shape/recordings-sweep.txt), so a capped call would have ended the same way.)
 - A deep reply that ends normally but fails to parse still returns None with no recorded failure; that frame choice stays with #121. (0 of 1531 production daemon journal 2026-11-09 to 2026-12-11: malformed deep replies not caused by a cut, out of all deep extractions)
 - Whether OpenRouter honours max_completion_tokens for openai/gpt-5.4-nano is proven here by OpenRouter's documentation, not by a live call; the first production cycle after a deploy shows it. (not a case: No provider key lives on the build machine and this work deploys nothing; the operator walk on C1 reads it from production's log after the next deploy.)
+- Refetch's per-item upper-bound cost estimate reads only status 'success' llm.call events, so a cut call's spent cost stays out of it. (0 of 5097 production observability log 2026-11-09 to 2026-12-11: summarize calls that would have been cut)
 
 ## Risk
 

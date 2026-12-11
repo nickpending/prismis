@@ -1,7 +1,7 @@
 {
  "workOrder": "llm-output-cap",
  "what": "Make the output cap a required argument of llm_client.complete() that every call purpose passes as its own constant, and raise a reply cut at that cap as a typed ReplyCut that each caller stores as its failure and the observability log records as status 'cut'.",
- "why": "Two deep extractions ran to 65,536 output tokens and were then dropped as unparseable with no record, and no call is bounded at all. Design: docs/work/llm-output-cap/design.md.",
+ "why": "Two deep extractions ran to 65,536 output tokens and were then dropped as unparseable with no record, and no call is bounded at all. Caps, from the production observability log 2026-11-09 to 2026-12-11 unless marked: summarize 6,000 (largest legitimate reply 4,561 over 4,999 calls, about 1.3x); deep_extract 2,000 (largest legitimate 1,506 over 1,518 calls, the two 65,536 runaways excluded); context_analysis 3,000, audio script 4,000 and interest compile 16,000 (thinking included) are provisional, set without log evidence at about 2.5-3x the largest observed or experimental output, to be re-derived from the production log once each action has 50 or more calls (#129 comment 7635880807). The decided evaluate cap (300) has no call site: story-ladder 1838088 deleted evaluator.py (docs/work/llm-output-cap/shape/class-sweep-main.txt). Design: docs/work/llm-output-cap/design.md.",
  "issues": [
   129
  ],
@@ -88,7 +88,7 @@
   {
    "id": "C8",
    "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "an orchestrator over a real database whose summarizer stub succeeds and whose real ContentDeepExtractor points at a local server answering finish_reason \"length\", with auto-extract on for the item's priority",
+   "given": "an orchestrator over a real database whose summarizer stub succeeds and whose real ContentDeepExtractor points at a local server answering finish_reason \"length\", with auto_extract set so the item passes the deep-extraction gate",
    "when": "analyze_and_store_item stores one item",
    "then": "the item is stored without a deep_extraction key and the returned deep_extract_failure names the output cap of 2000",
    "atBase": "At base the cut reply parses to None, so deep_extract_failure is None and the item is indistinguishable from one never deep-extracted; the raised ReplyCut reaching the orchestrator's existing except makes it pass.",
@@ -99,10 +99,10 @@
   {
    "id": "C9",
    "unit": "daemon/src/prismis_daemon/context_analyzer.py",
-   "given": "a local OpenAI-compatible server on the context analyzer's service answering finish_reason \"length\"",
+   "given": "a local OpenAI-compatible server on the context analyzer's service answering a complete, valid suggested_topics JSON with finish_reason \"length\"",
    "when": "the context analyzer analyzes flagged items",
    "then": "the request carries max_completion_tokens 3000 and the analyzer raises ReplyCut",
-   "atBase": "At base the request carries no cap and the cut reply is parsed or raised as invalid JSON; the context_analysis cap and ReplyCut make it pass.",
+   "atBase": "At base the request carries no cap and the analyzer returns the cut reply's suggestions as if complete; the context_analysis cap and ReplyCut make it pass.",
    "proof": [
     "daemon/tests/unit/test_context_analyzer_cut_unit.py"
    ]
@@ -199,6 +199,17 @@
    "frequency": {
     "kind": "not-a-case",
     "reason": "No provider key lives on the build machine and this work deploys nothing; the operator walk on C1 reads it from production's log after the next deploy."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Refetch's per-item upper-bound cost estimate reads only status 'success' llm.call events, so a cut call's spent cost stays out of it.",
+   "frequency": {
+    "kind": "measured",
+    "command": "the same count (docs/work/llm-output-cap/evidence/cap-frequency.txt), summarize calls over the 6,000 cap; refetch's estimate reads summarize and classify_kind",
+    "records": "production observability log 2026-11-09 to 2026-12-11: summarize calls that would have been cut",
+    "count": 0,
+    "total": 5097
    }
   }
  ],

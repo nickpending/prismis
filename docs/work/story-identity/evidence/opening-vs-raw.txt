@@ -1,0 +1,10 @@
+$ daemon/.venv/bin/python -I opening_vs_raw.py <samestory experiment dir> <groups experiment dir>
+(script: docs/work/story-identity/evidence/opening-vs-raw.py.txt; inputs: the Dec 3-8 week, 715 items, from the same-story experiment)
+items 715, pairs 255255
+candidates raw-cut 1386, lead-cut 1219, both 1138, lead-only 81, raw-only 248
+Jev v2 yes pairs 581: kept by lead-cut 521
+labelled same pairs 227: in raw-cut 207, in lead-cut 209
+
+raw-cut  = title cosine >= 0.55 or cosine over the first 3000 raw characters >= 0.65 (the measured cut; MiniLM reads its first 256 tokens)
+lead-cut = title cosine >= 0.55 or cosine over the stripped 1,500-character lead >= 0.65
+Jev v2 scored every raw-cut pair; the 81 lead-only pairs carry no Jev score.

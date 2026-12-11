@@ -1,0 +1,46 @@
+$ rg -n "FROM content" daemon/src cli/src tui macos --glob "!**/tests/**" --glob "!**/*_test.go"
+cli/src/cli/analyze.py:52:                "SELECT COUNT(*) FROM content WHERE archived_at IS NULL"
+cli/src/cli/embeddings.py:70:            cursor = storage.conn.execute("SELECT COUNT(*) FROM content")
+tui/internal/db/queries.go:44:	          FROM content c
+tui/internal/db/queries.go:295:	          FROM content c
+tui/internal/db/queries.go:547:	          FROM content c
+tui/internal/db/queries.go:595:		SELECT COUNT(*) FROM content
+tui/internal/db/queries.go:604:		SELECT COUNT(*) FROM content
+tui/internal/db/queries.go:612:		SELECT COUNT(*) FROM content
+tui/internal/db/queries.go:669:	err = db.QueryRow("SELECT COUNT(*) FROM content WHERE user_feedback = 'up' AND archived_at IS NULL").Scan(&count)
+tui/internal/db/queries.go:741:		FROM content
+daemon/src/prismis_daemon/database.py:190:        " SELECT MAX(published_at) FROM content WHERE content.source_id = sources.id)"
+daemon/src/prismis_daemon/storage.py:336:            " FROM content c"
+daemon/src/prismis_daemon/storage.py:550:                "SELECT id FROM content WHERE external_id = ?", (item.external_id,)
+daemon/src/prismis_daemon/storage.py:801:                "SELECT external_id FROM content WHERE source_id = ?", (source_id,)
+daemon/src/prismis_daemon/storage.py:832:                SELECT external_id FROM content
+daemon/src/prismis_daemon/storage.py:866:                "SELECT external_id FROM content WHERE source_id IS NOT ?",
+daemon/src/prismis_daemon/storage.py:916:                    FROM content c
+daemon/src/prismis_daemon/storage.py:965:                FROM content 
+daemon/src/prismis_daemon/storage.py:1007:                FROM content c
+daemon/src/prismis_daemon/storage.py:1064:                FROM content c
+daemon/src/prismis_daemon/storage.py:1192:                "SELECT COUNT(*) FROM (SELECT 1 FROM content c"  # nosec B608 -- where is built from fixed fragments with ? placeholders
+daemon/src/prismis_daemon/storage.py:1266:                " FROM content c JOIN sources s ON c.source_id = s.id"
+daemon/src/prismis_daemon/storage.py:1355:                FROM content
+daemon/src/prismis_daemon/storage.py:1760:                "DELETE FROM content WHERE source_id = ? AND favorited = 0",
+daemon/src/prismis_daemon/storage.py:1766:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:1932:                FROM content c
+daemon/src/prismis_daemon/storage.py:2054:            FROM content
+daemon/src/prismis_daemon/storage.py:2120:        query = "SELECT COUNT(*) FROM content WHERE " + self.PRUNE_EXCLUSION_WHERE
+daemon/src/prismis_daemon/storage.py:2154:            query = "DELETE FROM content WHERE " + self.PRUNE_EXCLUSION_WHERE
+daemon/src/prismis_daemon/storage.py:2168:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:2199:                WHERE content_id NOT IN (SELECT id FROM content)
+daemon/src/prismis_daemon/storage.py:2209:                "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
+daemon/src/prismis_daemon/storage.py:2348:                    "SELECT c.id FROM content c "
+daemon/src/prismis_daemon/storage.py:2450:                FROM content
+daemon/src/prismis_daemon/storage.py:2502:                FROM content
+daemon/src/prismis_daemon/storage.py:2722:                "SELECT COUNT(*) FROM content WHERE archived_at IS NOT NULL"
+daemon/src/prismis_daemon/storage.py:2740:                "SELECT COUNT(*) FROM content WHERE archived_at IS NULL"
+daemon/src/prismis_daemon/storage.py:2765:                FROM content
+daemon/src/prismis_daemon/storage.py:2797:                FROM content
+daemon/src/prismis_daemon/storage.py:2846:                FROM content
+daemon/src/prismis_daemon/storage.py:2918:                FROM content c
+daemon/src/prismis_daemon/storage.py:2934:                FROM content c
+daemon/src/prismis_daemon/storage.py:2967:                FROM content c
+daemon/src/prismis_daemon/storage.py:2991:                FROM content c
+daemon/src/prismis_daemon/storage.py:3064:                FROM content c

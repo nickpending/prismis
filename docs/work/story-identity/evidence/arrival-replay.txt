@@ -1,0 +1,8 @@
+Replay of the decided grouping (arrival order, 7-day open window, join the first open story in creation order
+where any member pair is a candidate with Jev v2 same_story >= 0.7, stopping at the first yes) over the
+Dec 3-8 week of the same-story experiment (candidate pairs: title >= 0.55 or raw >= 0.65; Jev v2 scores
+from full_v2.jsonl). Procedure: docs/work/story-identity/evidence/arrival-order-grouping.py.txt with the
+early stop and the ask count added.
+
+items 715, stories 589, multi-member 49, members (hidden copies) 126, pairs asked in arrival order 653
+group sizes (largest): 45, 13, 7, 5, 5, 4, 4, 4

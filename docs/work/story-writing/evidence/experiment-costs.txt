@@ -1,0 +1,14 @@
+Per-story write cost and name misses in the two-stage experiment (Haiku condense, Sonnet
+composite), read from its saved extracts.json and composites.json (2026-12-08).
+
+chrome members condensed 4 condense $0.0048 composite runs ['0.0268'] total max $0.0317 names not in any source per run: [[]]
+nsa members condensed 43 condense $0.0494 composite runs ['0.1392'] total max $0.1886 names not in any source per run: [[]]
+poincare members condensed 6 condense $0.0055 composite runs ['0.0269', '0.0280', '0.0282', '0.0281', '0.0282', '0.0281'] total max $0.0337 names not in any source per run: [[], [], [], [], [], []]
+extracts with a stripped name: 14 of 53
+
+The largest per-story write cost was $0.1886 (the NSA story, 43 members). No composite named a
+person absent from every source (0 of 8). The experiment's extract check, a single-token
+dictionary check looser than the multi-word rule, stripped a name from 14 of 53 extracts.
+
+On-demand extract use on <host>: `grep -h "/extract" ~/.local/share/prismis/observability/*.jsonl`
+over the 33 daily logs 2026-11-09 to 2026-12-11 found 0 lines, against 632 api.request events.

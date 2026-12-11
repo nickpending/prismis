@@ -1,0 +1,288 @@
+{
+ "members": [
+  {
+   "id": "e18370d5-5a5d-4c13-9d9d-4c789923c461",
+   "fetched_at": "2026-12-03T02:02:10.054707+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "facf3317-9f5e-48a6-896d-8fdbcd9c6990",
+   "fetched_at": "2026-12-03T02:02:10.740956+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": true
+  },
+  {
+   "id": "67288797-7465-45e7-aea4-4ed561026d34",
+   "fetched_at": "2026-12-03T02:17:32.836310+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "50691095-1371-49dc-b97d-754912fcb293",
+   "fetched_at": "2026-12-03T02:17:34.436580+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "15954417-030a-4d92-866f-31edc8b6c0cd",
+   "fetched_at": "2026-12-03T04:02:21.102810+00:00",
+   "source": "Anthropic News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "0f41cfe4-bad4-4ec2-a8a5-8119bf2e7687",
+   "fetched_at": "2026-12-03T04:07:23.814200+00:00",
+   "source": "r/ChatGPT",
+   "in_dec5_input": false
+  },
+  {
+   "id": "d5360ec2-4fcf-4575-beba-6421b7869fd4",
+   "fetched_at": "2026-12-03T05:59:14.233218+00:00",
+   "source": "Simon Willison",
+   "in_dec5_input": false
+  },
+  {
+   "id": "f9f25967-0b8d-47ed-8b8c-bfc5df5c957e",
+   "fetched_at": "2026-12-03T05:59:35.079231+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "b8bc5e2e-6fcd-44e7-834e-451bbd375ff4",
+   "fetched_at": "2026-12-03T06:02:06.548670+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "fbd74485-b460-4593-b4ce-3cef235874c4",
+   "fetched_at": "2026-12-03T08:02:09.417411+00:00",
+   "source": "Latent Space",
+   "in_dec5_input": true
+  },
+  {
+   "id": "ef17481a-9ea5-4b4b-8219-397a7128b71b",
+   "fetched_at": "2026-12-03T10:03:08.853342+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "8001391e-1f08-469f-82f0-d7b89c7d63a4",
+   "fetched_at": "2026-12-03T10:04:31.991388+00:00",
+   "source": "r/hacking",
+   "in_dec5_input": true
+  },
+  {
+   "id": "34f91d12-f5a1-4ea0-ac68-baed67a2e1a8",
+   "fetched_at": "2026-12-03T14:02:41.510277+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "6c701663-de06-48bd-80bf-7559285e755f",
+   "fetched_at": "2026-12-03T16:01:52.306111+00:00",
+   "source": "r/ClaudeAI",
+   "in_dec5_input": true
+  },
+  {
+   "id": "aa2f7ffd-a9f0-4ee3-ad49-44690071f39e",
+   "fetched_at": "2026-12-03T18:03:15.552403+00:00",
+   "source": "@LowLevelTV",
+   "in_dec5_input": true
+  },
+  {
+   "id": "83feaff6-3df9-4912-8c45-e44e4438d71c",
+   "fetched_at": "2026-12-03T18:03:41.740309+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "8a267d18-9b40-4391-9226-e30955c55760",
+   "fetched_at": "2026-12-03T20:06:51.943013+00:00",
+   "source": "Ars Tecnica",
+   "in_dec5_input": false
+  },
+  {
+   "id": "df6ef5bb-063b-424e-b231-3a87da63f29b",
+   "fetched_at": "2026-12-04T00:04:14.030806+00:00",
+   "source": "Ars Tecnica",
+   "in_dec5_input": false
+  },
+  {
+   "id": "73dbab02-3cd9-4595-bf0e-194f3fd657ce",
+   "fetched_at": "2026-12-04T02:02:18.691451+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "406dcf02-9bad-472d-8044-4c83b82855b5",
+   "fetched_at": "2026-12-04T04:01:02.470435+00:00",
+   "source": "r/ClaudeAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "f8ecce04-d9fc-42e4-8617-f3566001ffc7",
+   "fetched_at": "2026-12-04T04:02:25.960606+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "ded20f5c-51e4-412e-ab52-c5d3d8ffc7b2",
+   "fetched_at": "2026-12-04T04:03:37.027023+00:00",
+   "source": "@matthew_berman",
+   "in_dec5_input": false
+  },
+  {
+   "id": "7ce6ce35-90db-49ad-9834-5d4efe200f60",
+   "fetched_at": "2026-12-04T12:02:56.598511+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "d2fd2552-28cc-443d-9caa-4d1280966a98",
+   "fetched_at": "2026-12-04T14:07:47.249083+00:00",
+   "source": "r/ChatGPT",
+   "in_dec5_input": false
+  },
+  {
+   "id": "7cd06a1f-5ef1-452c-ad46-770e85436e05",
+   "fetched_at": "2026-12-04T18:09:26.915174+00:00",
+   "source": "r/ChatGPT",
+   "in_dec5_input": false
+  },
+  {
+   "id": "766dc150-7381-4bcc-b4ee-fb6da7876ae9",
+   "fetched_at": "2026-12-04T22:02:32.132994+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "5a20f27d-c2a4-4448-9289-19f6c3905359",
+   "fetched_at": "2026-12-04T23:59:42.528065+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "75d7c6bd-1738-4501-af4b-1446331729db",
+   "fetched_at": "2026-12-05T14:02:20.904532+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": true
+  },
+  {
+   "id": "50865aaf-d8e3-4054-b82a-04f7174066c6",
+   "fetched_at": "2026-12-05T17:59:27.030243+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "f4d1432d-7af0-42e6-beac-919d3969023c",
+   "fetched_at": "2026-12-05T18:01:40.214711+00:00",
+   "source": "r/ClaudeAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "8dcfc121-fd67-4270-b0d4-c53fd941d601",
+   "fetched_at": "2026-12-05T18:02:56.306219+00:00",
+   "source": "Anthropic News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "0dc63ba9-83bc-46b3-874d-369d90003f47",
+   "fetched_at": "2026-12-05T18:04:01.402978+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "b9fc972c-4767-4c97-93f4-776cd87fc38f",
+   "fetched_at": "2026-12-05T19:59:14.068157+00:00",
+   "source": "Simon Willison",
+   "in_dec5_input": false
+  },
+  {
+   "id": "9aedd0e3-a6aa-4381-adb0-85130a49cd83",
+   "fetched_at": "2026-12-05T20:01:07.079101+00:00",
+   "source": "Bleepingcomputer",
+   "in_dec5_input": true
+  },
+  {
+   "id": "a2ebd524-e76b-458f-bc6d-be93edffe47d",
+   "fetched_at": "2026-12-05T20:01:20.263448+00:00",
+   "source": "r/ClaudeAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "5f6b211e-5aca-45fa-9d9f-c6afba0b4865",
+   "fetched_at": "2026-12-05T20:03:11.052283+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "4c868022-24c5-409a-9545-67568e191bc2",
+   "fetched_at": "2026-12-05T22:04:02.845685+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": true
+  },
+  {
+   "id": "2d21cf63-7e17-4428-9d81-60be08da9785",
+   "fetched_at": "2026-12-06T18:05:39.612522+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "c6cc86fb-0fe2-460f-a7f5-a06eeba83ab4",
+   "fetched_at": "2026-12-06T22:03:10.133377+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "456af4c0-03d5-4961-8931-d7cb23f42981",
+   "fetched_at": "2026-12-06T22:04:59.535791+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "7aab41bf-ced2-4a18-b5bd-cc16a8874d62",
+   "fetched_at": "2026-12-07T01:59:26.246473+00:00",
+   "source": "Hacker News",
+   "in_dec5_input": false
+  },
+  {
+   "id": "7fb6c3cb-af2b-4f84-8886-0bbc76d081fa",
+   "fetched_at": "2026-12-07T14:07:28.788412+00:00",
+   "source": "r/hacking",
+   "in_dec5_input": false
+  },
+  {
+   "id": "167f4811-3219-4a24-85b3-edcc71318a7e",
+   "fetched_at": "2026-12-07T18:07:03.047946+00:00",
+   "source": "r/OpenAI",
+   "in_dec5_input": false
+  },
+  {
+   "id": "f9cac242-c344-408d-8abf-601c611c081f",
+   "fetched_at": "2026-12-07T22:02:57.543891+00:00",
+   "source": "r/cybersecurity",
+   "in_dec5_input": false
+  },
+  {
+   "id": "dadd1914-79d9-4358-b659-db4199563c31",
+   "fetched_at": "2026-12-07T22:07:47.189695+00:00",
+   "source": "r/ChatGPT",
+   "in_dec5_input": false
+  }
+ ],
+ "dec5_composite": {
+  "headline": "Anthropic and OpenAI confirm AI found undisclosed crypto weaknesses; NSA urges PQC move, 256-bit ECC suspected",
+  "composite": "The NSA told national security system owners to \"immediately accelerate\" migration to post-quantum cryptography, citing discoveries privately disclosed by frontier AI companies. A same-day NSA/CISA/ONCD statement says recent advances \"do not present an immediate and widespread threat.\" Eight firms (Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI, Oracle) endorsed faster adoption of NIST's PQC standards. On Saturday Anthropic and OpenAI said researchers at both labs independently found weaknesses using unreleased models, that these lie in \"the underlying mathematics\" and have always existed, and that they don't affect NIST's PQC standards. Neither lab names the affected algorithms, and they are withholding methods and timelines. Both are pulling their own PQC migrations forward to the first half of 2027. Everything rests on the labs' word, with nothing outside parties can check. The discovery is separate from Anthropic's Monday lattice papers, which describe a purely quantum attack on module lattices that the Cryptography Incident Review Group called \"galactic\" and of small practical impact.\n\nWhich algorithms are hit is inference, not fact. Filippo Valsorda reads the advisory's inventory list (DSA, curves other than P-384/P-521, EdDSA, pairing-based crypto) as flagging 256-bit elliptic curves (P-256, X25519, Ed25519), while RSA 3K and P-384 are tolerated as stopgaps and hybrid X25519MLKEM768 is newly allowed. Chrome says it will stop trusting P-256 CA keys on 15 March 2027, and BleepingComputer reports Bruce Schneier was told by a reliable source (unconfirmed) that P-256 is broken, with a caveat about what cryptographers mean by \"broken.\" Skeptics note the NSA has favored P-384 since 2016, and one Reddit commenter, ramriot, speculates (unconfirmed) the break may relate to P-256's seed derivation. The Substack piece guesses a classical shortcut near p^(1/3); that is its author's own estimate. The reassurance and the alarm are consistent only if the attack is expensive today but could improve. Practical advice from the coverage: get TLS to ML-KEM hybrids first, inventory crypto and firmware roots of trust, and plan ML-DSA. Bitcoin fell sharply on the news; the Substack's \"12% to 14%\" figure comes from that single post."
+ },
+ "dec5_input_ids": [
+  "facf3317-9f5e-48a6-896d-8fdbcd9c6990",
+  "fbd74485-b460-4593-b4ce-3cef235874c4",
+  "8001391e-1f08-469f-82f0-d7b89c7d63a4",
+  "6c701663-de06-48bd-80bf-7559285e755f",
+  "aa2f7ffd-a9f0-4ee3-ad49-44690071f39e",
+  "75d7c6bd-1738-4501-af4b-1446331729db",
+  "9aedd0e3-a6aa-4381-adb0-85130a49cd83",
+  "4c868022-24c5-409a-9545-67568e191bc2"
+ ]
+}

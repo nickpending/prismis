@@ -1,0 +1,31 @@
+"""Re-measure gh #77's kind accuracy with no summaries: title, source and the raw opening only.
+
+usage: kind_remeasure.py DB LABELS URLS OUT"""
+import json, sqlite3, sys
+from prismis_daemon.kind_classifier import KindClassifier
+
+db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True); db.row_factory = sqlite3.Row
+labels = json.load(open(sys.argv[2]))["items"]
+urls = [u.strip() for u in open(sys.argv[3]) if u.strip()]
+clf = KindClassifier("prismis-kind")
+rows = []
+for i, url in enumerate(urls, 1):
+    lab = labels[str(i)]["primary"]
+    r = db.execute("SELECT c.title, c.content, c.analysis, s.type, s.name FROM content c JOIN sources s ON s.id=c.source_id WHERE c.url=? ORDER BY c.fetched_at LIMIT 1", (url,)).fetchone()
+    if r is None:
+        rows.append({"n": i, "label": lab, "missing": True}); continue
+    stored = (json.loads(r["analysis"] or "{}") or {}).get("kind")
+    try:
+        k = clf.classify(title=r["title"], source_type=r["type"], source_name=r["name"], summary="", reading_summary="", raw_content=r["content"] or "")
+        rows.append({"n": i, "label": lab, "kind": k.kind, "conf": k.confidence, "stored": stored})
+    except Exception as e:
+        rows.append({"n": i, "label": lab, "error": repr(e)[:200], "stored": stored})
+json.dump(rows, open(sys.argv[4], "w"), indent=1)
+found = [x for x in rows if not x.get("missing")]
+ok = [x for x in found if "kind" in x]
+conf = [x for x in ok if x["kind"] is not None]
+right = [x for x in conf if x["kind"] == x["label"]]
+print(f"items found {len(found)}/100, answered {len(ok)}, errors {len(found)-len(ok)}")
+print(f"kind assigned at >= 0.7: {len(conf)}/{len(found)}; accuracy vs hand label: {len(right)}/{len(conf)} = {len(right)/max(1,len(conf)):.0%}")
+st = [x for x in found if x.get("stored")]
+print(f"stored (summary-fed) kinds on the same rows: {len(st)}, matching label {sum(x['stored']==x['label'] for x in st)}/{len(st)}")

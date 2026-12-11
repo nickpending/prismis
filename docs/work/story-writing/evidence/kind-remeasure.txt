@@ -1,0 +1,19 @@
+Kind re-measure on title plus opening text, no summaries (2026-12-11, <host>, main 6c019e1)
+
+The 100 hand-labelled items of gh #77 (docs/work/content-kind/grounding/labels.json, URLs in
+urls.txt, line n = item n) were read from <host>'s live prismis.db opened read-only. Each was
+classified with the daemon's own KindClassifier over the prismis-kind service, passing title,
+source type and name, summary "", reading_summary "", and the stored content as raw_content
+(the classifier keeps its first 1,000 characters). Jev spend about $0.007, written to a scratch
+observability log, not the live one.
+
+$ python -I kind_remeasure.py <live prismis.db> labels.json urls.txt out.json
+items found 100/100, answered 100, errors 0
+kind assigned at >= 0.7: 67/100; accuracy vs hand label: 56/67 = 84%
+stored (summary-fed) kinds on the same rows: 65, matching label 53/65
+
+For comparison, gh #77 measured 72/100 assigned at 89% accuracy with summaries + raw opening,
+and 71/100 at 83% with summaries only. The kinds production stores on the same 100 rows today
+(classified from summaries) match the hand label on 53 of 65 (82%).
+
+Per-item results: kind-remeasure.json (n, label, kind, conf, stored).

@@ -1,0 +1,14 @@
+Output tokens per call in the two-stage writing experiment (2026-12-08), read from its saved
+results (extracts.json, extracts_sonnet.json, composites.json, composites_sonnet.json: each
+call's usage record). The experiment scripts are in experiment/.
+
+extracts.json n=53 model=claude-haiku-5-5 out median=1411 max=2824
+extracts_sonnet.json n=53 model=claude-sonnet-5-5 out median=1436 max=3027
+composites.json n=8 model=claude-sonnet-5-5 out median=1119 max=1378
+composites_sonnet.json n=5 model=claude-sonnet-5-5 out median=1184 max=1210
+
+Settings the calls ran with (experiment/extract.py.txt line 101 and 12, composite.py.txt line 97,
+common.py.txt line 213):
+- condense (Haiku 5.5): max_tokens 8000, thinking disabled, effort low, output_config format json_schema
+- composite (Sonnet 5.5): max_tokens 4000, thinking between_tools, effort low, output_config format json_schema
+No call stopped on max_tokens: common.call raises on any stop_reason but end_turn.

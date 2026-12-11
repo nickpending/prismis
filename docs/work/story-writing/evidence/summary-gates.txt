@@ -1,0 +1,10 @@
+daemon/src/prismis_daemon/orchestrator.py:1089:                text = item["summary"] or item["content"] or item["title"]
+daemon/src/prismis_daemon/storage.py:306:            content_item.summary = item["summary"]
+daemon/src/prismis_daemon/storage.py:3216:                WHERE summary IS NULL
+daemon/src/prismis_daemon/storage.py:3243:                """WHERE c.summary IS NULL
+daemon/src/prismis_daemon/storage.py:3331:                         AND c.summary IS NOT NULL
+daemon/src/prismis_daemon/storage.py:3332:                         AND c.summary != ''"""
+cli/src/cli/embeddings.py:149:                            text = item["summary"] or item["content"] or item["title"]
+cli/src/cli/analyze.py:159:                if not item["summary"]:
+cli/src/cli/report.py:95:                lines.append(item["summary"])
+cli/src/cli/report.py:108:                lines.append(item["summary"])

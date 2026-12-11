@@ -1,0 +1,702 @@
+[
+ {
+  "n": 1,
+  "label": "incident",
+  "kind": null,
+  "conf": 0.48,
+  "stored": "incident"
+ },
+ {
+  "n": 2,
+  "label": "news",
+  "kind": null,
+  "conf": 0.69,
+  "stored": null
+ },
+ {
+  "n": 3,
+  "label": "release",
+  "kind": null,
+  "conf": 0.47,
+  "stored": null
+ },
+ {
+  "n": 4,
+  "label": "vulnerability",
+  "kind": null,
+  "conf": 0.5,
+  "stored": null
+ },
+ {
+  "n": 5,
+  "label": "incident",
+  "kind": "news",
+  "conf": 0.73,
+  "stored": null
+ },
+ {
+  "n": 6,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 1.0,
+  "stored": "analysis"
+ },
+ {
+  "n": 7,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": "release"
+ },
+ {
+  "n": 8,
+  "label": "news",
+  "kind": "news",
+  "conf": 0.71,
+  "stored": "news"
+ },
+ {
+  "n": 9,
+  "label": "vulnerability",
+  "kind": "vulnerability",
+  "conf": 0.87,
+  "stored": "vulnerability"
+ },
+ {
+  "n": 10,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": "release"
+ },
+ {
+  "n": 11,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.79,
+  "stored": "release"
+ },
+ {
+  "n": 12,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 1.0,
+  "stored": "experience"
+ },
+ {
+  "n": 13,
+  "label": "incident",
+  "kind": "incident",
+  "conf": 0.98,
+  "stored": null
+ },
+ {
+  "n": 14,
+  "label": "news",
+  "kind": "news",
+  "conf": 0.77,
+  "stored": "news"
+ },
+ {
+  "n": 15,
+  "label": "research",
+  "kind": null,
+  "conf": 0.58,
+  "stored": "analysis"
+ },
+ {
+  "n": 16,
+  "label": "release",
+  "kind": "analysis",
+  "conf": 0.74,
+  "stored": null
+ },
+ {
+  "n": 17,
+  "label": "research",
+  "kind": "experience",
+  "conf": 0.86,
+  "stored": "analysis"
+ },
+ {
+  "n": 18,
+  "label": "release",
+  "kind": null,
+  "conf": 0.44,
+  "stored": null
+ },
+ {
+  "n": 19,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": null
+ },
+ {
+  "n": 20,
+  "label": "release",
+  "kind": null,
+  "conf": 0.69,
+  "stored": "release"
+ },
+ {
+  "n": 21,
+  "label": "incident",
+  "kind": "incident",
+  "conf": 0.99,
+  "stored": "incident"
+ },
+ {
+  "n": 22,
+  "label": "news",
+  "kind": "news",
+  "conf": 0.73,
+  "stored": null
+ },
+ {
+  "n": 23,
+  "label": "news",
+  "kind": null,
+  "conf": 0.54,
+  "stored": "analysis"
+ },
+ {
+  "n": 24,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": "release"
+ },
+ {
+  "n": 25,
+  "label": "vulnerability",
+  "kind": "vulnerability",
+  "conf": 0.96,
+  "stored": "vulnerability"
+ },
+ {
+  "n": 26,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.8,
+  "stored": "release"
+ },
+ {
+  "n": 27,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 1.0,
+  "stored": "experience"
+ },
+ {
+  "n": 28,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": "release"
+ },
+ {
+  "n": 29,
+  "label": "research",
+  "kind": "research",
+  "conf": 0.94,
+  "stored": "research"
+ },
+ {
+  "n": 30,
+  "label": "research",
+  "kind": "news",
+  "conf": 0.76,
+  "stored": "news"
+ },
+ {
+  "n": 31,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 1.0,
+  "stored": "analysis"
+ },
+ {
+  "n": 32,
+  "label": "release",
+  "kind": null,
+  "conf": 0.58,
+  "stored": null
+ },
+ {
+  "n": 33,
+  "label": "news",
+  "kind": null,
+  "conf": 0.47,
+  "stored": null
+ },
+ {
+  "n": 34,
+  "label": "news",
+  "kind": "news",
+  "conf": 0.93,
+  "stored": "news"
+ },
+ {
+  "n": 35,
+  "label": "analysis",
+  "kind": "news",
+  "conf": 0.71,
+  "stored": "analysis"
+ },
+ {
+  "n": 36,
+  "label": "news",
+  "kind": null,
+  "conf": 0.66,
+  "stored": "news"
+ },
+ {
+  "n": 37,
+  "label": "news",
+  "kind": "news",
+  "conf": 1.0,
+  "stored": "news"
+ },
+ {
+  "n": 38,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.4,
+  "stored": "question"
+ },
+ {
+  "n": 39,
+  "label": "analysis",
+  "kind": null,
+  "conf": 0.43,
+  "stored": null
+ },
+ {
+  "n": 40,
+  "label": "news",
+  "kind": "news",
+  "conf": 1.0,
+  "stored": "news"
+ },
+ {
+  "n": 41,
+  "label": "release",
+  "kind": null,
+  "conf": 0.48,
+  "stored": null
+ },
+ {
+  "n": 42,
+  "label": "release",
+  "kind": null,
+  "conf": 0.36,
+  "stored": null
+ },
+ {
+  "n": 43,
+  "label": "analysis",
+  "kind": null,
+  "conf": 0.53,
+  "stored": null
+ },
+ {
+  "n": 44,
+  "label": "incident",
+  "kind": "incident",
+  "conf": 1.0,
+  "stored": "incident"
+ },
+ {
+  "n": 45,
+  "label": "news",
+  "kind": "news",
+  "conf": 0.98,
+  "stored": "news"
+ },
+ {
+  "n": 46,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 0.99,
+  "stored": "experience"
+ },
+ {
+  "n": 47,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": null
+ },
+ {
+  "n": 48,
+  "label": "tutorial",
+  "kind": "tutorial",
+  "conf": 1.0,
+  "stored": "tutorial"
+ },
+ {
+  "n": 49,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 50,
+  "label": "humor",
+  "kind": null,
+  "conf": 0.64,
+  "stored": null
+ },
+ {
+  "n": 51,
+  "label": "incident",
+  "kind": "news",
+  "conf": 0.96,
+  "stored": null
+ },
+ {
+  "n": 52,
+  "label": "humor",
+  "kind": null,
+  "conf": 0.56,
+  "stored": null
+ },
+ {
+  "n": 53,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 54,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 55,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 1.0,
+  "stored": "experience"
+ },
+ {
+  "n": 56,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 57,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.39,
+  "stored": "analysis"
+ },
+ {
+  "n": 58,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 0.88,
+  "stored": "analysis"
+ },
+ {
+  "n": 59,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 60,
+  "label": "research",
+  "kind": "experience",
+  "conf": 0.9,
+  "stored": null
+ },
+ {
+  "n": 61,
+  "label": "release",
+  "kind": null,
+  "conf": 0.39,
+  "stored": null
+ },
+ {
+  "n": 62,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.63,
+  "stored": "incident"
+ },
+ {
+  "n": 63,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.31,
+  "stored": "incident"
+ },
+ {
+  "n": 64,
+  "label": "question",
+  "kind": "question",
+  "conf": 0.87,
+  "stored": null
+ },
+ {
+  "n": 65,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 66,
+  "label": "humor",
+  "kind": "humor",
+  "conf": 0.94,
+  "stored": "humor"
+ },
+ {
+  "n": 67,
+  "label": "incident",
+  "kind": null,
+  "conf": 0.46,
+  "stored": null
+ },
+ {
+  "n": 68,
+  "label": "analysis",
+  "kind": null,
+  "conf": 0.52,
+  "stored": null
+ },
+ {
+  "n": 69,
+  "label": "research",
+  "kind": null,
+  "conf": 0.33,
+  "stored": null
+ },
+ {
+  "n": 70,
+  "label": "research",
+  "kind": "analysis",
+  "conf": 0.92,
+  "stored": "analysis"
+ },
+ {
+  "n": 71,
+  "label": "experience",
+  "kind": "question",
+  "conf": 0.72,
+  "stored": null
+ },
+ {
+  "n": 72,
+  "label": "question",
+  "kind": "question",
+  "conf": 0.87,
+  "stored": null
+ },
+ {
+  "n": 73,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": null
+ },
+ {
+  "n": 74,
+  "label": "release",
+  "kind": null,
+  "conf": 0.59,
+  "stored": "experience"
+ },
+ {
+  "n": 75,
+  "label": "vulnerability",
+  "kind": "vulnerability",
+  "conf": 1.0,
+  "stored": "vulnerability"
+ },
+ {
+  "n": 76,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 77,
+  "label": "question",
+  "kind": "question",
+  "conf": 1.0,
+  "stored": "question"
+ },
+ {
+  "n": 78,
+  "label": "humor",
+  "kind": "humor",
+  "conf": 1.0,
+  "stored": "humor"
+ },
+ {
+  "n": 79,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 1.0,
+  "stored": null
+ },
+ {
+  "n": 80,
+  "label": "question",
+  "kind": "question",
+  "conf": 0.97,
+  "stored": "question"
+ },
+ {
+  "n": 81,
+  "label": "experience",
+  "kind": "experience",
+  "conf": 1.0,
+  "stored": "experience"
+ },
+ {
+  "n": 82,
+  "label": "vulnerability",
+  "kind": "news",
+  "conf": 0.71,
+  "stored": null
+ },
+ {
+  "n": 83,
+  "label": "incident",
+  "kind": null,
+  "conf": 0.69,
+  "stored": "vulnerability"
+ },
+ {
+  "n": 84,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 0.93,
+  "stored": "analysis"
+ },
+ {
+  "n": 85,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.49,
+  "stored": null
+ },
+ {
+  "n": 86,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.53,
+  "stored": null
+ },
+ {
+  "n": 87,
+  "label": "tutorial",
+  "kind": "tutorial",
+  "conf": 1.0,
+  "stored": "tutorial"
+ },
+ {
+  "n": 88,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 0.93,
+  "stored": "analysis"
+ },
+ {
+  "n": 89,
+  "label": "tutorial",
+  "kind": "tutorial",
+  "conf": 0.89,
+  "stored": null
+ },
+ {
+  "n": 90,
+  "label": "research",
+  "kind": null,
+  "conf": 0.48,
+  "stored": null
+ },
+ {
+  "n": 91,
+  "label": "experience",
+  "kind": null,
+  "conf": 0.59,
+  "stored": null
+ },
+ {
+  "n": 92,
+  "label": "analysis",
+  "kind": null,
+  "conf": 0.5,
+  "stored": "analysis"
+ },
+ {
+  "n": 93,
+  "label": "release",
+  "kind": "analysis",
+  "conf": 0.89,
+  "stored": "analysis"
+ },
+ {
+  "n": 94,
+  "label": "analysis",
+  "kind": null,
+  "conf": 0.57,
+  "stored": "analysis"
+ },
+ {
+  "n": 95,
+  "label": "analysis",
+  "kind": "analysis",
+  "conf": 1.0,
+  "stored": "analysis"
+ },
+ {
+  "n": 96,
+  "label": "release",
+  "kind": "release",
+  "conf": 1.0,
+  "stored": "release"
+ },
+ {
+  "n": 97,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.93,
+  "stored": "release"
+ },
+ {
+  "n": 98,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.94,
+  "stored": "release"
+ },
+ {
+  "n": 99,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.93,
+  "stored": "release"
+ },
+ {
+  "n": 100,
+  "label": "release",
+  "kind": "release",
+  "conf": 0.92,
+  "stored": "release"
+ }
+]

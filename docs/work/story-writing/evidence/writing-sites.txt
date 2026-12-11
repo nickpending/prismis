@@ -1,0 +1,53 @@
+$ grep -rn -E "summarize_with_analysis\(|deep_extractor\.extract\(|extractor\.extract\(|auto_extract|deep_extract_exclude|deep_service|llm_deep_service" --include=*.py daemon/src cli/src | grep -v "def summarize_with_analysis\|^\s*#"
+daemon/src/prismis_daemon/config.py:156:    llm_deep_service: str | None = None  # Optional deep service; None = disabled
+daemon/src/prismis_daemon/config.py:157:    auto_extract: str = "none"  # "none" | "high" | "all"
+daemon/src/prismis_daemon/config.py:158:    deep_extract_exclude: list[str] = field(
+daemon/src/prismis_daemon/config.py:413:                llm_deep_service=llm.get("deep_service"),
+daemon/src/prismis_daemon/config.py:414:                auto_extract=llm.get("auto_extract", "none"),
+daemon/src/prismis_daemon/config.py:415:                deep_extract_exclude=llm.get("deep_extract_exclude", []),
+daemon/src/prismis_daemon/api.py:67:# INV-EXTRACT-RACE-1: at most one in-flight extractor.extract() per content_id.
+daemon/src/prismis_daemon/api.py:1500:    # cached idempotent reads succeed even when llm.deep_service is unconfigured.
+daemon/src/prismis_daemon/api.py:1528:                "Deep extraction not configured (set llm.deep_service in config.toml)",
+daemon/src/prismis_daemon/orchestrator.py:79:                items whose own interest level passes config.auto_extract. None
+daemon/src/prismis_daemon/orchestrator.py:183:        auto_extract: str,
+daemon/src/prismis_daemon/orchestrator.py:193:            auto_extract: Threshold from config ("none"|"high"|"all")
+daemon/src/prismis_daemon/orchestrator.py:203:        if not auto_extract or auto_extract == "none":
+daemon/src/prismis_daemon/orchestrator.py:205:        if auto_extract == "all":
+daemon/src/prismis_daemon/orchestrator.py:207:        if auto_extract == "high":
+daemon/src/prismis_daemon/orchestrator.py:251:        summary_result = self.summarizer.summarize_with_analysis(
+daemon/src/prismis_daemon/orchestrator.py:387:                self.config.auto_extract,
+daemon/src/prismis_daemon/orchestrator.py:389:                self.config.deep_extract_exclude,
+daemon/src/prismis_daemon/orchestrator.py:393:                extraction = self.deep_extractor.extract(
+daemon/src/prismis_daemon/llm_validator.py:29:    deep_service: str | None,
+daemon/src/prismis_daemon/llm_validator.py:45:        deep_service: Optional deep service name (None = disabled)
+daemon/src/prismis_daemon/llm_validator.py:61:    if deep_service is None:
+daemon/src/prismis_daemon/llm_validator.py:65:            llm_client.health_check(service=deep_service)
+daemon/src/prismis_daemon/llm_validator.py:69:                f"Deep service '{deep_service}' unreachable: {e}. "
+daemon/src/prismis_daemon/defaults.py:23:# deep_service = "openrouter-deep"
+daemon/src/prismis_daemon/defaults.py:33:auto_extract = "none"
+daemon/src/prismis_daemon/defaults.py:35:deep_extract_exclude = ["reddit"]
+daemon/src/prismis_daemon/defaults.py:54:# Example deep-extraction service (uncomment, and uncomment deep_service above):
+daemon/src/prismis_daemon/verify_chain.py:419:    deep_service: str | None = None,
+daemon/src/prismis_daemon/verify_chain.py:434:    # deep_service once --full is asked for. Its own failures land in
+daemon/src/prismis_daemon/verify_chain.py:467:    elif deep_service is None:
+daemon/src/prismis_daemon/verify_chain.py:500:        deep.detail += " (--full forces auto_extract=all, overriding your config)"
+daemon/src/prismis_daemon/verify_chain.py:569:    # The orchestrator decides to deep-extract from its own auto_extract config, so a
+daemon/src/prismis_daemon/verify_chain.py:575:    if full and config.llm_deep_service:
+daemon/src/prismis_daemon/verify_chain.py:576:        deep_extractor = ContentDeepExtractor(config.llm_deep_service)
+daemon/src/prismis_daemon/verify_chain.py:629:            # interest whatever auto_extract the operator has set.
+daemon/src/prismis_daemon/verify_chain.py:630:            config = dataclasses.replace(config, auto_extract="all")
+daemon/src/prismis_daemon/verify_chain.py:653:        deep_service=config.llm_deep_service,
+daemon/src/prismis_daemon/ladder.py:74:    The deep-extraction gate compares it with auto_extract."""
+daemon/src/prismis_daemon/__main__.py:140:    # Optional deep extractor — only when llm_deep_service is configured.
+daemon/src/prismis_daemon/__main__.py:142:    if config.llm_deep_service:
+daemon/src/prismis_daemon/__main__.py:145:        deep_extractor = ContentDeepExtractor(config.llm_deep_service)
+daemon/src/prismis_daemon/__main__.py:362:            config.llm_deep_service,
+daemon/src/prismis_daemon/__main__.py:371:                f"[green]✅ Deep service: {escape(str(config.llm_deep_service))} ({escape(str(result['deep']))})[/green]"
+daemon/src/prismis_daemon/__main__.py:375:                f"[yellow]⚠️  Deep service: {escape(str(config.llm_deep_service))} unreachable — "
+daemon/src/prismis_daemon/__main__.py:667:                llm.get("deep_service"),
+daemon/src/prismis_daemon/__main__.py:846:    if config.llm_deep_service is None:
+daemon/src/prismis_daemon/__main__.py:850:            llm_client.health_check(service=config.llm_deep_service)
+daemon/src/prismis_daemon/__main__.py:852:                f"[green]✓ deep service reachable ({escape(str(config.llm_deep_service))})[/green]"
+daemon/src/prismis_daemon/__main__.py:860:                f"[red]✗ deep service unreachable ({escape(str(config.llm_deep_service))}): {escape(str(e))}[/red]"
+cli/src/cli/analyze.py:175:                    summary_result = summarizer.summarize_with_analysis(
+cli/src/cli/analyze.py:695:            if config.llm_deep_service and any(

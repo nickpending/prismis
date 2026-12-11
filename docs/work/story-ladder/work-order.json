@@ -62,7 +62,7 @@
   {
    "id": "C6",
    "unit": "daemon/src/prismis_daemon/ladder.py",
-   "given": "an open story with no interest match whose members are seven distinct sources plus a second Reddit post linking the same URL as one of them, and a second such story whose eighth source is a demoted source's member",
+   "given": "an open story with no interest match whose members come from seven distinct sources, one a subreddit whose post links a URL, plus a post from an eighth source, another subreddit, linking the same URL; and a second such story whose eighth source is a demoted source's member with its own link",
    "when": "the ladder pass ranks open stories",
    "then": "the first story, at 7 independent sources, has rung 4, and the second, at 8 with the demoted source counted, has rung 1",
    "atBase": "No ladder module exists at base, so the import of rank_stories fails.",
@@ -194,9 +194,9 @@
   {
    "id": "C18",
    "unit": "cli/src/cli/analyze.py",
-   "given": "two rows fetched within the last day that form one open story from three unflagged sources at rung 2, a stored interest set, and a Jev provider answering that set's High question 0.9",
+   "given": "three rows fetched within the last day from three unflagged sources forming one open story at rung 2, a stored interest set, and a Jev provider answering that set's High question 0.9",
    "when": "analyze priority --since-days 1 --force runs",
-   "then": "both rows' analysis.interest holds the new answers, every member of the story has rung 1 and priority 'high', and no request carries the evaluator's prompt",
+   "then": "every row's analysis.interest holds the new answers, every member of the story has rung 1 and priority 'high', and no request carries the evaluator's prompt",
    "atBase": "At base analyze priority evaluates each row and writes the evaluator's priority: the test sees an evaluate request and the rung unchanged.",
    "proof": [
     "cli/tests/unit/test_analyze_injection_unit.py"
@@ -373,7 +373,7 @@
    "given": "the default config.toml the daemon writes on first run",
    "when": "Config.from_file loads it",
    "then": "it loads with llm_compile_service naming a service whose adapter is 'anthropic' and model claude-haiku-5-5",
-   "atBase": "At base the default leaves compile_service commented: with C21's rule the test sees the load refused, and at base itself llm_compile_service is None.",
+   "atBase": "At base the default leaves compile_service commented: the test sees llm_compile_service None.",
    "proof": [
     "daemon/tests/unit/test_config_unit.py"
    ]

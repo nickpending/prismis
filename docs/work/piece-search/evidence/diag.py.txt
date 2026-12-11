@@ -1,0 +1,31 @@
+"""Where #127's piece search spends its time on the real-db copy, and whether a covering
+index on content's story columns removes it; also today's vec_content search shape.
+
+usage: diag.py COPY_DB"""
+import random, sqlite3, statistics, sys, time
+import sqlite_vec
+db = sqlite3.connect(sys.argv[1])
+db.enable_load_extension(True); sqlite_vec.load(db); db.enable_load_extension(False)
+rng = random.Random(9)
+def unit():
+    v = [rng.gauss(0, 1) for _ in range(384)]; s = sum(x * x for x in v) ** 0.5
+    return sqlite_vec.serialize_float32([x / s for x in v])
+VIS = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+PIECE_CAND = f"SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id JOIN content c ON c.id = m.story_id LEFT JOIN sources s ON c.source_id = s.id WHERE {VIS}"
+TODAY_CAND = f"SELECT m.id FROM content m JOIN content c ON c.id = m.story_id LEFT JOIN sources s ON c.source_id = s.id WHERE m.id IN (SELECT content_id FROM vec_content) AND {VIS}"
+def t(label, sql, params_fn, reps=3):
+    ts = []
+    for _ in range(reps):
+        p = params_fn(); s = time.monotonic(); n = len(db.execute(sql, p).fetchall()); ts.append(time.monotonic() - s)
+    print(f"{label}: median {statistics.median(ts)*1000:.0f} ms, rows {n}", flush=True)
+def suite(tag):
+    t(f"[{tag}] piece candidate subquery alone", PIECE_CAND, lambda: ())
+    t(f"[{tag}] piece knn k=1000, no filter", "SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND k = 1000", lambda: (unit(),))
+    t(f"[{tag}] piece knn k=1000 + candidate", f"SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ({PIECE_CAND}) ORDER BY distance LIMIT 1000", lambda: (unit(),))
+    t(f"[{tag}] today's search shape (vec_content, LIMIT 100)", f"SELECT content_id, distance FROM vec_content WHERE embedding MATCH ? AND content_id IN ({TODAY_CAND}) ORDER BY distance LIMIT 100", lambda: (unit(),))
+print("vec_content rows", db.execute("select count(*) from vec_content").fetchone()[0], flush=True)
+print("indexes on content:", [r[1] for r in db.execute("pragma index_list('content')")], flush=True)
+suite("as is")
+db.execute("CREATE INDEX IF NOT EXISTS idx_probe_story_cover ON content(id, story_id, rung, source_id)")
+db.commit()
+suite("covering index content(id, story_id, rung, source_id)")

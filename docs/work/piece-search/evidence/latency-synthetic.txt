@@ -1,0 +1,8 @@
+# Synthetic KNN latency at 300,000 random unit vectors (vec_latency.py.txt), run on <host> 2026-12-11
+sqlite-vec v0.1.9 | sqlite 3.50.4
+built 300000 vectors in 21 s; file 472 MB
+plain knn k=100: median 89 ms, max 92 ms, rows 100
+plain knn k=600: median 226 ms, max 227 ms, rows 600
+plain knn k=1000: median 390 ms, max 392 ms, rows 1000
+knn + IN(visible pieces) k=600: median 318 ms, max 319 ms, rows 600
+knn + IN(visible pieces) k=1000: median 427 ms, max 427 ms, rows 1000

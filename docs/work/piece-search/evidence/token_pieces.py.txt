@@ -1,0 +1,29 @@
+"""Pieces cut on all-MiniLM-L6-v2's own tokens (max_seq_length - 2 word-piece tokens, no
+overlap), sliced from the original text by offset mapping: characters per piece, pieces
+per article and the whole catalog's piece estimate, over the same seeded 300-article sample.
+
+usage: token_pieces.py DB"""
+import random, sqlite3, statistics, sys
+from sentence_transformers import SentenceTransformer
+m = SentenceTransformer("all-MiniLM-L6-v2"); W = m.max_seq_length - 2
+db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+ids = [r[0] for r in db.execute("select c.id from content c join sources s on s.id=c.source_id where s.type != 'youtube' and length(c.content) > 2000")]
+random.Random(7).shuffle(ids)
+chars, per_article, full_chars, over = 0, [], [], 0
+for cid in ids[:300]:
+    text = " ".join(db.execute("select content from content where id=?", (cid,)).fetchone()[0].split())
+    enc = m.tokenizer(text, add_special_tokens=False, return_offsets_mapping=True, verbose=False)
+    offs = enc["offset_mapping"]
+    n = 0
+    for i in range(0, len(offs), W):
+        piece = text[offs[i][0]:offs[min(i + W, len(offs)) - 1][1]]
+        n += 1; chars += len(piece)
+        if min(i + W, len(offs)) - i == W: full_chars.append(len(piece))
+        if len(m.tokenizer(piece)["input_ids"]) > m.max_seq_length: over += 1
+    per_article.append(n)
+total = sum(per_article)
+print(f"window {W} tokens; articles 300, pieces {total}, pieces over max_seq_length when re-tokenized {over}")
+print(f"characters per full piece: median {statistics.median(full_chars):.0f}, mean {statistics.mean(full_chars):.0f}")
+print(f"characters per piece over all pieces: {chars / total:.0f}")
+cat_chars = db.execute("select sum(length(content)) from content").fetchone()[0]
+print(f"catalog characters {cat_chars}; at {chars / total:.0f} characters a piece: about {cat_chars / (chars / total):.0f} pieces")

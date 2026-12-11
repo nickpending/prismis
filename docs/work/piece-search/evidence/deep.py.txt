@@ -1,0 +1,21 @@
+"""Piece KNN at each depth search_content may reach (500 doubling to 4,000), with the
+covering indexes from diag.py and filters.py present, on the real-db copy.
+
+usage: deep.py COPY_DB"""
+import random, sqlite3, statistics, sys, time
+import sqlite_vec
+db = sqlite3.connect(sys.argv[1])
+db.enable_load_extension(True); sqlite_vec.load(db); db.enable_load_extension(False)
+rng = random.Random(13)
+def unit():
+    v = [rng.gauss(0, 1) for _ in range(384)]; s = sum(x * x for x in v) ** 0.5
+    return sqlite_vec.serialize_float32([x / s for x in v])
+CAND = ("SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id WHERE m.story_id IN "
+        "(SELECT c.id FROM content c WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3))")
+for k in (500, 1000, 2000, 4000):
+    ts = []
+    for _ in range(3):
+        q = unit(); s = time.monotonic()
+        db.execute(f"SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ({CAND}) ORDER BY distance LIMIT ?", (q, k)).fetchall()
+        ts.append(time.monotonic() - s)
+    print(f"k={k}: median {statistics.median(ts)*1000:.0f} ms, max {max(ts)*1000:.0f} ms", flush=True)

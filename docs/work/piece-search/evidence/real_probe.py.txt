@@ -1,0 +1,52 @@
+"""#127 search latency on a copy of the real database: one random unit vector per ~200-word
+piece of every stored article (the piece count the real backfill would make), then the
+search_content candidate shape over pieces, timed at several KNN depths.
+
+usage: real_probe.py COPY_DB"""
+import random, sqlite3, statistics, sys, time
+import sqlite_vec
+
+db = sqlite3.connect(sys.argv[1])
+db.enable_load_extension(True); sqlite_vec.load(db); db.enable_load_extension(False)
+print("sqlite-vec", db.execute("select vec_version()").fetchone()[0], "| sqlite", sqlite3.sqlite_version)
+rng = random.Random(7)
+def unit():
+    v = [rng.gauss(0, 1) for _ in range(384)]
+    s = sum(x * x for x in v) ** 0.5
+    return sqlite_vec.serialize_float32([x / s for x in v])
+WORDS = "(length(coalesce(content,'')) - length(replace(coalesce(content,''),' ','')) + 1)"
+if not db.execute("select 1 from sqlite_master where name='pieces'").fetchone():
+    rows = db.execute(f"select id, max(1, ({WORDS} + 199) / 200) from content").fetchall()
+    db.execute("CREATE TABLE pieces (id INTEGER PRIMARY KEY, content_id TEXT NOT NULL, ordinal INTEGER NOT NULL)")
+    db.execute("CREATE INDEX idx_pieces_content ON pieces(content_id)")
+    db.execute("CREATE VIRTUAL TABLE vec_pieces USING vec0(piece_id INTEGER PRIMARY KEY, embedding FLOAT[384])")
+    pid, t = 0, time.monotonic()
+    for cid, n in rows:
+        for o in range(n):
+            pid += 1
+            db.execute("INSERT INTO pieces VALUES (?,?,?)", (pid, cid, o))
+            db.execute("INSERT INTO vec_pieces(piece_id, embedding) VALUES (?,?)", (pid, unit()))
+    db.commit()
+    print(f"articles {len(rows)}, pieces {pid}, built in {time.monotonic() - t:.0f} s")
+n_pieces = db.execute("select count(*) from pieces").fetchone()[0]
+visible = db.execute("select count(*) from pieces p join content m on m.id=p.content_id join content c on c.id=m.story_id where c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)").fetchone()[0]
+print(f"pieces {n_pieces}, pieces whose story lead is visible {visible}")
+CAND = ("SELECT p.id FROM pieces p JOIN content m ON m.id = p.content_id JOIN content c ON c.id = m.story_id "
+        "LEFT JOIN sources s ON c.source_id = s.id WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)")
+def run(k, extra="", params=()):
+    ts, leads = [], 0
+    for _ in range(5):
+        q = unit()
+        t = time.monotonic()
+        hits = db.execute("SELECT piece_id, distance FROM vec_pieces WHERE embedding MATCH ? AND piece_id IN ("
+                          + CAND + extra + ") ORDER BY distance LIMIT ?", (q, *params, k)).fetchall()
+        ids = [h[0] for h in hits]
+        lead = db.execute("SELECT m.story_id FROM pieces p JOIN content m ON m.id = p.content_id WHERE p.id IN ("
+                          + ",".join("?" * len(ids)) + ")", ids).fetchall()
+        ts.append(time.monotonic() - t); leads = len({r[0] for r in lead})
+    return statistics.median(ts) * 1000, max(ts) * 1000, leads
+for k in (100, 500, 1000, 2000, 4000):
+    med, mx, leads = run(k)
+    print(f"k={k}: median {med:.0f} ms, max {mx:.0f} ms, distinct leads {leads}")
+med, mx, leads = run(1000, " AND LOWER(s.name) LIKE '%' || LOWER(?) || '%'", ("hacker",))
+print(f"k=1000 + source filter 'hacker': median {med:.0f} ms, max {mx:.0f} ms, distinct leads {leads}")

@@ -1,0 +1,31 @@
+"""How many MiniLM tokens a 200-word piece of real stored content takes, against the
+model's max_seq_length, over a seeded sample of non-youtube articles; and the cost of
+embedding pieces on this machine.
+
+usage: piece_tokens.py DB"""
+import random, re, sqlite3, statistics, sys, time
+from sentence_transformers import SentenceTransformer
+
+m = SentenceTransformer("all-MiniLM-L6-v2")
+print("max_seq_length", m.max_seq_length)
+db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+ids = [r[0] for r in db.execute("select c.id from content c join sources s on s.id=c.source_id where s.type != 'youtube' and length(c.content) > 2000")]
+random.Random(7).shuffle(ids)
+pieces = []
+for cid in ids[:300]:
+    words = db.execute("select content from content where id=?", (cid,)).fetchone()[0].split()
+    for i in range(0, len(words), 200):
+        pieces.append(" ".join(words[i:i + 200]))
+tok = [len(m.tokenizer(p, add_special_tokens=True)["input_ids"]) for p in pieces]
+full = [t for t, p in zip(tok, pieces) if len(p.split()) == 200]
+full.sort()
+q = lambda f: full[int(f * (len(full) - 1))]
+print(f"articles 300, pieces {len(pieces)}, full 200-word pieces {len(full)}")
+print(f"tokens per full piece: median {q(.5)}, p75 {q(.75)}, p90 {q(.9)}, p95 {q(.95)}, max {full[-1]}")
+for w in (120, 150, 160, 180, 200):
+    fit = sum(1 for p in pieces[:2000] if len(p.split()) >= w and len(m.tokenizer(" ".join(p.split()[:w]))["input_ids"]) <= m.max_seq_length)
+    n = sum(1 for p in pieces[:2000] if len(p.split()) >= w)
+    print(f"{w}-word pieces fitting in {m.max_seq_length} tokens: {fit}/{n}")
+sample = pieces[:1000]
+t = time.monotonic(); m.encode(sample, batch_size=32, convert_to_numpy=True); dt = time.monotonic() - t
+print(f"encoded {len(sample)} pieces in {dt:.1f} s = {len(sample)/dt:.1f} pieces/s")

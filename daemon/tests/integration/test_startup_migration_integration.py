@@ -216,15 +216,16 @@ def _version_9_database(path: Path) -> dict[str, tuple[str, str, str]]:
     init_db(path)
     conn = _connect(path)
     for name in ("search_text_ai", "search_text_ad", "search_text_au"):
-        conn.execute(f"DROP TRIGGER {name}")  # nosec B608 -- the test's own names
-    conn.execute("DROP TABLE search_fts")
-    conn.execute("DROP TABLE search_text")
+        conn.execute(f"DROP TRIGGER IF EXISTS {name}")  # nosec B608 -- the test's own names
+    conn.execute("DROP TABLE IF EXISTS search_fts")
+    conn.execute("DROP TABLE IF EXISTS search_text")
     conn.execute(
-        "CREATE TABLE content_pieces (id INTEGER PRIMARY KEY, content_id TEXT NOT NULL,"
+        "CREATE TABLE IF NOT EXISTS content_pieces (id INTEGER PRIMARY KEY,"
+        " content_id TEXT NOT NULL,"
         " ordinal INTEGER NOT NULL, UNIQUE(content_id, ordinal))"
     )
     conn.execute(
-        "CREATE VIRTUAL TABLE vec_pieces USING vec0("
+        "CREATE VIRTUAL TABLE IF NOT EXISTS vec_pieces USING vec0("
         "piece_id INTEGER PRIMARY KEY, embedding FLOAT[384])"
     )
     conn.execute(

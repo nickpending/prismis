@@ -295,7 +295,9 @@ def test_a_late_words_query_finds_its_story_first(
     min_score 0 returns the cloud-billing story whose only mention of those words
     follows 2,000 words on billing first, ahead of twelve GPU container-escape stories.
     BREAKS: search reads only what a vector of the opening holds, so a story found by
-    words past it ranks below every story that sounds like the query.
+    words past it ranks below every story that sounds like the query. Before keyword
+    search (row vectors alone, and with the dropped search pieces) this fixture put the
+    target 12th of 13.
     """
     data = _search(late_words_client, q="dcgm exporter leaked tenant snapshots")
 

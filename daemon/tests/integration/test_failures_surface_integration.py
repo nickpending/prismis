@@ -6,6 +6,8 @@ Invariant protected:
     raises, not a zero count
   - the fetch cycle's isolation boundaries (one source, one item) keep the cycle going
     and record the traceback at WARNING or above
+  - the straggler backfill writes row vectors and reports exactly what it wrote and
+    what failed (piece-search C12)
 
 Real collaborators throughout: real Storage over a sealed database that is broken by
 dropping a table, the real FastAPI app, the real orchestrator and summarizer.
@@ -36,7 +38,6 @@ from conftest import (
     add_new_content,
     configure_local_services,
     make_config,
-    unit_vector,
 )
 
 _HEADERS = {"X-API-Key": TEST_API_KEY}
@@ -266,9 +267,6 @@ class _EmbedderFailingFor:
             raise RuntimeError("unexpected embedding defect")
         return [0.0] * 384
 
-    def embed_pieces(self, text: str) -> list[list[float]]:
-        return [[0.0] * 384]
-
 
 def test_backfill_counts_one_items_embedding_failure_and_continues(
     test_db: Path,
@@ -290,7 +288,7 @@ def test_backfill_counts_one_items_embedding_failure_and_continues(
     with caplog.at_level(logging.WARNING):
         result = orchestrator.backfill_embeddings()
 
-    assert result == {"processed": 1, "failed": 1, "pieced": 2, "piece_failed": 0}
+    assert result == {"processed": 1, "failed": 1}
     assert any(
         r.exc_info and "unexpected embedding defect" in str(r.exc_info[1])
         for r in caplog.records
@@ -298,65 +296,27 @@ def test_backfill_counts_one_items_embedding_failure_and_continues(
     ), "the failed item's traceback must be logged"
 
 
-def test_backfill_pieces_rows_left_without_pieces(
+def test_backfill_writes_row_vectors_and_reports_only_them(
     test_db: Path, isolated_xdg_env: Path
 ) -> None:
     """
-    piece-search C21: 60 rows with row vectors and no pieces, and backfill_embeddings
-    with limit 50 on the real embedding model: 50 of them gain pieces and its stats
-    count them as pieced.
-    BREAKS: a row whose pieces failed when it was stored, or stored before pieces
-    existed, stays searchable only by its opening; the straggler job selects only rows
-    without a row vector and never finds it.
+    piece-search C12: three stored rows without row vectors and backfill_embeddings on
+    the real embedding model: the three rows gain row vectors, and it returns exactly
+    processed 3 and failed 0.
+    BREAKS: the straggler job still reports a second kind of work that no longer
+    exists, or stops writing the row vectors search ranks by.
     """
     config = make_config()
     storage = Storage(test_db)
     source_id = storage.add_source("https://example.com/feed.xml", "rss", "Feed")
-    for n in range(60):
-        content_id = add_new_content(storage, _item(source_id, f"row-{n}"))
-        storage.add_embedding(content_id, unit_vector(n % 384))
-    assert storage.count_content_without_embeddings() == 0
+    ids = [add_new_content(storage, _item(source_id, f"row-{n}")) for n in range(3)]
     orchestrator = _orchestrator(config, storage)
 
-    result = orchestrator.backfill_embeddings(limit=50)
+    result = orchestrator.backfill_embeddings()
 
-    assert result == {"processed": 0, "failed": 0, "pieced": 50, "piece_failed": 0}
-    assert storage.count_content_without_pieces() == 10
-    (pieced_rows,) = storage.conn.execute(
-        "SELECT COUNT(DISTINCT p.content_id) FROM content_pieces p"
-        " JOIN vec_pieces v ON v.piece_id = p.id"
-    ).fetchone()
-    assert pieced_rows == 50
-
-
-def test_backfill_counts_a_row_with_no_text_to_piece_as_a_piece_failure(
-    test_db: Path, isolated_xdg_env: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """
-    INVARIANT: a row whose content and title are both blank gives no piece, and the
-               backfill counts it as a piece failure and logs its content id
-    BREAKS: the stats report the row pieced while it holds no piece, so the operator
-            reads a finished index and the row is never searchable
-    """
-    config = make_config()
-    storage = Storage(test_db)
-    source_id = storage.add_source("https://example.com/feed.xml", "rss", "Feed")
-    blank = ContentItem(
-        source_id=source_id,
-        external_id="ext-blank",
-        title=" ",
-        url="https://example.com/blank",
-        content="",
-    )
-    content_id = add_new_content(storage, blank)
-    storage.add_embedding(content_id, unit_vector(0))
-    orchestrator = _orchestrator(config, storage)
-
-    with caplog.at_level(logging.WARNING, logger="prismis_daemon.orchestrator"):
-        result = orchestrator.backfill_embeddings(limit=50)
-
-    assert result == {"processed": 0, "failed": 0, "pieced": 0, "piece_failed": 1}
-    assert storage.count_content_without_pieces() == 1
-    assert [r for r in caplog.records if content_id in r.getMessage()], [
-        r.getMessage() for r in caplog.records
-    ]
+    assert result == {"processed": 3, "failed": 0}
+    held = {
+        row[0]
+        for row in storage.conn.execute("SELECT content_id FROM embeddings").fetchall()
+    }
+    assert held == set(ids)

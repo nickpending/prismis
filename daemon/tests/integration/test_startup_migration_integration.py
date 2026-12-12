@@ -6,7 +6,9 @@ Invariant protected:
     conversion happened before the first fetch wrote anything.
   - A database the migration cannot convert stops startup before any fetch.
 
-Success criteria covered: SC-4.
+Success criteria covered: SC-4. Also piece-search C4 and C5, through init_db: migration
+10 fills the keyword search's text for a version-9 database, and a fresh database has
+the same tables.
 
 Driven through the real typer app in `prismis_daemon.__main__`, not by calling init_db.
 The only stand-in is the LLM/feed stub server (`local_pipeline_stub`), the one
@@ -26,7 +28,9 @@ from typer.testing import CliRunner
 
 from conftest import configure_local_services
 from prismis_daemon.__main__ import app
-from prismis_daemon.database import _MIGRATIONS
+from prismis_daemon.database import _MIGRATIONS, init_db
+from prismis_daemon.interest import piece_text
+from prismis_daemon.readability import format_discussion
 
 # The provider boundary: the stub serves chat completions and the feed but not the
 # model list that llm_client.health_check reads, so the startup health check is answered
@@ -171,3 +175,164 @@ def test_startup_once_unconvertible_database_stops_before_any_fetch(
         )
         == 1
     ), "the source must not have been fetched"
+
+
+# Keyword search's text (piece-search C4, C5): migration 10 replaces the search pieces
+# with search_text and its FTS5 index, filled for every row a database already holds,
+# and a fresh database is created in the same shape.
+
+_SEARCH_SCHEMA = (
+    ("table", "search_text"),
+    ("table", "search_fts"),
+    ("trigger", "search_text_ai"),
+    ("trigger", "search_text_ad"),
+    ("trigger", "search_text_au"),
+    ("index", "idx_content_search"),
+)
+
+
+def _schema_names(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    return {
+        (row[0], row[1])
+        for row in conn.execute("SELECT type, name FROM sqlite_master").fetchall()
+    }
+
+
+def _fts_matches(conn: sqlite3.Connection, word: str) -> set[str]:
+    rows = conn.execute(
+        "SELECT t.content_id FROM search_fts"
+        " JOIN search_text t ON t.rowid = search_fts.rowid"
+        " WHERE search_fts MATCH ?",
+        (f'"{word}"',),
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
+def _version_9_database(path: Path) -> dict[str, tuple[str, str, str]]:
+    """A database as it stood at user_version 9: the piece tables holding pieces, no
+    search text, and three content rows -- an rss row, a reddit row with an
+    AutoModerator block, and a row whose distinctive word sits past its first 5,000
+    characters. Returns each row's (title, content, source type) by id."""
+    init_db(path)
+    conn = _connect(path)
+    for name in ("search_text_ai", "search_text_ad", "search_text_au"):
+        conn.execute(f"DROP TRIGGER {name}")  # nosec B608 -- the test's own names
+    conn.execute("DROP TABLE search_fts")
+    conn.execute("DROP TABLE search_text")
+    conn.execute(
+        "CREATE TABLE content_pieces (id INTEGER PRIMARY KEY, content_id TEXT NOT NULL,"
+        " ordinal INTEGER NOT NULL, UNIQUE(content_id, ordinal))"
+    )
+    conn.execute(
+        "CREATE VIRTUAL TABLE vec_pieces USING vec0("
+        "piece_id INTEGER PRIMARY KEY, embedding FLOAT[384])"
+    )
+    conn.execute(
+        "INSERT INTO sources (id, url, type, name) VALUES"
+        " ('s-rss', 'https://e.com/feed', 'rss', 'Feed'),"
+        " ('s-reddit', 'https://reddit.com/r/x', 'reddit', 'Forum')"
+    )
+    rows = {
+        "rss-row": ("Quiet release", "The zircon build ships.", "rss"),
+        "reddit-row": (
+            "Columns",
+            "Found basalt columns."
+            + format_discussion(
+                [{"author": "AutoModerator", "body": "Read the moderatorword rules."}],
+                author_prefix="u/",
+            ),
+            "reddit",
+        ),
+        "deep-row": (
+            "Long read",
+            "Plain filler words. " * 300 + "Then feldspar.",
+            "rss",
+        ),
+    }
+    assert rows["deep-row"][1].index("feldspar") > 5000
+    for content_id, (title, content, source_type) in rows.items():
+        conn.execute(
+            "INSERT INTO content (id, source_id, external_id, title, url, content,"
+            " story_id) VALUES (?, ?, ?, ?, 'https://e.com/x', ?, ?)",
+            (content_id, f"s-{source_type}", content_id, title, content, content_id),
+        )
+        cursor = conn.execute(
+            "INSERT INTO content_pieces (content_id, ordinal) VALUES (?, 0)",
+            (content_id,),
+        )
+        conn.execute(
+            "INSERT INTO vec_pieces (piece_id, embedding) VALUES (?, ?)",
+            (cursor.lastrowid, sqlite_vec.serialize_float32([0.1] * 384)),
+        )
+    conn.execute("PRAGMA user_version = 9")
+    conn.commit()
+    names = _schema_names(conn)
+    conn.close()
+    assert ("table", "search_text") not in names, "precondition: no search text at 9"
+    assert ("table", "content_pieces") in names
+    return rows
+
+
+def test_migration_10_fills_the_search_text_of_a_version_9_database(
+    tmp_path: Path,
+) -> None:
+    """
+    piece-search C4: init_db on a database at user_version 9 holding pieces and three
+    rows leaves it at user_version 10 with no piece tables, idx_content_search kept,
+    every row kept, one search_text row per row whose body is piece_text of it, the
+    deep word matching its row, AutoModerator's words matching nothing, and an FTS5
+    index that passes its integrity check.
+    BREAKS: an upgraded daemon searches a database whose old rows have no text, so
+    every story stored before the upgrade is findable only by its row vector.
+    """
+    db = tmp_path / "prismis.db"
+    rows = _version_9_database(db)
+    conn = _connect(db)
+    before = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+    conn.close()
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        names = _schema_names(conn)
+        assert ("table", "content_pieces") not in names
+        assert ("table", "vec_pieces") not in names
+        assert ("index", "idx_content_search") in names
+        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
+        bodies = dict(
+            conn.execute("SELECT content_id, body FROM search_text").fetchall()
+        )
+        assert bodies == {
+            content_id: piece_text(content, source_type, title)
+            for content_id, (title, content, source_type) in rows.items()
+        }
+        assert _fts_matches(conn, "feldspar") == {"deep-row"}
+        assert _fts_matches(conn, "basalt") == {"reddit-row"}
+        assert _fts_matches(conn, "moderatorword") == set()
+        conn.execute("INSERT INTO search_fts(search_fts) VALUES ('integrity-check')")
+    finally:
+        conn.close()
+
+
+def test_a_fresh_database_holds_the_search_text_tables(tmp_path: Path) -> None:
+    """
+    piece-search C5: a database init_db creates is at user_version 10 and holds
+    search_text, search_fts, its three triggers and idx_content_search, and no piece
+    table.
+    BREAKS: a new install has nowhere to write search text, so every write of a row
+    fails, or it carries piece tables nothing reads.
+    """
+    db = tmp_path / "prismis.db"
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        names = _schema_names(conn)
+        assert set(_SEARCH_SCHEMA) <= names
+        assert {name for _, name in names} & {"content_pieces", "vec_pieces"} == set()
+    finally:
+        conn.close()

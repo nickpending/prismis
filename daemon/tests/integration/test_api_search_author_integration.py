@@ -6,8 +6,10 @@ Invariant protected:
   - author with source, or with kind, returns only items satisfying every filter
   - without author, search returns what it returned before, authorless items
     included, and filters_applied reports the author or null
+  - a query whose words sit only past a story's opening finds that story first
+    (piece-search C1)
 
-Success criteria covered: C2, C3, C4.
+Success criteria covered: C2, C3, C4; piece-search C1.
 
 Real app, real sqlite-vec database, real Embedder for the query text. Rows are seeded
 with an analysis.metrics.author directly: these tests are about the filter, and the
@@ -199,3 +201,103 @@ def test_no_author_keeps_authorless_items_and_reports_null(
 
     filtered = _search(composed_client, author="jane")
     assert filtered["filters_applied"]["author"] == "jane"
+
+
+# Keyword search (piece-search C1): a story whose only mention of the asked words sits
+# far past what its row vector reads is still found first, by its words. The twelve
+# escape stories share the query's topic and none of its words, stems included: one
+# holding 'leak' would match 'leaked' and, nearest by row vector, win the tie on best
+# rank by reciprocal-rank fusion.
+
+_GPU_ESCAPES = (
+    "Researchers showed a crafted container image escaping to the GPU host by abusing "
+    "the NVIDIA container toolkit's library mounts.",
+    "A symlink race in the GPU device plugin let a pod write outside its root "
+    "filesystem and take over the node.",
+    "The container runtime hook that injects GPU drivers trusted a path the image "
+    "controlled, so a malicious image ran code as root on the host.",
+    "Kubernetes clusters sharing accelerators were exposed when a CUDA container "
+    "mounted the host's driver directory read-write.",
+    "A proof of concept escapes a GPU-enabled container through the ldconfig call the "
+    "toolkit runs before the workload starts.",
+    "Cloud GPU instances running untrusted notebooks were found to pass host file "
+    "descriptors into the container namespace.",
+    "The patch for the GPU operator closes a privilege escalation in which a "
+    "container could load a kernel module through the driver installer.",
+    "An attacker with access to a shared inference cluster broke out of the container "
+    "by replacing a library the GPU hook copies in.",
+    "Security teams are auditing AI training clusters after a container escape in "
+    "the accelerator runtime was disclosed.",
+    "The fix moves GPU device setup out of the container's mount namespace, which "
+    "had let an image redirect writes to the host.",
+    "A misconfigured privileged GPU daemonset gave every training job a path to the "
+    "host's process table and its credentials.",
+    "Vendors shipped updates for the GPU container stack after researchers chained "
+    "two bugs into a full host compromise.",
+)
+
+_BILLING = (
+    "Cloud invoices grew again this quarter as teams left reserved capacity unused. ",
+    "The finance group mapped every line item to a cost centre before the audit. ",
+    "Committed use discounts only pay off when workloads stay steady all year. ",
+    "Egress charges surprised the analytics team after the new dashboard shipped. ",
+    "Tagging policies decide which department pays for a shared database cluster. ",
+    "Spot capacity cut the batch bill in half, at the price of retries. ",
+    "The billing export lands in a warehouse table that finance queries each morning. ",
+    "Budgets and alerts fire when a project's spend crosses its monthly forecast. ",
+)
+
+
+@pytest.fixture
+def late_words_client(test_db: Path) -> Iterator[TestClient]:
+    """Twelve stories about GPU container escapes and one target story about cloud
+    billing whose only mention of the query comes after 2,000 words on billing, each
+    with the row vector the real Embedder gives it as the pipeline would."""
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://example.com/rss", "rss", "Feed")
+    embedder = Embedder()
+
+    def store(external_id: str, title: str, content: str) -> None:
+        content_id = add_new_content(
+            storage,
+            ContentItem(
+                source_id=source_id,
+                external_id=external_id,
+                title=title,
+                url=f"https://example.com/{external_id}",
+                content=content,
+            ),
+        )
+        storage.add_embedding(
+            content_id, embedder.generate_embedding(text=content, title=title)
+        )
+
+    for n, opening in enumerate(_GPU_ESCAPES):
+        store(f"gpu-{n}", f"GPU container escape, part {n + 1}", opening)
+    words: list[str] = []
+    while len(words) < 2000:
+        words.extend(_BILLING[len(words) % len(_BILLING)].split())
+    store(
+        "target",
+        "What our cloud bill taught us",
+        " ".join(words[:2000])
+        + " In a footnote, the dcgm exporter leaked tenant snapshots.",
+    )
+
+    yield from _client_over(storage)
+
+
+def test_a_late_words_query_finds_its_story_first(
+    late_words_client: TestClient,
+) -> None:
+    """
+    piece-search C1: GET /api/search for 'dcgm exporter leaked tenant snapshots' with
+    min_score 0 returns the cloud-billing story whose only mention of those words
+    follows 2,000 words on billing first, ahead of twelve GPU container-escape stories.
+    BREAKS: search reads only what a vector of the opening holds, so a story found by
+    words past it ranks below every story that sounds like the query.
+    """
+    data = _search(late_words_client, q="dcgm exporter leaked tenant snapshots")
+
+    ranked = [item["external_id"] for item in data["items"]]
+    assert ranked[0] == "target", ranked

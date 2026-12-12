@@ -1,7 +1,6 @@
 """Embedding management commands."""
 
 import logging
-import math
 from typing import TYPE_CHECKING
 
 import typer
@@ -102,24 +101,14 @@ def status() -> None:
 
 BATCH_SIZE = 100
 
-# The piece estimate generate states before it writes: characters of content per piece,
-# and pieces the model encodes a second. Both were measured on the operator's machine
-# over a 300-article sample of the live catalog: docs/work/piece-search/evidence/
-# token-pieces.txt (characters per piece over all pieces) and piece-tokens.txt (encode
-# speed).
-CHARACTERS_PER_PIECE = 992
-PIECES_PER_SECOND = 36
-
 
 @app.command(name="generate")
 def generate() -> None:
-    """Generate row vectors and search pieces for content without them.
+    """Generate row vectors for content without them.
 
-    Row vectors first, then search pieces: before writing any piece it states how many
-    articles it will piece, about how many pieces and about how long. Each phase reads
-    rows in batches of 100 and commits each row as it goes, so a stopped run resumes
-    with the rows still missing. A row that fails is reported and not retried in the
-    same run.
+    Reads rows in batches of 100 and commits each row as it goes, so a stopped run
+    resumes with the rows still missing. A row that fails is reported and not retried
+    in the same run.
     """
     _check_local_mode("embeddings generate")
     try:
@@ -127,7 +116,6 @@ def generate() -> None:
 
         with Storage() as storage:
             _generate_row_vectors(storage)
-            _generate_pieces(storage)
 
     except Exception as e:
         console.print(f"[red]✗ Error: {escape(str(e))}[/red]")
@@ -206,78 +194,5 @@ def _generate_row_vectors(storage: "Storage") -> None:
 
     console.print("\n[bold]Generation Complete[/bold]")
     console.print(f"  ✓ Generated: [green]{escape(str(processed))}[/green] embeddings")
-    if failed:
-        console.print(f"  ✗ Failed: [red]{escape(str(failed))}[/red] items")
-
-
-def _generate_pieces(storage: "Storage") -> None:
-    """Store the search pieces of every row without one, after stating the work."""
-    articles = storage.count_content_without_pieces()
-    if articles == 0:
-        console.print("[green]✓ Nothing to piece: every item has search pieces[/green]")
-        return
-
-    # Every row gets at least one piece, its title when its text is empty.
-    pieces = max(
-        math.ceil(storage.count_characters_without_pieces() / CHARACTERS_PER_PIECE),
-        articles,
-    )
-    minutes = math.ceil(pieces / (PIECES_PER_SECOND * 60))
-    unit = "minute" if minutes == 1 else "minutes"
-    console.print(
-        f"[bold]Piecing {escape(str(articles))} articles: about {escape(str(pieces))}"
-        f" pieces, about {escape(str(minutes))} {escape(unit)}[/bold]"
-    )
-
-    from prismis_daemon.embeddings import Embedder
-    from prismis_daemon.interest import piece_text
-
-    embedder = Embedder()
-    pieced = 0
-    failed = 0
-    # Rows are read in id order after the last one read, so a row that failed is not
-    # read again in this run; the next run starts over and finds it.
-    after: str | None = None
-
-    with Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        console=console,
-    ) as progress:
-        task = progress.add_task("Piecing...", total=articles)
-
-        while batch := storage.get_content_without_pieces(
-            limit=BATCH_SIZE, after=after
-        ):
-            for item in batch:
-                after = item["id"]
-                try:
-                    vectors = embedder.embed_pieces(
-                        piece_text(
-                            item["content"], item["source_type"] or "", item["title"]
-                        )
-                    )
-                    storage.replace_pieces(item["id"], vectors)
-                    pieced += 1
-                except Exception as e:
-                    # Per-item boundary: one failure never stops the batch.
-                    logger.warning(
-                        "Failed to store search pieces for %s",
-                        item["id"],
-                        exc_info=True,
-                    )
-                    console.print(
-                        f"[yellow]⚠ Failed to piece '{escape(str(item['title']))}': {escape(str(e))}[/yellow]"
-                    )
-                    failed += 1
-
-                progress.update(
-                    task,
-                    advance=1,
-                    description=f"Pieced {pieced}/{articles} ({failed} failed)",
-                )
-
-    console.print("\n[bold]Piecing Complete[/bold]")
-    console.print(f"  ✓ Pieced: [green]{escape(str(pieced))}[/green] items")
     if failed:
         console.print(f"  ✗ Failed: [red]{escape(str(failed))}[/red] items")

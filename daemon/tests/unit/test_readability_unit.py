@@ -14,9 +14,9 @@ Protects:
 - The interest lead built over that content (context-interest-questions C1-C3): reddit
   chrome and AutoModerator dropped, a youtube item read through its summary, a file
   diff read as its added text.
-- The piece text built over the same content (piece-search C1-C3): the lead's
-  de-chroming with no length cap and no youtube summary swap, and the title when
-  nothing is left.
+- The piece text built over the same content, the text keyword search indexes
+  (piece-search C15, C16): the lead's de-chroming with no length cap and no youtube
+  summary swap, and the title when nothing is left.
 """
 
 import pytest
@@ -465,9 +465,9 @@ def test_a_file_diff_lead_keeps_the_added_text_without_the_diff_headers() -> Non
 
 
 # ---------------------------------------------------------------------------
-# The piece text (piece-search C1-C3): the text an item's search pieces are cut from is
+# The piece text (piece-search C15, C16): the text an item's keyword search indexes is
 # the lead's de-chromed selection with no 1,500-character cap and no youtube summary
-# swap, and the title when nothing is left, so every row has at least one piece.
+# swap, and the title when nothing is left, so every row has text to match.
 # ---------------------------------------------------------------------------
 
 
@@ -475,11 +475,10 @@ def test_reddit_piece_text_keeps_the_post_and_human_comments_without_the_chrome(
     None
 ):
     """
-    C1: a reddit item's piece text holds the post and alice's comment, and holds none
+    C15: a reddit item's piece text holds the post and alice's comment, and holds none
     of AutoModerator's comment and no '**u/<name>:**' marker.
-    BREAKS: pieces cut from the raw thread are searchable by AutoModerator's
-    boilerplate, which every thread repeats, so a query about subreddit rules reaches
-    every reddit story.
+    BREAKS: the raw thread is searchable by AutoModerator's boilerplate, which every
+    thread repeats, so a query about subreddit rules reaches every reddit story.
     """
     body = "Has anyone   benchmarked\n\nquantized Qwen on an M4?"
     content = body + format_discussion(
@@ -501,11 +500,11 @@ def test_reddit_piece_text_keeps_the_post_and_human_comments_without_the_chrome(
 
 def test_youtube_and_diff_piece_text_is_the_whole_de_chromed_content() -> None:
     """
-    C2: a youtube item's piece text is its whole 3,000-character transcript and not its
+    C16: a youtube item's piece text is its whole 3,000-character transcript and not its
     summary; a file diff's piece text holds each added line without its '+' and no
     ---, +++ or @@ line; neither is cut to 1,500 characters.
     BREAKS: a talk is searchable only by its summary and an article's text past
-    1,500 characters is never searchable, which is the gap pieces close.
+    1,500 characters is never searchable, which is the gap the full-text index closes.
     """
     transcript = ("Kernel scheduling talk sentence. " * 100)[:3000].strip()
     summary = "A summary of the scheduling talk."
@@ -551,8 +550,7 @@ def test_piece_text_with_nothing_left_is_the_title(
     content: str | None, source_type: str
 ) -> None:
     """
-    C3: an item whose de-chromed content is empty has the title as its piece text.
-    BREAKS: an empty text cuts into no piece, so the row is never searchable through
-    a piece and the backfill selects it forever.
+    C16: an item whose de-chromed content is empty has the title as its piece text.
+    BREAKS: the row's search text is empty, so not even its title's words find it.
     """
     assert piece_text(content, source_type, "Quiet release") == "Quiet release"

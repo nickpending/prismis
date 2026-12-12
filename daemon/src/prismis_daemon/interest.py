@@ -7,7 +7,7 @@ Three steps, each its own function:
   per source type, whitespace collapsed, the first LEAD_CHARS characters kept. The rule
   is the one the 463-item experiment measured (docs/work/context-interest-questions/
   evidence/experiment-lead.py.txt). `piece_text` shares that de-chroming, uncut, as
-  the text an item's search pieces are cut from.
+  the text an item's keyword search indexes.
 - `compile_questions` turns the counted bullets of context.md's four sections into a
   question set with one call on the compile service. The model writes the questions;
   code assigns each its key, its tier and its verbatim source bullet, and refuses the
@@ -229,10 +229,10 @@ def lead(content: str | None, source_type: str, summary: str | None) -> str:
 
 
 def piece_text(content: str | None, source_type: str, title: str) -> str:
-    """The text an item's search pieces are cut from: its content de-chromed as `lead`
-    de-chromes it, with no length cap, and a youtube item's whole transcript rather
-    than its summary, since search must reach every word. The title when nothing is
-    left, so every row cuts into at least one piece."""
+    """The text an item's keyword search indexes (storage's search_text body): its
+    content de-chromed as `lead` de-chromes it, with no length cap, and a youtube
+    item's whole transcript rather than its summary, since search must reach every
+    word. The title when nothing is left, so every row has text to match."""
     return _de_chromed(content, source_type) or title
 
 

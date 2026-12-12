@@ -10,9 +10,8 @@ Invariants protected:
 - the model is sent no more than MAX_CONTENT_BYTES bytes of the article
 - a repaired row keeps its stored priority, and no request carries the retired
   evaluator's prompt
-- `embeddings generate` states the articles, pieces and minutes it will piece before it
-  writes a piece, then pieces every row left without pieces; with every row pieced it
-  commits nothing and says there is nothing to piece (piece-search C22, C23)
+- `embeddings generate` writes the row vector of every row without one, past any number
+  of failures, and says nothing of pieces (piece-search C13)
 
 Per constitution article tests-prove-logic only `prismis_daemon.llm_call.complete` (the shared LLM-call
 boundary) is stood in for; Storage, Config and the daemon's own per-item pipeline run
@@ -27,7 +26,6 @@ import io
 import json
 import os
 import re
-import sqlite3
 import sys
 import uuid
 from collections.abc import Iterator
@@ -227,10 +225,9 @@ def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
 
 
 # `embeddings generate`, the other maintenance backfill run against the local database
-# (piece-search C22, C23): it pieces every row left without search pieces, stating the
-# work before it writes, and writes nothing when every row is pieced. The real
-# embedding model runs from the machine's model cache, found where huggingface_hub
-# resolved it at import, before the suite sealed HOME.
+# (piece-search C13): it writes the row vectors of rows without one, and nothing else.
+# The real embedding model runs from the machine's model cache, found where
+# huggingface_hub resolved it at import, before the suite sealed HOME.
 
 _MODEL_CACHE = huggingface_hub.constants.HF_HUB_CACHE
 
@@ -240,23 +237,8 @@ _PARAGRAPH = (
 )
 
 
-class _PieceCountingStream(io.StringIO):
-    """Standard output that records, with each write, how many pieces the database
-    held at that moment, read on a connection of its own."""
-
-    def __init__(self, db_path: Path) -> None:
-        super().__init__()
-        self.db = sqlite3.connect(db_path)
-        self.writes: list[tuple[str, int]] = []
-
-    def write(self, text: str) -> int:
-        (pieces,) = self.db.execute("SELECT COUNT(*) FROM content_pieces").fetchone()
-        self.writes.append((text, pieces))
-        return super().write(text)
-
-
 @pytest.fixture
-def piece_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def vector_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A fresh database where generate's own Storage() resolves it, and the embedding
     model's cache where the model loads from it."""
     monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", _MODEL_CACHE)
@@ -266,102 +248,64 @@ def piece_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return db_path
 
 
-def _rows_with_row_vectors(db_path: Path, lengths: list[int]) -> list[str]:
-    """One stored row per length, its content that many characters, each with a row
-    vector and no pieces."""
-    storage = Storage(db_path)
+def _generate(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Run `embeddings generate` and return what it printed, markup and spacing
+    flattened."""
+    stream = io.StringIO()
+    with monkeypatch.context() as patched:
+        patched.setattr(sys, "stdout", stream)
+        embeddings_cli.generate()
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", stream.getvalue()).split())
+
+
+def _row_vectors(db_path: Path) -> set[str]:
+    reread = Storage(db_path)
+    try:
+        return {
+            row[0]
+            for row in reread.conn.execute(
+                "SELECT content_id FROM embeddings"
+            ).fetchall()
+        }
+    finally:
+        reread.close()
+
+
+def test_generate_writes_row_vectors_and_says_nothing_of_pieces(
+    vector_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    piece-search C13: two stored rows without row vectors: generate gives both a row
+    vector, and its output says nothing of pieces.
+    BREAKS: generate still runs a piece phase over tables that no longer exist and
+    fails after the row vectors, or tells the operator about work it no longer does.
+    """
+    storage = Storage(vector_db)
     source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
-    ids = []
-    for n, length in enumerate(lengths):
+    ids = set()
+    for n in range(2):
         content_id = storage.add_content(
             ContentItem(
                 source_id=source_id,
                 external_id=str(uuid.uuid4()),
                 title=f"Row {n}",
                 url=f"https://e.com/{n}",
-                content=(_PARAGRAPH * (length // len(_PARAGRAPH) + 1))[:length],
+                content=_PARAGRAPH,
             )
         )
         assert content_id is not None
-        vector = [0.0] * 384
-        vector[n] = 1.0
-        storage.add_embedding(content_id, vector)
-        ids.append(content_id)
-    storage.close()
-    return ids
-
-
-def _generate(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> _PieceCountingStream:
-    stream = _PieceCountingStream(db_path)
-    with monkeypatch.context() as patched:
-        patched.setattr(sys, "stdout", stream)
-        embeddings_cli.generate()
-    return stream
-
-
-def _plain(text: str) -> str:
-    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", text).split())
-
-
-def test_generate_states_its_estimate_before_piecing_every_row(
-    piece_db: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    piece-search C22: three rows with row vectors and no pieces, their content
-    totalling 9,920 characters: before any piece is written generate prints that it
-    will piece 3 articles, about 10 pieces and about 1 minute, and then every row has
-    pieces.
-    BREAKS: the operator starts a two-hour run on a 4 GB machine with no idea of its
-    size, or rows that already hold a row vector are never pieced.
-    """
-    ids = _rows_with_row_vectors(piece_db, [3306, 3307, 3307])
-
-    stream = _generate(piece_db, monkeypatch)
-
-    before_any_piece = _plain("".join(text for text, held in stream.writes if not held))
-    assert "3 articles" in before_any_piece, stream.getvalue()
-    assert "about 10 pieces" in before_any_piece
-    assert "about 1 minute" in before_any_piece
-    storage = Storage(piece_db)
-    for content_id in ids:
-        (pieces,) = storage.conn.execute(
-            "SELECT COUNT(*) FROM content_pieces p JOIN vec_pieces v"
-            " ON v.piece_id = p.id WHERE p.content_id = ?",
-            (content_id,),
-        ).fetchone()
-        assert pieces >= 1, stream.getvalue()
-    assert storage.count_content_without_pieces() == 0
+        ids.add(content_id)
     storage.close()
 
+    output = _generate(monkeypatch)
 
-def test_generate_with_every_row_pieced_writes_nothing(
-    piece_db: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    piece-search C23: every row already pieced: generate writes no piece -- nothing is
-    committed to the database at all -- and reports that there is nothing to piece.
-    BREAKS: a re-run re-embeds the whole catalog for hours, or ends silently so the
-    operator cannot tell a finished index from a run that did nothing.
-    """
-    storage = Storage(piece_db)
-    for n, content_id in enumerate(_rows_with_row_vectors(piece_db, [500, 600])):
-        vector = [0.0] * 384
-        vector[n + 10] = 1.0
-        storage.replace_pieces(content_id, [vector])
-    storage.close()
-    watcher = sqlite3.connect(piece_db)
-    (version,) = watcher.execute("PRAGMA data_version").fetchone()
-
-    stream = _generate(piece_db, monkeypatch)
-
-    assert watcher.execute("PRAGMA data_version").fetchone() == (version,), (
-        "generate committed a write"
-    )
-    assert "nothing to piece" in _plain(stream.getvalue()).lower()
+    assert _row_vectors(vector_db) == ids, output
+    assert "Generated: 2 embeddings" in output
+    assert "piece" not in output.lower()
 
 
 def test_generate_attempts_every_row_vector_past_a_full_batch_of_failures(
-    piece_db: Path, monkeypatch: pytest.MonkeyPatch
+    vector_db: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
     INVARIANT: with 120 rows whose row-vector write the database refuses, fetched
@@ -371,7 +315,7 @@ def test_generate_attempts_every_row_vector_past_a_full_batch_of_failures(
             the phase stops early, never tries the rows behind them, and reports a
             stopped run as complete
     """
-    storage = Storage(piece_db)
+    storage = Storage(vector_db)
     source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
 
     def add(title: str, fetched_at: str) -> str:
@@ -403,15 +347,8 @@ def test_generate_attempts_every_row_vector_past_a_full_batch_of_failures(
     storage.conn.commit()
     storage.close()
 
-    stream = _generate(piece_db, monkeypatch)
+    output = _generate(monkeypatch)
 
-    output = _plain(stream.getvalue())
-    reread = Storage(piece_db)
-    held = {
-        row[0]
-        for row in reread.conn.execute("SELECT content_id FROM embeddings").fetchall()
-    }
-    reread.close()
-    assert set(accepted) <= held, output
+    assert set(accepted) <= _row_vectors(vector_db), output
     assert "Generated: 5 embeddings" in output
     assert "Failed: 120 items" in output

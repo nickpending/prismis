@@ -6,6 +6,8 @@ Protects:
 - No-filter invariant: min_score=0.0 returns all embedable items
 - Max-value invariant: min_score=1.0 is inclusive — score=1.0 item IS returned
 - Cosine formula: orthogonal unit vectors yield similarity ≈ 0.0 (corrected formula)
+- A lead the keyword list alone found scores its story's best stored row vector, 0
+  without one, and min_score drops it without reordering the rest (piece-search C9)
 
 Challenge finding: the builder labeled this change LOW risk, but score=1.0 is
 reachable (identical embedding + high priority + Anthropic authority = 1.0*0.8 +
@@ -30,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import add_new_content
+from conftest import add_new_content, story_row
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -39,6 +41,14 @@ def _make_query() -> list[float]:
     """Unit vector in dimension 0 — the search query embedding."""
     emb = [0.0] * 384
     emb[0] = 1.0
+    return emb
+
+
+def _unit_vector_at(cos_theta: float) -> list[float]:
+    """A unit vector whose cosine with the query is `cos_theta`."""
+    emb = [0.0] * 384
+    emb[0] = cos_theta
+    emb[1] = math.sqrt(1 - cos_theta**2)
     return emb
 
 
@@ -105,7 +115,7 @@ def test_filter_excludes_below_threshold(seeded_storage: Storage) -> None:
     High-score item (0.96) passes min_score=0.5.
     Low-score item (0.30) is excluded at min_score=0.5.
     """
-    results = seeded_storage.search_content(_make_query(), limit=10, min_score=0.5)
+    results = seeded_storage.search_content(_make_query(), "", limit=10, min_score=0.5)
 
     assert len(results) == 1, (
         f"Expected 1 result above 0.5, got {len(results)}: "
@@ -124,7 +134,7 @@ def test_filter_off_returns_both_items(seeded_storage: Storage) -> None:
     BREAKS: Override path broken; users cannot disable the default 0.1 threshold to
     retrieve low-but-positive-scoring results.
     """
-    results = seeded_storage.search_content(_make_query(), limit=10, min_score=0.0)
+    results = seeded_storage.search_content(_make_query(), "", limit=10, min_score=0.0)
 
     assert len(results) == 2, (
         f"Expected 2 results with min_score=0.0, got {len(results)}: "
@@ -141,12 +151,14 @@ def test_boundary_at_exact_threshold_included(seeded_storage: Storage) -> None:
     BREAKS: Items at exactly the threshold are silently dropped.
     """
     # Get the actual low-score item's score
-    all_results = seeded_storage.search_content(_make_query(), limit=10, min_score=0.0)
+    all_results = seeded_storage.search_content(
+        _make_query(), "", limit=10, min_score=0.0
+    )
     low_score = min(r["relevance_score"] for r in all_results)
 
     # At exactly the threshold, item must be included
     results_at = seeded_storage.search_content(
-        _make_query(), limit=10, min_score=low_score
+        _make_query(), "", limit=10, min_score=low_score
     )
     low_ids = [r["external_id"] for r in results_at]
     assert "low-relevance" in low_ids, (
@@ -156,7 +168,7 @@ def test_boundary_at_exact_threshold_included(seeded_storage: Storage) -> None:
     # One step above threshold, item must be excluded
     above = round(low_score + 0.001, 3)
     results_above = seeded_storage.search_content(
-        _make_query(), limit=10, min_score=above
+        _make_query(), "", limit=10, min_score=above
     )
     above_ids = [r["external_id"] for r in results_above]
     assert "low-relevance" not in above_ids, (
@@ -195,7 +207,7 @@ def test_max_value_min_score_includes_perfect_match(test_db: Path) -> None:
     perfect_emb[0] = 1.0
     storage.add_embedding(content_id, perfect_emb)
 
-    results = storage.search_content(_make_query(), limit=10, min_score=1.0)
+    results = storage.search_content(_make_query(), "", limit=10, min_score=1.0)
 
     assert len(results) == 1, (
         f"Item scoring 1.0 must be included at min_score=1.0 (>= is inclusive). "
@@ -244,7 +256,7 @@ def test_orthogonal_unit_vectors_yield_zero_similarity(test_db: Path) -> None:
     query[0] = 1.0
 
     # min_score=0.0 to ensure the item is not filtered out before we can inspect it
-    results = storage.search_content(query, limit=10, min_score=0.0)
+    results = storage.search_content(query, "", limit=10, min_score=0.0)
 
     assert len(results) == 1, f"Expected exactly 1 result, got {len(results)}"
 
@@ -260,3 +272,49 @@ def test_orthogonal_unit_vectors_yield_zero_similarity(test_db: Path) -> None:
         f"Got actual_sim={actual_sim:.6f} (relevance_score={relevance_score}). "
         f"If actual_sim ≈ -0.414, the old `1 - d` formula has been re-introduced."
     )
+
+
+def test_a_keyword_only_lead_scores_its_storys_best_row_vector(test_db: Path) -> None:
+    """
+    piece-search C9: 100 stories whose row vectors are the query's fill the row-vector
+    list. Story K, found only by the keyword list: its lead is 'high' from an rss
+    source (authority 0.6) with cosine 0.2, its member's row vector has cosine 0.5.
+    Story S, found only by the keyword list: one 'low' row from a reddit source
+    (authority 0.3) with no row vector. K scores round(0.8 x 0.5 + 0.1 x 1.0 + 0.1 x
+    0.6, 3) and S round(0.1 x 0.3, 3); with min_score just above K's raw score, K is
+    gone and every other result keeps its order.
+    BREAKS: a story found by its words scores 0, or by its lead's vector alone, so
+    min_score drops it or ranks it wrongly; or min_score reorders what it keeps.
+    """
+    storage = Storage(test_db)
+    feed = storage.add_source("https://feed.com/rss", "rss", "Feed")
+    forum = storage.add_source("https://reddit.com/r/x", "reddit", "Forum")
+    for n in range(100):
+        noise = story_row(storage, feed, f"noise-{n}", story="lead", content="noise")
+        storage.add_embedding(noise, _make_query())
+    lead_k = story_row(
+        storage, feed, "K", story="lead", content="wombat", priority="high"
+    )
+    member_k = story_row(storage, feed, "K member", story=lead_k, content="other")
+    storage.add_embedding(lead_k, _unit_vector_at(0.2))
+    storage.add_embedding(member_k, _unit_vector_at(0.5))
+    lead_s = story_row(
+        storage, forum, "S", story="lead", content="wombat", priority="low"
+    )
+
+    first = storage.search_content(_make_query(), "wombat", limit=200, min_score=0.0)
+
+    score = {r["id"]: r["relevance_score"] for r in first}
+    assert score[lead_k] == round(0.8 * 0.5 + 0.1 * 1.0 + 0.1 * 0.6, 3)
+    assert score[lead_s] == round(0.1 * 0.3, 3)
+    assert member_k not in score
+
+    threshold = 0.8 * 0.5 + 0.1 * 1.0 + 0.1 * 0.6 + 1e-4
+    second = storage.search_content(
+        _make_query(), "wombat", limit=200, min_score=threshold
+    )
+
+    assert lead_k not in {r["id"] for r in second}
+    assert [r["id"] for r in second] == [
+        r["id"] for r in first if r["relevance_score"] >= threshold
+    ]

@@ -108,23 +108,40 @@ CREATE VIRTUAL TABLE IF NOT EXISTS vec_content USING vec0(
 
 CREATE INDEX IF NOT EXISTS idx_embeddings_model ON embeddings(model);
 
--- Search pieces: a row's de-chromed text cut into model-sized pieces, one MiniLM vector
--- each in vec_pieces under the piece's id. No foreign key: vec0 cannot cascade, so a
--- deleted row's pieces stay until the delete removes them from both tables, vectors
--- first. idx_content_search, the covering index the piece search joins content
--- through, is created by database.py, not here: it reads story_id and rung, which an
--- older content table lacks when this script runs.
-CREATE TABLE IF NOT EXISTS content_pieces (
-    id INTEGER PRIMARY KEY,
-    content_id TEXT NOT NULL,
-    ordinal INTEGER NOT NULL,  -- 0-based position of the piece in the row's text
-    UNIQUE(content_id, ordinal)
+-- Keyword search text: one row per content row, its title and its de-chromed full
+-- text (interest.piece_text), written by storage in the same transaction as the row
+-- and deleted with it by the cascade. search_fts indexes it as an FTS5 external-content
+-- table, kept in step by the three triggers below. database.py's migration 10 creates
+-- the same statements on an older database and fills them from its rows.
+-- idx_content_search, the covering index search reads leads through, is created by
+-- database.py, not here: it reads story_id and rung, which an older content table
+-- lacks when this script runs.
+CREATE TABLE IF NOT EXISTS search_text (
+    rowid INTEGER PRIMARY KEY,
+    content_id TEXT NOT NULL UNIQUE REFERENCES content(id) ON DELETE CASCADE,
+    title TEXT,
+    body TEXT
 );
 
-CREATE VIRTUAL TABLE IF NOT EXISTS vec_pieces USING vec0(
-    piece_id INTEGER PRIMARY KEY,
-    embedding FLOAT[384]
+CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+    title, body, content='search_text', content_rowid='rowid',
+    tokenize='porter unicode61'
 );
+
+CREATE TRIGGER IF NOT EXISTS search_text_ai AFTER INSERT ON search_text BEGIN
+    INSERT INTO search_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_text_ad AFTER DELETE ON search_text BEGIN
+    INSERT INTO search_fts(search_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_text_au AFTER UPDATE ON search_text BEGIN
+    INSERT INTO search_fts(search_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+    INSERT INTO search_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END;
 
 -- Story vectors: the grouping pass's MiniLM vectors of a row's title and of the first
 -- 3,000 characters of its content, kept only while the row's story is open. A row

@@ -1,13 +1,15 @@
 """Unit tests for the additive migrations: drift_checks (migration 2),
 interest_questions (migration 5), the story columns (migration 6), sources.standing
 with drift_checks.measure (migration 7), content.surfaced_at (migration 8), and the
-search pieces' tables with the covering search index (migration 9).
+covering search index (migration 9) with the keyword search's text (migration 10).
 
 The database "from before" a migration is built by taking a fresh database and
 removing what the migration adds, and the user_version stamp that says it is there.
 
 Success criteria covered: drift-check C7, context-interest-questions C14,
-story-identity C1, story-ladder C26, story-surfacing C14, piece-search C14, C15.
+story-identity C1, story-ladder C26, story-surfacing C14; piece-search's version-8
+path to the search index and text (C4 and C5 are proved from version 9 and fresh in
+test_startup_migration_integration.py).
 """
 
 import sqlite3
@@ -407,29 +409,31 @@ def test_a_version_7_database_gains_surfaced_at_null_on_every_row(
         fresh_conn.close()
 
 
-_PIECE_SCHEMA = (
-    ("table", "content_pieces"),
-    ("table", "vec_pieces"),
+_SEARCH_SCHEMA = (
     ("index", "idx_content_search"),
+    ("table", "search_text"),
+    ("table", "search_fts"),
 )
 
 
-def _piece_schema(conn: sqlite3.Connection) -> list[tuple[str, str]]:
-    """Which of migration 9's tables and index the database holds, in _PIECE_SCHEMA order."""
+def _search_schema(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Which of the search index and tables the database holds, in _SEARCH_SCHEMA
+    order, and any piece table it holds."""
     held = set(conn.execute("SELECT type, name FROM sqlite_master").fetchall())
-    return [entry for entry in _PIECE_SCHEMA if entry in held]
+    pieces = [("table", "content_pieces"), ("table", "vec_pieces")]
+    return [entry for entry in (*_SEARCH_SCHEMA, *pieces) if entry in held]
 
 
 def _version_8_database(path: Path) -> list[tuple]:
-    """Build a database as it stood at user_version 8, before the piece tables and the
-    search index, holding three content rows -- one with no analysis and one whose
+    """Build a database as it stood at user_version 8, before the search index and the
+    search text, holding three content rows -- one with no analysis and one whose
     analysis is not JSON, which the index's expressions must read as no kind and no
     author rather than fail on; return them."""
     init_db(path)
     conn = _connect(path)
     conn.execute("DROP INDEX IF EXISTS idx_content_search")
-    conn.execute("DROP TABLE IF EXISTS vec_pieces")
-    conn.execute("DROP TABLE IF EXISTS content_pieces")
+    conn.execute("DROP TABLE IF EXISTS search_fts")
+    conn.execute("DROP TABLE IF EXISTS search_text")
     conn.execute("PRAGMA user_version = 8")
     conn.executemany(
         "INSERT INTO content (id, external_id, title, url, analysis, story_id, rung,"
@@ -443,22 +447,23 @@ def _version_8_database(path: Path) -> list[tuple]:
         ],
     )
     conn.commit()
-    assert _piece_schema(conn) == [], "precondition: no piece schema at version 8"
+    assert _search_schema(conn) == [], "precondition: no search schema at version 8"
     rows = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
     conn.close()
     return rows
 
 
-def test_a_version_8_database_gains_the_piece_tables_and_search_index(
+def test_a_version_8_database_gains_the_search_index_and_text(
     tmp_path: Path,
 ) -> None:
     """
-    piece-search C14: init_db on a database at user_version 8 holding content rows
-    leaves it at user_version 9 with content_pieces, vec_pieces and idx_content_search,
-    and every content row as it was.
-    BREAKS: an upgraded daemon has nowhere to store pieces, so every write of a row's
-    pieces fails, and search reads content without the index that makes the piece join
-    fast.
+    INVARIANT: init_db on a database at user_version 8 holding content rows, one whose
+               analysis is not JSON, leaves it at the latest version with
+               idx_content_search, search_text and search_fts, one search_text row per
+               content row, no piece table, and every content row as it was
+    BREAKS: a database that skipped version 9 builds the index over a malformed
+            analysis and fails to start, or reaches the latest version with piece
+            tables or without search text
     """
     db = tmp_path / "prismis.db"
     before = _version_8_database(db)
@@ -467,29 +472,11 @@ def test_a_version_8_database_gains_the_piece_tables_and_search_index(
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
-        assert _piece_schema(conn) == list(_PIECE_SCHEMA)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
+        assert _search_schema(conn) == list(_SEARCH_SCHEMA)
         assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
-    finally:
-        conn.close()
-
-
-def test_a_fresh_database_holds_the_piece_tables_and_search_index(
-    tmp_path: Path,
-) -> None:
-    """
-    piece-search C15: a database init_db creates is at user_version 9 and holds
-    content_pieces, vec_pieces and idx_content_search.
-    BREAKS: a new install never runs migration 9, so it has no piece tables or index
-    unless the fresh path creates them itself.
-    """
-    db = tmp_path / "fresh.db"
-
-    init_db(db)
-
-    conn = _connect(db)
-    try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
-        assert _piece_schema(conn) == list(_PIECE_SCHEMA)
+        assert conn.execute(
+            "SELECT content_id, title FROM search_text ORDER BY content_id"
+        ).fetchall() == [("c1", "one"), ("c2", "two"), ("c3", "three")]
     finally:
         conn.close()

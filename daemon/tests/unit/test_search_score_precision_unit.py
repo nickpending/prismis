@@ -1,9 +1,11 @@
-"""search_content orders by the raw relevance score, not the 3-decimal rounding it reports (gh #14).
+"""search_content orders by rank, never by the relevance score, which it rounds to 3
+decimals only as reported (gh #14, then piece-search).
 
-Two items whose raw scores differ by less than 0.0005 round to the same reported
-score. When the nearer item (first in the KNN candidate order) has the lower raw score,
-sorting on the rounded value keeps candidate order and ranks it first; sorting on the
-raw value ranks the truly higher item first.
+gh #14 found results sorted on the rounded score, so two items it tied kept candidate
+order by accident. Search now orders story leads by their best rank in the row-vector
+and keyword lists, so neither the rounded nor the raw score decides the order: the
+nearer item comes first even though the farther one's raw score is higher, and both
+report the same rounded score.
 
 Geometry (score = sim*0.80 + priority_weight*0.10 + authority*0.10, rss authority 0.6):
   nearer  : cos 0.9624, medium (0.5) -> 0.76992 + 0.05 + 0.06 = 0.87992 -> 0.880
@@ -25,9 +27,11 @@ def _unit_vector_at(cos_theta: float) -> list[float]:
     return emb
 
 
-def test_search_ranks_by_raw_score_when_rounded_scores_tie(test_db: Path) -> None:
-    """BREAKS: sorting on the rounded score returns the nearer, lower-scoring item
-    first, because both round to 0.880 and the sort keeps KNN candidate order."""
+def test_search_orders_by_rank_and_rounds_only_the_reported_score(
+    test_db: Path,
+) -> None:
+    """BREAKS: sorting on a score, raw or rounded, puts the farther item first, so a
+    priority boost outranks a nearer match; or the reported score is not rounded."""
     storage = Storage(test_db)
     src_id = storage.add_source("https://example.com/feed", "rss", "RSS Feed")
     nearer = add_new_content(
@@ -55,10 +59,10 @@ def test_search_ranks_by_raw_score_when_rounded_scores_tie(test_db: Path) -> Non
     storage.add_embedding(nearer, _unit_vector_at(0.9624))
     storage.add_embedding(farther, _unit_vector_at(0.9000))
 
-    results = storage.search_content(_unit_vector_at(1.0), limit=10, min_score=0.0)
+    results = storage.search_content(_unit_vector_at(1.0), "", limit=10, min_score=0.0)
 
     assert [r["title"] for r in results] == [
-        "Farther, higher raw score",
         "Nearer, lower raw score",
+        "Farther, higher raw score",
     ]
     assert [r["relevance_score"] for r in results] == [0.88, 0.88]

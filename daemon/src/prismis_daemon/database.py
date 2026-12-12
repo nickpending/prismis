@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Optional
 
+from .interest import piece_text
+
 # Every datetime column the schema declares, per table. Migration 1 rewrites and then
 # audits exactly these columns.
 _TIMESTAMP_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -305,22 +307,6 @@ def _migrate_8_content_surfaced_at(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE content ADD COLUMN surfaced_at TIMESTAMP")
 
 
-_CONTENT_PIECES_DDL = """
-CREATE TABLE IF NOT EXISTS content_pieces (
-    id INTEGER PRIMARY KEY,
-    content_id TEXT NOT NULL,
-    ordinal INTEGER NOT NULL,
-    UNIQUE(content_id, ordinal)
-)
-"""
-
-_VEC_PIECES_DDL = """
-CREATE VIRTUAL TABLE IF NOT EXISTS vec_pieces USING vec0(
-    piece_id INTEGER PRIMARY KEY,
-    embedding FLOAT[384]
-)
-"""
-
 # The covering index search_content reads content through, for a hit's row (`m`, by id
 # to its story_id) and for its lead (`c`, by id to every column the lead condition
 # tests). Each expression is spelled as the storage filter that tests it spells it --
@@ -338,16 +324,92 @@ _SEARCH_INDEX_DDL = (
 )
 
 
-def _migrate_9_content_pieces(conn: sqlite3.Connection) -> None:
-    """Add the content_pieces and vec_pieces tables and idx_content_search. Additive:
-    no existing row or table is touched, and every statement is IF NOT EXISTS, so on a
-    database schema.sql already gave the tables this is the index and the version bump,
-    like _migrate_2_drift_checks. Existing rows get no pieces here: the daemon's
-    embedding backfill and `prismis-cli embeddings generate` cut them.
+def _migrate_9_search_index(conn: sqlite3.Connection) -> None:
+    """Add idx_content_search. This migration once also created the search-piece
+    tables, content_pieces and vec_pieces; it no longer does, so a database at
+    version 8 reaches version 10 without them, and _migrate_10_search_text drops them
+    from a database that reached version 9 holding them. Additive and idempotent, like
+    _migrate_2_drift_checks.
     """
-    conn.execute(_CONTENT_PIECES_DDL)
-    conn.execute(_VEC_PIECES_DDL)
     conn.execute(_SEARCH_INDEX_DDL)
+
+
+# The keyword search's text, one row per content row: its title and `piece_text` of its
+# content, written by storage in the same transaction as the row, and deleted with it by
+# the cascade. search_fts indexes it as an FTS5 external-content table, kept in step by
+# the three triggers, the form the FTS5 documentation gives. schema.sql holds the same
+# statements, so a fresh database has the same shape.
+_SEARCH_TEXT_DDL = """
+CREATE TABLE IF NOT EXISTS search_text (
+    rowid INTEGER PRIMARY KEY,
+    content_id TEXT NOT NULL UNIQUE REFERENCES content(id) ON DELETE CASCADE,
+    title TEXT,
+    body TEXT
+)
+"""
+
+_SEARCH_FTS_DDL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS search_fts USING fts5(
+    title, body, content='search_text', content_rowid='rowid',
+    tokenize='porter unicode61'
+)
+"""
+
+_SEARCH_TRIGGERS_DDL: tuple[str, ...] = (
+    """
+CREATE TRIGGER IF NOT EXISTS search_text_ai AFTER INSERT ON search_text BEGIN
+    INSERT INTO search_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END
+""",
+    """
+CREATE TRIGGER IF NOT EXISTS search_text_ad AFTER DELETE ON search_text BEGIN
+    INSERT INTO search_fts(search_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+END
+""",
+    """
+CREATE TRIGGER IF NOT EXISTS search_text_au AFTER UPDATE ON search_text BEGIN
+    INSERT INTO search_fts(search_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+    INSERT INTO search_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
+END
+""",
+)
+
+# Rows the search-text fill reads and writes at a time.
+_SEARCH_TEXT_BATCH = 500
+
+
+def _migrate_10_search_text(conn: sqlite3.Connection) -> None:
+    """Replace the search pieces with the keyword search's text: drop content_pieces
+    and vec_pieces, create search_text, search_fts and its triggers, and give every
+    content row its search_text row, `piece_text` of its content under its source's
+    type (an empty type when its source is gone). search_text is empty here (no
+    storage write runs before the migrations), and the read covers content and sources
+    only, never the table it fills. The fill runs in batches inside the migration's
+    transaction; the FTS5 rebuild then indexes search_text whole, whatever
+    the triggers already indexed. The dropped tables held only vectors derived from
+    content, which this migration's text replaces.
+    """
+    conn.execute("DROP TABLE IF EXISTS vec_pieces")
+    conn.execute("DROP TABLE IF EXISTS content_pieces")
+    conn.execute(_SEARCH_TEXT_DDL)
+    conn.execute(_SEARCH_FTS_DDL)
+    for trigger in _SEARCH_TRIGGERS_DDL:
+        conn.execute(trigger)
+    rows = conn.execute(
+        "SELECT c.id, c.title, c.content, COALESCE(s.type, '') FROM content c"
+        " LEFT JOIN sources s ON s.id = c.source_id"
+    )
+    while batch := rows.fetchmany(_SEARCH_TEXT_BATCH):
+        conn.executemany(
+            "INSERT INTO search_text (content_id, title, body) VALUES (?, ?, ?)",
+            [
+                (content_id, title, piece_text(content, source_type, title))
+                for content_id, title, content, source_type in batch
+            ],
+        )
+    conn.execute("INSERT INTO search_fts(search_fts) VALUES ('rebuild')")
 
 
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
@@ -360,7 +422,8 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_6_story_identity,
     _migrate_7_source_standing_and_drift_measure,
     _migrate_8_content_surfaced_at,
-    _migrate_9_content_pieces,
+    _migrate_9_search_index,
+    _migrate_10_search_text,
 ]
 
 

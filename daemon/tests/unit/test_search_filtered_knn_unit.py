@@ -11,13 +11,16 @@ filter-the-top-100-afterward implementation, but present in full under a
 filter-the-candidates-before-the-limit implementation. The KNN query must apply the
 filter as a `content_id IN (subquery)` constraint before the `LIMIT 100`, not to the
 top 100 afterward.
+
+The keyword list obeys the same condition (piece-search C7): its matches are
+filtered, and hidden leads dropped, inside its own candidate query.
 """
 
 from pathlib import Path
 
 import pytest
 
-from conftest import add_new_content
+from conftest import add_new_content, story_row
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -94,7 +97,7 @@ def test_unfiltered_top_100_excludes_the_far_items(
     nothing about the fix.
     """
     storage, target_ids = filtered_knn_storage
-    results = storage.search_content(_query_embedding(), limit=50, min_score=0.0)
+    results = storage.search_content(_query_embedding(), "", limit=50, min_score=0.0)
     result_ids = {r["id"] for r in results}
     assert not result_ids & set(target_ids), (
         "target items must rank outside the unfiltered top-100 pool for this test "
@@ -114,7 +117,7 @@ def test_kind_filter_constrains_the_knn_query_not_the_top_100(
     """
     storage, target_ids = filtered_knn_storage
     results = storage.search_content(
-        _query_embedding(), limit=50, min_score=0.0, kind_filter=["tutorial"]
+        _query_embedding(), "", limit=50, min_score=0.0, kind_filter=["tutorial"]
     )
     result_ids = {r["id"] for r in results}
     assert result_ids == set(target_ids)
@@ -133,7 +136,7 @@ def test_source_filter_constrains_the_knn_query_not_the_top_100(
     """
     storage, target_ids = filtered_knn_storage
     results = storage.search_content(
-        _query_embedding(), limit=50, min_score=0.0, source_filter="Target Feed"
+        _query_embedding(), "", limit=50, min_score=0.0, source_filter="Target Feed"
     )
     result_ids = {r["id"] for r in results}
     assert result_ids == set(target_ids)
@@ -153,6 +156,7 @@ def test_combined_kind_and_source_filter_both_apply(
     storage, target_ids = filtered_knn_storage
     results = storage.search_content(
         _query_embedding(),
+        "",
         limit=50,
         min_score=0.0,
         kind_filter=["tutorial"],
@@ -164,6 +168,7 @@ def test_combined_kind_and_source_filter_both_apply(
     # A kind that matches nothing in the target source returns nothing.
     empty = storage.search_content(
         _query_embedding(),
+        "",
         limit=50,
         min_score=0.0,
         kind_filter=["news"],
@@ -183,7 +188,61 @@ def test_no_filter_results_unchanged(
     BREAKS: the added content_id IN (subquery) branch changes unfiltered behaviour.
     """
     storage, target_ids = filtered_knn_storage
-    results = storage.search_content(_query_embedding(), limit=105, min_score=0.0)
+    results = storage.search_content(_query_embedding(), "", limit=105, min_score=0.0)
     assert len(results) == 100
     result_ids = {r["id"] for r in results}
     assert result_ids.isdisjoint(set(target_ids))
+
+
+def test_filters_and_visibility_apply_to_keyword_matches(test_db: Path) -> None:
+    """
+    piece-search C7: leads with no row vector whose content holds 'quokka' -- one of
+    kind 'news', one of kind 'release', one from the source 'Other', one by 'alice',
+    and one at rung 4 that every filter would take: each filtered search returns only
+    the lead its filter names, and no search returns the rung-4 lead.
+    BREAKS: a keyword match bypasses the filters or the visibility rule the row-vector
+    list obeys, so a hidden story or one of another kind, source or author is listed.
+    """
+    storage = Storage(test_db)
+    feed = storage.add_source("https://feed.com/rss", "rss", "Feed")
+    other = storage.add_source("https://other.com/rss", "rss", "Other")
+
+    def lead(
+        source: str, title: str, kind: str, author: str, rung: int | None = None
+    ) -> str:
+        return story_row(
+            storage,
+            source,
+            title,
+            story="lead",
+            rung=rung,
+            content="A quokka was seen.",
+            analysis={"kind": kind, "metrics": {"author": author}},
+        )
+
+    news = lead(feed, "news", "news", "bob")
+    release = lead(feed, "release", "release", "bob")
+    from_other = lead(other, "other", "release", "bob")
+    by_alice = lead(feed, "alice", "release", "alice")
+    lead(other, "hidden", "news", "alice", rung=4)
+
+    def found(
+        kind_filter: list[str] | None = None,
+        source_filter: str | None = None,
+        author_filter: str | None = None,
+    ) -> set[str]:
+        results = storage.search_content(
+            _query_embedding(),
+            "quokka",
+            limit=20,
+            min_score=0.0,
+            source_filter=source_filter,
+            kind_filter=kind_filter,
+            author_filter=author_filter,
+        )
+        return {r["id"] for r in results}
+
+    assert found(kind_filter=["news"]) == {news}
+    assert found(source_filter="Other") == {from_other}
+    assert found(author_filter="alice") == {by_alice}
+    assert found() == {news, release, from_other, by_alice}

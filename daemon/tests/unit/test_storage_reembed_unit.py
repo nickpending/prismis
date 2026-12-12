@@ -37,7 +37,7 @@ def test_add_embedding_twice_replaces_the_search_vector(test_db: Path) -> None:
 
     storage.add_embedding(content_id, _unit_vector(1))
 
-    near_new = storage.search_content(_unit_vector(1), limit=5, min_score=0.9)
-    near_old = storage.search_content(_unit_vector(0), limit=5, min_score=0.9)
+    near_new = storage.search_content(_unit_vector(1), "", limit=5, min_score=0.9)
+    near_old = storage.search_content(_unit_vector(0), "", limit=5, min_score=0.9)
     assert [r["id"] for r in near_new] == [content_id]
     assert near_old == []

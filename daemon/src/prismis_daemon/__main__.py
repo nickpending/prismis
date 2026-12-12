@@ -296,8 +296,7 @@ def run_embedding_backfill_sync(orchestrator: DaemonOrchestrator) -> None:
     stats = orchestrator.backfill_embeddings(limit=50)
     if any(stats.values()):
         console.print(
-            f"[green]Indexed {escape(str(stats['processed']))} stragglers ({escape(str(stats['failed']))} failed),"
-            f" pieced {escape(str(stats['pieced']))} ({escape(str(stats['piece_failed']))} failed)[/green]\n"
+            f"[green]Indexed {escape(str(stats['processed']))} stragglers ({escape(str(stats['failed']))} failed)[/green]\n"
         )
     else:
         console.print("[dim]Nothing to backfill[/dim]\n")

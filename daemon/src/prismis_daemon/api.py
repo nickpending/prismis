@@ -1272,10 +1272,12 @@ async def semantic_search(
     ),
     storage: Storage = Depends(get_storage),
 ) -> dict:
-    """Semantic search across all content using embeddings.
+    """Search across all content by meaning and by words (Storage.search_content).
 
-    Uses similarity-first ranking: 80% semantic match + 10% priority + 10% authority
-    (Search finds what you're looking for, with boost for authoritative sources)
+    Story leads come from two lists, the rows whose row vectors are nearest the query
+    and the rows whose full text best matches its words, ordered by each lead's best
+    rank in either. Each is scored 80% semantic match (its story's best row vector) +
+    10% priority + 10% authority.
 
     Args:
         q: Search query text
@@ -1284,10 +1286,10 @@ async def semantic_search(
             filters near-zero noise; pass 0.0 to disable)
         source: Filter results to sources containing this substring (case-insensitive)
         kind: Filter by kind(s) (SC-3). Single value or comma-separated, from the ten
-              kinds declared in kind_classifier.KINDS. Constrains the KNN candidate
-              query itself (SC-1), same as /api/entries' validation (SC-3).
+              kinds declared in kind_classifier.KINDS. Constrains each list's
+              candidate query itself (SC-1), same as /api/entries' validation (SC-3).
         author: Filter results to items whose analysis.metrics.author contains this
-            substring (case-insensitive). Constrains the KNN candidate query like
+            substring (case-insensitive). Constrains both candidate queries like
             kind; an item with no stored author never matches.
         compact: Return compact format for LLM consumption
         storage: Storage instance injected by FastAPI
@@ -1305,9 +1307,9 @@ async def semantic_search(
         # Offloaded: the model load and encode are CPU-bound and would stall the loop.
         query_embedding = await asyncio.to_thread(_embed_text, q)
 
-        # Search content with weighted ranking
         results = storage.search_content(
             query_embedding=query_embedding,
+            query_text=q,
             limit=limit,
             min_score=min_score,
             source_filter=source,

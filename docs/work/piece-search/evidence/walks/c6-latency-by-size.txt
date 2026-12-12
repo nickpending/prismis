@@ -1,9 +1,11 @@
+# Real search_content latency by piece-table size (latency_by_size.py.txt), migrated <host> db copy at 54ce78d, 2026-12-12
+# filler: random unit vectors spread over every article; 7 queries x2 each
 == target 276000
 pieces 276000 (built in 19s); db file 1.47 GB
 search_content over 7 queries x2: median 784 ms, max 1298 ms
 == target 550000
-== target 1080000
 pieces 550000 (built in 20s); db file 1.93 GB
 search_content over 7 queries x2: median 2816 ms, max 3023 ms
+== target 1080000
 pieces 1080000 (built in 41s); db file 2.81 GB
 search_content over 7 queries x2: median 5160 ms, max 8683 ms

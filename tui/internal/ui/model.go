@@ -355,10 +355,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, operations.GenerateAudioBriefing()
 
 	case commands.ExtractMsg:
-		// Trigger on-demand deep extraction for the current article
+		// Have the daemon write the story the current article belongs to
 		if len(m.items) > 0 && m.cursor < len(m.items) {
 			item := m.items[m.cursor]
-			m.statusMessage = "Extracting..."
+			m.statusMessage = "Writing story..."
 			return m, operations.ExtractContent(item.ID)
 		}
 
@@ -515,11 +515,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "summary":
 				fallthrough
 			default:
-				// Copy reading summary + deep synthesis prose (no quotes — keeps the
-				// clipboard payload clean; mirrors the reader minus the Quotes section)
+				// Copy a written story's summary, or the reading summary + deep
+				// synthesis prose (no quotes — keeps the clipboard payload clean;
+				// mirrors the reader minus the Quotes section)
 				metadata := parseMetadata(item.Analysis)
-				summary := extractReadingSummary(item.Analysis)
-				contentToCopy = strings.TrimSpace(appendSynthesisSection(summary, metadata.DeepExtraction))
+				if metadata.Composite != nil {
+					contentToCopy = strings.TrimSpace(item.Summary)
+				} else {
+					summary := extractReadingSummary(item.Analysis)
+					contentToCopy = strings.TrimSpace(appendSynthesisSection(summary, metadata.DeepExtraction))
+				}
 				description = "Summary"
 			}
 
@@ -1108,16 +1113,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, clearStatusAfterDelay(5*time.Second))
 
 	case operations.ExtractOperationMsg:
-		// Handle deep extraction result. Locate the item by ID (not cursor index)
+		// Handle a story write's result: the story's composite and summary, or an
+		// older entry's deep extraction. Locate the item by ID (not cursor index)
 		// so a cursor move during the LLM call doesn't patch the wrong item.
-		if msg.Success && msg.DeepExtraction != nil {
+		if msg.Success && (msg.Composite != nil || msg.DeepExtraction != nil) {
 			for i, item := range m.items {
 				if item.ID == msg.ContentID {
 					var analysis map[string]any
 					if err := json.Unmarshal([]byte(item.Analysis), &analysis); err != nil {
 						analysis = make(map[string]any)
 					}
-					analysis["deep_extraction"] = msg.DeepExtraction
+					if msg.Composite != nil {
+						analysis["composite"] = msg.Composite
+						if msg.Summary != "" {
+							m.items[i].Summary = msg.Summary
+						}
+					} else {
+						analysis["deep_extraction"] = msg.DeepExtraction
+					}
 					if updated, err := json.Marshal(analysis); err == nil {
 						m.items[i].Analysis = string(updated)
 						// Keep the hydrated snapshot in step, or a later sync would
@@ -1130,7 +1143,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					break
 				}
 			}
-			m.statusMessage = "Deep synthesis ready"
+			if msg.Composite != nil {
+				m.statusMessage = "Story ready"
+			} else {
+				m.statusMessage = "Deep synthesis ready"
+			}
 			m.updateReaderContent()
 			cmds = append(cmds, clearStatusAfterDelay(3*time.Second))
 		} else {

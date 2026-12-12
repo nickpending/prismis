@@ -17,6 +17,10 @@ REDDIT_NOT_CONFIGURED = (
     "Reddit credentials not configured - set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET"
 )
 
+# [llm] settings of the retired deep pass: a config that still names one loads, with
+# one warning per setting.
+RETIRED_LLM_KEYS = ("deep_service", "auto_extract", "deep_extract_exclude")
+
 
 @dataclass
 class ServiceConfig:
@@ -125,6 +129,11 @@ class Config:
     # claude-haiku-5-5); llm_kind_service asks the set, and the ladder ranks each story
     # by the answers. Required: without it no story climbs past what its sources say.
     llm_compile_service: str
+    # Story writing (writer.py): the [services.<name>] tables that condense each member
+    # of a rung 1-2 story (an anthropic-adapter service on claude-haiku-5-5) and write
+    # its composite (claude-sonnet-5-5). Required: without them no story is written.
+    llm_condense_service: str
+    llm_composite_service: str
 
     # Reddit settings
     reddit_client_id: str
@@ -151,13 +160,6 @@ class Config:
     # Audio settings (uses lspeak for all TTS)
     audio_provider: str = "system"  # system (free, native TTS) or elevenlabs
     audio_voice: str | None = None  # Voice ID/name (provider-specific)
-
-    # Dual-service LLM extension (deep extraction)
-    llm_deep_service: str | None = None  # Optional deep service; None = disabled
-    auto_extract: str = "none"  # "none" | "high" | "all"
-    deep_extract_exclude: list[str] = field(
-        default_factory=list
-    )  # source types to skip for deep extraction (e.g. ["reddit"])
 
     # Hacker News settings: top comments read per HN story from the Firebase API
     # (0 = unlimited). A config file without [hackernews] gets the default.
@@ -389,6 +391,31 @@ class Config:
                 "about your interests and the ladder ranks no story by them."
             )
 
+        writer_services: dict[str, str] = {}
+        for key, role in (
+            ("condense_service", "condenses each member of a rung 1-2 story"),
+            ("composite_service", "writes each rung 1-2 story's composite"),
+        ):
+            value = llm.get(key)
+            if not isinstance(value, str) or not value:
+                raise ValueError(
+                    f"Missing required config field: llm.{key} -- name the "
+                    f'[services.<name>] table (adapter = "anthropic") that {role}; '
+                    "without it no story is written."
+                )
+            writer_services[key] = value
+
+        # The deep pass is gone: story writing (writer.py) replaced it. A config that
+        # still names one of its settings loads, with one warning per setting.
+        for key in RETIRED_LLM_KEYS:
+            if key in llm:
+                logger.warning(
+                    "config.toml llm.%s is retired and ignored: the deep pass was "
+                    "replaced by story writing (llm.condense_service and "
+                    "llm.composite_service). Delete it.",
+                    key,
+                )
+
         services = parse_services(config_dict)
 
         # Handle environment variable expansion
@@ -410,11 +437,10 @@ class Config:
                 max_days_lookback=daemon["max_days_lookback"],
                 fetch_allow_private_hosts=daemon.get("fetch_allow_private_hosts", []),
                 llm_light_service=llm["light_service"],
-                llm_deep_service=llm.get("deep_service"),
-                auto_extract=llm.get("auto_extract", "none"),
-                deep_extract_exclude=llm.get("deep_extract_exclude", []),
                 llm_kind_service=kind_service,
                 llm_compile_service=compile_service,
+                llm_condense_service=writer_services["condense_service"],
+                llm_composite_service=writer_services["composite_service"],
                 services=services,
                 reddit_client_id=reddit_client_id,
                 reddit_client_secret=reddit_client_secret,

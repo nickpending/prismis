@@ -135,7 +135,7 @@ class _Scanner(ast.NodeVisitor):
                 if isinstance(target, ast.Name):
                     self.own_names.add(target.id)
         # `embedder._load = fake`: a function replacing a method on one of our objects.
-        # Assigning an object (`app.state.deep_extractor = extractor`) is injection, not a fake.
+        # Assigning an object (`orchestrator.youtube_fetcher = fetcher`) is injection, not a fake.
         value = node.value
         replaces_behavior = (
             isinstance(value, ast.Lambda)

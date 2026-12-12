@@ -218,7 +218,11 @@ def _build_orchestrator(
         storage=storage,
         rss_fetcher=rss_fetcher,
         reddit_fetcher=_NullFetcher(),
-        youtube_fetcher=_NullFetcher(),
+        # The light service summarizes only SUMMARIZED_SOURCE_TYPES (youtube), and a
+        # summarize call is how these tests count an analysis, so each source is driven
+        # as a youtube source whose items come from the real RSS fetcher over the
+        # loopback feed: the skip sets are the same for both types.
+        youtube_fetcher=rss_fetcher,
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
@@ -249,12 +253,12 @@ def test_readmit_cycle_skip_known_readable_avoids_reextraction(
     config = _real_config(llm_stub.base_url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "rss",
+        "type": "youtube",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -291,12 +295,12 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
     config = _real_config(llm_stub.base_url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "rss",
+        "type": "youtube",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -348,12 +352,12 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
     config = _real_config(llm_stub.base_url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "rss",
+        "type": "youtube",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -409,12 +413,12 @@ def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     config = _real_config(llm_stub.base_url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "rss",
+        "type": "youtube",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -549,8 +553,14 @@ def shared_server() -> Iterator[_SharedFeedServer]:
 
 
 def _add_rss_source(storage: Storage, url: str, name: str) -> dict:
-    source_id = storage.add_source(url, "rss", name)
-    return {"id": source_id, "url": url, "type": "rss", "name": name, "active": True}
+    source_id = storage.add_source(url, "youtube", name)
+    return {
+        "id": source_id,
+        "url": url,
+        "type": "youtube",
+        "name": name,
+        "active": True,
+    }
 
 
 def _stored_row(storage: Storage, external_id: str) -> dict:

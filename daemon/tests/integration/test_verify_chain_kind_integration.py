@@ -104,7 +104,8 @@ def test_kind_link_call_error_is_reported_as_error(
 ) -> None:
     """
     SC-9, with INV-002 alongside it: when submit_decision itself fails, the failure
-    never blocks the run -- summarize still ran and items were still stored -- but
+    never blocks the run -- items were still stored (an rss item is not summarized,
+    so the store link is the one that shows the run went on) -- but
     the kind link reports the failure rather than reading as "produced nothing".
     BREAKS: a classifier outage is invisible in the chain's own report.
     """
@@ -124,6 +125,5 @@ def test_kind_link_call_error_is_reported_as_error(
     by_name = {link.name: link for link in links}
     assert by_name["kind"].status == "error", by_name["kind"].detail
     assert "connection refused" in by_name["kind"].detail
-    assert by_name["summarize"].status == "ran", "the light pass must still have run"
     assert by_name["store"].status == "ran", "items must still be stored (INV-002)"
     assert exit_code == 1, "an errored link must fail the run"

@@ -381,6 +381,7 @@ is streamed item by item.
         "title_only": false,
         "title_only_reason": null,
         "has_deep_extraction": false,
+        "has_composite": true,
         "published_at": "2024-01-15T09:00:00Z",
         "fetched_at": "2024-01-15T10:30:00Z",
         "surfaced_at": "2024-01-17T08:00:00+00:00",
@@ -411,7 +412,10 @@ including one first ranked there. `relevance_score` is set only by search. `dupl
 `duplicate_sources` come from the story record in `analysis.story` on every read: the number of
 sources that carried the story, a link cross-posted to several subreddits counted once, and their
 names. A story with one source has a count of 1 and null sources. Two items that only share a
-title are separate stories.
+title are separate stories. `has_composite` says whether the item's story is written: its
+`summary` is then the story's entry, written from every source, and `analysis.composite` holds
+the entry's headline, quotes and links. `has_deep_extraction` marks an item extracted before
+story writing replaced the deep pass.
 
 ---
 
@@ -630,6 +634,45 @@ Get full original content (no AI summary).
   }
 }
 ```
+
+---
+
+### Write Entry's Story
+
+**`POST /api/entries/{content_id}/extract`**
+
+Write the story an entry belongs to now, rather than when the ladder places it on rung 1 or 2,
+and return it. The condense service condenses each of the story's sources and the composite
+service writes its one entry, stored on the story's lead: `summary` and `analysis.composite`.
+A story of one is written from its one article. Idempotent: an entry whose story is written,
+whether the entry leads it or is one of its copies, returns the stored story with no model call,
+and an entry extracted before story writing returns its `deep_extraction` the same way. Two
+requests for the same entry at once write it once.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Story written",
+  "data": {
+    "composite": {
+      "headline": "CRDTs merge without coordination",
+      "quotes": [{"text": "Replicas converge by construction.", "source": "My Blog"}],
+      "urls": ["https://crdt.tech"],
+      "tools": ["Automerge"],
+      "members": ["123e4567-e89b-12d3-a456-426614174000"],
+      "model": "claude-sonnet-5-5",
+      "written_at": "2024-01-15T10:31:00+00:00"
+    },
+    "summary": "CRDTs merge without coordination\n\nConflict-free replicated data types..."
+  }
+}
+```
+
+An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
+text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open
+circuit breaker on a writer service returns 503 with `data.reason` `circuit_open`; a failed
+write returns 500 and keeps the story's old entry.
 
 ---
 

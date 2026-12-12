@@ -1,4 +1,4 @@
-"""Batch deep extraction CLI command."""
+"""Batch story-writing CLI command: write the stories of listed entries not yet written."""
 
 import typer
 from rich.console import Console
@@ -23,11 +23,13 @@ def extract(
         help="Maximum items to process (default: 10, max: 3333)",
     ),
 ) -> None:
-    """Backfill deep extractions for existing content.
+    """Write the stories of existing entries that have none yet.
 
-    Calls POST /api/entries/{id}/extract per matching item. Idempotent:
-    items the list marks has_deep_extraction are skipped client-side
-    (the server endpoint also enforces idempotency via INV-004).
+    Calls POST /api/entries/{id}/extract per matching item, which writes the item's
+    story. Idempotent: items the list marks has_composite (a written story) or
+    has_deep_extraction (an older extraction) are skipped client-side (the server
+    endpoint also enforces idempotency via INV-004). Before its first call it states
+    how many rows it will write and the cost bound of writing them.
     """
     if priority not in ("high", "medium", "low", "all"):
         console.print(
@@ -61,11 +63,13 @@ def extract(
         console.print(f"[red]Failed to list entries: {escape(str(e))}[/red]")
         raise typer.Exit(1) from e
 
-    # The list view carries no full analysis to look deep_extraction up in; the
-    # server marks it on the item as has_deep_extraction.
-    pending = [item for item in candidates if not item.get("has_deep_extraction")][
-        :limit
-    ]
+    # The list view carries no full analysis to look composite or deep_extraction up
+    # in; the server marks each on the item as has_composite and has_deep_extraction.
+    pending = [
+        item
+        for item in candidates
+        if not item.get("has_composite") and not item.get("has_deep_extraction")
+    ][:limit]
 
     if not pending:
         console.print(
@@ -73,8 +77,18 @@ def extract(
         )
         return
 
+    # Imported here, as every other daemon import in the CLI, so the commands that
+    # never write load none of the daemon.
+    from prismis_daemon.observability import get_logger as get_obs_logger
+    from prismis_daemon.refetch import upper_bound_story_write_cost
+
+    per_row = upper_bound_story_write_cost(get_obs_logger().base_dir)
     console.print(
-        f"[bold]Extracting {escape(str(len(pending)))} items (priority={escape(str(priority))})...[/bold]\n"
+        f"[bold]Writing stories (priority={escape(str(priority))}): will write "
+        f"{escape(str(len(pending)))} rows at a bound of "
+        f"${escape(f'{per_row * len(pending):.4f}')}[/bold] "
+        f"[dim](${escape(f'{per_row:.4f}')} per row: the 99th-percentile logged "
+        f"story write, or the largest measured one)[/dim]\n"
     )
 
     succeeded = 0
@@ -91,7 +105,7 @@ def extract(
             console.print(f"  [red]failed: {escape(str(e))}[/red]")
 
     console.print(
-        f"\n[bold]Done: {escape(str(succeeded))} extracted, {escape(str(failed))} failed[/bold]"
+        f"\n[bold]Done: {escape(str(succeeded))} written, {escape(str(failed))} failed[/bold]"
     )
 
 

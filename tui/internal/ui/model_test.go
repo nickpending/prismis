@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -863,4 +864,67 @@ func containsHelper(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// TestAnExtractResultHoldingACompositeIsStoredAndReportedReady covers story-writing C38:
+// a daemon whose extract response holds a composite with headline H and the story's
+// summary: the :extract operation's result stores the composite on the item's
+// analysis and the summary on the item, and the status reports the story ready.
+// BREAKS: the TUI asks the daemon to write a story, the daemon writes and returns it, and
+// the reader never shows it because the handler only reads deep_extraction.
+func TestAnExtractResultHoldingACompositeIsStoredAndReportedReady(t *testing.T) {
+	const summary = "Birds migrate earlier\n\nEvery site counted earlier arrivals."
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/entries/lead/extract" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"success":true,"message":"Story written","data":{`+
+			`"composite":{"headline":"Birds migrate earlier","quotes":[],"urls":[],"members":["lead"]},`+
+			`"summary":"Birds migrate earlier\n\nEvery site counted earlier arrivals."}}`)
+	}))
+	t.Cleanup(server.Close)
+	configDir := filepath.Join(t.TempDir(), "prismis")
+	if err := os.MkdirAll(configDir, 0755); err != nil {
+		t.Fatalf("failed to create config dir: %v", err)
+	}
+	configContent := fmt.Sprintf("[remote]\nurl = %q\nkey = \"test-key\"\n", server.URL)
+	if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte(configContent), 0644); err != nil {
+		t.Fatalf("failed to write config: %v", err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", filepath.Dir(configDir))
+
+	m := NewModel()
+	m.items = []db.ContentItem{
+		{ID: "other", Title: "Other", Analysis: `{"kind": "news"}`},
+		{ID: "lead", Title: "Spring survey", Analysis: `{"kind": "news"}`},
+	}
+
+	updatedModel, _ := m.Update(operations.ExtractContent("lead")())
+	updated := updatedModel.(Model)
+
+	if updated.statusMessage != "Story ready" {
+		t.Fatalf("the status must report the story ready, got %q", updated.statusMessage)
+	}
+	var stored struct {
+		Composite *struct {
+			Headline string `json:"headline"`
+		} `json:"composite"`
+	}
+	if err := json.Unmarshal([]byte(updated.items[1].Analysis), &stored); err != nil {
+		t.Fatalf("the item's analysis must stay JSON: %v", err)
+	}
+	if stored.Composite == nil || stored.Composite.Headline != "Birds migrate earlier" {
+		t.Fatalf("the item's analysis must carry the composite, got %s", updated.items[1].Analysis)
+	}
+	if !strings.Contains(updated.items[1].Analysis, `"kind":"news"`) {
+		t.Fatalf("the item's other analysis keys must be kept, got %s", updated.items[1].Analysis)
+	}
+	if updated.items[1].Summary != summary {
+		t.Fatalf("the item must carry the story's summary, got %q", updated.items[1].Summary)
+	}
+	if updated.items[0].Analysis != `{"kind": "news"}` {
+		t.Fatalf("only the item the result names may change, got %s", updated.items[0].Analysis)
+	}
 }

@@ -3,7 +3,9 @@
 Protects:
 - INV: priority validation rejects invalid values before any API call
 - INV: limit < 1 guard short-circuits without calling get_content()
-- INV: client-side filter excludes items already with deep_extraction
+- INV: client-side filter excludes items already written or with a deep_extraction
+- INV: before its first endpoint call it states how many rows it will write and the
+  cost bound of writing them
 - INV: per-item RuntimeError caught without stopping the batch
 - INV: extract command registered in __main__.py (command discoverable)
 
@@ -14,7 +16,7 @@ in-body — there is no injection point — so the guard tests below prove their
 "no API call happened" invariant the way `no_network` does in
 daemon/tests/conftest.py: by leaving no config.toml in place, so a real call
 would surface as a visibly different crash/message rather than passing silently.
-The tests that need a real API call route through `live_daemon` / `live_daemon_deep`
+The tests that need a real API call route through `live_daemon` / `live_daemon_writer`
 (conftest.py), which also point the sealed config's [remote] section at the
 fixture's real daemon — `APIClient()` reaches it with no code change needed here.
 """
@@ -36,11 +38,16 @@ from typer.testing import CliRunner
 from cli.extract import extract
 
 from conftest import (
-    DEEP_EXTRACT_FAILURE_MARKER,
+    WRITE_FAILURE_MARKER,
     LiveDaemon,
     seed_content,
 )
+from prismis_daemon.observability import reset_logger
 from prismis_daemon.storage import Storage
+
+# The judgement the injection check stores on a clean row: the writer reads only rows
+# checked clean.
+_CLEAN = {"injection": {"score": 0.02, "flagged": False, "chunk": 0, "chunks": 1}}
 
 # Wrap the plain function in a local Typer app for test invocation.
 # CliRunner.invoke() requires a Typer app, not a raw function.
@@ -91,20 +98,20 @@ def test_limit_zero_short_circuits_without_api_call() -> None:
 
 
 def test_client_filter_excludes_already_extracted_items(
-    live_daemon_deep: LiveDaemon,
+    live_daemon_writer: LiveDaemon,
 ) -> None:
     """
     INVARIANT: Items with analysis.deep_extraction are excluded from the pending batch.
-    BREAKS: Every run re-extracts all items (ignoring idempotency), wasting LLM credits.
+    BREAKS: Every run re-writes all items (ignoring idempotency), wasting LLM credits.
 
     Seeds 3 real HIGH-priority items: 2 already carry `analysis.deep_extraction`,
     1 does not. The real daemon returns all 3; the CLI's own client-side filter
     must be what excludes the two already-extracted ones, since the one real
-    extraction attempt this drives (the pending item) must be the only one that
-    happens — a second, unwanted attempt on an already-extracted item would show
-    up as "2 extracted" instead of "1 extracted, 0 failed".
+    write this drives (the pending item) must be the only one that happens — a
+    second, unwanted attempt on an already-extracted item would show up as
+    "2 written" instead of "1 written, 0 failed".
     """
-    storage = Storage(live_daemon_deep.db_path)
+    storage = Storage(live_daemon_writer.db_path)
     source_id = storage.add_source("http://example.com/feed", "rss", "Example")
     seed_content(
         storage,
@@ -118,7 +125,7 @@ def test_client_filter_excludes_already_extracted_items(
         title="Already Extracted B",
         analysis={"deep_extraction": {"synthesis": "old", "model": "stub"}},
     )
-    seed_content(storage, source_id, title="Pending Article C")
+    seed_content(storage, source_id, title="Pending Article C", analysis=_CLEAN)
     storage.close()
 
     result = runner.invoke(_app, ["--limit", "10"])
@@ -126,27 +133,38 @@ def test_client_filter_excludes_already_extracted_items(
     assert result.exit_code == 0, (
         f"Expected exit code 0, got {result.exit_code}\nOutput: {result.output}"
     )
-    assert "Done: 1 extracted, 0 failed" in result.output, (
-        f"Expected '1 extracted, 0 failed' in output, got: {result.output!r}"
+    assert "Done: 1 written, 0 failed" in result.output, (
+        f"Expected '1 written, 0 failed' in output, got: {result.output!r}"
     )
 
 
+_LIST_ITEMS: list[dict[str, object]] = [
+    {"id": "done-1", "title": "Done One", "has_deep_extraction": True},
+    {"id": "todo-1", "title": "Todo One", "has_deep_extraction": False},
+    {"id": "done-2", "title": "Done Two", "has_deep_extraction": True},
+    {"id": "todo-2", "title": "Todo Two", "has_deep_extraction": False},
+]
+
+
 @pytest.fixture
-def list_view_server(isolated_xdg_env: Path) -> Iterator[list[str]]:
+def list_items() -> list[dict[str, object]]:
+    """What `list_view_server` lists; a test overrides it to list other items."""
+    return _LIST_ITEMS
+
+
+@pytest.fixture
+def list_view_server(
+    isolated_xdg_env: Path, list_items: list[dict[str, object]]
+) -> Iterator[list[str]]:
     """A recording HTTP server that answers GET /api/entries with slim list items
-    (some marked has_deep_extraction, none carrying analysis.deep_extraction) and
-    accepts POST /api/entries/{id}/extract. Yields the list of request lines it saw.
+    (`list_items`: list flags only, no analysis) and accepts POST
+    /api/entries/{id}/extract. Yields the list of request lines it saw.
 
     The CLI reaches it through the sealed config's [remote] section, the same way
     it reaches the real daemon fixtures.
     """
     seen: list[str] = []
-    items = [
-        {"id": "done-1", "title": "Done One", "has_deep_extraction": True},
-        {"id": "todo-1", "title": "Todo One", "has_deep_extraction": False},
-        {"id": "done-2", "title": "Done Two", "has_deep_extraction": True},
-        {"id": "todo-2", "title": "Todo Two", "has_deep_extraction": False},
-    ]
+    items = list_items
 
     class _Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -202,37 +220,94 @@ def test_extract_requests_list_view_and_skips_has_deep_extraction(
         "POST /api/entries/todo-1/extract",
         "POST /api/entries/todo-2/extract",
     ]
-    assert "Done: 2 extracted, 0 failed" in result.output
+    assert "Done: 2 written, 0 failed" in result.output
 
 
-def test_per_item_failure_does_not_abort_batch(live_daemon_deep: LiveDaemon) -> None:
+@pytest.mark.parametrize(
+    "list_items",
+    [
+        [
+            {"id": "written", "title": "Written", "has_composite": True},
+            {"id": "unwritten", "title": "Unwritten"},
+        ]
+    ],
+)
+def test_extract_skips_an_item_whose_story_is_written(
+    list_view_server: list[str],
+) -> None:
+    """
+    story-writing C36: a list holding one item with has_composite true and one with
+    neither flag: `prismis-cli extract` calls the extract endpoint for the second
+    item only.
+    BREAKS: every run asks the daemon for stories it already wrote; the daemon answers
+            from its stored composite, but the batch reports them as new writes and
+            the bound it states counts them
+    """
+    result = runner.invoke(_app, ["--limit", "10"])
+
+    assert result.exit_code == 0, result.output
+    posts = [r for r in list_view_server if r.startswith("POST ")]
+    assert posts == ["POST /api/entries/unwritten/extract"]
+
+
+@pytest.mark.parametrize(
+    "list_items",
+    [[{"id": f"row-{n}", "title": f"Row {n}"} for n in range(1, 4)]],
+)
+def test_extract_states_its_rows_and_cost_bound_before_its_first_call(
+    list_view_server: list[str],
+) -> None:
+    """
+    story-writing C41: three items with neither has_composite nor has_deep_extraction
+    and an observability log with no story.write event: before its first endpoint call
+    `prismis-cli extract` prints that it will write 3 rows at a bound of $0.5658.
+    BREAKS: rudy starts a paid batch with no idea what it can cost
+    """
+    reset_logger()
+    try:
+        result = runner.invoke(_app, ["--limit", "10"])
+    finally:
+        reset_logger()
+
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert "will write 3 rows at a bound of $0.5658" in out, out
+    assert out.index("will write 3 rows") < out.index("[1/3]"), out
+    assert len([r for r in list_view_server if r.startswith("POST ")]) == 3
+
+
+def test_per_item_failure_does_not_abort_batch(live_daemon_writer: LiveDaemon) -> None:
     """
     INVARIANT: A RuntimeError from extract_entry() on one item does not stop subsequent items.
     BREAKS: One failing item (503, timeout, etc.) aborts the rest of the batch silently.
 
     Three real pending items, ordered by `published_at` (newest first, matching
     `GET /api/entries`' own sort) so the middle one is attempted second: its
-    content carries `DEEP_EXTRACT_FAILURE_MARKER`, which the stub LLM
-    (live_daemon_deep, conftest.py) answers with a body that fails
-    ContentDeepExtractor's own JSON parse — a real 500 from the real daemon, not
-    an injected exception. All three items must still be attempted.
+    content carries `WRITE_FAILURE_MARKER`, which the stub Messages server
+    (live_daemon_writer, conftest.py) answers with a body that fails the writer's
+    own JSON parse — a real 500 from the real daemon, not an injected exception.
+    All three items must still be attempted.
     """
-    storage = Storage(live_daemon_deep.db_path)
+    storage = Storage(live_daemon_writer.db_path)
     source_id = storage.add_source("http://example.com/feed", "rss", "Example")
     now = datetime.now(UTC)
-    seed_content(storage, source_id, title="Article One", published_at=now)
+    seed_content(
+        storage, source_id, title="Article One", published_at=now, analysis=_CLEAN
+    )
     seed_content(
         storage,
         source_id,
         title="Article Two",
-        content=f"Body containing {DEEP_EXTRACT_FAILURE_MARKER} to force a real failure.",
+        content=f"Body containing {WRITE_FAILURE_MARKER} to force a real failure.",
         published_at=now - timedelta(minutes=1),
+        analysis=_CLEAN,
     )
     seed_content(
         storage,
         source_id,
         title="Article Three",
         published_at=now - timedelta(minutes=2),
+        analysis=_CLEAN,
     )
     storage.close()
 
@@ -241,8 +316,8 @@ def test_per_item_failure_does_not_abort_batch(live_daemon_deep: LiveDaemon) -> 
     assert result.exit_code == 0, (
         f"Expected exit code 0 (partial batch), got {result.exit_code}"
     )
-    assert "Done: 2 extracted, 1 failed" in result.output, (
-        f"Expected '2 extracted, 1 failed', got: {result.output!r}"
+    assert "Done: 2 written, 1 failed" in result.output, (
+        f"Expected '2 written, 1 failed', got: {result.output!r}"
     )
 
 
@@ -292,7 +367,7 @@ def test_limit_at_ceiling_passes_through_to_api_call(live_daemon: LiveDaemon) ->
     BREAKS: An off-by-one in the guard condition (>= 3333 instead of > 3333) would
     reject the highest valid input, making the documented ceiling unreachable.
 
-    `live_daemon` (no deep extraction configured) has an empty, real, sealed DB:
+    `live_daemon` has an empty, real, sealed DB:
     a real get_content() call against it always answers with 0 items. If the
     guard incorrectly fired at exactly 3333, the output would carry the distinct
     "exceeds maximum" ceiling message and exit 1 instead — this and that are the

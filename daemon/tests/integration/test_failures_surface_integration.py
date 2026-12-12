@@ -132,6 +132,7 @@ def _orchestrator(
     *,
     rss=None,
     reddit=None,
+    youtube=None,
     summarizer=None,
     embedder=None,
 ) -> DaemonOrchestrator:
@@ -139,7 +140,7 @@ def _orchestrator(
         storage=storage,
         rss_fetcher=rss or _NullFetcher(),
         reddit_fetcher=reddit or _NullFetcher(),
-        youtube_fetcher=_NullFetcher(),
+        youtube_fetcher=youtube or _NullFetcher(),
         file_fetcher=_NullFetcher(),
         summarizer=summarizer or ContentSummarizer(config.llm_light_service),
         config=config,
@@ -178,12 +179,16 @@ def test_a_cycle_isolates_a_failed_source_and_a_failed_item_and_logs_both(
     config = _config(local_pipeline_stub)
     storage = Storage(test_db)
     storage.add_source("https://broken.example.com/feed", "rss", "Broken")
-    reddit_id = storage.add_source("reddit://fine", "reddit", "Fine")
+    # A YouTube source: the light service summarizes only YouTube items, and the item
+    # failure is planted in its summarize call.
+    youtube_id = storage.add_source("https://youtube.com/@fine", "youtube", "Fine")
     orchestrator = _orchestrator(
         config,
         storage,
         rss=_FetcherRaising(),
-        reddit=_FetcherReturning([_item(reddit_id, "boom"), _item(reddit_id, "fine")]),
+        youtube=_FetcherReturning(
+            [_item(youtube_id, "boom"), _item(youtube_id, "fine")]
+        ),
         summarizer=_SummarizerRaisingFor(
             ContentSummarizer(config.llm_light_service), "boom"
         ),

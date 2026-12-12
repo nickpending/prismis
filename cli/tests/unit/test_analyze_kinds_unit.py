@@ -3,8 +3,8 @@ work order job 1 (SC-1..SC-5, gh #83) and dedup work order job 10's cluster-13 f
 (SC-10).
 
 Protects:
-- SC-1: selection is bounded to items carrying a summary whose analysis has no
-  kind_confidence key at all -- not merely a null value, since an unclassified item
+- SC-1: selection is bounded to items carrying an analysis (summarized or not: only a
+  YouTube video is summarized on arrival) that has no kind_confidence key at all -- not merely a null value, since an unclassified item
   stores kind_confidence=null too and must never be reselected -- newest fetched_at
   first, at most --limit, and narrowed further by --since-days when given.
 - SC-2: each selected item's stored analysis gains kind and kind_confidence, every
@@ -18,8 +18,9 @@ Protects:
 - SC-4: the command refuses -- before any decisions-endpoint call -- when no
   kind_service is configured (naming kind_service) or when run in remote mode
   (naming local mode the way `analyze repair`'s own `_check_local_mode` does).
-- SC-10: `analyze repair` builds its analysis dict through the same daemon-side
-  helper (build_llm_analysis) the fetch pipeline uses.
+- SC-10: `analyze repair` analyses an item through the daemon's own per-item
+  pipeline (analyze_and_store_item), the one the fetch loop uses, so its analysis is
+  built by the same build_llm_analysis helper.
 - vote-carveouts C3: neither `analyze repair` nor `analyze priority` sends a
   learned-preferences block to the provider or stores a preference_influenced key,
   with cerebro's vote pattern in the database and learn_from_votes on or off.
@@ -98,8 +99,12 @@ def _fixed_decision(choice: str, confidence: float):
 
 
 @pytest.fixture(autouse=True)
-def clean_circuit_registry() -> Iterator[None]:
-    """Reset circuit breaker registry before and after each test (module-global registry)."""
+def clean_circuit_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Reset circuit breaker registry before and after each test (module-global registry).
+
+    A repaired item is embedded. Offline, the sealed HOME holds no model cache, so the
+    embedding fails at once and is logged, and no request leaves loopback."""
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
     reset_circuit_breaker()
     yield
     reset_circuit_breaker()
@@ -179,8 +184,13 @@ def _seed(
     return content_id
 
 
+# An analysed item with no kind yet: the pipeline stores an analysis on every item it
+# analyses, summarized or not. An empty analysis is stored as NULL, an unanalysed row.
+_ANALYSED: dict[str, Any] = {"title_only": False}
+
+
 # ---------------------------------------------------------------------------
-# SC-1: selection -- summary present, no kind_confidence key, newest first,
+# SC-1: selection -- analysis present, no kind_confidence key, newest first,
 # bounded by --limit and --since-days
 # ---------------------------------------------------------------------------
 
@@ -189,9 +199,9 @@ def test_kinds_selects_items_with_summary_and_no_kind_confidence_key(
     local_env: Path,
 ) -> None:
     """
-    SC-1: only an item with a summary and no kind_confidence key in its analysis is
+    SC-1: only an analysed item with no kind_confidence key in its analysis is
     selected -- an already-classified item, an already-unclassified item (whose
-    kind_confidence is stored as null, not absent), and an item with no summary at
+    kind_confidence is stored as null, not absent), and an item with no analysis at
     all are all excluded.
     BREAKS: json_extract() instead of json_type() for the "no kind_confidence" check
     would treat a stored null the same as an absent key, reselecting unclassified
@@ -218,7 +228,7 @@ def test_kinds_selects_items_with_summary_and_no_kind_confidence_key(
         title="Already Unclassified",
         analysis={"kind": None, "kind_confidence": None},
     )
-    _seed(storage, source_id, title="No Summary At All", summary=None, analysis={})
+    _seed(storage, source_id, title="No Analysis At All", summary=None, analysis={})
     storage.close()
 
     with patch(_PATCH_SUBMIT, side_effect=_fixed_decision("tutorial", 0.95)):
@@ -229,7 +239,7 @@ def test_kinds_selects_items_with_summary_and_no_kind_confidence_key(
     assert "Needs Classification" in result.output
     assert "Already Classified" not in result.output
     assert "Already Unclassified" not in result.output
-    assert "No Summary At All" not in result.output
+    assert "No Analysis At All" not in result.output
 
 
 def test_kinds_selects_newest_first_and_at_most_limit(local_env: Path) -> None:
@@ -246,17 +256,17 @@ def test_kinds_selects_newest_first_and_at_most_limit(local_env: Path) -> None:
         storage,
         source_id,
         title="Oldest Item",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=2),
     )
     _seed(
         storage,
         source_id,
         title="Middle Item",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=1),
     )
-    _seed(storage, source_id, title="Newest Item", analysis={}, fetched_at=now)
+    _seed(storage, source_id, title="Newest Item", analysis=_ANALYSED, fetched_at=now)
     storage.close()
 
     with patch(_PATCH_SUBMIT, side_effect=_fixed_decision("tutorial", 0.95)):
@@ -288,10 +298,10 @@ def test_kinds_selects_only_items_fetched_within_since_days_when_given(
         storage,
         source_id,
         title="Ancient Item",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=10),
     )
-    _seed(storage, source_id, title="Recent Item", analysis={}, fetched_at=now)
+    _seed(storage, source_id, title="Recent Item", analysis=_ANALYSED, fetched_at=now)
     storage.close()
 
     with patch(_PATCH_SUBMIT, side_effect=_fixed_decision("tutorial", 0.95)):
@@ -361,7 +371,7 @@ def test_kinds_merges_a_classified_item_is_never_selected_again(
     """
     storage = Storage(local_env)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
-    _seed(storage, source_id, title="One Shot Item", analysis={})
+    _seed(storage, source_id, title="One Shot Item", analysis=_ANALYSED)
     storage.close()
 
     with patch(_PATCH_SUBMIT, side_effect=_fixed_decision("release", 0.95)):
@@ -388,7 +398,9 @@ def test_kinds_merges_stores_null_kind_using_the_classifier_own_threshold(
     """
     storage = Storage(local_env)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
-    at_threshold_id = _seed(storage, source_id, title="At Threshold Item", analysis={})
+    at_threshold_id = _seed(
+        storage, source_id, title="At Threshold Item", analysis=_ANALYSED
+    )
     storage.close()
 
     with patch(
@@ -406,7 +418,7 @@ def test_kinds_merges_stores_null_kind_using_the_classifier_own_threshold(
 
     storage = Storage(local_env)
     below_threshold_id = _seed(
-        storage, source_id, title="Below Threshold Item", analysis={}
+        storage, source_id, title="Below Threshold Item", analysis=_ANALYSED
     )
     storage.close()
 
@@ -444,8 +456,8 @@ def test_kinds_failure_continues_past_a_failed_item_and_leaves_it_retryable(
     """
     storage = Storage(local_env)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
-    failing_id = _seed(storage, source_id, title="Boom Item", analysis={})
-    ok_id = _seed(storage, source_id, title="Fine Item", analysis={})
+    failing_id = _seed(storage, source_id, title="Boom Item", analysis=_ANALYSED)
+    ok_id = _seed(storage, source_id, title="Fine Item", analysis=_ANALYSED)
     storage.close()
 
     def _fake(state: dict, *, service: str, model: str | None = None):
@@ -482,9 +494,9 @@ def test_kinds_failure_prints_classified_unclassified_and_failed_counts(
     """
     storage = Storage(local_env)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
-    _seed(storage, source_id, title="Classified Item", analysis={})
-    _seed(storage, source_id, title="Unclassified Item", analysis={})
-    _seed(storage, source_id, title="Failed Item", analysis={})
+    _seed(storage, source_id, title="Classified Item", analysis=_ANALYSED)
+    _seed(storage, source_id, title="Unclassified Item", analysis=_ANALYSED)
+    _seed(storage, source_id, title="Failed Item", analysis=_ANALYSED)
     storage.close()
 
     def _fake(state: dict, *, service: str, model: str | None = None):
@@ -562,7 +574,7 @@ def test_kinds_declining_confirmation_skips_classification(local_env: Path) -> N
     storage = Storage(local_env)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
     content_id = _seed(
-        storage, source_id, title="Should Not Be Classified", analysis={}
+        storage, source_id, title="Should Not Be Classified", analysis=_ANALYSED
     )
     storage.close()
 
@@ -660,9 +672,10 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     local_env: Path, learn_from_votes: bool
 ) -> None:
     """
-    C3: with cerebro's vote pattern in the database, repair's summarize prompt carries
-    no learned-preferences block and the stored analysis has no preference_influenced
-    key, with learn_from_votes on or off. Entered through the `repair` command; read
+    C3: with cerebro's vote pattern in the database, repair's summarize prompt for a
+    YouTube item (the one source type summarized) carries no learned-preferences block
+    and the stored analysis has no preference_influenced key, with learn_from_votes on
+    or off. Entered through the `repair` command; read
     from what reached the provider boundary and the stored row.
     BREAKS: repair fetching learned preferences when the switch is on sends "User
     dislikes: a high bullet" to the model and stores preference_influenced.
@@ -670,7 +683,7 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     if learn_from_votes:
         _enable_learn_from_votes()
     storage = Storage(local_env)
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Talks")
     _seed_cerebro_votes(storage, source_id)
     target_id = _seed(
         storage, source_id, title="Needs Repair", summary=None, analysis=None
@@ -772,19 +785,24 @@ def test_repair_sets_title_only_false_for_readable_content(local_env: Path) -> N
 
 
 # ---------------------------------------------------------------------------
-# title-only-reasons SC-5: `analyze repair` stores the reason through the same
-# helper, from the model's verdict. (Repair selects only rows whose analysis is
-# NULL, so no stored fetch outcome exists for it to pass on.)
+# title-only-reasons SC-5, story-writing C3: `analyze repair` stores the reason from
+# Jev's substantive answer, as the fetch pipeline does. (Repair selects only rows whose
+# analysis is NULL, so no stored fetch outcome exists for it to pass on.)
 # ---------------------------------------------------------------------------
 
 
-def test_repair_stores_the_model_verdict_as_the_reason(local_env: Path) -> None:
+def test_repair_stores_jevs_not_substantive_verdict_as_the_reason(
+    local_env: Path,
+) -> None:
     """
-    SC-5: readable content whose summarize reply says `substantive: false` is
-    repaired title-only with `model:not_substantive`.
-    BREAKS: repair that drops the summarizer's verdict stores no reason.
+    SC-5: readable rss content whose interest ask answers the substantive question 0.2
+    is repaired title-only with `model:not_substantive`, and no light-summary call is
+    made for it.
+    BREAKS: repair that drops the interest ask's verdict stores no reason, and every
+    empty press page it repairs reaches the ladder as an article.
     """
     storage = Storage(local_env)
+    _store_interest_set(storage)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
     target_id = _seed(
         storage,
@@ -798,13 +816,32 @@ def test_repair_stores_the_model_verdict_as_the_reason(local_env: Path) -> None:
         ),
     )
     storage.close()
+    calls: list[dict[str, Any]] = []
 
-    with patch(
-        _PATCH_COMPLETE,
-        side_effect=[
-            _fake_complete_result({**_SUMMARY_PAYLOAD, "substantive": False}),
-        ],
-    ):  # claudex-guard: allow-mock
+    def _ask(
+        state: dict,
+        *,
+        service: str,
+        model: str | None = None,
+        questions: dict[str, Any] | None = None,
+    ) -> _FakeDecisionCall:
+        return _FakeDecisionCall(
+            {
+                key: {
+                    "type": "noul",
+                    "noul": 0.2 if key == "substantive" else 0.9,
+                    "confidence": 0.9,
+                }
+                for key in questions or {}
+            }
+        )
+
+    with (
+        patch(_PATCH_SUBMIT, side_effect=_ask),  # claudex-guard: allow-mock
+        patch(  # claudex-guard: allow-mock
+            _PATCH_COMPLETE, side_effect=_record_complete(calls)
+        ),
+    ):
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
 
     assert result.exit_code == 0, result.output
@@ -814,6 +851,7 @@ def test_repair_stores_the_model_verdict_as_the_reason(local_env: Path) -> None:
     assert stored is not None
     assert stored["analysis"]["title_only_reason"] == "model:not_substantive"
     assert stored["analysis"]["title_only"] is True
+    assert calls == []
 
 
 # ---------------------------------------------------------------------------

@@ -28,7 +28,8 @@ Success criteria covered:
   SC-3 (the circuit-open state), SC-8b (the events are this run's)
 
 Real collaborators throughout: a real RSS feed served over a real socket on 127.0.0.1,
-the real RSSFetcher, the real orchestrator built by the chain's own builder, the real
+the real RSSFetcher (routed as a youtube source's fetcher, the one source type the
+light service summarizes), the real orchestrator built by the chain's own builder, the real
 CircuitBreaker, the real ContentSummarizer, a real temp-XDG SQLite database. No mock,
 no third party, no credentials.
 """
@@ -161,7 +162,11 @@ def _drive_real_run(
 
     storage, source = setup_isolated_run(feed_url, "rss")
     orchestrator = build_orchestrator(config, storage, Console(quiet=True))
-    stats = orchestrator.fetch_source_content(source)
+    # The light service summarizes only SUMMARIZED_SOURCE_TYPES (youtube), so the run
+    # is driven as a youtube source. Its items still come from the real RSS fetcher
+    # over the loopback feed, because a real YouTube fetch needs the network.
+    orchestrator.youtube_fetcher = orchestrator.rss_fetcher
+    stats = orchestrator.fetch_source_content({**source, "type": "youtube"})
 
     set_run_id(None)
     return stats, read_run_events(get_logger().base_dir, run_id)
@@ -237,9 +242,9 @@ def test_circuit_open_is_reported_from_a_real_run(quota_exhausted_run) -> None:
     assert "opened during this run" in links["summarize"].detail
     assert links["store"].status == "never-reached"
     assert links["embed"].status == "never-reached"
-    assert links["deep_extract"].status == "skipped-by-flag"
+    assert links["write"].status == "skipped-by-flag"
 
-    distinct = {links[n].status for n in ("summarize", "store", "deep_extract")}
+    distinct = {links[n].status for n in ("summarize", "store", "write")}
     assert len(distinct) == 3, f"states must stay distinguishable, got {distinct}"
 
 

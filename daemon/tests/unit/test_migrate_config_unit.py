@@ -71,10 +71,10 @@ CEREBRO_CONFIG = (
 [llm]
 # keep-me: which service summarizes
 light_service = "prismis-light"
-deep_service = "prismis-deep"
 kind_service = "prismis-kind"
 compile_service = "prismis-compile"
-auto_extract = "high"
+condense_service = "prismis-condense"
+composite_service = "prismis-composite"
 """
     + _TAIL
 )
@@ -82,6 +82,7 @@ auto_extract = "high"
 RENAME_CONFIG = (
     _HEAD
     + '\n[llm]\nservice = "prismis-light"\nkind_service = "prismis-kind"\ncompile_service = "prismis-compile"\n'
+    + 'condense_service = "prismis-condense"\ncomposite_service = "prismis-composite"\n'
     + _TAIL
 )
 
@@ -173,7 +174,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return cfg_home
 
 
-def test_cerebro_shaped_home_gains_the_three_services_and_a_second_run_changes_nothing(
+def test_cerebro_shaped_home_gains_its_two_services_and_a_second_run_changes_nothing(
     home: Path,
 ) -> None:
     """
@@ -191,8 +192,9 @@ def test_cerebro_shaped_home_gains_the_three_services_and_a_second_run_changes_n
 
     migrated = tomllib.loads(config_path.read_text())["services"]
     source = tomllib.loads(SERVICES_TOML)["services"]
-    assert set(migrated) == {"prismis-light", "prismis-deep", "prismis-kind"}, (
-        "only the services [llm] names are migrated; other-app must stay behind"
+    assert set(migrated) == {"prismis-light", "prismis-kind"}, (
+        "only the services [llm] names are migrated; other-app and the retired "
+        "prismis-deep must stay behind"
     )
     for name, table in migrated.items():
         expected = {
@@ -243,9 +245,7 @@ default_model = "llama3"
 """
     config_path = _seed(
         home,
-        CEREBRO_CONFIG.replace("deep_service", "# deep_service").replace(
-            "kind_service", "# kind_service"
-        ),
+        CEREBRO_CONFIG.replace("kind_service", "# kind_service"),
         services,
     )
 
@@ -300,7 +300,6 @@ def test_a_named_service_missing_from_the_retired_file_exits_nonzero_and_names_i
     assert "Migration complete" not in out
     assert set(tomllib.loads(config_path.read_text())["services"]) == {
         "prismis-light",
-        "prismis-deep",
     }
 
 

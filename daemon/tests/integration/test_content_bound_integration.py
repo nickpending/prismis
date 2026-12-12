@@ -121,7 +121,8 @@ def _orchestrator(
     configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), url)
     config = Config.from_file()
     storage = Storage(test_db)
-    source_id = storage.add_source("https://example.com/feed", "rss", "Feed")
+    # A YouTube source: the light service summarizes only YouTube items.
+    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Feed")
     orchestrator = DaemonOrchestrator(
         storage=storage,
         rss_fetcher=_NullFetcher(),
@@ -131,7 +132,7 @@ def _orchestrator(
         summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
-    source = {"id": source_id, "type": "rss", "name": "Feed", "url": "x"}
+    source = {"id": source_id, "type": "youtube", "name": "Feed", "url": "x"}
     return orchestrator, storage, source_id, source
 
 

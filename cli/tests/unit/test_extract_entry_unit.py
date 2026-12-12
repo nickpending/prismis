@@ -8,7 +8,7 @@ Protects:
 
 Tests bypass APIClient.__init__ (avoids config-file dependency) — same pattern as
 test_api_client_search_params.py. The HTTP boundary is real throughout: a real
-`live_daemon` (conftest.py) for the 503 and success cases, and a real closed port /
+`live_daemon` (conftest.py) for the 500 case, and a real closed port /
 real slow peer for the two tests that are specifically about the client's own
 httpx wiring rather than daemon behavior.
 """
@@ -91,13 +91,18 @@ def test_extract_entry_raises_on_http_error(live_daemon: LiveDaemon) -> None:
     INVARIANT: extract_entry() raises RuntimeError when API returns 4xx/5xx.
     BREAKS: Errors silently swallowed; per-item loop thinks extraction succeeded.
 
-    `live_daemon` has no deep-extraction service configured, so a real entry
-    with no existing analysis hits the real 503 "not configured" path
-    (api.py:1229-1233) — the real error path exercised by the build phase demo.
+    `live_daemon` names writer services config.toml does not define, so a real
+    unwritten entry hits the real 500 "Story writing failed" path of the extract
+    endpoint, with no provider reached.
     """
     storage = Storage(live_daemon.db_path)
     source_id = storage.add_source("http://example.com/feed", "rss", "Example")
-    content_id = seed_content(storage, source_id, title="Pending entry")
+    content_id = seed_content(
+        storage,
+        source_id,
+        title="Pending entry",
+        analysis={"injection": {"score": 0.02, "flagged": False}},
+    )
     storage.close()
 
     client = _make_client(live_daemon.base_url, live_daemon.api_key)
@@ -105,7 +110,7 @@ def test_extract_entry_raises_on_http_error(live_daemon: LiveDaemon) -> None:
     with pytest.raises(RuntimeError) as exc_info:
         client.extract_entry(content_id)
 
-    assert "not configured" in str(exc_info.value), (
+    assert "Story writing failed" in str(exc_info.value), (
         f"RuntimeError must carry the server's message, got: {exc_info.value!r}"
     )
 

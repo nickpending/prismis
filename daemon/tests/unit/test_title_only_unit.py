@@ -1,10 +1,11 @@
-"""Unit tests for the title_only flag and its deep-extraction gate (SC-3).
+"""Unit tests for the title_only flag (SC-3) and its reason.
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
-database, the real ContentSummarizer/ContentDeepExtractor driven
-through llm-core's real `complete()` against a local HTTP stub (the one collaborator
-the constitution permits faking), and a hand-written stand-in RSS fetcher passed
-through DaemonOrchestrator's own constructor seam -- not a patch of internal state.
+database, the real ContentSummarizer driven through the real `complete()` against a
+local HTTP stub and Jev's interest batch against a loopback decisions endpoint (the
+collaborators the constitution permits faking), and a hand-written stand-in RSS
+fetcher passed through DaemonOrchestrator's own constructor seam -- not a patch of
+internal state.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from prismis_daemon.analysis import build_llm_analysis, title_only_reason
+from prismis_daemon.analysis import build_item_analysis, title_only_reason
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.interest import InterestServices
@@ -33,7 +34,7 @@ from prismis_daemon.readability import (
     format_reddit_link_only,
 )
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer, ContentSummary
+from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     LOCAL_DECISIONS_SERVICE,
@@ -96,42 +97,6 @@ def _low_priority_payload() -> bytes:
     return _json.dumps(payload).encode()
 
 
-def _high_priority_payload() -> bytes:
-    payload = {
-        "id": "stub-completion",
-        "object": "chat.completion",
-        "model": "stub-model",
-        "choices": [
-            {
-                "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": _json.dumps(
-                        {
-                            "summary": "A stubbed summary.",
-                            "reading_summary": "A stubbed reading summary.",
-                            "alpha_insights": [],
-                            "patterns": [],
-                            "entities": [],
-                            "quotes": [],
-                            "tools": [],
-                            "urls": [],
-                            "priority": "high",
-                            "matched_interests": ["AI"],
-                            "reasoning": "Matches AI interest.",
-                            "synthesis": "A stubbed deep synthesis.",
-                            "quotables": [],
-                        }
-                    ),
-                },
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
-    }
-    return _json.dumps(payload).encode()
-
-
 def _serve(payload_fn) -> http.server.ThreadingHTTPServer:
     class _Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -169,21 +134,6 @@ def low_priority_llm_stub() -> Iterator[str]:
         thread.join(timeout=2.0)
 
 
-@pytest.fixture
-def high_priority_llm_stub() -> Iterator[str]:
-    server = _serve(_high_priority_payload)
-    host, port = server.server_address[0], server.server_address[1]
-    assert isinstance(host, str)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield f"http://{host}:{port}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2.0)
-
-
 def _real_config(base_url: str) -> Config:
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     configure_local_services(cfg_home, base_url)
@@ -194,10 +144,10 @@ def test_title_only_true_for_unreadable_false_for_readable(
     test_db: Path, isolated_xdg_env: Path, low_priority_llm_stub: str
 ) -> None:
     """
-    SC-3: both a not-readable item and a readable item are still summarised,
-    prioritised and stored. The not-readable item's analysis carries
+    SC-3: both a not-readable item and a readable item are still stored. The
+    not-readable item's analysis carries
     title_only: true; the readable item's carries title_only: false.
-    BREAKS: A caller computing title_only itself (instead of build_llm_analysis
+    BREAKS: A caller computing title_only itself (instead of build_item_analysis
     doing it from the content it was given) can drift out of sync with the one
     shared readability check.
     """
@@ -261,120 +211,15 @@ def test_title_only_true_for_unreadable_false_for_readable(
     assert readable_stored is not None
     assert unreadable_stored["analysis"]["title_only"] is True
     assert readable_stored["analysis"]["title_only"] is False
-    # Both were still summarised/prioritised/stored -- not dropped or left blank.
-    assert unreadable_stored["summary"]
-    assert readable_stored["summary"]
-
-
-def test_title_only_item_never_deep_extracts_even_when_priority_passes_gate(
-    test_db: Path,
-    isolated_xdg_env: Path,
-    high_priority_llm_stub: str,
-    decisions_server: DecisionsServer,
-) -> None:
-    """
-    SC-3: the orchestrator does not deep-extract a title-only item even when its
-    interest level passes the deep-extraction gate. A readable item answering the
-    High question (same stub, same auto_extract="high" config) does deep-extract,
-    proving the gate isn't simply disabled outright.
-    """
-    from prismis_daemon.deep_extractor import ContentDeepExtractor
-    from prismis_daemon.orchestrator import DaemonOrchestrator
-
-    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
-    config = _real_config(high_priority_llm_stub)
-    assert config.llm_deep_service is not None
-    assert config.auto_extract == "high"
-    decisions_server.answer = interest_answers({"q_high": 0.9})
-
-    storage = Storage(test_db)
-    storage.store_interest_set(
-        "set-hash",
-        [
-            {
-                "key": "q_high",
-                "tier": "high",
-                "bullet": "High topic",
-                "question": "Is it the high topic?",
-                "true": "yes",
-                "false": "no",
-            }
-        ],
-    )
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
-
-    title_only_item = ContentItem(
-        source_id=source_id,
-        external_id="title-only-deep-001",
-        title="Title Only High Priority",
-        url="https://example.com/title-only",
-        content=RSS_NO_CONTENT_FALLBACK,
-    )
-    readable_item = ContentItem(
-        source_id=source_id,
-        external_id="readable-deep-001",
-        title="Readable High Priority",
-        url="https://example.com/readable-deep",
-        content=_READABLE_CONTENT,
-    )
-
-    class _StubFetcher:
-        def fetch_content(self, source, **kw):
-            return [title_only_item, readable_item]
-
-    orchestrator = DaemonOrchestrator(
-        storage=storage,
-        rss_fetcher=_StubFetcher(),
-        reddit_fetcher=_NullFetcher(),
-        youtube_fetcher=_NullFetcher(),
-        file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
-        config=config,
-        deep_extractor=ContentDeepExtractor(config.llm_deep_service),
-        interest=InterestServices(
-            compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
-        ),
-    )
-
-    source_dict = {
-        "id": source_id,
-        "url": "https://feeds.example.com/rss",
-        "type": "rss",
-        "name": "Test Feed",
-        "active": True,
-    }
-
-    orchestrator.fetch_source_content(source_dict)
-
-    title_only_row = storage.conn.execute(
-        "SELECT id FROM content WHERE external_id = ?", ("title-only-deep-001",)
-    ).fetchone()
-    readable_row = storage.conn.execute(
-        "SELECT id FROM content WHERE external_id = ?", ("readable-deep-001",)
-    ).fetchone()
-
-    title_only_stored = storage.get_content_by_id(title_only_row["id"])
-    readable_stored = storage.get_content_by_id(readable_row["id"])
-
-    assert title_only_stored is not None
-    assert readable_stored is not None
-    assert title_only_stored["analysis"]["title_only"] is True
-    assert "deep_extraction" not in title_only_stored["analysis"], (
-        "SC-3: a title-only item must never be deep-extracted"
-    )
-    assert readable_stored["analysis"]["title_only"] is False
-    assert "deep_extraction" in readable_stored["analysis"], (
-        "the gate must still deep-extract a readable item matching a High interest"
-    )
 
 
 # ---------------------------------------------------------------------------
 # title-only-reasons (SC-3, SC-5, SC-6): why an item is title-only.
 #
 # `analysis.title_only_reason` is the one producer of the reason; these drive it
-# directly over its input space, through `build_llm_analysis`, and through the real
-# orchestrator pipeline (real Storage, real summarizer, an LLM stub at
-# the HTTP boundary).
+# directly over its input space, through `build_item_analysis`, and through the real
+# orchestrator pipeline (real Storage, Jev's substantive answer from a loopback
+# decisions endpoint).
 # ---------------------------------------------------------------------------
 
 _READABLE = (
@@ -452,25 +297,11 @@ _ALL_OUTCOMES = [None, _FAILED_429, _EMPTY_OUTCOME, _EXTRACTED]
 _ALL_VERDICTS = [True, False, None]
 
 
-def _summary(substantive: bool | None) -> ContentSummary:
-    return ContentSummary(
-        summary="s",
-        reading_summary="r",
-        alpha_insights=[],
-        patterns=[],
-        quotes=[],
-        tools=[],
-        urls=[],
-        metadata={},
-        substantive=substantive,
-    )
-
-
 @pytest.mark.parametrize(
     ("content", "fetch_outcome", "substantive"),
     list(itertools.product(_ALL_CONTENT, _ALL_OUTCOMES, _ALL_VERDICTS)),
 )
-def test_build_llm_analysis_stores_title_only_exactly_when_a_reason_is_set(
+def test_build_item_analysis_stores_title_only_exactly_when_a_reason_is_set(
     content: str, fetch_outcome: dict[str, str] | None, substantive: bool | None
 ) -> None:
     """
@@ -479,7 +310,7 @@ def test_build_llm_analysis_stores_title_only_exactly_when_a_reason_is_set(
     stored reason is what the one helper returns.
     BREAKS: Computing the flag separately from the reason lets the two disagree.
     """
-    analysis = build_llm_analysis(_summary(substantive), content, fetch_outcome)
+    analysis = build_item_analysis(content, fetch_outcome, substantive)
 
     reason = title_only_reason(content, fetch_outcome, substantive)
     assert analysis["title_only_reason"] == reason
@@ -522,7 +353,7 @@ def test_a_link_over_a_discussion_with_prose_is_readable_with_discussion_basis(
     """
     assert title_only_reason(content, _FAILED_429, None) is None
 
-    analysis = build_llm_analysis(_summary(True), content, _FAILED_429)
+    analysis = build_item_analysis(content, _FAILED_429, True)
 
     assert analysis["content_basis"] == "discussion"
     assert analysis["title_only"] is False
@@ -539,7 +370,7 @@ def test_a_link_over_an_empty_discussion_is_title_only_with_no_basis() -> None:
         == "content:link_without_article"
     )
 
-    analysis = build_llm_analysis(_summary(None), _EMPTY_DISCUSSION)
+    analysis = build_item_analysis(_EMPTY_DISCUSSION, None, None)
 
     assert "content_basis" not in analysis
     assert analysis["title_only"] is True
@@ -555,7 +386,7 @@ def test_content_with_an_article_records_no_basis_even_beside_a_discussion() -> 
         [{"author": "pg", "body": _THREAD_BODY}]
     )
 
-    analysis = build_llm_analysis(_summary(True), content)
+    analysis = build_item_analysis(content, None, True)
 
     assert "content_basis" not in analysis
 
@@ -563,7 +394,7 @@ def test_content_with_an_article_records_no_basis_even_beside_a_discussion() -> 
 def test_a_discussion_the_model_calls_not_substantive_keeps_its_basis() -> None:
     content = _LINK_ONLY + format_discussion([{"author": "pg", "body": _THREAD_BODY}])
 
-    analysis = build_llm_analysis(_summary(False), content)
+    analysis = build_item_analysis(content, None, False)
 
     assert analysis["title_only_reason"] == "model:not_substantive"
     assert analysis["content_basis"] == "discussion"
@@ -714,29 +545,101 @@ def _stored_analysis(storage: Storage, external_id: str) -> dict[str, Any]:
     return stored["analysis"]
 
 
+_ONE_QUESTION_SET = [
+    {
+        "key": "q_high",
+        "tier": "high",
+        "bullet": "High topic",
+        "question": "Is it the high topic?",
+        "true": "yes",
+        "false": "no",
+    }
+]
+
+
+def _interest_orchestrator(
+    base_url: str, storage: Storage, decisions_url: str
+) -> DaemonOrchestrator:
+    """`_orchestrator` with the interest step asking `_ONE_QUESTION_SET`, and the
+    substantive question beside it, on the decisions endpoint at `decisions_url`."""
+    configure_decisions_service(Path(os.environ["XDG_CONFIG_HOME"]), decisions_url)
+    orchestrator = _orchestrator(base_url, storage)
+    storage.store_interest_set("set-hash", _ONE_QUESTION_SET)
+    orchestrator.interest = InterestServices(
+        compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE
+    )
+    return orchestrator
+
+
+def test_a_readable_item_jev_calls_not_substantive_is_stored_model_not_substantive(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    story-writing C3: a readable RSS item whose Jev interest batch answers the
+    substantive question 0.2 is stored with analysis.title_only_reason
+    model:not_substantive, whatever any light model would have said.
+    BREAKS: with no light summary on arrival, no item is ever judged not
+    substantive, and every empty press page reaches the ladder as an article.
+    """
+    decisions_server.answer = interest_answers({"substantive": 0.2}, default=0.9)
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    orchestrator = _interest_orchestrator(
+        llm_stub.base_url, storage, decisions_server.url
+    )
+    item = ContentItem(
+        source_id=source_id,
+        external_id="jev-verdict-item",
+        title="Jev Verdict Item",
+        url="https://example.com/jev-verdict",
+        content=_READABLE,
+    )
+
+    result = orchestrator.analyze_and_store_item(item, _source(source_id))
+
+    assert result is not None and result["interest_failure"] is None
+    analysis = _stored_analysis(storage, "jev-verdict-item")
+    assert analysis["title_only_reason"] == "model:not_substantive"
+    assert analysis["title_only"] is True
+
+
+def _failed_ask(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    return 500, {"error": "unavailable"}
+
+
 @pytest.mark.parametrize(
-    ("substantive", "expected_reason"),
-    [(False, "model:not_substantive"), (True, None), (None, None)],
-    ids=["model-says-no", "model-says-yes", "verdict-absent"],
+    ("answer", "expected_reason"),
+    [
+        (interest_answers({"substantive": 0.2}, default=0.9), "model:not_substantive"),
+        (interest_answers({"substantive": 0.7}, default=0.1), None),
+        (_failed_ask, None),
+    ],
+    ids=["jev-says-no", "jev-says-yes-at-the-threshold", "ask-failed"],
 )
 def test_pipeline_stores_the_model_verdict_as_the_reason(
     test_db: Path,
     isolated_xdg_env: Path,
     llm_stub: _LLMStub,
-    substantive: bool | None,
+    decisions_server: DecisionsServer,
+    answer: Callable[[dict[str, Any]], tuple[int, dict[str, Any]]],
     expected_reason: str | None,
 ) -> None:
     """
-    SC-5 through `build_llm_analysis` in the pipeline: readable content the model
-    calls not substantive is stored title-only with `model:not_substantive`; a yes
-    or an absent verdict stores no reason.
-    BREAKS: A summarizer that never parses `substantive`, or a pipeline that does
-    not pass it on, stores no reason for the False row.
+    SC-5 through the pipeline: readable content Jev's substantive question answers
+    below 0.7 is stored title-only with `model:not_substantive`; an answer of 0.7 or
+    a failed ask, an unknown verdict, stores no reason.
+    BREAKS: A pipeline that does not read the substantive answer stores no reason
+    for the no row; one that reads a failed ask as no marks the item title-only.
     """
-    llm_stub.substantive = substantive
+    decisions_server.answer = answer
     storage = Storage(test_db)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
-    orchestrator = _orchestrator(llm_stub.base_url, storage)
+    orchestrator = _interest_orchestrator(
+        llm_stub.base_url, storage, decisions_server.url
+    )
     item = ContentItem(
         source_id=source_id,
         external_id="verdict-item",
@@ -753,43 +656,15 @@ def test_pipeline_stores_the_model_verdict_as_the_reason(
     assert analysis["title_only"] is (expected_reason is not None)
 
 
-_JOKE = "Ha, this is the best joke I have heard all week."
-
-
-def _model_following_its_prompt(system: str, user: str) -> bool | None:
-    """The verdict of a model that does what the prompt it was given asks.
-
-    Told the article is unavailable but asked whether the piece itself is present, it
-    says no; asked whether the discussion says something substantive, it judges the
-    thread, and a thread that is only the joke says nothing.
-    """
-    if "reader discussion in the text" not in system:
-        return False
-    return _JOKE not in user
-
-
-@pytest.mark.parametrize(
-    ("body", "expected_reason"),
-    [(_THREAD_BODY, None), (_JOKE, "model:not_substantive")],
-    ids=["substantive-thread", "joke-thread"],
-)
-def test_pipeline_summarizes_a_discussion_basis_item_as_discussion(
-    test_db: Path,
-    isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
-    body: str,
-    expected_reason: str | None,
+def test_pipeline_stores_a_discussion_basis_item_with_its_basis_and_no_summary(
+    test_db: Path, isolated_xdg_env: Path, llm_stub: _LLMStub
 ) -> None:
     """
-    SC-4: the summarize request for a discussion-basis item tells the model the article
-    is unavailable and the text is discussion and carries the discussion-based
-    substantive wording; a substantive thread's item is not marked
-    model:not_substantive and a one-line joke thread's still is.
-    BREAKS: a pipeline that does not pass the basis to the summarizer sends the
-    piece-itself wording, which marks every rescued item not substantive; one that
-    always passes the discussion wording would stop a joke thread being caught.
+    SC-4: a discussion-basis RSS item is stored with content_basis = discussion and is
+    not summarized -- only a YouTube item is.
+    BREAKS: a pipeline that drops the basis tells the reader the article is present
+    when only its discussion was fetched.
     """
-    llm_stub.verdict = _model_following_its_prompt
     storage = Storage(test_db)
     source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
     orchestrator = _orchestrator(llm_stub.base_url, storage)
@@ -798,41 +673,44 @@ def test_pipeline_summarizes_a_discussion_basis_item_as_discussion(
         external_id="discussion-item",
         title="Discussion Item",
         url="https://example.com/discussion",
-        content=_LINK_ONLY + format_discussion([{"author": "pg", "body": body}]),
+        content=_LINK_ONLY
+        + format_discussion([{"author": "pg", "body": _THREAD_BODY}]),
     )
 
     result = orchestrator.analyze_and_store_item(item, _source(source_id))
 
     assert result is not None
-    [(system, user)] = llm_stub.summarize_requests
-    assert "ARTICLE UNAVAILABLE" in user
-    assert "reader discussion about the story, not the article" in user
-    assert "reader discussion in the text" in system
-    assert "contains the piece itself" not in system
+    assert llm_stub.summarize_requests == []
     analysis = _stored_analysis(storage, "discussion-item")
     assert analysis["content_basis"] == "discussion"
-    assert analysis["title_only_reason"] == expected_reason
+    assert analysis["title_only_reason"] is None
 
 
 def test_pipeline_sends_an_item_with_its_article_the_piece_itself_wording(
     test_db: Path, isolated_xdg_env: Path, llm_stub: _LLMStub
 ) -> None:
     """
+    A YouTube item, the one item summarized on arrival, is summarized with the
+    piece-itself wording.
     BREAKS: sending the discussion note for every item tells the model its articles
     are unavailable.
     """
     storage = Storage(test_db)
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    source_id = storage.add_source(
+        "https://www.youtube.com/@channel", "youtube", "A Channel"
+    )
     orchestrator = _orchestrator(llm_stub.base_url, storage)
     item = ContentItem(
         source_id=source_id,
         external_id="article-item",
         title="Article Item",
-        url="https://example.com/article",
+        url="https://www.youtube.com/watch?v=article",
         content=_READABLE,
     )
 
-    orchestrator.analyze_and_store_item(item, _source(source_id))
+    orchestrator.analyze_and_store_item(
+        item, {"id": source_id, "type": "youtube", "name": "A Channel"}
+    )
 
     [(system, user)] = llm_stub.summarize_requests
     assert "ARTICLE UNAVAILABLE" not in user
@@ -872,7 +750,7 @@ def test_pipeline_carries_the_fetch_outcome_into_stored_analysis_and_reason(
     SC-3 and SC-5: a fetcher's `fetch_outcome` rides in the item's analysis beside
     metrics, survives the orchestrator merge into stored analysis, and prefixes the
     reason when the fetch failed.
-    BREAKS: Passing no outcome from the item to `build_llm_analysis` stores the bare
+    BREAKS: Passing no outcome from the item to `build_item_analysis` stores the bare
     content rule; dropping it in the merge loses `fetch_outcome` from storage.
     """
     storage = Storage(test_db)
@@ -906,7 +784,7 @@ def test_fetch_cycle_settles_model_only_items_and_retries_content_items(
     SC-6: over stored items title-only for `model:not_substantive`, for
     `content:no_prose`, and a readable one, a fetch cycle hands the fetcher a
     `known_readable_ids` holding the model-only and readable items but not the
-    content one, and spends no LLM call on the model-only item while it still
+    content one, and does not re-analyse the model-only item while it still
     re-analyses the content item whose fresh fetch is readable.
     BREAKS: Treating a `model:` row as unreadable re-extracts and re-analyses it every
     cycle; treating a `content:` row as settled stops its retry.
@@ -950,7 +828,6 @@ def test_fetch_cycle_settles_model_only_items_and_retries_content_items(
     assert fetcher.known_readable_ids is not None
     assert fetcher.known_readable_ids == {"model-only", "readable"}
     assert stats["items_processed"] == 1
-    assert llm_stub.requests >= 1
     assert _stored_analysis(storage, "model-only")["title_only_reason"] == (
         "model:not_substantive"
     ), "a settled model-only item must not be re-analysed"

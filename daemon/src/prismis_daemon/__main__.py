@@ -38,6 +38,7 @@ from .orchestrator import DaemonOrchestrator
 from .refetch import REFETCH_TYPES, RefetchReport, run_refetch
 from .storage import Storage
 from .summarizer import ContentSummarizer
+from .writer import WriterServices
 
 logger = logging.getLogger(__name__)
 
@@ -126,9 +127,9 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     """Wire every pipeline component into a DaemonOrchestrator for one config+storage.
 
     Shared by run_scheduler and the --once branch of main: both built the same
-    fetchers, summarizer, optional deep_extractor and
-    kind_classifier/injection_checker from the same config fields, in the same order,
-    then diverged only after (one calls build_scheduler, the other calls run_once()).
+    fetchers, summarizer, kind_classifier/injection_checker and story writer from the
+    same config fields, in the same order, then diverged only after (one calls
+    build_scheduler, the other calls run_once()).
     """
     rss_fetcher = RSSFetcher(config=config)
     reddit_fetcher = RedditFetcher(config=config)
@@ -136,13 +137,6 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     file_fetcher = FileFetcher(config=config, storage=storage)
 
     summarizer = ContentSummarizer(config.llm_light_service)
-
-    # Optional deep extractor — only when llm_deep_service is configured.
-    deep_extractor = None
-    if config.llm_deep_service:
-        from .deep_extractor import ContentDeepExtractor
-
-        deep_extractor = ContentDeepExtractor(config.llm_deep_service)
 
     # Kind classifier (gh #77) and injection checker: both ask the decisions service
     # llm_kind_service names, which Config.from_file requires.
@@ -161,12 +155,14 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
         summarizer=summarizer,
         config=config,
         console=console,
-        deep_extractor=deep_extractor,
         kind_classifier=kind_classifier,
         injection_checker=injection_checker,
         # llm.compile_service compiles the interest set and llm.kind_service asks it;
         # Config.from_file requires both.
         interest=InterestServices.from_config(config),
+        # llm.condense_service and llm.composite_service write each ranked story;
+        # Config.from_file requires both.
+        writer=WriterServices.from_config(config),
     )
 
 
@@ -214,10 +210,6 @@ async def run_scheduler(config: Config, test_mode: bool = False) -> None:
         # Start API server
         console.print("[yellow]🌐 Starting API server on port 8989...[/yellow]")
         from .api import app
-
-        # Expose deep extractor to API endpoints (None when not configured;
-        # the endpoint returns 503 in that case).
-        app.state.deep_extractor = orchestrator.deep_extractor
 
         # Create API server config
         api_config = uvicorn.Config(
@@ -359,25 +351,14 @@ def validate_llm_config(config: Config) -> None:
         console.print("🧪 Testing LLM service connections...")
         result = _validate_llm_services(
             config.llm_light_service,
-            config.llm_deep_service,
             config.llm_kind_service,
             compile_service=config.llm_compile_service,
+            condense_service=config.llm_condense_service,
+            composite_service=config.llm_composite_service,
         )
         console.print(
             f"[green]✅ Light service: {escape(str(config.llm_light_service))} ({escape(str(result['light']))})[/green]"
         )
-        if result["deep"] == "ok":
-            console.print(
-                f"[green]✅ Deep service: {escape(str(config.llm_deep_service))} ({escape(str(result['deep']))})[/green]"
-            )
-        elif result["deep"] == "unreachable":
-            console.print(
-                f"[yellow]⚠️  Deep service: {escape(str(config.llm_deep_service))} unreachable — "
-                f"deep extraction will fail per item: the item keeps its light "
-                f"summary and the failure is counted in deep_extract_failures[/yellow]"
-            )
-        else:
-            console.print("[dim]Deep service: not configured[/dim]")
         if result["kind"] == "ok":
             console.print(
                 f"[green]✅ Kind service: {escape(str(config.llm_kind_service))} ({escape(str(result['kind']))})[/green]"
@@ -402,6 +383,21 @@ def validate_llm_config(config: Config) -> None:
                 f"will fail: items keep being asked the last stored question set and the "
                 f"failure is counted in interest_compile_failure[/yellow]"
             )
+        for key, label, service in (
+            ("condense", "Condense", config.llm_condense_service),
+            ("composite", "Composite", config.llm_composite_service),
+        ):
+            if result[key] == "ok":
+                console.print(
+                    f"[green]✅ {escape(label)} service: {escape(str(service))} ({escape(str(result[key]))})[/green]"
+                )
+            else:
+                console.print(
+                    f"[yellow]⚠️  {escape(label)} service: {escape(str(service))} unreachable "
+                    f"({escape(str(result[key + '_error']))}) — each story write will "
+                    f"fail: the story stays unwritten, the failure is counted in "
+                    f"stories_write_failed, and the next cycle retries it[/yellow]"
+                )
     except ValueError as e:
         console.print(
             f"[bold red]❌ LLM configuration error: {escape(str(e))}[/bold red]"
@@ -664,7 +660,6 @@ def migrate_config() -> None:
             name
             for name in (
                 llm.get("light_service"),
-                llm.get("deep_service"),
                 llm.get("kind_service"),
             )
             if isinstance(name, str) and name not in defined
@@ -797,14 +792,13 @@ def verify(
     ] = "rss",
     full: Annotated[
         bool,
-        typer.Option("--full", help="Also deep-extract (--chain only)"),
+        typer.Option("--full", help="Also write the item as a story (--chain only)"),
     ] = False,
 ) -> None:
     """Run post-deployment smoke check: config, services, sources, context.md.
 
     Read-only checks. Safe to run against a production daemon.
-    Exits 0 on all pass, 1 on any failure. Deep and kind service 'not configured' is
-    info, not a failure.
+    Exits 0 on all pass, 1 on any failure.
 
     With --chain, instead drives one --source URL through the real pipeline against a
     throwaway database and reports every link.
@@ -842,14 +836,15 @@ def verify(
         )
         failures += 1
 
-    # 3. Deep service
-    if config.llm_deep_service is None:
-        console.print("[yellow]○ deep service: not configured[/yellow]")
-    else:
+    # 3. Story-writing services
+    for label, service in (
+        ("condense", config.llm_condense_service),
+        ("composite", config.llm_composite_service),
+    ):
         try:
-            llm_client.health_check(service=config.llm_deep_service)
+            llm_client.health_check(service=service)
             console.print(
-                f"[green]✓ deep service reachable ({escape(str(config.llm_deep_service))})[/green]"
+                f"[green]✓ {escape(label)} service reachable ({escape(str(service))})[/green]"
             )
         except (
             llm_client.ConfigError,
@@ -857,7 +852,7 @@ def verify(
             anthropic.AnthropicError,
         ) as e:
             console.print(
-                f"[red]✗ deep service unreachable ({escape(str(config.llm_deep_service))}): {escape(str(e))}[/red]"
+                f"[red]✗ {escape(label)} service unreachable ({escape(str(service))}): {escape(str(e))}[/red]"
             )
             failures += 1
 

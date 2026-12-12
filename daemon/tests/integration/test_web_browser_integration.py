@@ -79,6 +79,16 @@ TITLES = {
 REWRITTEN_TITLE = "Prague reopens its restored medieval crossing"
 SEEDED_LINK = "https://example.com/md"
 
+# The 'm1' item is a written story: a summary that runs to twelve sentences, each long
+# enough to wrap on its own, and a composite holding one quote and one URL.
+WRITTEN_SUMMARY = "Birds now migrate weeks earlier.\n\n" + " ".join(
+    f"Sentence {n} of the written story says the spring survey counted earlier "
+    "arrivals at every one of the coastal and inland watch sites this year."
+    for n in range(1, 13)
+)
+COMPOSITE_QUOTE = "arrivals came eleven days sooner than a decade ago"
+COMPOSITE_URL = "https://survey.example.org/spring-report"
+
 MARKDOWN_SUMMARY = f"""# Seeded heading
 
 ## Overview
@@ -191,7 +201,22 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
     )
     add("h2", "high", read=True, analysis={"kind": "tutorial"})
     add("h3", "high", analysis={"matched_interests": ["a", "b"]})
-    add("m1", "medium")
+    add(
+        "m1",
+        "medium",
+        summary=WRITTEN_SUMMARY,
+        analysis={
+            "composite": {
+                "headline": "Birds now migrate weeks earlier",
+                "quotes": [{"text": COMPOSITE_QUOTE, "source": "Browser Feed"}],
+                "urls": [COMPOSITE_URL],
+                "tools": [],
+                "members": [],
+                "model": "claude-sonnet-5-5",
+                "written_at": "2026-12-11T09:00:00+00:00",
+            }
+        },
+    )
     add("m2", "medium", read=True)
     add("l1", "low")
     add(
@@ -801,6 +826,52 @@ def test_summary_and_synthesis_render_as_markdown_without_the_leading_title(
     assert "##" not in text
     assert "**" not in text
     assert not re.search(r"^- ", text, re.MULTILINE), text
+
+
+def test_a_written_storys_panel_shows_its_summary_quote_and_url(
+    pages: PageFactory, seeded_ids: dict[str, str]
+) -> None:
+    """
+    story-writing C39: an entry with summary S and analysis.composite holding a quote
+    and a URL: the detail panel renders S, the quote and the URL as a link.
+    BREAKS: the composite's grounded quotes and links are written and paid for but rudy
+            never sees them in the web reader
+    """
+    page = pages.open()
+    _open_detail(page, seeded_ids["m1"])
+
+    expect(page.locator("#detailContent .detail-summary")).to_contain_text(
+        "Sentence 12 of the written story"
+    )
+    expect(page.locator("#detailContent .detail-quotes blockquote")).to_contain_text(
+        COMPOSITE_QUOTE
+    )
+    link = page.locator(f'#detailContent .detail-urls a[href="{COMPOSITE_URL}"]')
+    expect(link).to_have_count(1)
+    assert "noopener" in (link.get_attribute("rel") or "")
+
+
+def test_a_long_summary_card_shows_at_most_four_lines(
+    pages: PageFactory, seeded_ids: dict[str, str]
+) -> None:
+    """
+    story-writing C43: a list entry whose summary runs to twelve lines: the card's
+    summary shows at most four lines, and the rest is cut, not shown.
+    BREAKS: one written story's summary fills the screen and the feed stops being
+            scannable
+    """
+    page = pages.open()
+    _loaded(page)
+
+    shown = _summary_of(page, seeded_ids["m1"]).evaluate(
+        """e => {
+            const line = parseFloat(getComputedStyle(e).lineHeight);
+            return {lines: e.clientHeight / line, cut: e.scrollHeight > e.clientHeight};
+        }"""
+    )
+
+    assert 0 < shown["lines"] <= 4.05, shown
+    assert shown["cut"], "the twelve-line summary must be cut, not shown whole"
 
 
 def test_leading_title_h1_is_dropped_even_when_rewritten(

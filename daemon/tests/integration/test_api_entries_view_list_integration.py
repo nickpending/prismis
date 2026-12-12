@@ -58,6 +58,10 @@ def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
             "deep_extraction": {"synthesis": "S"},
         },
         "plain": {"full_text": "FULLTEXT plain"},
+        "written": {
+            "full_text": "FULLTEXT written",
+            "composite": {"headline": "H", "quotes": [], "urls": [], "members": []},
+        },
     }
     ids: dict[str, str] = {}
     for i, (name, analysis) in enumerate(specs.items()):
@@ -99,7 +103,7 @@ def _items(client: TestClient, query: str) -> dict[str, dict]:
 def test_view_list_has_no_content_and_only_list_analysis_keys(seeded) -> None:  # type: ignore[no-untyped-def]
     client, ids = seeded
     items = _items(client, "view=list")
-    assert set(items) == {"classified", "title-only", "deep", "plain"}
+    assert set(items) == {"classified", "title-only", "deep", "plain", "written"}
     for item in items.values():
         assert "content" not in item
         assert set(item["analysis"]) <= LIST_ANALYSIS_KEYS
@@ -128,6 +132,22 @@ def test_view_list_mirrors_kind_title_only_and_has_deep_extraction(seeded) -> No
         assert items[name]["has_deep_extraction"] is False
     assert items["plain"]["kind"] is None
     assert items["plain"]["analysis"] == {"story": _story_of_one(ids["plain"])}
+
+
+def test_list_items_say_whether_their_story_is_written(seeded) -> None:  # type: ignore[no-untyped-def]
+    """
+    story-writing C33: a lead with analysis.composite and rows without one: GET
+    /api/entries lists the first with has_composite true and the others false, in the
+    list view and the full one.
+    BREAKS: a list reader (the CLI's extract, the TUI) cannot tell a written story from
+            an unwritten one without fetching every entry, and pays to write it again
+    """
+    client, _ = seeded
+    for query in ("view=list", ""):
+        items = _items(client, query)
+        assert items["written"].get("has_composite") is True, query
+        for name in ("classified", "deep", "plain"):
+            assert items[name].get("has_composite") is False, (query, name)
 
 
 def test_view_list_datetimes_are_rfc3339_through_the_model(seeded) -> None:  # type: ignore[no-untyped-def]

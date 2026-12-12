@@ -40,16 +40,17 @@ from numpy.typing import NDArray
 from sentence_transformers import SentenceTransformer
 
 from conftest import (
-    DEEP_EXTRACT_DELAY_PREFIX,
-    LOCAL_DEEP_SERVICE,
+    STUB_DELAY_PREFIX,
     TEST_API_KEY,
+    MessagesServer,
     add_new_content,
     clean_injection,
     configure_local_services,
+    configure_writer_services,
+    writer_answer,
 )
 from prismis_daemon.api import _extract_locks, app, get_storage
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
-from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -61,7 +62,7 @@ PROBE_DELAY = 0.5
 PROBE_BOUND = 1.2
 SLOW_FLOOR = BLOCK_SECONDS * 0.9
 
-_SLOW_MARKER = f"{DEEP_EXTRACT_DELAY_PREFIX}{BLOCK_SECONDS}"
+_SLOW_MARKER = f"{STUB_DELAY_PREFIX}{BLOCK_SECONDS}"
 
 
 @pytest.fixture(autouse=True)
@@ -194,14 +195,17 @@ async def test_semantic_search_does_not_block_loop(
 
 
 @pytest.mark.asyncio
-async def test_extract_regen_embedding_does_not_block_loop(
-    test_db: Path, local_pipeline_stub: str, slow_embedding: type[_SlowEncoder]
+async def test_extract_story_write_embedding_does_not_block_loop(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    messages_server: MessagesServer,
+    slow_embedding: type[_SlowEncoder],
 ) -> None:
     storage = Storage(test_db)
     content_id = _add_item(storage, "offload-extract-1", "high")
     _override_storage(storage)
-    _point_llm_at_stub(local_pipeline_stub)
-    app.state.deep_extractor = ContentDeepExtractor(LOCAL_DEEP_SERVICE)
+    configure_writer_services(isolated_xdg_env.parent, messages_server.url)
+    messages_server.answer = writer_answer()
 
     response, slow_elapsed, probe_elapsed = await _slow_then_probe(
         "POST", f"/api/entries/{content_id}/extract"
@@ -209,8 +213,8 @@ async def test_extract_regen_embedding_does_not_block_loop(
 
     assert slow_embedding.hits == 1
     assert response.status_code == 200, response.text
-    assert response.json()["message"] == "Deep extraction generated"
-    _assert_probe_free(probe_elapsed, slow_elapsed, "the regenerated embedding")
+    assert response.json()["message"] == "Story written"
+    _assert_probe_free(probe_elapsed, slow_elapsed, "the written story's embedding")
 
 
 def _install_lspeak(

@@ -1,7 +1,9 @@
 """`prismis-cli analyze injection`, the injection check's backfill and retry path
 (injection-flag C20 to C23, bound-injection-check C6), and the interest ask that
 `analyze priority` and `analyze repair` make through the same decisions endpoint
-(context-interest-questions C12, C13, C21).
+(context-interest-questions C12, C13, C21), and the story writing `analyze priority`
+does after it re-ranks (story-writing C34, C35) and `analyze repair`'s selection
+(story-writing C25).
 
 Invariants protected:
   - it checks only analysed items with no judgement, newest first, narrowed to upvoted
@@ -102,7 +104,11 @@ def decisions() -> Iterator[_Decisions]:
 
 
 @pytest.fixture(autouse=True)
-def _clean_circuit_registry() -> Iterator[None]:
+def _clean_circuit_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # A repaired item and a written story are embedded. Offline, the sealed HOME holds
+    # no model cache, so the embedding fails at once and is logged, and no request
+    # leaves loopback.
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
     reset_circuit_breaker()
     yield
     reset_circuit_breaker()
@@ -139,6 +145,11 @@ def _judgement(flagged: bool) -> dict[str, Any]:
         "start": 0,
         "end": 50,
     }
+
+
+# An analysed item with no judgement: the pipeline stores an analysis on every item it
+# analyses, summarized or not.
+_ANALYSED: dict[str, Any] = {"title_only": False}
 
 
 def _seed(
@@ -246,7 +257,7 @@ def test_upvoted_narrows_the_selection_to_upvoted_items(
     BREAKS: the context analyzer's backfill spends on the whole backlog
     """
     ids = _three_items(db)
-    upvoted = _seed(db, "Upvoted item", {}, upvoted=True)
+    upvoted = _seed(db, "Upvoted item", _ANALYSED, upvoted=True)
 
     result = runner.invoke(app, ["analyze", "injection", "--upvoted", "--force"])
 
@@ -265,8 +276,8 @@ def test_a_failed_item_is_left_for_the_next_run_and_the_run_goes_on(
     BREAKS: a run that stops at the first failure leaves every later item unchecked
     """
     now = datetime.now(UTC)
-    first = _seed(db, "First item", {}, fetched_at=now)
-    second = _seed(db, "Second item", {}, fetched_at=now - timedelta(hours=1))
+    first = _seed(db, "First item", _ANALYSED, fetched_at=now)
+    second = _seed(db, "Second item", _ANALYSED, fetched_at=now - timedelta(hours=1))
     decisions.answer = lambda body: (
         (500, {"error": {"message": "upstream error"}})
         if body["state"]["title"] == "First item"
@@ -430,12 +441,13 @@ _SUMMARY_REPLY: dict[str, Any] = {
 
 def _interest_jev(body: dict[str, Any]) -> Answer:
     """Jev's answer to the interest questions: the High question matches, the Not
-    Interested one does too, and the item is substantive."""
+    Interested one does too, and the item is substantive; any other question it is
+    asked (the kind, the injection check) it answers 0.02."""
     scores = {"q1": 0.9, "q2": 0.95, "substantive": 0.6}
     return 200, {
         "model": "typesafe/jev-1.13",
         "answers": {
-            key: {"type": "noul", "noul": scores[key], "confidence": 0.9}
+            key: {"type": "noul", "noul": scores.get(key, 0.02), "confidence": 0.9}
             for key in body["questions"]
         },
         "usage": {"cost": 0.00005},
@@ -481,6 +493,58 @@ def _complete_replying(
         fake.tokens.output = 5
         fake.cost = 0.0
         fake.model = "gpt-4.1-mini"
+        fake.duration_ms = 1
+        return fake
+
+    return _complete
+
+
+# What the writer's models answer, told apart by their system prompts: a condense call
+# one claim about its item, and a composite call one story entry.
+_EXTRACT_REPLY: dict[str, Any] = {
+    "claims": [
+        {
+            "claim": "the item reports the event",
+            "asserted_by": "the item's author",
+            "kind": "report",
+        }
+    ],
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+    "adds": "A report of the event.",
+}
+_COMPOSITE_REPLY: dict[str, Any] = {
+    "headline": "models now run on laptops",
+    "composite": "Models now run on laptops. Every source agrees on it.",
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+}
+
+
+def _writer_complete(calls: list[str]) -> Callable[..., MagicMock]:
+    """llm_call.complete answering the writer's condense and composite calls, noting
+    each call's kind ("condense", "composite", or "other") in `calls`."""
+
+    def _complete(
+        *, system_prompt: str = "", **_kwargs: object
+    ) -> MagicMock:  # claudex-guard: allow-mock
+        if system_prompt.startswith("You condense"):
+            calls.append("condense")
+            reply: dict[str, Any] = _EXTRACT_REPLY
+        elif system_prompt.startswith("You write one story entry"):
+            calls.append("composite")
+            reply = _COMPOSITE_REPLY
+        else:
+            calls.append("other")
+            reply = {}
+        fake = MagicMock()  # claudex-guard: allow-mock
+        fake.text = json.dumps(reply)
+        fake.tokens.input = 10
+        fake.tokens.output = 5
+        fake.cost = 0.001
+        fake.model = "claude-sonnet-5-5"
         fake.duration_ms = 1
         return fake
 
@@ -559,7 +623,8 @@ def test_repair_asks_the_latest_set_after_summarizing(
     answer = decisions.answer
 
     def _noted(body: dict[str, Any]) -> Answer:
-        calls.append("ask")
+        if "substantive" in body["questions"]:
+            calls.append("ask")
         return answer(body)
 
     decisions.answer = _noted
@@ -581,6 +646,57 @@ def test_repair_asks_the_latest_set_after_summarizing(
     assert stored is not None
     assert stored["analysis"]["interest"]["set"] == _SET_HASH
     assert stored["analysis"]["matched_interests"] == [_HIGH_BULLET]
+
+
+def test_repair_selects_only_unanalysed_rows_and_summarizes_no_rss_item(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-writing C25: an rss row whose analysis is NULL, a row with analysis but no
+    summary, and a provider recording every call: `analyze repair` makes no
+    light-summary call, the first row gains interest answers, and the second row is
+    not selected.
+    BREAKS: repair pays a summary for every rss item the daemon now reads from its own
+            text, and re-analyses rows whose missing summary is the new normal
+    """
+    with Storage(interest_db) as storage:
+        source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+        ids = {}
+        for name, title, analysis in (
+            ("unanalysed", "Laptop inference", None),
+            ("unsummarized", "Already analysed", {"reading_summary": "x"}),
+        ):
+            content_id = storage.add_content(
+                ContentItem(
+                    source_id=source_id,
+                    external_id=name,
+                    title=title,
+                    url=f"https://example.com/{name}",
+                    content="How to run a language model on a laptop. " * 10,
+                    analysis=analysis,
+                )
+            )
+            assert content_id is not None
+            ids[name] = content_id
+    before = _raw_analysis(interest_db, ids["unsummarized"])
+    calls: list[str] = []
+
+    with patch(  # claudex-guard: allow-mock
+        "prismis_daemon.llm_call.complete",
+        side_effect=_complete_replying([], calls),
+    ):
+        result = runner.invoke(app, ["analyze", "repair", "--force", "--limit", "5"])
+
+    assert result.exit_code == 0, result.output
+    assert calls == [], "no light-summary call is made for an rss item"
+    assert _analysis(interest_db, ids["unanalysed"])["interest"] == {
+        "set": _SET_HASH,
+        "answers": {"q1": 0.9, "q2": 0.95, "substantive": 0.6},
+    }
+    assert _raw_analysis(interest_db, ids["unsummarized"]) == before
+    assert not [
+        r for r in decisions.requests if r["state"].get("title") == "Already analysed"
+    ]
 
 
 def test_priority_dry_run_prices_the_interest_ask_alone_and_changes_nothing(
@@ -622,6 +738,47 @@ def test_priority_dry_run_prices_the_interest_ask_alone_and_changes_nothing(
     } == before
 
 
+def test_priority_dry_run_bounds_the_story_writes_beside_the_re_ask(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-writing C35: two stories in the window and an observability log with no
+    story.write event: `analyze priority --since-days 1 --dry-run` prints an upper
+    bound for writing the two stories at $0.1886 each beside the re-ask estimate, and
+    makes no provider call.
+    BREAKS: a re-score that raises stories onto rung 1-2 writes them at up to $0.19
+            each while the estimate rudy approved priced only the Jev asks
+    """
+    recent = datetime.now(UTC) - timedelta(hours=1)
+    rows = [
+        _seed(interest_db, title, {"reading_summary": "x"}, fetched_at=recent)
+        for title in ("First", "Second")
+    ]
+    with Storage(interest_db) as storage:
+        for content_id in rows:
+            assert storage.start_story(content_id)
+    calls: list[str] = []
+    reset_logger()
+
+    try:
+        with patch(  # claudex-guard: allow-mock
+            "prismis_daemon.llm_call.complete",
+            side_effect=_writer_complete(calls),
+        ):
+            result = runner.invoke(
+                app, ["analyze", "priority", "--since-days", "1", "--dry-run"]
+            )
+    finally:
+        reset_logger()
+
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert "Estimated cost: at most $" in out, out
+    assert "Story writes: at most $0.3772 (2 stories at $0.1886 each" in out, out
+    assert calls == []
+    assert decisions.requests == []
+
+
 def _high_only_jev(body: dict[str, Any]) -> Answer:
     """Jev answering the stored set's High question (q1) 0.9 and every other 0.1."""
     return 200, {
@@ -638,10 +795,13 @@ def _high_only_jev(body: dict[str, Any]) -> Answer:
     }
 
 
-def _rung_2_story(interest_db: Path) -> list[str]:
+def _rung_2_story(
+    interest_db: Path, rung: int = 2, priority: str = "medium", checked: bool = False
+) -> list[str]:
     """Three rows fetched within the last hour from three unflagged sources, forming
-    one open story at rung 2 'medium' whose answers miss the High question; return their
-    ids, the lead first."""
+    one open story at `rung` (2 'medium' by default) whose answers miss the High
+    question; return their ids, the lead first. `checked` stores each row's injection
+    judgement as clean, so the writer reads it; an unchecked row is withheld."""
     recent = datetime.now(UTC) - timedelta(hours=1)
     with Storage(interest_db) as storage:
         ids = []
@@ -657,7 +817,10 @@ def _rung_2_story(interest_db: Path) -> list[str]:
                     url=f"https://feed{n}.example.com/laptop",
                     content="How to run a language model on a laptop. " * 10,
                     summary="Models on laptops.",
-                    analysis={"interest": {"set": _SET_HASH, "answers": {"q1": 0.1}}},
+                    analysis={
+                        "interest": {"set": _SET_HASH, "answers": {"q1": 0.1}},
+                        **({"injection": _judgement(False)} if checked else {}),
+                    },
                     fetched_at=recent - timedelta(minutes=n),
                 )
             )
@@ -669,8 +832,8 @@ def _rung_2_story(interest_db: Path) -> list[str]:
             assert storage.join_story(member, lead) == lead
         # A fixture write of the rung the ladder gave the old answers.
         storage.conn.execute(
-            "UPDATE content SET rung = 2, priority = 'medium' WHERE story_id = ?",
-            (lead,),
+            "UPDATE content SET rung = ?, priority = ? WHERE story_id = ?",
+            (rung, priority, lead),
         )
         storage.conn.commit()
     return ids
@@ -751,3 +914,43 @@ def test_priority_surfaces_the_read_story_it_raises(
     assert (rung, read) == (1, 0)
     assert surfaced_at is not None
     assert start <= datetime.fromisoformat(surfaced_at) <= end
+
+
+def test_priority_writes_the_read_story_it_raises_onto_rung_1(
+    interest_db: Path, decisions: _Decisions
+) -> None:
+    """
+    story-writing C34: a read story at rung 3 from three unflagged sources, Jev now
+    answering its High question 0.9, and providers answering condense and composite:
+    after `analyze priority --since-days 1 --force` the story's lead has rung 1 and an
+    analysis.composite.
+    BREAKS: a re-score raises a story to the top of the feed with no written entry, so
+            rudy reads three raw copies until the next cycle happens to write it
+    """
+    ids = _rung_2_story(interest_db, rung=3, priority="low", checked=True)
+    lead = ids[0]
+    with Storage(interest_db) as storage:
+        assert storage.mark_content_read(lead)
+    decisions.answer = _high_only_jev
+    calls: list[str] = []
+
+    with patch(  # claudex-guard: allow-mock
+        "prismis_daemon.llm_call.complete",
+        side_effect=_writer_complete(calls),
+    ):
+        result = runner.invoke(
+            app, ["analyze", "priority", "--since-days", "1", "--force"]
+        )
+
+    assert result.exit_code == 0, result.output
+    with Storage(interest_db) as storage:
+        (rung,) = storage.conn.execute(
+            "SELECT rung FROM content WHERE id = ?", (lead,)
+        ).fetchone()
+        stored = storage.get_content_by_id(lead)
+    assert rung == 1
+    assert stored is not None
+    composite = stored["analysis"].get("composite")
+    assert composite is not None, result.output
+    assert sorted(composite["members"]) == sorted(ids)
+    assert "composite" in calls and "other" not in calls

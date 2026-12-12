@@ -123,12 +123,15 @@ def _embedder_offline(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _jev_same_story(body: dict[str, Any]) -> DecisionAnswer:
-    """Jev's default answers, 0.8 on the same_story question, and 0.1 on any interest
-    question."""
+    """Jev's default answers, 0.8 on the same_story question, 0.9 on the substantive
+    question (an item it calls not substantive is stored title-only and never joins a
+    story), and 0.1 on any other interest question."""
     status, payload = jev_answer(body)
     for key in body.get("questions") or {}:
         if key == "same_story":
             payload["answers"][key] = {"type": "noul", "noul": 0.8}
+        elif key == "substantive":
+            payload["answers"][key] = {"type": "noul", "noul": 0.9, "confidence": 0.9}
         elif key not in payload["answers"]:
             payload["answers"][key] = {"type": "noul", "noul": 0.1, "confidence": 0.9}
     return status, payload

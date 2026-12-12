@@ -2,6 +2,7 @@
 
 import logging
 import time
+from datetime import UTC, datetime
 from typing import Optional
 
 import typer
@@ -90,12 +91,14 @@ def repair(
         False, "--force", "-f", help="Skip confirmation prompts"
     ),
 ) -> None:
-    """Repair content items with missing or incomplete analysis.
+    """Repair content items stored with no analysis.
 
-    Prompts for confirmation before analyzing each item (costs ~$0.02/item).
-    Updates summary and analysis fields using LLM, and asks the latest interest
-    question set after the summary. The item's priority is left alone: the ladder
-    sets it from its story's rung.
+    Each item stored with no analysis at all is analysed again through the daemon's
+    own per-item pipeline (analyze_and_store_item): a YouTube item's light summary,
+    the interest ask, kind classification, the injection check and its embedding. No
+    other item is summarized; its story is written once the ladder places it on rung
+    1 or 2. The item's priority is left alone: the ladder sets it from its story's
+    rung.
     """
     _check_local_mode("analyze repair")
     try:
@@ -114,26 +117,34 @@ def repair(
                 f"[bold]Found {escape(str(total))} items needing analysis[/bold]"
             )
 
+            # Lazy import heavy LLM dependencies (only when actually repairing)
+            from prismis_daemon.__main__ import build_orchestrator
+            from prismis_daemon.config import Config
+            from prismis_daemon.models import ContentItem
+            from prismis_daemon.observability import get_logger as get_obs_logger
+            from prismis_daemon.observability import log as obs_log
+            from prismis_daemon.refetch import (
+                upper_bound_cost_estimate,
+                upper_bound_injection_check_cost,
+                upper_bound_interest_ask_cost,
+            )
+
             if not force:
-                cost_estimate = total * 0.02
+                base_dir = get_obs_logger().base_dir
+                per_item = (
+                    upper_bound_cost_estimate(base_dir)
+                    + upper_bound_injection_check_cost(base_dir)
+                    + upper_bound_interest_ask_cost(base_dir)
+                )
                 console.print(
-                    f"[dim]Estimated cost: ${escape(f'{cost_estimate:.2f}')}[/dim]\n"
+                    f"[dim]Estimated cost: at most ${escape(f'{per_item * total:.4f}')} "
+                    f"(99th-percentile logged cost ${escape(f'{per_item:.5f}')} per item)[/dim]\n"
                 )
 
-            # Lazy import heavy LLM dependencies (only when actually repairing)
-            from prismis_daemon.analysis import build_llm_analysis, content_basis
-            from prismis_daemon.config import Config
-            from prismis_daemon.interest import InterestServices, interest_fields
-            from prismis_daemon.observability import log as obs_log
-            from prismis_daemon.summarizer import ContentSummarizer
-
-            # Initialize analysis components
+            # The daemon's own wiring, so a repaired item is analysed exactly as a
+            # fetched one is.
             config = Config.from_file()
-            summarizer = ContentSummarizer(config.llm_light_service)
-            # The interest step, as the daemon runs it: asking the latest stored
-            # question set on kind_service.
-            interest = InterestServices.from_config(config)
-            interest_set = storage.latest_interest_set()
+            orchestrator = build_orchestrator(config, storage)
 
             # Track repair operation start
             start_time = time.time()
@@ -152,18 +163,6 @@ def repair(
                     f"  Source: [cyan]{escape(str(item['source_name']))}[/cyan]"
                 )
 
-                # Show current state
-                status_parts = []
-                if not item["priority"]:
-                    status_parts.append("no priority")
-                if not item["summary"]:
-                    status_parts.append("no summary")
-                if not item["analysis"]:
-                    status_parts.append("no analysis")
-                console.print(
-                    f"  Current: [yellow]{escape(str(', '.join(status_parts)))}[/yellow]"
-                )
-
                 # Confirm before spending money
                 if not force:
                     if not Confirm.ask("  Re-analyze this item?", default=False):
@@ -171,79 +170,30 @@ def repair(
                         continue
 
                 try:
-                    # Step 1: Summarize content
-                    summary_result = summarizer.summarize_with_analysis(
-                        content=item["content"],
+                    content_item = ContentItem(
+                        source_id=item["source_id"],
+                        external_id=item["external_id"],
                         title=item["title"],
                         url=item["url"],
-                        source_type=item.get("source_type", "rss"),
-                        source_name=item.get("source_name", ""),
-                        metadata={},
-                        content_basis=content_basis(item["content"]),
+                        content=item["content"] or "",
                     )
-
-                    if not summary_result:
-                        console.print("  [red]✗ Summarization failed[/red]")
+                    source = {
+                        "type": item.get("source_type") or "rss",
+                        "name": item.get("source_name") or "",
+                    }
+                    result = orchestrator.analyze_and_store_item(content_item, source)
+                    if result is None:
+                        console.print(
+                            "  [red]✗ Not analysed: no content, or its summary "
+                            "failed[/red]"
+                        )
                         failed += 1
                         continue
-
-                    # Step 2: Build analysis dict (same daemon-side helper the
-                    # pipeline uses -- includes title_only, SC-3)
-                    stored_fetch_outcome = (item.get("analysis") or {}).get(
-                        "fetch_outcome"
-                    )
-                    analysis = build_llm_analysis(
-                        summary_result,
-                        item["content"],
-                        stored_fetch_outcome,
-                    )
-
-                    # Merge with existing analysis (preserve any fetcher metrics)
-                    if item.get("analysis"):
-                        if "metrics" in item["analysis"]:
-                            analysis["metrics"] = item["analysis"]["metrics"]
-                        if stored_fetch_outcome:
-                            analysis["fetch_outcome"] = stored_fetch_outcome
-
-                    # Step 3: Ask the interest questions after the summary, the one
-                    # producer of matched_interests; a failed ask is recorded in
-                    # analysis.interest and the item is stored all the same.
-                    fields, interest_failure = interest_fields(
-                        interest_set,
-                        title=item["title"],
-                        content=item["content"],
-                        source_type=item.get("source_type") or "rss",
-                        summary=summary_result.summary,
-                        service=interest.ask_service,
-                    )
-                    analysis.update(fields)
-                    if interest_failure:
+                    if result["interest_failure"]:
                         console.print(
-                            f"  [yellow]⚠ Interest ask failed: {escape(interest_failure)}[/yellow]"
+                            f"  [yellow]⚠ Interest ask failed: {escape(result['interest_failure'])}[/yellow]"
                         )
-
-                    # Step 4: Update atomically. The stored row keeps its priority:
-                    # create_or_update_content never rewrites one.
-                    item_dict = item.copy()
-                    item_dict.update(
-                        {
-                            "summary": summary_result.summary,
-                            "analysis": analysis,
-                        }
-                    )
-
-                    storage.create_or_update_content(item_dict)
-
-                    # Show result
-                    summary_preview = (
-                        summary_result.summary[:60] + "..."
-                        if len(summary_result.summary) > 60
-                        else summary_result.summary
-                    )
-                    console.print(
-                        f"  [green]✓ Analyzed: summary={escape(str(summary_preview))}[/green]"
-                    )
-
+                    console.print("  [green]✓ Analyzed[/green]")
                     processed += 1
 
                 except Exception as e:
@@ -562,20 +512,23 @@ def priority(
     ),
     force: bool = typer.Option(False, "--force", "-f", help="Skip confirmation prompt"),
 ) -> None:
-    """Re-ask already-analysed items the current interest questions and re-rank their
-    stories.
+    """Re-ask already-analysed items the current interest questions, re-rank their
+    stories, and write the ones that land on rung 1 or 2.
 
     For when the interest answers went wrong (a bad question set, a provider fault) or
-    context.md changed: each unarchived item with a summary fetched in the last
+    context.md changed: each unarchived analysed item fetched in the last
     --since-days days (newest first, at most --limit) is asked the latest interest
     question set again, which replaces its interest answers and matched_interests,
     and then the ladder re-ranks every story those items belong to, open or closed,
-    which sets the priority of every member. An item whose ask fails keeps its old
-    answers. The summary, kind and every other field are kept, and so are read,
-    favorited and votes.
+    which sets the priority of every member. Each re-ranked story now on rung 1 or 2
+    with writer work (unwritten, or a newcomer its entry has not considered) is then
+    written, as a daemon cycle writes it. An item whose ask fails keeps its old
+    answers, and a story whose write fails keeps its old entry. The summary, kind and
+    every other field are kept, and so are read, favorited and votes.
     """
     _check_local_mode("analyze priority")
     failed = 0
+    write_failed = 0
     gone = 0
     try:
         from prismis_daemon.config import Config
@@ -583,7 +536,10 @@ def priority(
         from prismis_daemon.ladder import rank_stories
         from prismis_daemon.observability import get_logger as get_obs_logger
         from prismis_daemon.observability import log as obs_log
-        from prismis_daemon.refetch import upper_bound_interest_ask_cost
+        from prismis_daemon.refetch import (
+            upper_bound_interest_ask_cost,
+            upper_bound_story_write_cost,
+        )
         from prismis_daemon.storage import Storage
 
         config = Config.from_file()
@@ -604,6 +560,15 @@ def priority(
             console.print(
                 f"[dim]Estimated cost: at most ${escape(f'{per_item * total:.4f}')} "
                 f"(99th-percentile interest ask cost ${escape(f'{per_item:.5f}')} per item)[/dim]"
+            )
+            # Which stories land on rung 1 or 2 is known only after the re-ask, so the
+            # bound counts every story the items belong to.
+            stories = len(storage.story_ids_of([item["id"] for item in items]))
+            per_story = upper_bound_story_write_cost(get_obs_logger().base_dir)
+            console.print(
+                f"[dim]Story writes: at most ${escape(f'{per_story * stories:.4f}')} "
+                f"({escape(str(stories))} stories at ${escape(f'{per_story:.4f}')} each: "
+                "the 99th-percentile logged story write, or the largest measured one)[/dim]"
             )
             if dry_run:
                 return
@@ -646,6 +611,24 @@ def priority(
             story_ids = storage.story_ids_of([item["id"] for item in items])
             counts = rank_stories(storage, story_ids=story_ids)
 
+            # The re-ranked stories the writer has work on: stories_to_write's own
+            # rung 1-2 selection, narrowed to these stories.
+            from prismis_daemon.embeddings import Embedder
+            from prismis_daemon.writer import WriterServices, write_stories
+
+            ranked = set(story_ids)
+            to_write = [sid for sid in storage.stories_to_write() if sid in ranked]
+            report = write_stories(
+                storage,
+                datetime.now(UTC),
+                to_write,
+                services=WriterServices.from_config(config),
+                embedder=Embedder(),
+            )
+            write_failed = len(report.failed)
+            for failure in report.failed:
+                console.print(f"[red]✗ {escape(failure)}[/red]")
+
             transitions: dict[tuple[str, str], int] = {}
             for item in items:
                 stored = storage.get_content_by_id(item["id"])
@@ -669,6 +652,8 @@ def priority(
                 duration_ms=int((time.time() - start_time) * 1000),
                 rescored=total - failed - gone,
                 stories_ranked=counts.ranked,
+                stories_written=len(report.written),
+                stories_write_failed=write_failed,
                 changed=changed,
                 failed=failed,
             )
@@ -685,6 +670,10 @@ def priority(
                 f"  Stories re-ranked: [cyan]{escape(str(counts.ranked))}[/cyan]"
             )
             console.print(f"  Changed: [cyan]{escape(str(changed))}[/cyan]")
+            console.print(
+                f"  Stories written: [cyan]{escape(str(len(report.written)))}[/cyan] "
+                f"(${escape(f'{report.cost_usd:.4f}')})"
+            )
             for (o, n2), n in sorted(transitions.items(), key=lambda kv: -kv[1]):
                 if o != n2:
                     console.print(f"    {o} → {n2}: {n}")
@@ -692,12 +681,10 @@ def priority(
                 console.print(
                     f"  ✗ Interest ask failed: [red]{escape(str(failed))}[/red] items (answers kept)"
                 )
-            if config.llm_deep_service and any(
-                n2 == "high" and o != "high" for o, n2 in transitions
-            ):
+            if write_failed > 0:
                 console.print(
-                    "[dim]Newly HIGH items have no deep extraction yet: "
-                    "run 'prismis-cli extract --priority high'[/dim]"
+                    f"  ✗ Story write failed: [red]{escape(str(write_failed))}[/red] "
+                    "stories (each kept its old entry and is retried next cycle)"
                 )
 
     except Exception as e:
@@ -705,5 +692,5 @@ def priority(
         raise typer.Exit(1) from e
     # Outside the try: typer.Exit subclasses RuntimeError, and the except above
     # would report it as a second error.
-    if failed:
+    if failed or write_failed:
         raise typer.Exit(1)

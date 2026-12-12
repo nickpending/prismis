@@ -53,7 +53,7 @@ func NewRegistry() *Registry {
 	// Audio briefing generation
 	r.Register("audio", cmdAudio)
 
-	// On-demand deep extraction for current article
+	// On-demand story write for the current article
 	r.Register("extract", cmdExtract)
 
 	// Export commands
@@ -374,7 +374,7 @@ func cmdAudio(args []string) tea.Cmd {
 	}
 }
 
-// cmdExtract triggers on-demand deep extraction for the current article
+// cmdExtract has the daemon write the story the current article belongs to
 func cmdExtract(args []string) tea.Cmd {
 	return func() tea.Msg {
 		return ExtractMsg{}
@@ -553,7 +553,7 @@ type CopyMsg struct {
 // AudioMsg signals to generate an audio briefing
 type AudioMsg struct{}
 
-// ExtractMsg signals to trigger on-demand deep extraction for the current article
+// ExtractMsg signals to write the story the current article belongs to
 type ExtractMsg struct{}
 
 // FabricMsg signals to execute a Fabric pattern

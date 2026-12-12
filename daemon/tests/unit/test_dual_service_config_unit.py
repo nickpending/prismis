@@ -5,8 +5,8 @@ Invariants protected:
            light_service present and ^service absent.
 
 Success criteria covered:
-  SC-14: Dual-service health check — deep failure is non-fatal (no sys.exit); light
-         failure is fatal.
+  SC-14: Multi-service health check — a writer service's failure is non-fatal (no
+         sys.exit); light failure is fatal.
 """
 
 import tempfile
@@ -43,6 +43,8 @@ max_days_lookback = 30
 service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
 compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
 
 [reddit]
 client_id = "test-id"
@@ -99,26 +101,17 @@ def test_config_loads_llm_light_service() -> None:
         assert cfg.llm_light_service == "prismis-openai"
 
 
-def test_config_deep_service_defaults_none() -> None:
+def test_config_loads_the_writer_services() -> None:
     """
-    INVARIANT (SC-14): When deep_service absent from config, llm_deep_service is None.
-    BREAKS: Validator attempts health_check(service=None), crashing on startup.
-    """
-    with tempfile.TemporaryDirectory() as tmpdir:
-        config_path = _make_prismis_config_dir(Path(tmpdir), _POST_RENAME_CONFIG)
-        cfg = Config.from_file(config_path)
-        assert cfg.llm_deep_service is None
-
-
-def test_config_auto_extract_defaults_none() -> None:
-    """
-    INVARIANT (SC-9 context): auto_extract defaults to "none" — no unintended deep calls.
-    BREAKS: All content silently sent to gpt-5-mini tier before operator opts in.
+    INVARIANT: Config.from_file() maps condense_service and composite_service onto
+    llm_condense_service and llm_composite_service.
+    BREAKS: the writer is handed the wrong service and every story write fails.
     """
     with tempfile.TemporaryDirectory() as tmpdir:
         config_path = _make_prismis_config_dir(Path(tmpdir), _POST_RENAME_CONFIG)
         cfg = Config.from_file(config_path)
-        assert cfg.auto_extract == "none"
+        assert cfg.llm_condense_service == "prismis-anthropic-condense"
+        assert cfg.llm_composite_service == "prismis-anthropic-composite"
 
 
 def test_config_old_service_key_rejected() -> None:
@@ -137,78 +130,62 @@ def test_config_old_service_key_rejected() -> None:
 # migrate-config is covered by test_migrate_config_unit.py.
 
 
-# ─── validate_llm_services: light fatal, deep non-fatal ──────────────────────
+# ─── validate_llm_services: light fatal, writer services non-fatal ───────────
+
+_WRITERS = {
+    "condense_service": "prismis-anthropic-condense",
+    "composite_service": "prismis-anthropic-composite",
+}
 
 
-def test_validate_llm_services_light_ok_deep_none() -> None:
+def test_validate_llm_services_checks_every_service_in_order() -> None:
     """
-    INVARIANT (SC-14): When deep_service is None, validate_llm_services returns
-    {'light': 'ok', 'deep': 'not_configured'} — no health_check called for deep.
-    BREAKS: Validator calls health_check(service=None) → crash on every startup where
-    deep extraction is disabled.
+    INVARIANT (SC-14): every service reachable → each reports 'ok', checked under its
+    own name in order.
+    BREAKS: a writer service checked under another's name stays misconfigured while
+    startup reports it ok.
     """
     with patch(_HEALTH_CHECK_MOCK) as mock_hc:
         mock_hc.return_value = None
         result = validate_llm_services(
-            "prismis-openai", None, compile_service="prismis-anthropic-compile"
+            "prismis-openai", compile_service="prismis-anthropic-compile", **_WRITERS
         )
 
-    assert result["light"] == "ok"
-    assert result["deep"] == "not_configured"
+    assert [result[k] for k in ("light", "compile", "condense", "composite")] == [
+        "ok"
+    ] * 4
+    assert "deep" not in result
     assert [c.kwargs["service"] for c in mock_hc.call_args_list] == [
         "prismis-openai",
         "prismis-anthropic-compile",
+        "prismis-anthropic-condense",
+        "prismis-anthropic-composite",
     ]
 
 
-def test_validate_llm_services_light_ok_deep_ok() -> None:
+def test_validate_llm_services_composite_failure_is_non_fatal() -> None:
     """
-    INVARIANT (SC-14): Both services reachable → {'light': 'ok', 'deep': 'ok'}.
-    BREAKS: Return dict missing 'deep' key — callers crash with KeyError when reading
-    dual-service status for startup output.
+    INVARIANT (SC-14): a composite service health_check failure must NOT raise — it
+    returns {'composite': 'unreachable'} with the failure's message beside it.
+    BREAKS: the daemon cannot start, and fetch nothing, because the service that
+    writes stories is down.
     """
-    with patch(_HEALTH_CHECK_MOCK) as mock_hc:
-        mock_hc.return_value = None
-        result = validate_llm_services(
-            "prismis-openai",
-            "prismis-openai-deep",
-            compile_service="prismis-anthropic-compile",
-        )
-
-    assert result["light"] == "ok"
-    assert result["deep"] == "ok"
-
-
-def test_validate_llm_services_deep_failure_is_non_fatal() -> None:
-    """
-    INVARIANT (SC-14): Deep service health_check failure must NOT raise — returns
-    {'deep': 'unreachable'} instead.
-    BREAKS: Daemon cannot start when gpt-5-mini tier is unreachable; violates the
-    graceful-degradation contract ("deep extraction will be disabled at runtime").
-    """
-    calls = []
 
     def _side_effect(service: str) -> None:
-        calls.append(service)
-        if service == "prismis-openai-deep":
-            raise llm_client.ConfigError("Unknown service: prismis-openai-deep")
+        if service == "prismis-anthropic-composite":
+            raise llm_client.ConfigError("Unknown service: prismis-anthropic-composite")
 
     with patch(_HEALTH_CHECK_MOCK, side_effect=_side_effect):
         result = validate_llm_services(
-            "prismis-openai",
-            "prismis-openai-deep",
-            compile_service="prismis-anthropic-compile",
+            "prismis-openai", compile_service="prismis-anthropic-compile", **_WRITERS
         )
 
     assert result["light"] == "ok", "light must be ok when it succeeds"
-    assert result["deep"] == "unreachable", (
-        "deep failure must yield 'unreachable', not propagate an exception"
+    assert result["condense"] == "ok"
+    assert result["composite"] == "unreachable", (
+        "composite failure must yield 'unreachable', not propagate an exception"
     )
-    assert calls == [
-        "prismis-openai",
-        "prismis-openai-deep",
-        "prismis-anthropic-compile",
-    ], "health_check must be called for every service in order"
+    assert "prismis-anthropic-composite" in result["composite_error"]
 
 
 def test_validate_llm_services_light_failure_raises() -> None:
@@ -223,5 +200,7 @@ def test_validate_llm_services_light_failure_raises() -> None:
     ):
         with pytest.raises(openai.APIConnectionError, match="Connection refused"):
             validate_llm_services(
-                "prismis-openai", None, compile_service="prismis-anthropic-compile"
+                "prismis-openai",
+                compile_service="prismis-anthropic-compile",
+                **_WRITERS,
             )

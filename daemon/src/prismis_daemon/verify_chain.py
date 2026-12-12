@@ -5,16 +5,15 @@ temp-XDG database and reports what each link did, mined from the observability
 JSONL the run itself writes.
 
 This module reimplements no link. Fetch, summarize, classify kind, ask interest,
-deep-extract, store and embed all happen inside
-`DaemonOrchestrator.fetch_source_content`, which is called once with a synthetic
-source dict.
+store and embed all happen inside `DaemonOrchestrator.fetch_source_content`, which is
+called once with a synthetic source dict; --full then writes the first stored row as a
+story of one through the writer's own `write_stories`.
 """
 
-import dataclasses
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,17 +23,25 @@ from rich.table import Table
 
 from .config import Config
 from .database import init_db
-from .deep_extractor import ContentDeepExtractor
 from .fetchers.file import FileFetcher
 from .fetchers.reddit import RedditFetcher
 from .fetchers.rss import RSSFetcher
 from .fetchers.youtube import YouTubeFetcher
+from .injection_check import InjectionChecker
 from .interest import InterestServices
 from .kind_classifier import KindClassifier
 from .observability import get_logger, set_run_id
-from .orchestrator import DaemonOrchestrator
+from .orchestrator import SUMMARIZED_SOURCE_TYPES, DaemonOrchestrator
 from .storage import Storage
 from .summarizer import ContentSummarizer
+from .writer import (
+    ADDS_FACTS_ACTION,
+    COMPOSITE_ACTION,
+    CONDENSE_ACTION,
+    WRITE_EVENT,
+    WriterServices,
+    write_stories,
+)
 
 VALID_SOURCE_TYPES = ("rss", "reddit", "youtube", "file")
 
@@ -56,8 +63,7 @@ FAILING_STATUSES = ("error", "circuit-open")
 class LinkStatus:
     """One pipeline link's outcome in the rendered report.
 
-    name: "fetch" | "dedup" | "summarize" | "kind" | "deep_extract" | "store"
-          | "embed"
+    name: "fetch" | "dedup" | "summarize" | "kind" | "write" | "store" | "embed"
     status: "ran" | "empty" | "never-reached" | "skipped-by-flag"
             | "skipped" | "circuit-open" | "error"
     """
@@ -161,8 +167,8 @@ def _circuit_open_refusals(stats: dict[str, Any]) -> int:
     """How many items an open circuit turned away without attempting them.
 
     The orchestrator's per-item error entry is the whole signal, and it is unambiguous
-    on its own. It cannot come from the deep service's separate breaker, whose message
-    does not carry this marker, and it cannot come from another process, because the
+    on its own. It cannot come from the writer's separate breakers, whose refusals
+    reach no item's error entry, and it cannot come from another process, because the
     stats are this run's own return value.
 
     Deliberately NOT also requiring this run to have logged the open transition. A
@@ -412,31 +418,87 @@ def _embed_link(events: list[dict[str, Any]], stats: dict[str, Any]) -> LinkStat
     )
 
 
+_WRITE_ACTIONS = (CONDENSE_ACTION, COMPOSITE_ACTION, ADDS_FACTS_ACTION)
+
+
+def _write_link(
+    events: list[dict[str, Any]], full: bool, probe_id: str | None
+) -> LinkStatus:
+    """Classify --full's write of the probe row as a story of one from the story.write
+    event the writer logged for it, plus the writer's own llm.call events.
+
+    A refusal by an open writer breaker is told apart from a failed call: the refused
+    call logs an llm.call event with status "circuit_open" and no request was made.
+    """
+    if not full:
+        return LinkStatus("write", "skipped-by-flag", None, "run with --full to write")
+    if probe_id is None:
+        return LinkStatus("write", "never-reached", None, "no item was stored to write")
+    calls = [e for a in _WRITE_ACTIONS for e in _llm_events(events, a)]
+    made = [e for e in calls if e.get("status") != "circuit_open"]
+    writes = [
+        e
+        for e in events
+        if e.get("event") == WRITE_EVENT and e.get("story_id") == probe_id
+    ]
+    if not writes:
+        return LinkStatus(
+            "write", "error", None, f"the writer never took up story {probe_id}"
+        )
+    write = writes[-1]
+    duration, model = _sum_durations(made), _models_seen(made)
+    cost = write.get("cost_usd") if isinstance(write.get("cost_usd"), float) else None
+    if write.get("status") == "success":
+        return LinkStatus(
+            "write",
+            "ran",
+            duration,
+            f"story of one written in {len(made)} call(s)",
+            cost,
+            model,
+        )
+    if len(made) < len(calls):
+        return LinkStatus(
+            "write",
+            "circuit-open",
+            duration,
+            f"a writer service's circuit is open; story {probe_id} was left unwritten",
+            cost,
+            model,
+        )
+    return LinkStatus(
+        "write",
+        "error",
+        duration,
+        str(write.get("error") or f"story {probe_id} was {write.get('status')}"),
+        cost,
+        model,
+    )
+
+
 def render_report(
     stats: dict[str, Any],
     events: list[dict[str, Any]],
     source_id: str,
     full: bool,
-    deep_service: str | None = None,
     kind_service: str | None = None,
-    interest_compile_failure: str | None = None,
+    probe_id: str | None = None,
+    summarizes: bool = True,
 ) -> list[LinkStatus]:
     """Turn the returned stats plus this run's events into one LinkStatus per link.
 
     Pure aggregation — no I/O and no collaborators. Link 8 (serve) is out of scope and
-    is not reported. `interest_compile_failure` is why --full's interest compile
-    failed, None when it compiled or had nothing to compile: with no stored set no
-    item has an interest level for the deep gate to read, so it is the deep link's
-    error rather than an empty link.
+    is not reported. `probe_id` is the row --full wrote as a story of one, None when
+    no row was stored to write. `summarizes` is whether the source's items are
+    summarized at all (SUMMARIZED_SOURCE_TYPES); when not, the summarize link is
+    skipped rather than empty.
     """
     # Kind classification (gh #77) is never gated by --full: the orchestrator calls
     # it after the light pass whenever a classifier is configured, so its own report
-    # is None-gated on kind_service exactly the same way deep_extract is gated on
-    # deep_service once --full is asked for. Its own failures land in
-    # stats["kind_classify_failures"] rather than stats["errors"] (INV-002, mirroring
-    # deep_extract_failures), so a circuit-open refusal has to be read from the
-    # classify_kind events directly, the same reason deep_extract checks its own
-    # events before ever calling _llm_link.
+    # is None-gated on kind_service. Its own failures land in
+    # stats["kind_classify_failures"] rather than stats["errors"] (INV-002), so a
+    # circuit-open refusal has to be read from the classify_kind events directly
+    # before ever calling _llm_link.
     if kind_service is None:
         kind = LinkStatus("kind", "skipped", None, "kind service not configured")
     elif kind_refused := [
@@ -461,48 +523,7 @@ def render_report(
             "kind classification never attempted, the kind circuit",
         )
 
-    if not full:
-        deep = LinkStatus(
-            "deep_extract", "skipped-by-flag", None, "run with --full to extract"
-        )
-    elif deep_service is None:
-        deep = LinkStatus(
-            "deep_extract", "skipped", None, "deep service not configured"
-        )
-    elif interest_compile_failure is not None:
-        deep = LinkStatus(
-            "deep_extract",
-            "error",
-            None,
-            "interest compile failed, so no item had an interest level to extract "
-            f"on: {interest_compile_failure}",
-        )
-    elif deep_refused := [
-        e
-        for e in _llm_events(events, "deep_extract")
-        if e.get("status") == "circuit_open"
-    ]:
-        deep = LinkStatus(
-            "deep_extract",
-            "circuit-open",
-            None,
-            f"deep service circuit open; {len(deep_refused)} item(s) kept the light "
-            "summary only",
-        )
-    else:
-        deep = _llm_link(
-            "deep_extract",
-            events,
-            stats,
-            "deep_extract",
-            "never-reached",
-            "deep extraction never attempted, the light circuit",
-        )
-        deep.detail += " (--full forces auto_extract=all, overriding your config)"
-
-    return [
-        _fetch_link(events, stats, source_id),
-        _dedup_link(stats),
+    summarize = (
         _llm_link(
             "summarize",
             events,
@@ -511,11 +532,20 @@ def render_report(
             "circuit-open",
             "the shared LLM circuit",
             circuit_preempts=True,
-        ),
+        )
+        if summarizes
+        else LinkStatus(
+            "summarize", "skipped", None, "this source type's items are not summarized"
+        )
+    )
+    return [
+        _fetch_link(events, stats, source_id),
+        _dedup_link(stats),
+        summarize,
         kind,
-        deep,
         _store_link(events, stats),
         _embed_link(events, stats),
+        _write_link(events, full, probe_id),
     ]
 
 
@@ -555,7 +585,7 @@ def print_report(console: Console, links: list[LinkStatus]) -> None:
 
 
 def build_orchestrator(
-    config: Config, storage: Storage, console: Console, full: bool = False
+    config: Config, storage: Storage, console: Console
 ) -> DaemonOrchestrator:
     """Construct the production orchestrator with real collaborators.
 
@@ -566,23 +596,16 @@ def build_orchestrator(
     # Imported here so the verify subcommand's module load never pulls in torch (#107).
     from .embeddings import Embedder
 
-    # Without --full the deep extractor is not merely unreported, it is not built.
-    # The orchestrator decides to deep-extract from its own auto_extract config, so a
-    # constructed extractor runs on a HIGH item whatever this command intended — and the
-    # report said "skipped-by-flag" while the deep service was being billed. Found by the
-    # first real run on the deploy host; the pure-function tests could not see it,
-    # because they were handed inputs in which the deep events were simply absent.
-    deep_extractor = None
-    if full and config.llm_deep_service:
-        deep_extractor = ContentDeepExtractor(config.llm_deep_service)
-
-    # Kind classification (gh #77) is not gated by --full: the orchestrator calls it
-    # after the light pass on every item, exactly like the daemon's own --once and
-    # scheduler paths (__main__.py) — so this mirrors that, not the --full-gated deep
-    # extractor built above.
+    # Kind classification (gh #77) and the injection check run on every item, exactly
+    # like the daemon's own --once and scheduler paths (__main__.py): without the
+    # check every row is withheld from the writer --full drives. The orchestrator is
+    # given no writer: fetch_source_content never writes, and --full writes its probe
+    # itself.
     kind_classifier = None
+    injection_checker = None
     if config.llm_kind_service:
         kind_classifier = KindClassifier(config.llm_kind_service)
+        injection_checker = InjectionChecker(config.llm_kind_service)
 
     return DaemonOrchestrator(
         storage=storage,
@@ -594,10 +617,34 @@ def build_orchestrator(
         config=config,
         console=console,
         embedder=Embedder(),
-        deep_extractor=deep_extractor,
         kind_classifier=kind_classifier,
+        injection_checker=injection_checker,
         interest=InterestServices.from_config(config),
     )
+
+
+def write_probe(
+    config: Config, storage: Storage, orchestrator: DaemonOrchestrator
+) -> str | None:
+    """Write the run's first stored row as a story of one, through the writer's own
+    write_stories, and return its id; None when the run stored no row.
+
+    The row is placed as the lead of a story of its own, as the daemon's grouping
+    pass places an item no other story holds, so the write is the one a cycle makes.
+    """
+    pending = storage.pending_story_rows()
+    if not pending:
+        return None
+    probe_id = str(pending[0]["id"])
+    storage.start_story(probe_id)
+    write_stories(
+        storage,
+        datetime.now(UTC),
+        [probe_id],
+        services=WriterServices.from_config(config),
+        embedder=orchestrator.embedder,
+    )
+    return probe_id
 
 
 def run_chain(source_url: str, source_type: str, full: bool, console: Console) -> int:
@@ -624,24 +671,10 @@ def execute_chain(
             console.print(f"[red]✗ config: {escape(str(e))}[/red]")
             return 1, []
 
-        if full:
-            # The deep service itself stays real; only the threshold is overridden,
-            # so --full deep-extracts every item matching a High, Medium or Low
-            # interest whatever auto_extract the operator has set.
-            config = dataclasses.replace(config, auto_extract="all")
-
         storage, source = setup_isolated_run(source_url, source_type)
-        orchestrator = build_orchestrator(config, storage, console, full=full)
-        compile_failure = None
-        if full:
-            # The deep gate reads each item's interest level, so --full compiles
-            # context.md into this run's throwaway database first, as a daemon cycle
-            # does, and its failure is reported on the deep link. Without --full
-            # nothing reads the level: no compile is paid for, and each item's
-            # interest ask fails for want of a stored set.
-            compile_failure = orchestrator.refresh_interest_set()
-
+        orchestrator = build_orchestrator(config, storage, console)
         stats = orchestrator.fetch_source_content(source)
+        probe_id = write_probe(config, storage, orchestrator) if full else None
     finally:
         set_run_id(None)
 
@@ -651,9 +684,9 @@ def execute_chain(
         events,
         source["id"],
         full,
-        deep_service=config.llm_deep_service,
         kind_service=config.llm_kind_service,
-        interest_compile_failure=compile_failure,
+        probe_id=probe_id,
+        summarizes=source_type in SUMMARIZED_SOURCE_TYPES,
     )
     print_report(console, links)
 

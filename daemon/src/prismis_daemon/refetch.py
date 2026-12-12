@@ -50,6 +50,7 @@ from .observability import log as obs_log
 from .observability import set_run_id
 from .orchestrator import DaemonOrchestrator
 from .readability import is_readable
+from .writer import LARGEST_STORY_WRITE_COST, WRITE_EVENT
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +180,16 @@ def upper_bound_interest_ask_cost(base_dir: Path) -> float:
     asked in several requests, so one call's cost is no bound.
     """
     return upper_bound_step_cost(base_dir, "interest.ask")
+
+
+def upper_bound_story_write_cost(base_dir: Path) -> float:
+    """Upper-bound cost of writing one story: the 99th percentile of the summed real
+    cost of successful story.write events, or, with none on record,
+    LARGEST_STORY_WRITE_COST, the dearest story the writer's experiment wrote. A
+    story's write is one condense call per member and one composite call, so one
+    call's cost is no bound, and a fresh install has no write on record to read.
+    """
+    return upper_bound_step_cost(base_dir, WRITE_EVENT) or LARGEST_STORY_WRITE_COST
 
 
 def _percentile_99(values: list[float]) -> float:

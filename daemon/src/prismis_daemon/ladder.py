@@ -71,7 +71,7 @@ def matched_tiers(answers: dict[str, Any], tiers: dict[str, str]) -> set[str]:
 def interest_level(tiers: set[str]) -> str | None:
     """An item's own interest level from its matched tiers, in the rule's order: 'high',
     'medium', None when Not Interested matched without either, then 'low', else None.
-    The deep-extraction gate compares it with auto_extract."""
+    The cycle prints it beside each stored item."""
     if "high" in tiers:
         return "high"
     if "medium" in tiers:

@@ -318,9 +318,9 @@ def test_a_flagged_item_is_listed_with_its_priority_and_summary(
         i for i in response.json()["data"]["items"] if i["external_id"] == "wild-item-1"
     ]
     assert len(listed) == 1, "the item must be listed"
-    # local_pipeline_stub's summarizer answers this summary.
-    assert listed[0]["summary"] == "A stubbed summary."
-    assert stored["summary"] == "A stubbed summary."
+    # An rss item gets no light summary on arrival; the listing carries what is stored.
+    assert listed[0]["summary"] == stored["summary"]
+    assert listed[0]["priority"] == stored["priority"]
 
 
 def test_the_api_returns_the_stored_judgement(
@@ -388,7 +388,6 @@ def test_a_failed_chunk_call_stores_no_judgement_and_counts_the_failure(
     assert len(stats.get("injection_check_failures", [])) == 1, stats
     assert _TITLE in stats["injection_check_failures"][0]
     assert "injection" not in stored["analysis"]
-    assert stored["summary"] == "A stubbed summary."
 
 
 @pytest.mark.parametrize(
@@ -434,7 +433,6 @@ def test_a_malformed_answer_stores_no_judgement_and_counts_the_failure(
     assert len(stats.get("injection_check_failures", [])) == 1, stats
     assert _TITLE in stats["injection_check_failures"][0]
     assert "injection" not in stored["analysis"]
-    assert stored["summary"] == "A stubbed summary."
 
 
 def test_a_failed_check_on_new_content_drops_the_old_judgement(

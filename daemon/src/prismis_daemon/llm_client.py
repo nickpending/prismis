@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 from anthropic import Anthropic
 from anthropic import omit as anthropic_omit
-from anthropic.types import OutputConfigParam
+from anthropic.types import OutputConfigParam, ThinkingConfigParam
 from openai import Omit, OpenAI, omit
 from openai.types.chat import (
     ChatCompletionMessageParam,
@@ -275,6 +275,19 @@ def _shared_anthropic_client(base_url: str, api_key: str) -> Anthropic:
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
+# A Messages call's thinking: "adaptive" lets the model decide, "disabled" turns it
+# off, and "between_tools" thinks only between tool calls, so a call without tools
+# answers without thinking first.
+Thinking = Literal["adaptive", "disabled", "between_tools"]
+
+
+def _thinking_config(thinking: Thinking) -> ThinkingConfigParam:
+    if thinking == "disabled":
+        return {"type": "disabled"}
+    if thinking == "between_tools":
+        return {"type": "between_tools"}
+    return {"type": "adaptive"}
+
 
 def _complete_anthropic(
     svc: ServiceConfig,
@@ -285,28 +298,34 @@ def _complete_anthropic(
     model: str,
     max_tokens: int,
     effort: Effort | None,
+    thinking: Thinking,
+    schema: dict[str, Any] | None,
     start: float,
 ) -> CompleteResult:
-    """One Messages call through the anthropic SDK, with adaptive thinking.
+    """One Messages call through the anthropic SDK, with `thinking` as its thinking.
 
     max_tokens is sent as Messages' max_tokens, which bounds thinking and text
-    together. The answer is the reply's text blocks joined; its thinking blocks are
-    not the answer. There is no JSON-object mode: a caller wanting JSON asks for it in
-    the prompt and reads it with extract_json. Raises the anthropic SDK's typed
-    exceptions on provider failure, and ReplyCut, after metering its cost, for a reply
-    that stopped at max_tokens.
+    together. `effort` and `schema` go out as output_config's effort and its
+    json_schema format; with a schema the reply's text is JSON in that shape, and
+    without one a caller wanting JSON asks for it in the prompt and reads it with
+    extract_json. The answer is the reply's text blocks joined; its thinking blocks
+    are not the answer. Raises the anthropic SDK's typed exceptions on provider
+    failure, and ReplyCut, after metering its cost, for a reply that stopped at
+    max_tokens.
     """
     client = _shared_anthropic_client(svc.base_url, api_key or "not-required")
-    output_config: OutputConfigParam | None = (
-        {"effort": effort} if effort is not None else None
-    )
+    output_config: OutputConfigParam = {}
+    if effort is not None:
+        output_config["effort"] = effort
+    if schema is not None:
+        output_config["format"] = {"type": "json_schema", "schema": schema}
     response = client.messages.create(
         model=model,
         max_tokens=max_tokens,
         messages=[{"role": "user", "content": prompt}],
         system=system_prompt if system_prompt is not None else anthropic_omit,
-        thinking={"type": "adaptive"},
-        output_config=output_config if output_config is not None else anthropic_omit,
+        thinking=_thinking_config(thinking),
+        output_config=output_config or anthropic_omit,
     )
     text = "".join(block.text for block in response.content if block.type == "text")
     tokens = TokenUsage(
@@ -338,7 +357,7 @@ def extract_json(text: str) -> dict[str, Any] | None:
     Strips a markdown code fence if present, then parses. Returns None (never raises)
     on unparseable input -- callers decide whether a bad reply is fatal. Values stay
     Any, same as json.loads() itself: callers already validate their own required
-    fields (summarizer.py, deep_extractor.py, ...) rather than trusting a schema here.
+    fields (summarizer.py, context_analyzer.py, ...) rather than trusting a schema here.
     """
     clean = text.strip()
     match = _JSON_FENCE.search(clean)
@@ -360,16 +379,20 @@ def complete(
     model: str | None = None,
     json: bool = False,
     effort: Effort | None = None,
+    thinking: Thinking = "adaptive",
+    schema: dict[str, Any] | None = None,
 ) -> CompleteResult:
     """Execute a single-turn completion against the resolved service.
 
     `max_tokens` is the reply's output cap, required of every caller: chat completions
     receive it as max_completion_tokens, the budget that bounds reasoning and visible
     output together, and the Messages API as max_tokens. A service with
-    adapter = "anthropic" goes through the Messages API with adaptive thinking, and
-    `effort` (when given) as its output_config.effort; `json` asks for nothing there
-    (Messages has no JSON-object mode). Every other service goes through chat
-    completions, where `effort` is not sent.
+    adapter = "anthropic" goes through the Messages API with `thinking` (adaptive
+    unless the caller says otherwise), `effort` (when given) as its
+    output_config.effort and `schema` (when given) as its output_config.format, a
+    json_schema the reply's JSON follows; `json` asks for nothing there (Messages has
+    no JSON-object mode). Every other service goes through chat completions, where
+    `effort`, `thinking` and `schema` are not sent.
 
     Raises ValueError, before the service is resolved or anything is sent, when
     max_tokens is not a positive int. Raises ReplyCut, after the call's cost is on the
@@ -410,6 +433,8 @@ def complete(
             model=resolved_model,
             max_tokens=max_tokens,
             effort=effort,
+            thinking=thinking,
+            schema=schema,
             start=start,
         )
 

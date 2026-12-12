@@ -484,6 +484,18 @@ def ask(
     return answers
 
 
+def substantive_verdict(answers: object) -> bool | None:
+    """Whether an item is substantive by its stored interest answers: True when the
+    substantive question scored MATCH_THRESHOLD or above, False when it scored below,
+    and None -- unknown -- when there is no answer (a failed or skipped ask)."""
+    if not isinstance(answers, dict):
+        return None
+    score = answers.get(SUBSTANTIVE_KEY)
+    if isinstance(score, bool) or not isinstance(score, int | float):
+        return None
+    return score >= MATCH_THRESHOLD
+
+
 def matched(answers: dict[str, float], questions: tuple[Question, ...]) -> list[str]:
     """The source bullets of the high, medium and low questions answered at or above
     MATCH_THRESHOLD, each once, in context.md order (the set's question order)."""

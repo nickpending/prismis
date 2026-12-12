@@ -103,9 +103,11 @@ def _configured_orchestrator(
 
     orchestrator = DaemonOrchestrator(
         storage=storage,
-        rss_fetcher=_SingleItemFetcher(item),
+        rss_fetcher=_NullFetcher(),
         reddit_fetcher=_NullFetcher(),
-        youtube_fetcher=_NullFetcher(),
+        # A YouTube source: the light service summarizes only YouTube items, and these
+        # tests prove kind classification runs beside a light pass that ran.
+        youtube_fetcher=_SingleItemFetcher(item),
         file_fetcher=_NullFetcher(),
         summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
@@ -117,8 +119,8 @@ def _configured_orchestrator(
 def _source_dict(source_id: str) -> dict:
     return {
         "id": source_id,
-        "url": "https://feeds.example.com/rss",
-        "type": "rss",
+        "url": "https://youtube.com/@talks",
+        "type": "youtube",
         "name": "Test Feed",
         "active": True,
     }
@@ -139,7 +141,7 @@ def test_sc3_classified_item_stores_kind_and_logs_observability_event(
     set_run_id(run_id)
 
     storage = Storage(test_db)
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Test Feed")
     pipeline_item = ContentItem(
         source_id=source_id,
         external_id="kind-success-001",
@@ -193,7 +195,7 @@ def test_sc3_unclassified_item_stores_null_kind(
     BREAKS: A below-threshold answer is stored as if it were a trusted kind.
     """
     storage = Storage(test_db)
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Test Feed")
     pipeline_item = ContentItem(
         source_id=source_id,
         external_id="kind-unclassified-001",
@@ -236,7 +238,7 @@ def test_inv002_kind_classification_failure_does_not_block_storage(
     is lost entirely, or the failure is silently swallowed with no trace in stats.
     """
     storage = Storage(test_db)
-    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Test Feed")
     pipeline_item = ContentItem(
         source_id=source_id,
         external_id="kind-fail-001",

@@ -1,14 +1,15 @@
 """Unit tests for DaemonOrchestrator.analyze_and_store_item (SC-1).
 
-SC-1: the fetch loop's per-item work (summarize, build_llm_analysis,
-merge with fetcher metrics, kind classification, the deep-extraction gate with
-the title_only skip, create_or_update_content, embedding) lives in one method
+SC-1: the fetch loop's per-item work (a YouTube item's summary, the analysis
+build, merge with fetcher metrics, kind classification, the interest ask,
+create_or_update_content, embedding) lives in one method
 that takes an item and its source and returns what it stored. This file drives
 that method directly, not through fetch_source_content -- the seam job 2's
 refetch command reuses. C9 of context-interest-questions: the interest step asked
 there is the one producer of matched_interests. story-ladder C15: nothing evaluates
 an item any more; a new item is stored with no priority, and a file item keeps its
-'high'.
+'high'. story-writing C1, C2, C4: only a YouTube item is summarized on arrival, and the
+kind question reads the item's opening instead of a summary.
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
 database, the real ContentSummarizer driven through llm-core's
@@ -99,7 +100,7 @@ def _build_orchestrator(config: Config, storage: Storage, kind_classifier=None):
 def test_analyze_and_store_item_returns_what_it_stored(
     test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
 ) -> None:
-    """A fresh, readable item is summarized and stored, and the
+    """A fresh, readable item is analysed and stored, and the
     method's return dict carries the content_id and is_new flag the caller
     needs to update its own stats -- without going through fetch_source_content.
     """
@@ -129,12 +130,10 @@ def test_analyze_and_store_item_returns_what_it_stored(
     assert result is not None, "a readable item with content must be stored"
     assert result["is_new"] is True
     assert result["kind_classify_failure"] is None
-    assert result["deep_extract_failure"] is None
     assert result["content_id"], "returned content_id must be usable by the caller"
 
     stored = storage.get_content_by_id(result["content_id"])
     assert stored is not None
-    assert stored["summary"]
     assert stored["analysis"]["title_only"] is False
     # Fetcher metrics must survive the merge (SC-1's "merge with fetcher metrics").
     assert stored["analysis"]["metrics"] == {"score": 42}
@@ -146,12 +145,11 @@ def test_analyze_and_store_item_returns_what_it_stored(
     assert result2["content_id"] == result["content_id"]
 
 
-def test_analyze_and_store_item_returns_none_when_summarization_skips(
+def test_analyze_and_store_item_returns_none_when_content_is_empty(
     test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
 ) -> None:
-    """Empty content makes summarize_with_analysis return None; the method must
-    return None rather than storing a blank item (mirrors the fetch loop's own
-    `if not summary_result: continue`).
+    """An item with empty content is not analysed; the method must return None
+    rather than storing a blank item (the fetch loop skips it).
     """
     config = _real_config(local_pipeline_stub)
     storage = Storage(test_db)
@@ -179,7 +177,7 @@ def test_analyze_and_store_item_returns_none_when_summarization_skips(
     row = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("empty-001",)
     ).fetchone()
-    assert row is None, "nothing must be stored when summarization is skipped"
+    assert row is None, "nothing must be stored for an item with no content"
 
 
 def test_analyze_and_store_item_kind_failure_does_not_block_storage(
@@ -346,7 +344,135 @@ def test_an_item_is_stored_unprioritized_and_a_file_item_high_without_evaluating
         stored[name] = row["priority"]
 
     assert stored == {"rss": None, "file": "high"}
-    assert stub_requests, "the summarizer's requests were never recorded"
     assert [
         r for r in stub_requests if EVALUATOR_PROMPT in message_text(r, "system")
     ] == []
+
+
+def _rss_source(storage: Storage) -> dict[str, Any]:
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Test Feed")
+    return {"id": source_id, "type": "rss", "name": "Test Feed"}
+
+
+def test_a_readable_rss_item_is_stored_with_no_summary_and_no_light_call(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    stub_requests: list[dict[str, Any]],
+) -> None:
+    """
+    story-writing C1: a readable RSS item, on a provider that records every call,
+    stored by analyze_and_store_item: the provider records no call -- no light
+    summary and no deep extraction -- and the stored row's summary is NULL.
+    BREAKS: every arriving item still pays for a light summary nobody reads, since
+    only a story the ladder places on rung 1 or 2 is written, once.
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    orchestrator = _build_orchestrator(config, storage)
+
+    result = orchestrator.analyze_and_store_item(
+        ContentItem(
+            source_id=source["id"],
+            external_id="rss-c1",
+            title="An RSS Article",
+            url="https://example.com/c1",
+            content=_READABLE_CONTENT,
+        ),
+        source,
+    )
+
+    assert result is not None
+    stored = storage.get_content_by_id(result["content_id"])
+    assert stored is not None
+    assert stub_requests == []
+    assert stored["summary"] is None
+
+
+def test_a_readable_youtube_item_is_summarized_once_and_stored_with_its_summary(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    stub_requests: list[dict[str, Any]],
+) -> None:
+    """
+    story-writing C2: a readable YouTube item, on a provider that records every call,
+    stored by analyze_and_store_item: the provider records one call, the light
+    summary, and the stored row's summary is its summary.
+    BREAKS: a video, whose transcript is no article, loses the summary its interest
+    ask and its kind question read.
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source_id = storage.add_source(
+        "https://www.youtube.com/@channel", "youtube", "A Channel"
+    )
+    orchestrator = _build_orchestrator(config, storage)
+
+    result = orchestrator.analyze_and_store_item(
+        ContentItem(
+            source_id=source_id,
+            external_id="yt-c2",
+            title="A Video",
+            url="https://www.youtube.com/watch?v=c2",
+            content=_READABLE_CONTENT,
+        ),
+        {"id": source_id, "type": "youtube", "name": "A Channel"},
+    )
+
+    assert result is not None
+    stored = storage.get_content_by_id(result["content_id"])
+    assert stored is not None
+    assert len(stub_requests) == 1
+    assert stored["summary"] == "A stubbed summary."
+
+
+def test_the_kind_question_reads_the_title_source_and_opening_with_no_summary(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    story-writing C4: a readable RSS item with 3,000 characters of content, stored by
+    analyze_and_store_item with the kind question configured: the kind question's
+    state carries the title, the source, an empty summary and reading summary, and
+    the content's first 1,000 characters.
+    BREAKS: with no light summary the kind question is asked over a stale or absent
+    field, or over the whole article instead of its bounded opening.
+    """
+    from prismis_daemon.kind_classifier import KindClassifier
+
+    configure_decisions_service(isolated_xdg_env.parent, decisions_server.url)
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    orchestrator = _build_orchestrator(
+        config, storage, kind_classifier=KindClassifier(LOCAL_DECISIONS_SERVICE)
+    )
+    content = (_READABLE_CONTENT + " ") * 20
+    content = content[:3_000]
+    assert len(content) == 3_000
+
+    result = orchestrator.analyze_and_store_item(
+        ContentItem(
+            source_id=source["id"],
+            external_id="rss-c4",
+            title="A Long Article",
+            url="https://example.com/c4",
+            content=content,
+        ),
+        source,
+    )
+
+    assert result is not None and result["kind_classify_failure"] is None
+    assert len(decisions_server.kind_requests) == 1
+    assert decisions_server.kind_requests[0]["state"] == {
+        "title": "A Long Article",
+        "source_type": "rss",
+        "source_name": "Test Feed",
+        "summary": "",
+        "reading_summary": "",
+        "raw_content": content[:1_000],
+    }

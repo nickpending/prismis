@@ -5,7 +5,9 @@ same-story pairs, so without it every new item would stay pending, hidden from e
 reader. A config without it is refused at load, naming the key, instead of a daemon
 that runs and lists nothing new. llm.compile_service is required the same way
 (story-ladder C21): the ladder ranks stories by the interest answers its compiled
-questions give, and the shipped template names one (C34).
+questions give, and the shipped template names one (C34). llm.condense_service and
+llm.composite_service are required too (story-writing C26): without them no story is
+written; the retired deep pass's settings load with one warning each (C27).
 """
 
 import logging
@@ -179,7 +181,8 @@ def test_config_structure_contains_all_expected_fields() -> None:
         "max_items_file",
         "max_days_lookback",
         "llm_light_service",
-        "llm_deep_service",
+        "llm_condense_service",
+        "llm_composite_service",
         "api_key",
         "context",
     ):
@@ -242,8 +245,8 @@ def test_config_default_values() -> None:
 
     # Verify LLM defaults
     assert config.llm_light_service == "openrouter"
-    assert config.llm_deep_service is None
-    assert config.auto_extract == "none"
+    assert config.llm_condense_service == "claude"
+    assert config.llm_composite_service == "claude-sonnet"
 
 
 def test_a_leftover_notifications_section_is_ignored_with_one_warning(
@@ -412,3 +415,85 @@ def test_the_shipped_template_compiles_on_anthropic_haiku(tmp_path: Path) -> Non
 
     service = config.services[config.llm_compile_service]
     assert (service.adapter, service.model) == ("anthropic", "claude-haiku-5-5")
+
+
+def test_a_config_without_condense_service_is_refused_naming_it(tmp_path: Path) -> None:
+    """
+    story-writing C26: the shipped template with its condense_service line removed is
+    refused at load with an error naming llm.condense_service.
+    BREAKS: the daemon starts, every rung 1-2 story's condense call fails on a service
+    with no name, and no story is ever written.
+    """
+    lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()
+    kept = [line for line in lines if not line.startswith("condense_service")]
+    path = tmp_path / "config.toml"
+    path.write_text("\n".join(kept) + "\n")
+
+    with pytest.raises(ValueError, match=r"llm\.condense_service"):
+        Config.from_file(path)
+
+
+def test_a_config_without_composite_service_is_refused_naming_it(
+    tmp_path: Path,
+) -> None:
+    """
+    story-writing C26: the shipped template with its composite_service line removed is
+    refused at load with an error naming llm.composite_service.
+    BREAKS: every story is condensed and then never composed.
+    """
+    lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()
+    kept = [line for line in lines if not line.startswith("composite_service")]
+    path = tmp_path / "config.toml"
+    path.write_text("\n".join(kept) + "\n")
+
+    with pytest.raises(ValueError, match=r"llm\.composite_service"):
+        Config.from_file(path)
+
+
+def test_retired_deep_settings_load_with_one_warning_each(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """
+    story-writing C27: a config.toml naming condense_service, composite_service,
+    deep_service and auto_extract loads, and logs one warning naming deep_service and
+    one naming auto_extract, each as retired; deep_extract_exclude is warned the same
+    way.
+    BREAKS: an existing install either stops starting over keys it wrote itself, or
+    keeps settings that silently do nothing.
+    """
+    template = DEFAULT_CONFIG_TOML.format(api_key="k")
+    retired = (
+        '[llm]\ncondense_service = "claude"\ncomposite_service = "claude"\n'
+        'deep_service = "openrouter"\nauto_extract = "high"\n'
+        'deep_extract_exclude = ["reddit"]\n'
+    )
+    kept = [
+        line
+        for line in template.splitlines()
+        if not line.startswith(
+            (
+                "condense_service",
+                "composite_service",
+                "deep_service",
+                "auto_extract",
+                "deep_extract_exclude",
+            )
+        )
+    ]
+    path = tmp_path / "config.toml"
+    path.write_text("\n".join(kept).replace("[llm]\n", retired, 1) + "\n")
+    assert [
+        line for line in path.read_text().splitlines() if line.startswith("deep_")
+    ] == ['deep_service = "openrouter"', 'deep_extract_exclude = ["reddit"]'], (
+        "template layout moved"
+    )
+
+    with caplog.at_level(logging.WARNING, logger="prismis_daemon.config"):
+        config = Config.from_file(path)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    for key in ("deep_service", "auto_extract", "deep_extract_exclude"):
+        naming = [w for w in warnings if f"llm.{key} " in w]
+        assert len(naming) == 1, (key, warnings)
+        assert "retired" in naming[0]
+    assert config.llm_condense_service == "claude"

@@ -7,15 +7,16 @@ None) differ across the callers and stay with each of them, not here.
 
 Every caller refuses a call while its service's circuit is open. log_call_success and
 log_call_failure are the one writer of an llm.call event for a complete() call, also
-for the deep extractor and the audio script, which call complete() themselves.
+for the audio script, which calls complete() itself.
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 import anthropic
 
 from .circuit_breaker import QUOTA_STATUS_CODES, QuotaError, get_circuit_breaker
-from .llm_client import CompleteResult, Effort, ReplyCut, complete
+from .llm_client import CompleteResult, Effort, ReplyCut, Thinking, complete
 from .observability import log as obs_log
 
 # The most UTF-8 bytes of article text any prompt carries. Sized for the 400,000-token
@@ -50,8 +51,8 @@ class BoundedContent:
 def bound_content(content: str) -> BoundedContent:
     """Bound article text to MAX_CONTENT_BYTES UTF-8 bytes for a prompt.
 
-    The one place the bound is decided for the summarizer and the deep
-    extractor, and for the injection check, which reads `kept`. Content within the
+    The one place the bound is decided for the summarizer and the writer's condense
+    call, and for the injection check, which reads `kept`. Content within the
     bound is returned unchanged. Longer content keeps its leading bytes, cut on a
     character boundary, followed by one line telling the model the text was cut and
     how much of it remains, so a part is not summarized as the whole.
@@ -137,6 +138,10 @@ def log_call_failure(action: str, service_name: str, error: Exception) -> None:
     )
 
 
+class CircuitOpenError(RuntimeError):
+    """The service's circuit breaker is open (quota exhausted): no call was made."""
+
+
 def call_llm_with_circuit_breaker(
     service_name: str,
     system_prompt: str,
@@ -145,6 +150,8 @@ def call_llm_with_circuit_breaker(
     *,
     max_tokens: int,
     effort: Effort | None = None,
+    thinking: Thinking = "adaptive",
+    schema: dict[str, Any] | None = None,
 ) -> CompleteResult:
     """Call the LLM behind service_name's circuit breaker, recording the outcome.
 
@@ -152,17 +159,21 @@ def call_llm_with_circuit_breaker(
         service_name: [services.<name>] service name to resolve and to key the circuit breaker
         system_prompt: system prompt to send
         user_prompt: user prompt to send
-        action: the obs_log "action" field (e.g. "summarize", "deep_extract",
+        action: the obs_log "action" field (e.g. "summarize", "condense",
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
         max_tokens: complete()'s required output cap, the caller's own constant
         effort: complete()'s effort, sent to an anthropic-adapter service
+        thinking: complete()'s thinking, sent to an anthropic-adapter service
+        schema: complete()'s JSON schema, sent to an anthropic-adapter service as
+            its output format
 
     Returns:
         The CompleteResult from llm_client.complete() on success.
 
     Raises:
-        RuntimeError: if the circuit is open (quota exhausted). No LLM call is made.
+        CircuitOpenError: if the circuit is open (quota exhausted). No LLM call is
+            made.
         QuotaError: an anthropic-adapter service answered 402 or 429, raised from the
             anthropic SDK's own error; the anthropic SDK's errors are no type the
             breaker reads, so the quota statuses are mapped here, as submit_decision
@@ -181,7 +192,7 @@ def call_llm_with_circuit_breaker(
             model=service_name,
             status="circuit_open",
         )
-        raise RuntimeError(
+        raise CircuitOpenError(
             f"LLM circuit breaker is open (quota exhausted). "
             f"Recovery in {status.get('recovery_in_seconds', 'unknown')}s"
         )
@@ -193,6 +204,8 @@ def call_llm_with_circuit_breaker(
             service=service_name,
             json=True,
             effort=effort,
+            thinking=thinking,
+            schema=schema,
             max_tokens=max_tokens,
         )
 

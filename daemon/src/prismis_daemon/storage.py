@@ -57,15 +57,43 @@ _UPDATE_ANALYSIS_SQL = (
     + _KEEP_ROW_INJECTION_SQL
     + ", updated_at = ? WHERE id = ?"
 )
+# A file-source row whose content the update replaces with different text: what was
+# written from the old text no longer describes the file. SQLite evaluates every SET
+# expression against the row as it was before the UPDATE, so `content` here is the
+# stored text.
+_CHANGED_FILE_SQL = (
+    "((SELECT type FROM sources WHERE id = content.source_id) = 'file'"
+    " AND content IS NOT :content)"
+)
+_FETCHED_ANALYSIS_SQL = (
+    "json_remove("
+    + _keep_row_story("json(COALESCE(:analysis, '{}'))")
+    + ", '$.composite', '$.extract')"
+)
 # create_or_update_content's update branch stores a freshly analysed item whole, its
-# injection judgement included, and keeps only the row's story. An analysis that is
-# empty or absent is stored as NULL, as it always was, unless the row has a story. The
-# row keeps its priority and rung: the ladder pass (ladder.py) is their one writer on a
-# stored row, and a re-analysis never moves a story off its rung.
+# injection judgement included, and keeps the row's story, and the row's written
+# story: its analysis.composite and analysis.extract, and the summary of a row that has
+# a composite, since the writer (writer.py) is their one writer and a refetch does not
+# rewrite them. A file-source row whose content changed is the exception: it loses its
+# composite and extract and takes the item's summary, so the writer writes it again
+# from the new text. An analysis that is empty or absent is stored as NULL, as it always
+# was, unless the row keeps something. The row keeps its priority and rung: the ladder
+# pass (ladder.py) is their one writer on a stored row, and a re-analysis never moves a
+# story off its rung. Both kept keys hold objects with no null members, which
+# json_patch's merge semantics would otherwise drop.
 _UPDATE_FETCHED_CONTENT_SQL = (
-    "UPDATE content SET content = ?, summary = ?, analysis = NULLIF("
-    + _keep_row_story("json(COALESCE(?, '{}'))")
-    + ", '{}'), updated_at = ? WHERE external_id = ?"
+    "UPDATE content SET content = :content, summary = CASE WHEN "
+    + _CHANGED_FILE_SQL
+    + " THEN :summary WHEN json_type(analysis, '$.composite') IS NOT NULL"
+    " THEN summary ELSE :summary END, analysis = NULLIF(CASE WHEN "
+    + _CHANGED_FILE_SQL
+    + " THEN "
+    + _FETCHED_ANALYSIS_SQL
+    + " ELSE json_patch("
+    + _FETCHED_ANALYSIS_SQL
+    + ", json_object('composite', analysis -> '$.composite',"
+    " 'extract', analysis -> '$.extract')) END, '{}'),"
+    " updated_at = :updated_at WHERE external_id = :external_id"
 )
 
 # A story takes no newcomer once its newest member was fetched more than this many
@@ -419,8 +447,8 @@ class Storage:
         The JSON-serialized analysis, and the ISO-string published_at/
         fetched_at -- Python 3.12 deprecated the default sqlite3 datetime
         adapter, so both datetimes get converted to ISO strings here rather
-        than bound directly (matches deep_extractor.py's canonical UTC-ISO
-        timestamp shape). add_content and create_or_update_content's create
+        than bound directly (the same ISO shape the writer stamps on each
+        extract and composite). add_content and create_or_update_content's create
         branch both derive these before their own (different) INSERT.
         """
         analysis_json = json.dumps(item.analysis) if item.analysis else None
@@ -676,8 +704,10 @@ class Storage:
 
         This is the enhanced version of add_content that returns tracking info
         for the deduplication system. For existing items, only the content, summary
-        and analysis are updated: the stored priority and rung are kept
-        (_UPDATE_FETCHED_CONTENT_SQL), and only a new row takes the item's priority.
+        and analysis are updated: the stored priority and rung are kept, and so is the
+        row's written story (its composite and extract, and the summary of a row with
+        a composite) unless it is a file-source row whose content changed
+        (_UPDATE_FETCHED_CONTENT_SQL); only a new row takes the item's priority.
 
         Args:
             item: ContentItem to store, or dict with content data
@@ -708,13 +738,13 @@ class Storage:
 
                 self.conn.execute(
                     _UPDATE_FETCHED_CONTENT_SQL,
-                    (
-                        item.content,
-                        item.summary,
-                        analysis_json,
-                        utc_now_iso(),
-                        item.external_id,
-                    ),
+                    {
+                        "content": item.content,
+                        "summary": item.summary,
+                        "analysis": analysis_json,
+                        "updated_at": utc_now_iso(),
+                        "external_id": item.external_id,
+                    },
                 )
                 self.conn.commit()
                 obs_log(
@@ -761,9 +791,9 @@ class Storage:
     def update_analysis(self, content_id: str, analysis: dict) -> bool:
         """Patch the analysis JSON column for a content row.
 
-        Used by the on-demand extraction endpoint to store deep extraction
-        without rewriting other fields. Caller is responsible for merging
-        any new sub-keys into the analysis dict before passing it in.
+        Used by analysis repairs and refetches to store a new analysis without
+        rewriting other fields. Caller is responsible for merging any new
+        sub-keys into the analysis dict before passing it in.
 
         The row keeps its own injection judgement, or its absence, whatever
         `analysis` says (_KEEP_ROW_INJECTION_SQL).
@@ -1257,7 +1287,8 @@ class Storage:
                 full analysis JSON is never read. A list row has no `content` key,
                 its `analysis` holds only the list keys that are present (an empty
                 dict for NULL, invalid or non-object analysis JSON), and
-                `has_deep_extraction` says whether analysis had `deep_extraction`.
+                `has_deep_extraction` and `has_composite` say whether analysis had
+                `deep_extraction` and `composite`.
             sort_by: "priority" (high, medium, low, none), "date" or "unread";
                 each ties on recency newest first (RECENCY_SQL: surfaced_at when
                 set, else published_at).
@@ -1298,7 +1329,10 @@ class Storage:
                     " END AS analysis_list,"
                     " CASE WHEN json_valid(c.analysis) THEN"
                     " json_extract(c.analysis, '$.deep_extraction') IS NOT NULL"
-                    " ELSE 0 END AS has_deep_extraction"
+                    " ELSE 0 END AS has_deep_extraction,"
+                    " CASE WHEN json_valid(c.analysis) THEN"
+                    " json_type(c.analysis, '$.composite') IS NOT NULL"
+                    " ELSE 0 END AS has_composite"
                 )
             else:
                 columns = "c.*"
@@ -1331,6 +1365,10 @@ class Storage:
                         isinstance(analysis, dict)
                         and analysis.get("deep_extraction") is not None
                     )
+                    item["has_composite"] = (
+                        isinstance(analysis, dict)
+                        and analysis.get("composite") is not None
+                    )
                     yield item
         except sqlite3.Error as e:
             raise sqlite3.Error(f"Failed to get content list: {e}") from e
@@ -1340,7 +1378,8 @@ class Storage:
     @staticmethod
     def _list_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         """Map a `view="list"` row: the joined content fields minus content and the
-        full analysis, plus the projected analysis and has_deep_extraction."""
+        full analysis, plus the projected analysis, has_deep_extraction and
+        has_composite."""
         projected = row["analysis_list"]
         analysis: dict[str, Any] = {}
         if projected:
@@ -1366,6 +1405,7 @@ class Storage:
             "source_name": row["source_name"],
             "source_type": row["source_type"],
             "has_deep_extraction": bool(row["has_deep_extraction"]),
+            "has_composite": bool(row["has_composite"]),
         }
 
     def get_distinct_kinds(self, since: datetime | None = None) -> list[str]:
@@ -2334,6 +2374,195 @@ class Storage:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to record a pending story ask: {e}") from e
 
+    # --- Story writing ------------------------------------------------------------------
+    # The writer (writer.py) is the one writer of a lead's analysis.composite and of a
+    # member's analysis.extract; a written lead's summary is its composite's headline
+    # and prose.
+
+    def stories_to_write(self, story_ids: list[str] | None = None) -> list[str]:
+        """The leads the writer has work on, oldest first: a lead with no composite,
+        and a written lead whose story holds an unwithheld member (KEEP_SQL) its
+        composite has not considered (not in analysis.composite.members).
+
+        Without `story_ids` a lead is eligible while it is unarchived and on rung 1 or
+        2, or leads a file source's story: an unwritten file lead only when it has no
+        summary either, so a file row stored before story writing is not written. With
+        `story_ids`, exactly those leads are eligible, whatever their rung.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        unwritten = "json_type(l.analysis, '$.composite') IS NULL"
+        newcomer = (
+            "EXISTS (SELECT 1 FROM content c WHERE c.story_id = l.id AND "
+            + KEEP_SQL
+            + " AND c.id NOT IN"
+            " (SELECT value FROM json_each(l.analysis, '$.composite.members')))"
+        )
+        if story_ids is None:
+            scope = (
+                "l.archived_at IS NULL AND ((l.rung BETWEEN 1 AND 2 AND ("
+                + unwritten
+                + " OR "
+                + newcomer
+                + ")) OR (ls.type = 'file' AND (("
+                + unwritten
+                + " AND COALESCE(l.summary, '') = '') OR (NOT "
+                + unwritten
+                + " AND "
+                + newcomer
+                + "))))"
+            )
+            params: tuple[Any, ...] = ()
+        else:
+            scope = (
+                "l.id IN (SELECT value FROM json_each(?)) AND ("
+                + unwritten
+                + " OR "
+                + newcomer
+                + ")"
+            )
+            params = (json.dumps(story_ids),)
+        try:
+            rows = self.conn.execute(
+                "SELECT l.id FROM content l"  # nosec B608 -- fixed fragments only
+                " LEFT JOIN sources ls ON ls.id = l.source_id"
+                " WHERE l.story_id = l.id AND "
+                + scope
+                + " ORDER BY datetime(l.fetched_at), l.id",
+                params,
+            ).fetchall()
+        except sqlite3.Error as e:
+            raise sqlite3.Error(f"Failed to select stories to write: {e}") from e
+        return [row["id"] for row in rows]
+
+    def story_rows(self, story_id: str) -> list[dict[str, Any]]:
+        """Every row of the story `story_id` leads, whole, lead first and then by
+        fetched_at and id; empty when no row leads it.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        return self._query_joined_content(
+            "WHERE c.story_id = ? AND EXISTS (SELECT 1 FROM content l"
+            " WHERE l.id = c.story_id AND l.story_id = l.id)"
+            " ORDER BY c.id != c.story_id, datetime(c.fetched_at), c.id",
+            (story_id,),
+            omit=("interesting_override", "user_feedback"),
+        )
+
+    def store_extract(
+        self, content_id: str, condensed_content: str | None, extract: dict[str, Any]
+    ) -> bool:
+        """Set analysis["extract"] to `extract`, only while the row's content is still
+        `condensed_content`, the text it was condensed from. Only the `extract` key is
+        written, onto the analysis as stored now.
+
+        Returns:
+            True if the extract was stored; False if no row with that id still holds
+            that content.
+
+        Raises:
+            sqlite3.Error: on write failure
+        """
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET analysis = json_set(COALESCE(analysis, '{}'),"
+                " '$.extract', json(?)), updated_at = ? WHERE id = ? AND content IS ?",
+                (json.dumps(extract), utc_now_iso(), content_id, condensed_content),
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to store an extract: {e}") from e
+
+    def store_composite(
+        self,
+        story_id: str,
+        summary: str,
+        composite: dict[str, Any],
+        surfaced_at: datetime | None = None,
+    ) -> bool:
+        """Write a story's composite onto its lead: summary, analysis["composite"] and,
+        when `surfaced_at` is given, the lead's surfaced_at. read is left as it is.
+        Only the `composite` key of the analysis is written.
+
+        Returns:
+            True if written; False when `story_id` no longer leads its story.
+
+        Raises:
+            sqlite3.Error: on write failure
+        """
+        stamp = surfaced_at.astimezone(UTC).isoformat() if surfaced_at else None
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET summary = :summary,"
+                " analysis = json_set(COALESCE(analysis, '{}'), '$.composite',"
+                " json(:composite)),"
+                " surfaced_at = COALESCE(:surfaced_at, surfaced_at),"
+                " updated_at = :updated_at WHERE id = :story AND story_id = id",
+                {
+                    "summary": summary,
+                    "composite": json.dumps(composite),
+                    "surfaced_at": stamp,
+                    "updated_at": utc_now_iso(),
+                    "story": story_id,
+                },
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to store a composite: {e}") from e
+
+    def add_composite_members(self, story_id: str, member_ids: list[str]) -> bool:
+        """Append `member_ids` to the lead's analysis.composite.members, the members
+        its composite has considered, leaving the composite's text as it is.
+
+        Returns:
+            True if written; False when the row has no composite or leads no story.
+
+        Raises:
+            sqlite3.Error: on write failure
+        """
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET analysis = json_set(analysis, '$.composite.members',"
+                " (SELECT json_group_array(value) FROM (SELECT value FROM"
+                " json_each(content.analysis, '$.composite.members') UNION ALL"
+                " SELECT value FROM json_each(?))))"
+                " WHERE id = ? AND story_id = id"
+                " AND json_type(analysis, '$.composite') IS NOT NULL",
+                (json.dumps(member_ids), story_id),
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to add composite members: {e}") from e
+
+    def store_kind(
+        self, content_id: str, kind: str | None, confidence: float | None
+    ) -> bool:
+        """Set analysis["kind"] and analysis["kind_confidence"], onto the analysis as
+        stored now.
+
+        Raises:
+            sqlite3.Error: on write failure
+        """
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET analysis = json_set(COALESCE(analysis, '{}'),"
+                " '$.kind', ?, '$.kind_confidence', ?), updated_at = ? WHERE id = ?",
+                (kind, confidence, utc_now_iso(), content_id),
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to store a kind: {e}") from e
+
     def pending_story_rows(self) -> list[dict[str, Any]]:
         """Every pending row (story_id NULL), in arrival order: fetched_at, then id.
 
@@ -3198,9 +3427,10 @@ class Storage:
     def count_content_without_analysis(self) -> int:
         """Count content items without complete analysis.
 
-        Checks for complete analysis failures, where summary and analysis are both
-        NULL, whatever the priority: the ladder sets a priority on every member of a
-        ranked story, a member whose analysis failed included.
+        Checks for complete analysis failures, where analysis is NULL, whatever the
+        summary (only a YouTube video has one) and whatever the priority: the ladder
+        sets a priority on every member of a ranked story, a member whose analysis
+        failed included.
 
         Returns:
             Count of items needing analysis
@@ -3213,8 +3443,7 @@ class Storage:
                 """
                 SELECT COUNT(*)
                 FROM content
-                WHERE summary IS NULL
-                  AND analysis IS NULL
+                WHERE analysis IS NULL
                   AND archived_at IS NULL
                 """
             )
@@ -3225,9 +3454,10 @@ class Storage:
     def get_content_without_analysis(self, limit: int = 100) -> list[dict[str, Any]]:
         """Get content items that lack complete analysis.
 
-        Returns items whose summary and analysis are both NULL, indicating complete
-        analysis failure, whatever the priority: the ladder sets a priority on every
-        member of a ranked story, a member whose analysis failed included.
+        Returns items whose analysis is NULL, indicating complete analysis failure,
+        whatever the summary (only a YouTube video has one) and whatever the
+        priority: the ladder sets a priority on every member of a ranked story, a
+        member whose analysis failed included.
 
         Args:
             limit: Maximum number of items to return
@@ -3240,8 +3470,7 @@ class Storage:
         """
         try:
             return self._query_joined_content(
-                """WHERE c.summary IS NULL
-                     AND c.analysis IS NULL
+                """WHERE c.analysis IS NULL
                      AND c.archived_at IS NULL
                    ORDER BY c.fetched_at DESC LIMIT ?""",
                 (limit,),
@@ -3256,7 +3485,7 @@ class Storage:
     ) -> list[dict[str, Any]]:
         """Get already-analysed content items with no content kind yet (gh #83).
 
-        A qualifying item carries a summary and an analysis JSON with no
+        A qualifying item carries an analysis JSON with no
         kind_confidence key at all -- json_type() (not json_extract(), which cannot
         distinguish an absent key from a key whose value is JSON null) is what tells
         "never classified" apart from "classified unclassified": a below-threshold or
@@ -3288,7 +3517,7 @@ class Storage:
     ) -> list[dict[str, Any]]:
         """Get already-analysed content items with no injection judgement yet.
 
-        A qualifying item carries a summary and an analysis with no `injection` key
+        A qualifying item carries an analysis with no `injection` key
         at all: never checked, or its check failed. Newest fetched_at first, at most
         `limit`, narrowed to items fetched within the last `since_days` days when
         given, and to upvoted items when `upvoted`.
@@ -3324,12 +3553,12 @@ class Storage:
     def _analysed_content(
         self, condition: str | None, limit: int, since_days: int | None
     ) -> list[dict[str, Any]]:
-        """Unarchived items carrying a summary, matching `condition` when given,
+        """Unarchived items carrying an analysis, matching `condition` when given,
         fetched within the last `since_days` days when given, newest fetched_at
-        first, at most `limit`."""
+        first, at most `limit`. An analysed item is one with an analysis, whatever its
+        summary: only a YouTube video is summarized on arrival."""
         where_sql = """WHERE c.archived_at IS NULL
-                         AND c.summary IS NOT NULL
-                         AND c.summary != ''"""
+                         AND c.analysis IS NOT NULL"""
         if condition:
             where_sql += f" AND {condition}"
         params: list[Any] = []

@@ -17,10 +17,9 @@ max_days_lookback = 30  # ignore content older than this
 # fetch_allow_private_hosts = ["nas.lan"]
 
 [llm]
-# Services are the [services.<name>] tables below. light_service names the one used for routine summarization.
+# Services are the [services.<name>] tables below. light_service names the one that
+# summarizes a YouTube video; no other item is summarized on arrival.
 light_service = "openrouter"
-# Optional: Deep extraction service for HIGH priority content. Leave unset to disable.
-# deep_service = "openrouter-deep"
 # Required: the decisions service (adapter = "decisions"). It confirms which new items are
 # copies of a story already listed -- without it no new item is ever listed -- and it also
 # classifies each item's kind and checks it for text addressed to an AI reader.
@@ -29,10 +28,11 @@ kind_service = "kind"
 # bullets are compiled into yes/no questions whenever they change, and the kind service asks
 # every new item those questions; the answers place each story on its rung.
 compile_service = "claude"
-# Auto-extract threshold: "none" | "high" | "all"
-auto_extract = "none"
-# Source types to skip for deep extraction (low signal-to-noise)
-deep_extract_exclude = ["reddit"]
+# Required: story writing (adapter = "anthropic"). Every story the ladder places on rung 1
+# or 2 is written once: condense_service condenses each of its sources, and
+# composite_service writes the one entry the list shows from those condensed sources.
+condense_service = "claude"
+composite_service = "claude-sonnet"
 
 [services.openrouter]
 # A service speaks the OpenAI chat-completions API unless its adapter says otherwise
@@ -51,18 +51,20 @@ base_url = "https://openrouter.ai/api/alpha/decisions"
 model = "typesafe/jev-1.13"
 api_key = "env:OPENROUTER_API_KEY"
 
-# Example deep-extraction service (uncomment, and uncomment deep_service above):
-# [services.openrouter-deep]
-# base_url = "https://openrouter.ai/api/v1"
-# model = "openai/gpt-5.4"
-# api_key = "env:OPENROUTER_API_KEY"
-
-# The interest-question compile service compile_service names. It calls Anthropic's
-# Messages API directly; its cost comes from prismis's own price table.
+# The interest-question compile service compile_service names, also the condense service
+# condense_service names. It calls Anthropic's Messages API directly; its cost comes
+# from prismis's own price table.
 [services.claude]
 adapter = "anthropic"
 base_url = "https://api.anthropic.com"
 model = "claude-haiku-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+
+# The story-writing service composite_service names.
+[services.claude-sonnet]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-5-5"
 api_key = "env:ANTHROPIC_API_KEY"
 
 [reddit]
@@ -185,8 +187,9 @@ Created default configuration at {config_dir}/
 
 Next steps:
   1. Set OPENROUTER_API_KEY in ~/.config/prismis/.env (OPENROUTER_API_KEY=your-key),
-     and ANTHROPIC_API_KEY for the [services.claude] table that compiles context.md
-     into interest questions; until a compile succeeds, new items wait unlisted
+     and ANTHROPIC_API_KEY for the [services.claude] and [services.claude-sonnet]
+     tables that compile context.md into interest questions and write each story the
+     list shows; until a compile succeeds, new items wait unlisted
   2. Optionally point the [services.openrouter] table in config.toml at another provider
   3. Write your own context.md: run `prismis-cli context bootstrap`, paste its output
      into a chatbot, and save the context it returns to ~/.config/prismis/context.md

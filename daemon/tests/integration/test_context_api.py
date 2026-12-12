@@ -171,11 +171,10 @@ def create_api_client_with_config(
         max_days_lookback=full_config.max_days_lookback,
         # LLM settings (real service, from full_config)
         llm_light_service=full_config.llm_light_service,
-        llm_deep_service=full_config.llm_deep_service,
         llm_kind_service=full_config.llm_kind_service,
         llm_compile_service=full_config.llm_compile_service,
-        auto_extract=full_config.auto_extract,
-        deep_extract_exclude=full_config.deep_extract_exclude,
+        llm_condense_service=full_config.llm_condense_service,
+        llm_composite_service=full_config.llm_composite_service,
         # Reddit settings
         reddit_client_id=full_config.reddit_client_id,
         reddit_client_secret=full_config.reddit_client_secret,

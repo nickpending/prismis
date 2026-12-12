@@ -1,7 +1,9 @@
 """Unit tests for LLM startup validation logic — updated for dual-service (Task 1.1),
-for the kind service (gh #82, SC-2) and for the interest compile service
-(context-interest-questions C22)."""
+for the kind service (gh #82, SC-2), for the interest compile service
+(context-interest-questions C22) and for the story-writing services (story-writing
+C28)."""
 
+import re
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -54,6 +56,8 @@ max_days_lookback = 30
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
 compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -77,8 +81,9 @@ low_read = 30
 [context]
 """
 
-# Dual-service config — both light and deep configured
-DUAL_SERVICE_CONFIG_TOML = """\
+# The same config, kept as its own name for the tests that read it as the writer-service
+# config
+WRITER_SERVICE_CONFIG_TOML = """\
 [daemon]
 fetch_interval = 30
 max_items_rss = 25
@@ -89,9 +94,10 @@ max_days_lookback = 30
 
 [llm]
 light_service = "prismis-openai"
-deep_service = "prismis-openai-deep"
 kind_service = "prismis-openrouter-kind"
 compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -129,6 +135,8 @@ max_days_lookback = 30
 light_service = "prismis-openai"
 kind_service = "prismis-openrouter-kind"
 compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -152,8 +160,8 @@ low_read = 30
 [context]
 """
 
-# Light, deep and kind all configured — for the combined warning-wording test
-DUAL_AND_KIND_SERVICE_CONFIG_TOML = """\
+# Light, kind and the writer services configured — for the combined warning-wording test
+WRITER_AND_KIND_SERVICE_CONFIG_TOML = """\
 [daemon]
 fetch_interval = 30
 max_items_rss = 25
@@ -164,9 +172,10 @@ max_days_lookback = 30
 
 [llm]
 light_service = "prismis-openai"
-deep_service = "prismis-openai-deep"
 kind_service = "prismis-openrouter-kind"
 compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
 
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
@@ -346,67 +355,40 @@ def test_INVARIANT_startup_validation_calls_health_check_with_light_service() ->
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def test_INVARIANT_deep_service_failure_is_non_fatal() -> None:
+def test_INVARIANT_condense_service_failure_is_non_fatal() -> None:
     """
-    INVARIANT: Deep service health check failure MUST NOT cause sys.exit(1).
-    BREAKS: Daemon cannot start when gpt-5-mini tier is unreachable — violates graceful degradation.
+    INVARIANT: Condense service health check failure MUST NOT cause sys.exit(1).
+    BREAKS: Daemon cannot start when the story-writing tier is unreachable, though
+    only the end-of-cycle write needs it.
     """
-    temp_dir, config_path = _create_config_dir(DUAL_SERVICE_CONFIG_TOML)
+    temp_dir, config_path = _create_config_dir(WRITER_SERVICE_CONFIG_TOML)
 
     try:
         config = Config.from_file(config_path)
-
-        # Light succeeds, deep fails
-        call_count = [0]
-
-        def mock_health_check(service: str) -> None:
-            call_count[0] += 1
-            if service == "prismis-openai-deep":
-                raise unreachable_service_error("Service unreachable")
-            # light service succeeds (returns None)
-
-        with patch(_HEALTH_CHECK_MOCK, side_effect=mock_health_check):
-            # Deep failure must NOT cause SystemExit
-            try:
-                validate_llm_config(config)
-            except SystemExit:
-                pytest.fail(
-                    "Deep service failure must not cause SystemExit — violates graceful degradation"
-                )
-
-        assert call_count[0] == 3, (
-            "the light, deep and compile health checks must all be called"
-        )
-
-    finally:
-        import shutil
-
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-def test_INVARIANT_deep_service_not_configured_skipped() -> None:
-    """
-    INVARIANT: When deep_service is None (not configured), it is never checked.
-    BREAKS: Validator attempts health check on None service, crashes at startup.
-    """
-    temp_dir, config_path = _create_config_dir(VALID_CONFIG_TOML)
-
-    try:
-        config = Config.from_file(config_path)
-
-        assert config.llm_deep_service is None, "deep_service must default to None"
 
         checked: list[str] = []
 
         def mock_health_check(service: str) -> None:
             checked.append(service)
+            if service == "prismis-anthropic-condense":
+                raise unreachable_service_error("Service unreachable")
+            # every other service succeeds (returns None)
 
         with patch(_HEALTH_CHECK_MOCK, side_effect=mock_health_check):
-            validate_llm_config(config)
+            try:
+                validate_llm_config(config)
+            except SystemExit:
+                pytest.fail(
+                    "Condense service failure must not cause SystemExit — violates "
+                    "graceful degradation"
+                )
 
-        assert checked == ["prismis-openai", "prismis-anthropic-compile"], (
-            "only the light and compile health checks fire when deep_service is None"
-        )
+        assert checked == [
+            "prismis-openai",
+            "prismis-anthropic-compile",
+            "prismis-anthropic-condense",
+            "prismis-anthropic-composite",
+        ], "the light, compile, condense and composite health checks must all be called"
 
     finally:
         import shutil
@@ -414,7 +396,7 @@ def test_INVARIANT_deep_service_not_configured_skipped() -> None:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-# --- SC-2 (kind-health, gh #82): kind service checked alongside light and deep ----
+# --- SC-2 (kind-health, gh #82): kind service checked alongside the others --------
 
 
 class _FakeDecisionCall:
@@ -434,7 +416,7 @@ def _kind_answer(choice: object) -> dict:
 
 def test_INVARIANT_kind_service_failure_is_non_fatal() -> None:
     """
-    SC-2: an unreachable kind service degrades like deep -- it MUST NOT cause
+    SC-2: an unreachable kind service degrades like compile -- it MUST NOT cause
     SystemExit at startup.
     BREAKS: A misconfigured kind service blocks the daemon from starting at all,
     instead of running with every item stored unclassified (INV-002).
@@ -465,13 +447,13 @@ def test_INVARIANT_kind_service_failure_is_non_fatal() -> None:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def test_kind_service_status_is_checked_and_printed_alongside_light_and_deep(
+def test_kind_service_status_is_checked_and_printed_alongside_the_others(
     capsys,
 ) -> None:
     """
     SC-2: a reachable kind service's status is checked (through the real
     kind_classifier.health_check, which itself goes through submit_decision) and
-    printed at startup, alongside light and deep.
+    printed at startup, alongside the light and writer services.
     BREAKS: The kind service is silently skipped at startup -- a misconfigured kind
     service stays invisible until the first fetch cycle's classify calls all fail.
     """
@@ -497,35 +479,33 @@ def test_kind_service_status_is_checked_and_printed_alongside_light_and_deep(
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-def test_kind_service_and_deep_service_unreachable_warnings_describe_what_actually_happens(
+def test_kind_service_and_condense_service_unreachable_warnings_describe_what_actually_happens(
     capsys,
 ) -> None:
     """
-    SC-2: with both deep and kind unreachable, each warning says what really happens
-    instead of a vague "disabled" claim -- the kind warning names INV-002's actual
-    behaviour (stored without a kind, failure counted), and the deep warning is
-    corrected to match what build_orchestrator actually does: it always constructs
-    the deep extractor when llm_deep_service is set, so an unreachable deep service
-    does not disable deep extraction -- each attempt fails, the item keeps its light
-    summary, and the failure is counted.
+    SC-2: with both condense and kind unreachable, each warning says what really
+    happens instead of a vague "disabled" claim -- the kind warning names INV-002's
+    actual behaviour (stored without a kind, failure counted), and the condense warning
+    says each story write fails, is counted in the cycle's stories_write_failed and is
+    retried by the next cycle.
     The kind warning also says that a new item similar to an open story stays pending,
     listed nowhere, while the same-story ask cannot be made.
-    BREAKS: An operator reads "deep extraction disabled" or a bare "kind service
-    unreachable" and assumes classification/extraction cleanly stops, when INV-002
-    actually keeps attempting it on every item and silently racks up counted
-    failures -- the behaviour the operator needs to know about is invisible in the
-    message. Or the operator is not told that new copies of open stories vanish from
-    every list until the service is back.
+    BREAKS: An operator reads "story writing disabled" or a bare "kind service
+    unreachable" and assumes classification and writing cleanly stop, when INV-002
+    actually keeps attempting them and racks up counted failures -- the behaviour the
+    operator needs to know about is invisible in the message. Or the operator is not
+    told that new copies of open stories vanish from every list until the service is
+    back.
     """
-    temp_dir, config_path = _create_config_dir(DUAL_AND_KIND_SERVICE_CONFIG_TOML)
+    temp_dir, config_path = _create_config_dir(WRITER_AND_KIND_SERVICE_CONFIG_TOML)
 
     try:
         config = Config.from_file(config_path)
 
         def mock_health_check(service: str) -> None:
-            if service == "prismis-openai-deep":
+            if service == "prismis-anthropic-condense":
                 raise unreachable_service_error("Service unreachable")
-            # light succeeds
+            # every other service succeeds
 
         with patch(_HEALTH_CHECK_MOCK, side_effect=mock_health_check):
             with patch(
@@ -539,7 +519,7 @@ def test_kind_service_and_deep_service_unreachable_warnings_describe_what_actual
         # the assertions test the message's content, not where the terminal wrapped.
         out = " ".join(capsys.readouterr().out.split())
         assert "disabled" not in out
-        assert "deep_extract_failures" in out
+        assert "stories_write_failed" in out
         assert "without a kind" in out
         assert "kind_classify_failures" in out
         # The kind service also confirms same-story pairs: while it is down a new item
@@ -592,7 +572,11 @@ def test_an_unreachable_compile_service_is_returned_unreachable_with_its_message
     messages_server.models = ["claude-haiku-5-5"]
 
     result = validate_llm_services(
-        "light-claude", None, None, compile_service="compile-claude"
+        "light-claude",
+        None,
+        compile_service="compile-claude",
+        condense_service="light-claude",
+        composite_service="light-claude",
     )
 
     assert result["light"] == "ok"
@@ -610,3 +594,50 @@ def test_an_unreachable_compile_service_is_returned_unreachable_with_its_message
     out = " ".join(capsys.readouterr().out.split())
     assert "Compile service: compile-claude unreachable" in out
     assert "claude-gone-1" in out
+
+
+def test_an_unreachable_condense_service_is_reported_by_name_beside_no_deep_service(
+    capsys, isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    story-writing C28: with llm.condense_service naming a service whose health check
+    fails -- its model is not on the provider's list -- and llm.composite_service a
+    reachable one, the startup validation reports the condense service unreachable by
+    name and the composite service ok, and reports no deep service. Every service is
+    an anthropic service on a loopback Messages endpoint; nothing of prismis's is
+    stood in for.
+    BREAKS: a broken writer service is found only when the first rung 1-2 story fails
+    to write, or startup still checks the retired deep service.
+    """
+    cfg_home = isolated_xdg_env.parent
+    write_anthropic_service(cfg_home, "light-claude", messages_server.url)
+    write_anthropic_service(
+        cfg_home, "condense-claude", messages_server.url, "claude-gone-1"
+    )
+    write_anthropic_service(cfg_home, "composite-claude", messages_server.url)
+    messages_server.models = ["claude-haiku-5-5"]
+    config_path = isolated_xdg_env / "config.toml"
+    text = config_path.read_text().replace(
+        'light_service = "openrouter"', 'light_service = "light-claude"'
+    )
+    text = text.replace(
+        'compile_service = "claude"', 'compile_service = "light-claude"', 1
+    )
+    text = re.sub(r"(?m)^condense_service = .*$", "", text)
+    text = re.sub(r"(?m)^composite_service = .*$", "", text)
+    config_path.write_text(
+        text.replace(
+            "[llm]\n",
+            '[llm]\ncondense_service = "condense-claude"\n'
+            'composite_service = "composite-claude"\n',
+            1,
+        )
+    )
+
+    validate_llm_config(Config.from_file(config_path))
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Condense service: condense-claude unreachable" in out
+    assert "claude-gone-1" in out
+    assert "Composite service: composite-claude (ok)" in out
+    assert "Deep service" not in out

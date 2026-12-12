@@ -33,7 +33,6 @@ os.environ.pop("FORCE_COLOR", None)
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.database import init_db
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
-from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -42,12 +41,16 @@ from prismis_daemon.storage import Storage
 # writes into the same sealed config.toml.
 TEST_API_KEY = "prismis-cli-test-key"
 
-# Embedded in seeded content for the one test that needs a real deep-extraction
-# failure (test_per_item_failure_does_not_abort_batch). The stub LLM server below
-# looks for this marker in the prompt it receives and answers with a body that
-# fails ContentDeepExtractor's own JSON parse — a real failure produced by real
-# content, not an injected exception.
-DEEP_EXTRACT_FAILURE_MARKER = "TRIGGER-DEEP-EXTRACT-FAILURE"
+# Embedded in seeded content for the one test that needs a real story-write failure
+# (test_per_item_failure_does_not_abort_batch). The stub Messages server below looks
+# for this marker in the request it receives and answers with a body that fails the
+# writer's own JSON parse — a real failure produced by real content, not an injected
+# exception.
+WRITE_FAILURE_MARKER = "TRIGGER-STORY-WRITE-FAILURE"
+
+# What `live_daemon` names as its writer services: a service config.toml does not
+# define, so a write fails at service resolution and never reaches a provider.
+ABSENT_WRITER_SERVICE = "prismis-cli-test-absent-writer"
 
 
 @pytest.fixture(autouse=True)
@@ -197,8 +200,8 @@ def _wait_until_started(server: uvicorn.Server, timeout: float = 5.0) -> None:
 
 def _run_live_daemon(
     cfg_dir: Path,
-    deep_service_name: str | None,
-    deep_service_base_url: str | None = None,
+    writer_service: str,
+    writer_base_url: str | None = None,
 ) -> Iterator[LiveDaemon]:
     """Run the real `prismis_daemon.api.app` on a real loopback socket.
 
@@ -207,6 +210,9 @@ def _run_live_daemon(
     that fixture this serves the daemon's own FastAPI app — real Storage, real
     Config, real `verify_api_key` — so the CLI's real APIClient talks to a real
     daemon instead of a mock standing in for one.
+
+    `writer_service` is what [llm] condense_service and composite_service name;
+    with `writer_base_url` it is defined as a keyless anthropic service there.
     """
     cfg_dir.joinpath("config.toml").write_text(
         DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY)
@@ -218,22 +224,23 @@ def _run_live_daemon(
     db_path.parent.mkdir(parents=True, exist_ok=True)
     init_db(db_path)
 
-    if deep_service_name:
-        out = []
-        for line in cfg_dir.joinpath("config.toml").read_text().splitlines():
-            if line.startswith(("deep_service", "# deep_service")):
-                out.append(f'deep_service = "{deep_service_name}"')
-            else:
-                out.append(line)
-        text = "\n".join(out) + "\n"
-        if deep_service_base_url:
-            # No api_key line: the service is keyless, so it needs no secret.
-            text += (
-                f"\n[services.{deep_service_name}]\n"
-                f'base_url = "{deep_service_base_url}"\n'
-                'model = "stub-deep-model"\n'
-            )
-        cfg_dir.joinpath("config.toml").write_text(text)
+    out = []
+    for line in cfg_dir.joinpath("config.toml").read_text().splitlines():
+        if line.startswith(("condense_service", "composite_service")):
+            out.append(f'{line.split(" ", 1)[0]} = "{writer_service}"')
+        else:
+            out.append(line)
+    text = "\n".join(out) + "\n"
+    if writer_base_url:
+        # No api_key line: the service is keyless, so it needs no secret.
+        text += (
+            f"\n[services.{writer_service}]\n"
+            'adapter = "anthropic"\n'
+            f'base_url = "{writer_base_url}"\n'
+            'model = "claude-sonnet-5-5"\n'
+        )
+    cfg_dir.joinpath("config.toml").write_text(text)
+    reset_circuit_breaker(writer_service)
 
     from prismis_daemon.api import app
 
@@ -243,12 +250,6 @@ def _run_live_daemon(
     sock.listen(128)
     host, port = sock.getsockname()
     base_url = f"http://{host}:{port}"
-
-    if deep_service_name:
-        reset_circuit_breaker(deep_service_name)
-        app.state.deep_extractor = ContentDeepExtractor(deep_service_name)
-    else:
-        app.state.deep_extractor = None
 
     _write_remote_config(cfg_dir, base_url, TEST_API_KEY)
 
@@ -267,38 +268,79 @@ def _run_live_daemon(
     finally:
         server.should_exit = True
         thread.join(timeout=5.0)
-        app.state.deep_extractor = None
-        if deep_service_name:
-            reset_circuit_breaker(deep_service_name)
+        reset_circuit_breaker(writer_service)
 
 
 @pytest.fixture
 def live_daemon(isolated_xdg_env: Path) -> Iterator[LiveDaemon]:
-    """A real daemon with no deep-extraction service configured.
+    """A real daemon whose writer services config.toml does not define.
 
-    `POST /api/entries/{id}/extract` answers 503 "not configured" for this
-    daemon, which is the real shape of the server-side error the extract_entry
-    HTTP-error test needs. Use `live_daemon_deep` for a daemon that can extract.
+    `POST /api/entries/{id}/extract` of an unwritten entry answers 500 "Story
+    writing failed" for this daemon, which is the real shape of the server-side
+    error the extract_entry HTTP-error test needs, and no provider is reached. Use
+    `live_daemon_writer` for a daemon that can write.
     """
-    yield from _run_live_daemon(isolated_xdg_env, deep_service_name=None)
+    yield from _run_live_daemon(isolated_xdg_env, ABSENT_WRITER_SERVICE)
+
+
+def _messages_reply(text: str) -> dict[str, Any]:
+    """A Messages API reply whose one text block is `text`."""
+    return {
+        "id": "msg_stub",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 50, "output_tokens": 50},
+    }
+
+
+# What the stub's writer models answer: a condense call one claim about its item, and
+# a composite call one story entry.
+_EXTRACT = {
+    "claims": [
+        {
+            "claim": "the item reports the event",
+            "asserted_by": "the item's author",
+            "kind": "report",
+        }
+    ],
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+    "adds": "A report of the event.",
+}
+_COMPOSITE = {
+    "headline": "the event happened as reported",
+    "composite": "The event happened. Every source agrees on it.",
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+}
 
 
 @pytest.fixture
-def live_daemon_deep(isolated_xdg_env: Path) -> Iterator[LiveDaemon]:
-    """A real daemon wired to a real (local, stubbed) deep-extraction LLM.
+def live_daemon_writer(
+    isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[LiveDaemon]:
+    """A real daemon wired to a real (local, stubbed) story writer.
 
     The LLM is the one collaborator the constitution permits standing in for
     (tests-prove-logic); everything else here is real: real Storage, real Config,
-    real ContentDeepExtractor, real CircuitBreaker keyed to a fresh per-test
-    service name so no test can leak circuit state into another.
+    the real writer, real CircuitBreaker keyed to a fresh per-test service name so
+    no test can leak circuit state into another. The stub answers the Messages API
+    on loopback, condense and composite told apart by their system prompts.
 
-    A seeded item's content containing `DEEP_EXTRACT_FAILURE_MARKER` makes the
-    stub answer with a body that fails `ContentDeepExtractor`'s own JSON parse,
-    producing a genuine extraction failure without injecting an exception
-    anywhere — the same real-content-drives-real-branch technique
-    `local_pipeline_stub` uses for its own stub.
+    A seeded item's content containing `WRITE_FAILURE_MARKER` makes the stub answer
+    with a body that fails the writer's own JSON parse, producing a genuine write
+    failure without injecting an exception anywhere.
     """
-    service_name = f"prismis-cli-test-deep-{uuid.uuid4().hex[:8]}"
+    # The write rebuilds the lead's embedding. Offline, the sealed HOME holds no model
+    # cache, so the rebuild fails at once and is logged; no request leaves loopback.
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
+    service_name = f"prismis-cli-test-writer-{uuid.uuid4().hex[:8]}"
 
     class _Handler(http.server.BaseHTTPRequestHandler):
         def log_message(
@@ -307,35 +349,19 @@ def live_daemon_deep(isolated_xdg_env: Path) -> Iterator[LiveDaemon]:
             return
 
         def do_POST(self) -> None:
-            if not self.path.endswith("/chat/completions"):
+            if not self.path.endswith("/messages"):
                 self.send_error(404)
                 return
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length)
-            if DEEP_EXTRACT_FAILURE_MARKER.encode() in raw:
-                message_content = "not valid json"
+            request = _json.loads(raw)
+            if WRITE_FAILURE_MARKER.encode() in raw:
+                text = "not valid json"
+            elif str(request.get("system", "")).startswith("You condense"):
+                text = _json.dumps(_EXTRACT)
             else:
-                message_content = _json.dumps(
-                    {"synthesis": "Stubbed deep synthesis.", "quotables": []}
-                )
-            payload = {
-                "id": "stub-deep-completion",
-                "object": "chat.completion",
-                "model": "stub-deep-model",
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": message_content},
-                        "finish_reason": "stop",
-                    }
-                ],
-                "usage": {
-                    "prompt_tokens": 5,
-                    "completion_tokens": 5,
-                    "total_tokens": 10,
-                },
-            }
-            body = _json.dumps(payload).encode()
+                text = _json.dumps(_COMPOSITE)
+            body = _json.dumps(_messages_reply(text)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -351,8 +377,8 @@ def live_daemon_deep(isolated_xdg_env: Path) -> Iterator[LiveDaemon]:
     try:
         yield from _run_live_daemon(
             isolated_xdg_env,
-            deep_service_name=service_name,
-            deep_service_base_url=f"http://{llm_host}:{llm_port}/v1",
+            service_name,
+            writer_base_url=f"http://{llm_host}:{llm_port}",
         )
     finally:
         llm_server.shutdown()

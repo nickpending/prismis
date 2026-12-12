@@ -507,6 +507,13 @@
             color: #CCCCCC;
             line-height: 1.6;
             overflow-wrap: anywhere;
+            /* A written story's summary can run long; the card shows four lines and
+               the detail panel the whole of it. */
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 4;
+            line-clamp: 4;
+            overflow: hidden;
         }
 
         .loading {
@@ -844,6 +851,16 @@
             margin: 8px 0; color: #999999; font-size: 13px; line-height: 1.6;
             overflow-wrap: anywhere;
         }
+        .detail-quotes cite { display: block; color: #666666; font-size: 12px; margin-top: 4px; }
+        .detail-urls { margin: 20px 0; }
+        .detail-urls h3 {
+            color: #9F4DFF; font-size: 13px; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px;
+        }
+        .detail-urls a {
+            display: block; color: #00D9FF; font-size: 13px; margin: 6px 0;
+            overflow-wrap: anywhere;
+        }
         .detail-loading { color: #666666; font-size: 13px; padding: 20px 0; }
         .detail-error {
             color: #FF0066; font-size: 13px; padding: 12px;
@@ -969,7 +986,7 @@
             <div class="help-section">
                 <h3>Reading</h3>
                 <ul>
-                    <li>Click an item's summary to open its detail panel with the deep synthesis and quotes.</li>
+                    <li>Click an item's summary to open its detail panel with its whole story, quotes and links.</li>
                     <li>Click an item's title to open the original article in a new tab.</li>
                 </ul>
             </div>
@@ -2094,23 +2111,53 @@
                             </div>`;
                     }
 
-                    // Unified Quotes: light article quotes + deep quotables, deduped into one section.
-                    // Two separate "Key Quotes" / "Notable Lines" blocks read as jarring duplication.
-                    const lightQuotes = Array.isArray(analysis.quotes) ? analysis.quotes : [];
-                    const deepQuotes = (de && Array.isArray(de.quotables)) ? de.quotables : [];
-                    const seenQuotes = new Set();
-                    const allQuotes = [];
-                    for (const q of [...lightQuotes, ...deepQuotes]) {
-                        const k = (q || '').trim();
-                        if (k && !seenQuotes.has(k)) { seenQuotes.add(k); allQuotes.push(k); }
-                    }
+                    // A written story shows its composite's quotes, each with its source, and
+                    // its links. A row with only an older deep extraction shows the light
+                    // article quotes and the deep quotables, deduped into one section.
+                    const composite = (analysis.composite && typeof analysis.composite === 'object')
+                        ? analysis.composite : null;
                     let quotesHtml = '';
-                    if (allQuotes.length > 0) {
-                        quotesHtml = `
-                            <div class="detail-quotes">
-                                <h3>Quotes</h3>
-                                ${allQuotes.map(q => `<blockquote>${this.escapeHtml(q)}</blockquote>`).join('')}
-                            </div>`;
+                    let urlsHtml = '';
+                    if (composite) {
+                        const quotes = (Array.isArray(composite.quotes) ? composite.quotes : [])
+                            .filter(q => q && typeof q.text === 'string' && q.text.trim());
+                        if (quotes.length > 0) {
+                            quotesHtml = `
+                                <div class="detail-quotes">
+                                    <h3>Quotes</h3>
+                                    ${quotes.map(q => `<blockquote>${this.escapeHtml(q.text)}${q.source ? `<cite>${this.escapeHtml(q.source)}</cite>` : ''}</blockquote>`).join('')}
+                                </div>`;
+                        }
+                        // Only plain http(s) links are rendered: a composite's URLs come
+                        // from publisher text, another scheme could run in the page, and
+                        // escapeHtml leaves quotes as they are, so a URL holding a quote,
+                        // bracket or space could leave its href attribute.
+                        const urls = (Array.isArray(composite.urls) ? composite.urls : [])
+                            .filter(u => typeof u === 'string' && /^https?:\/\/[^\s"'<>`]+$/i.test(u));
+                        if (urls.length > 0) {
+                            urlsHtml = `
+                                <div class="detail-urls">
+                                    <h3>Links</h3>
+                                    ${urls.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join('')}
+                                </div>`;
+                        }
+                    } else {
+                        // Two separate "Key Quotes" / "Notable Lines" blocks read as jarring duplication.
+                        const lightQuotes = Array.isArray(analysis.quotes) ? analysis.quotes : [];
+                        const deepQuotes = (de && Array.isArray(de.quotables)) ? de.quotables : [];
+                        const seenQuotes = new Set();
+                        const allQuotes = [];
+                        for (const q of [...lightQuotes, ...deepQuotes]) {
+                            const k = (q || '').trim();
+                            if (k && !seenQuotes.has(k)) { seenQuotes.add(k); allQuotes.push(k); }
+                        }
+                        if (allQuotes.length > 0) {
+                            quotesHtml = `
+                                <div class="detail-quotes">
+                                    <h3>Quotes</h3>
+                                    ${allQuotes.map(q => `<blockquote>${this.escapeHtml(q)}</blockquote>`).join('')}
+                                </div>`;
+                        }
                     }
 
                     const summary = analysis.reading_summary || entry.summary || '';
@@ -2127,6 +2174,7 @@
                         <div class="detail-summary md">${this.renderMarkdown(summary, { dropLeadingTitle: true })}</div>
                         ${synthesisHtml}
                         ${quotesHtml}
+                        ${urlsHtml}
                     `;
                 } catch (err) {
                     content.innerHTML = `<div class="detail-error">Failed to load: ${this.escapeHtml(err.message)}</div>`;

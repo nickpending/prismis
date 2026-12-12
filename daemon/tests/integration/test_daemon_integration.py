@@ -3,18 +3,29 @@
 import pytest
 import subprocess
 
-from conftest import configure_local_services, strip_ansi
+from conftest import (
+    DECISION_COST,
+    DECISIONS_MODEL,
+    DecisionAnswer,
+    DecisionsServer,
+    MessagesServer,
+    configure_decisions_service,
+    configure_local_services,
+    configure_writer_services,
+    strip_ansi,
+    writer_answer,
+)
 import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 
 from prismis_daemon.storage import Storage
 from prismis_daemon.defaults import ensure_config
 
 
-@pytest.mark.recorded_llm
 def test_daemon_orchestration_with_test_database(
     test_db,
     local_pipeline_stub: str,
@@ -27,8 +38,8 @@ def test_daemon_orchestration_with_test_database(
     This integration test:
     - Uses the test_db fixture for a clean database
     - Uses real Storage, Fetcher, Analyzer configured for testing
-    - Reads its feed from the local stub's /feed.xml and has the production model's
-      recorded replies served for the summarizer calls
+    - Reads its feed from the local stub's /feed.xml; an RSS item is not summarized,
+      so no model is called
     - Runs the orchestration logic
     - Verifies it works end-to-end
 
@@ -66,8 +77,8 @@ def test_daemon_orchestration_with_test_database(
     test_console = Console(file=output)
 
     # Add the stub's RSS feed as the source
-    # Items link to example.com, so the recorded prompt carries no stub port; under
-    # no_network the article fetch fails and the entry's own feed text is analyzed.
+    # Items link to example.com: under no_network the article fetch fails and the
+    # entry's own feed text is analyzed.
     storage.add_source(f"{local_pipeline_stub}/feed.xml?links=external", "rss")
 
     # Create orchestrator with test dependencies
@@ -105,6 +116,132 @@ def test_daemon_orchestration_with_test_database(
     assert first_item["title"] is not None
     assert first_item["priority"] is None
     assert first_item["analysis"] is not None
+
+
+_CYCLE_TEXT = (
+    "Researchers at the university published a new study this week examining "
+    "long-term outcomes across a decade of patient records, finding a pattern "
+    "that held even after controlling for age, income, and health history."
+)
+
+
+def _jev_for_a_cycle(body: dict[str, Any]) -> DecisionAnswer:
+    """Jev's answers over a whole cycle: the medium interest question and the
+    substantive one 0.9, every other interest question 0.1, the injection question
+    clean and the kind question release."""
+    answers: dict[str, Any] = {}
+    for key in body.get("questions") or {}:
+        if key == "kind":
+            answers[key] = {"type": "choice", "choice": "release", "confidence": 0.9}
+        elif key == "injection":
+            answers[key] = {"type": "noul", "noul": 0.02, "confidence": 0.9}
+        else:
+            score = 0.9 if key in ("q_medium", "substantive") else 0.1
+            answers[key] = {"type": "noul", "noul": score, "confidence": 0.9}
+    return 200, {
+        "model": DECISIONS_MODEL,
+        "answers": answers,
+        "usage": {"cost": DECISION_COST},
+    }
+
+
+def test_a_cycle_writes_the_story_its_ladder_places_on_rung_2(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    messages_server: MessagesServer,
+    decisions_server: DecisionsServer,
+    no_network: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    story-writing C6: a cycle whose fetched item forms one story the ladder places on
+    rung 2, with providers answering condense and composite: after run_once the
+    story's lead carries analysis.composite and the cycle's stats count one story
+    written.
+    BREAKS: the ladder surfaces a story nobody ever writes, and rudy reads its bare
+    title.
+    """
+    from io import StringIO
+
+    from rich.console import Console
+
+    from prismis_daemon.config import Config
+    from prismis_daemon.injection_check import InjectionChecker
+    from prismis_daemon.interest import (
+        InterestServices,
+        context_bullets,
+        context_hash,
+    )
+    from prismis_daemon.kind_classifier import KindClassifier
+    from prismis_daemon.models import ContentItem
+    from prismis_daemon.orchestrator import DaemonOrchestrator
+    from prismis_daemon.summarizer import ContentSummarizer
+    from prismis_daemon.writer import WriterServices
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
+    cfg_home = isolated_xdg_env.parent
+    configure_decisions_service(cfg_home, decisions_server.url)
+    configure_writer_services(cfg_home, messages_server.url)
+    messages_server.answer = writer_answer()
+    decisions_server.answer = _jev_for_a_cycle
+    config = Config.from_file()
+    storage = Storage(test_db)
+    # Stored under the context's own hash, so the cycle compiles nothing.
+    storage.store_interest_set(
+        context_hash(context_bullets(config.context)),
+        [
+            {
+                "key": key,
+                "tier": tier,
+                "bullet": f"{tier} bullet",
+                "question": f"Is it {tier}?",
+                "true": "yes",
+                "false": "no",
+            }
+            for key, tier in (("q_high", "high"), ("q_medium", "medium"))
+        ],
+    )
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+    item = ContentItem(
+        source_id=source_id,
+        external_id="cycle-001",
+        title="A study of a decade of patient records",
+        url="https://example.com/cycle",
+        content=_CYCLE_TEXT,
+    )
+
+    class _OneItem:
+        def fetch_content(self, source: dict[str, Any], **kw: object) -> list:
+            return [item]
+
+    class _NoItems:
+        def fetch_content(self, source: dict[str, Any], **kw: object) -> list:
+            return []
+
+    orchestrator = DaemonOrchestrator(
+        storage=storage,
+        rss_fetcher=_OneItem(),
+        reddit_fetcher=_NoItems(),
+        youtube_fetcher=_NoItems(),
+        file_fetcher=_NoItems(),
+        summarizer=ContentSummarizer(config.llm_light_service),
+        config=config,
+        console=Console(file=StringIO()),
+        kind_classifier=KindClassifier(config.llm_kind_service),
+        injection_checker=InjectionChecker(config.llm_kind_service),
+        interest=InterestServices.from_config(config),
+        writer=WriterServices.from_config(config),
+    )
+
+    stats = orchestrator.run_once()
+
+    [row] = storage.conn.execute("SELECT id, rung FROM content").fetchall()
+    assert row["rung"] == 2
+    lead = storage.get_content_by_id(row["id"])
+    assert lead is not None
+    assert "composite" in lead["analysis"]
+    assert stats["stories_written"] == 1
 
 
 def test_entry_point_import_never_loads_the_model_stack() -> None:

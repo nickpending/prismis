@@ -215,6 +215,9 @@ class ContentItemModel(BaseModel):
     # carries no full analysis to look in. None means the path did not compute it
     # (compact entries), never "false".
     has_deep_extraction: bool | None = None
+    # True when analysis has the story's written composite (writer.py), computed the
+    # way has_deep_extraction is.
+    has_composite: bool | None = None
     published_at: datetime | None = None
     fetched_at: datetime | None = None
     # A lead's: when the ladder last raised its story into rung 1 or 2; None for one it

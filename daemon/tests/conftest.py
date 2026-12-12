@@ -411,22 +411,19 @@ _STUB_FEED = (
 )
 
 
-# Deep-extraction stub controls -----------------------------------------------------
-# The canned text `local_pipeline_stub` returns for the deep schema, and the marker a
-# caller embeds in the `content` it hands to ContentDeepExtractor.extract() to make the
-# stub's /v1/chat/completions response sleep before answering. Both travel through the
-# real request path (content -> user prompt -> HTTP body), so a test that wants a slow
-# extraction controls it by choosing what real content it feeds the real extractor,
-# rather than a stand-in extractor sleeping in Python instead of on the wire.
-DEEP_EXTRACT_STUB_SYNTHESIS = "A stubbed deep synthesis for the local pipeline stub."
-DEEP_EXTRACT_STUB_MODEL = "stub-model"
+# Local stub controls ----------------------------------------------------------------
+# The model `local_pipeline_stub` answers as, and the marker a caller embeds in the
+# text it hands a real LLM-backed call to make the stub's /v1/chat/completions response
+# sleep before answering. The marker travels through the real request path (text ->
+# prompt -> HTTP body), so a test that wants a slow call controls it by choosing what
+# real text it feeds the real caller, rather than a stand-in sleeping in Python
+# instead of on the wire.
+STUB_MODEL = "stub-model"
 # Model ids the stub's /v1/models lists: its own, and the model the first-run default
 # config names, so that config reaches a passing health check with only base_url changed.
-STUB_MODEL_IDS = (DEEP_EXTRACT_STUB_MODEL, "openai/gpt-5.4-nano")
-DEEP_EXTRACT_DELAY_PREFIX = "STUB_DELAY_SECONDS="
-_REQUEST_DELAY_PATTERN = re.compile(
-    re.escape(DEEP_EXTRACT_DELAY_PREFIX) + r"(\d+(?:\.\d+)?)"
-)
+STUB_MODEL_IDS = (STUB_MODEL, "openai/gpt-5.4-nano")
+STUB_DELAY_PREFIX = "STUB_DELAY_SECONDS="
+_REQUEST_DELAY_PATTERN = re.compile(re.escape(STUB_DELAY_PREFIX) + r"(\d+(?:\.\d+)?)")
 
 
 # Recorded LLM replies -----------------------------------------------------------------
@@ -794,7 +791,7 @@ def local_pipeline_stub(
     collaborators, which left it runnable only where a full config with real
     credentials exists — in practice the deploy host. That made the one thing nobody
     could exercise from a clone the one thing least covered, and the bug the first real
-    run found (deep extraction billing while the report said skipped-by-flag) was
+    run found (an optional link billing while the report said skipped-by-flag) was
     wiring, which a local run would have caught for free.
 
     config.toml's [services.*] tables are read from XDG_CONFIG_HOME, and a service with
@@ -803,14 +800,11 @@ def local_pipeline_stub(
     the constitution permits standing in for; nothing else here is faked — real
     fetchers, real Storage, real Embedder, real orchestrator.
 
-    The completion payload carries both the light-summarizer schema and the deep
-    extraction schema (`synthesis`/`quotables`) in one response, so the same stub
-    serves ContentSummarizer and ContentDeepExtractor without
-    branching on which of them is asking. A caller that needs the response delayed —
-    to drive a real ContentDeepExtractor through a slow-extraction scenario without a
-    stand-in extractor's own `time.sleep()` — embeds
-    `f"{DEEP_EXTRACT_DELAY_PREFIX}<seconds>"` in the content or title it passes in;
-    the marker rides along in the request body this handler reads.
+    The completion payload carries the light-summarizer schema. A caller that needs
+    the response delayed — to drive a real LLM-backed call through a slow scenario
+    without a stand-in's own `time.sleep()` — embeds `f"{STUB_DELAY_PREFIX}<seconds>"`
+    in the content or title it passes in; the marker rides along in the request body
+    this handler reads.
 
     A test marked `recorded_llm` gets `llm_recorder` instead of the canned payload: the
     completions route replays (or, with PRISMIS_RECORD_LLM set, records) the production
@@ -896,12 +890,10 @@ def local_pipeline_stub(
                         "priority": "low",
                         "matched_interests": [],
                         "reasoning": "stubbed",
-                        "synthesis": DEEP_EXTRACT_STUB_SYNTHESIS,
-                        "quotables": [],
                         **stub_overrides,
                     }
                 ),
-                DEEP_EXTRACT_STUB_MODEL,
+                STUB_MODEL,
             )
             self._send(_json.dumps(payload).encode(), "application/json")
 
@@ -1270,26 +1262,15 @@ def local_http_server() -> Iterator[LocalHttpServer]:
 
 
 LOCAL_LIGHT_SERVICE = "prismis-verify-stub"
-LOCAL_DEEP_SERVICE = "prismis-verify-stub-deep"
 
 
 def configure_local_services(cfg_home: Path, base_url: str) -> None:
-    """Point the sealed config's light and deep services at `local_pipeline_stub`.
-
-    Two service names on one stub, because circuit breakers are keyed by service name:
-    sharing one would make a deep-circuit test open the light circuit too.
-
-    Deliberately mirrors the deploy host: a deep service IS configured and auto_extract
-    is "high". Disabling the deep service instead would make build_orchestrator return
-    deep_extractor=None whatever the --full flag says, so a regression in that gate
-    could not manifest. Verified: with deep_service off, reverting the gate leaves the
-    local end-to-end test green.
-    """
+    """Point the sealed config's light service at `local_pipeline_stub`."""
     path = cfg_home / "prismis" / "config.toml"
     # Callable again with a new base_url (some tests restart the stub): drop the tables
     # an earlier call appended before appending the current ones.
     text = re.sub(
-        rf"\n\[services\.(?:{LOCAL_LIGHT_SERVICE}|{LOCAL_DEEP_SERVICE})\]\n(?:[^\[\n][^\n]*\n)*",
+        rf"\n\[services\.{LOCAL_LIGHT_SERVICE}\]\n(?:[^\[\n][^\n]*\n)*",
         "",
         path.read_text(),
     )
@@ -1297,17 +1278,13 @@ def configure_local_services(cfg_home: Path, base_url: str) -> None:
     for line in text.splitlines():
         if line.startswith("light_service"):
             out.append(f'light_service = "{LOCAL_LIGHT_SERVICE}"')
-        elif line.startswith(("deep_service", "# deep_service")):
-            out.append(f'deep_service = "{LOCAL_DEEP_SERVICE}"')
-        elif line.startswith("auto_extract"):
-            out.append('auto_extract = "high"')
         else:
             out.append(line)
     # No api_key means keyless: no secret is needed.
-    for name in (LOCAL_LIGHT_SERVICE, LOCAL_DEEP_SERVICE):
-        out.append(
-            f'\n[services.{name}]\nbase_url = "{base_url}/v1"\nmodel = "stub-model"'
-        )
+    out.append(
+        f'\n[services.{LOCAL_LIGHT_SERVICE}]\nbase_url = "{base_url}/v1"\n'
+        f'model = "{STUB_MODEL}"'
+    )
     path.write_text("\n".join(out) + "\n")
 
 
@@ -1585,6 +1562,111 @@ def compile_every_bullet(body: dict[str, Any]) -> MessagesAnswer:
     return messages_reply(json.dumps({"questions": questions}), model=body["model"])
 
 
+# Story writing ------------------------------------------------------------------------
+# The writer (writer.py) condenses each member on the condense service and writes the
+# composite on the composite service, both anthropic services; `configure_writer_services`
+# points both at `messages_server`, which `writer_answer` answers as the two models do.
+LOCAL_CONDENSE_SERVICE = "prismis-condense-stub"
+LOCAL_COMPOSITE_SERVICE = "prismis-composite-stub"
+CONDENSE_MODEL = "claude-haiku-5-5"
+COMPOSITE_MODEL = "claude-sonnet-5-5"
+
+
+def configure_writer_services(cfg_home: Path, url: str) -> None:
+    """Point the sealed config's [llm] condense_service and composite_service at
+    anthropic services at `url`, on Haiku 5.5 and Sonnet 5.5."""
+    path = cfg_home / "prismis" / "config.toml"
+    text = path.read_text()
+    for key, name in (
+        ("condense_service", LOCAL_CONDENSE_SERVICE),
+        ("composite_service", LOCAL_COMPOSITE_SERVICE),
+    ):
+        text, replaced = re.subn(
+            rf"(?m)^{key} = .*$", f'{key} = "{name}"', text, count=1
+        )
+        assert replaced == 1, f"the sealed config template must still set {key}"
+    path.write_text(text)
+    write_anthropic_service(cfg_home, LOCAL_CONDENSE_SERVICE, url, CONDENSE_MODEL)
+    write_anthropic_service(cfg_home, LOCAL_COMPOSITE_SERVICE, url, COMPOSITE_MODEL)
+
+
+def is_condense(body: dict[str, Any]) -> bool:
+    """Whether a Messages request is a condense call: its system prompt is the
+    condense prompt."""
+    return str(body.get("system", "")).startswith("You condense one source item")
+
+
+def is_composite(body: dict[str, Any]) -> bool:
+    """Whether a Messages request is a composite call: its system prompt is the
+    composite prompt."""
+    return str(body.get("system", "")).startswith("You write one story entry")
+
+
+def condensed_title(body: dict[str, Any]) -> str:
+    """The title of the item a condense request condenses."""
+    match = re.search(r"<title>(.*?)</title>", body["messages"][0]["content"])
+    assert match, "a condense request carries its item's title"
+    return match.group(1)
+
+
+def an_extract(title: str) -> dict[str, Any]:
+    """A condense reply holding one claim about the item titled `title`."""
+    return {
+        "claims": [
+            {
+                "claim": f"the item titled {title} reports the event",
+                "asserted_by": "the item's author",
+                "kind": "report",
+            }
+        ],
+        "quotes": [],
+        "urls": [],
+        "tools": [],
+        "adds": "A report of the event.",
+    }
+
+
+A_COMPOSITE: dict[str, Any] = {
+    "headline": "the event happened as reported",
+    "composite": "The event happened. Every source agrees on it.",
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+}
+
+
+def writer_answer(
+    condense: Callable[[dict[str, Any]], dict[str, Any] | MessagesAnswer] | None = None,
+    composite: Callable[[dict[str, Any]], dict[str, Any] | MessagesAnswer]
+    | None = None,
+    *,
+    input_tokens: int = 2_000,
+    output_tokens: int = 1_000,
+) -> Callable[[dict[str, Any]], MessagesAnswer]:
+    """What the two writer models answer: a condense request `condense(body)`, by
+    default `an_extract` of its item, and a composite request `composite(body)`, by
+    default A_COMPOSITE. Either may answer a whole MessagesAnswer instead, to script a
+    failure. Every other request answers "{}"."""
+
+    def _answer(body: dict[str, Any]) -> MessagesAnswer:
+        if is_condense(body):
+            reply = (condense or (lambda b: an_extract(condensed_title(b))))(body)
+        elif is_composite(body):
+            reply = (composite or (lambda b: A_COMPOSITE))(body)
+        else:
+            reply = {}
+        if isinstance(reply, tuple):
+            return reply
+        return messages_reply(
+            json.dumps(reply),
+            model=body["model"],
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
+
+    return _answer
+
+
 def interest_answers(
     scores: dict[str, float], default: float = 0.1
 ) -> Callable[[dict[str, Any]], DecisionAnswer]:
@@ -1629,7 +1711,6 @@ def live_web_app(test_db: Path) -> Iterator[str]:
     sock.listen(128)
     host, port = sock.getsockname()
 
-    app.state.deep_extractor = None
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
     thread = threading.Thread(
         target=lambda: asyncio.run(server.serve(sockets=[sock])), daemon=True

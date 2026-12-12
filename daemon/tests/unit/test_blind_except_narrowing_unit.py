@@ -21,17 +21,17 @@ in this file; the rest are existing tests, under daemon/tests/ (cli/tests/ for t
       test_FAILURE_network_timeout_handling, test_FAILURE_provider_auth_failure_guidance
   __main__.py verify, config        ValueError, OSError
       unit/test_verify_subcommand_unit.py test_verify_config_failure_exits_1_immediately
-  __main__.py verify, light/deep    ConfigError, openai.OpenAIError
+  __main__.py verify, light/writer  ConfigError, openai.OpenAIError
       unit/test_verify_subcommand_unit.py test_verify_light_service_unreachable_exits_1,
-      test_verify_deep_service_configured_but_unreachable_exits_1
+      test_verify_condense_service_unreachable_exits_1
   __main__.py verify, kind          ConfigError, ValueError, httpx.HTTPError
       unit/test_verify_subcommand_unit.py
       test_verify_kind_service_unreachable_counts_failure_and_exits_1
   __main__.py verify, sources       sqlite3.Error, OSError
       test_the_doctor_reports_a_sources_check_that_cannot_open_the_database
-  llm_validator.py deep             ConfigError, openai.OpenAIError
+  llm_validator.py writer services  ConfigError, openai.OpenAIError
       unit/test_dual_service_config_unit.py
-      test_validate_llm_services_deep_failure_is_non_fatal
+      test_validate_llm_services_composite_failure_is_non_fatal
   llm_validator.py kind             ConfigError, ValueError, httpx.HTTPError
       unit/test_llm_startup_validation_unit.py test_INVARIANT_kind_service_failure_is_non_fatal
   api.py get_validator              ValueError, OSError

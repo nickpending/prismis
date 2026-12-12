@@ -54,18 +54,19 @@ The first fetch runs as soon as the daemon starts, then every 30 minutes.
 ## How it works
 
 ```
-sources ──► fetch ──► LLM summary + interest + story rung ──► SQLite ◄── TUI / web / CLI / API
+sources ──► fetch ──► interest + story rung + written story ──► SQLite ◄── TUI / web / CLI / API
                          (your context.md)          │
                                                     └──► menu-bar app (macOS, new HIGH items)
 ```
 
-The daemon fetches new items, pulls the full article (and the top comments for Reddit and Hacker
-News), and asks an LLM to summarize each one. Every item is asked yes/no questions compiled from
-your `context.md`, and copies of one story from several sources are folded into that story. Each
-cycle then ranks every open story HIGH, MEDIUM or LOW, or folds it away, from the interests it
-matched, how many independent sources carry it and the standing you gave those sources. With a
-deep-synthesis service configured, items matching a High interest also get a second pass: what's
-counterintuitive, the buried lede, what to do about it, and the best quotes. Your 👍/👎 votes
+The daemon fetches new items and pulls the full article (and the top comments for Reddit and
+Hacker News); a YouTube video is summarized from its transcript. Every item is asked yes/no
+questions compiled from your `context.md`, and copies of one story from several sources are folded
+into that story. Each cycle then ranks every open story HIGH, MEDIUM or LOW, or folds it away,
+from the interests it matched, how many independent sources carry it and the standing you gave
+those sources. Every HIGH and MEDIUM story is then written once, from all its sources: one entry
+saying what happened, who claims what, and the quotes and links the sources themselves hold,
+rewritten when a new source joins. Your 👍/👎 votes
 count toward each source's record, and old MEDIUM and LOW items are archived on a schedule while
 HIGH items are kept.
 
@@ -81,7 +82,7 @@ To read from a daemon on another machine, set `[remote]` in `config.toml` or run
 `prismis --remote http://server:8989`.
 
 **Web.** The daemon serves a mobile-friendly daily briefing at `http://localhost:8989`: the last 24
-hours, top must-reads, voting, an article detail panel with the deep synthesis, and a generated
+hours, top must-reads, voting, an article detail panel with each story's written entry, and a generated
 audio briefing. To reach it from your phone, set `host = "0.0.0.0"` under `[api]` in
 `config.toml`; the page asks for the API key from that file.
 
@@ -132,7 +133,7 @@ filter on.
 
 `~/.config/prismis/config.toml` is written on first run with working defaults; keys live in
 `~/.config/prismis/.env`, never in the config itself. [docs/configuration.md](docs/configuration.md)
-covers LLM services (including a separate deep-synthesis model and local servers), Reddit
+covers LLM services (including the story-writing models and local servers), Reddit
 credentials, audio briefings, archival windows, LAN access and remote clients.
 
 ## API

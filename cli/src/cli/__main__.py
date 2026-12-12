@@ -89,7 +89,7 @@ app.command(name="open", help="Open a content entry in your configured agent")(
 )
 app.command(name="list", help="List content entries")(list.list)
 app.command(name="export", help="Export content to JSON/CSV")(export.export)
-app.command(name="extract", help="Backfill deep extractions for existing content")(
+app.command(name="extract", help="Write the stories of existing content now")(
     extract.extract
 )
 app.command(name="search", help="Search content semantically")(search.search)

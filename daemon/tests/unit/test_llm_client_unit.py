@@ -42,7 +42,6 @@ from prismis_daemon.circuit_breaker import (
     reset_circuit_breaker,
 )
 from prismis_daemon.context_analyzer import ContextAnalyzer
-from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 from prismis_daemon.llm_client import CompleteResult
 from prismis_daemon.observability import get_logger
@@ -588,7 +587,7 @@ def test_complete_works_inside_running_event_loop_and_plain_thread() -> None:
 # ---------------------------------------------------------------------------
 # F-1-4: response_format actually reaches the outgoing request when json=True, and is
 # absent when it's not -- the SDK-level mechanism behind SC-6's call
-# sites: the summarizer, context_analyzer and deep_extractor modules. Same
+# sites: the summarizer and context_analyzer modules. Same
 # wire-level technique as the extra_body tests above: patch httpx2.Client.send and
 # assert on the real serialized request body. Every _content_handler-backed test below
 # reads and discards the request body without inspecting it, so on its own the SC-6
@@ -759,33 +758,6 @@ def test_context_analysis_cut_at_its_cap_raises_reply_cut() -> None:
     assert [r["max_completion_tokens"] for r in requests] == [3000]
 
 
-def test_json_extraction_deep_extractor_parses_fenced_reply() -> None:
-    payload = {"synthesis": "Deep synthesis text.", "quotables": []}
-    fenced = "```json\n" + json.dumps(payload) + "\n```"
-    with _running(_content_handler(fenced)) as base_url:
-        _write_service("json-deep-ok", base_url)
-        result = ContentDeepExtractor("json-deep-ok").extract(
-            content="Article body long enough.", title="T"
-        )
-
-    assert result is not None
-    assert result["synthesis"] == "Deep synthesis text."
-
-
-def test_json_extraction_deep_extractor_no_json_logs_and_returns_none(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    with _running(_content_handler("No JSON in this reply.")) as base_url:
-        _write_service("json-deep-fail", base_url)
-        with caplog.at_level(logging.ERROR):
-            result = ContentDeepExtractor("json-deep-fail").extract(
-                content="Article body long enough.", title="T"
-            )
-
-    assert result is None
-    assert "No JSON in this reply" in caplog.text
-
-
 # ---------------------------------------------------------------------------
 # SC-7: startup validation verifies the configured model, not just the endpoint.
 # ---------------------------------------------------------------------------
@@ -882,6 +854,49 @@ def test_anthropic_complete_sends_adaptive_thinking_and_effort_and_meters_its_pr
     assert result.cost == pytest.approx(2_000 * 0.10 / 1e6 + 3_000 * 0.50 / 1e6)
     assert result.cost == pytest.approx(0.0017)
     assert spend.total == pytest.approx(0.0017)
+
+
+def test_anthropic_complete_sends_disabled_thinking_and_a_json_schema_output_format(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    story-writing C16: complete() on an anthropic-adapter service, given thinking
+    "disabled", a JSON schema and max_tokens 8000, sends a Messages request
+    carrying thinking {type: disabled}, output_config.format {type: json_schema,
+    schema} beside its effort, and max_tokens 8000.
+    BREAKS: a condense call that thinks spends its cap on thinking, and one with no
+    schema answers prose the writer cannot read.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent,
+        "claude-schema",
+        messages_server.url,
+        "claude-haiku-5-5",
+    )
+    schema: dict[str, object] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["claims"],
+        "properties": {"claims": {"type": "array", "items": {"type": "string"}}},
+    }
+
+    llm_client.complete(
+        prompt="Condense this item.",
+        service="claude-schema",
+        max_tokens=8_000,
+        effort="low",
+        thinking="disabled",
+        schema=schema,
+    )
+
+    assert len(messages_server.requests) == 1
+    sent = messages_server.requests[0]
+    assert sent["thinking"] == {"type": "disabled"}
+    assert sent["output_config"] == {
+        "effort": "low",
+        "format": {"type": "json_schema", "schema": schema},
+    }
+    assert sent["max_tokens"] == 8_000
 
 
 def test_an_anthropic_reply_ended_at_the_cap_raises_reply_cut_after_metering_it(

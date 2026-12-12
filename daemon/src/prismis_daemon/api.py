@@ -51,20 +51,20 @@ from .audio import AudioScriptGenerator, LspeakTTSEngine
 from .auth import verify_api_key
 from .config import Config
 from .context_analyzer import ContextAnalyzer
-from .deep_extractor import CircuitOpenError
 from .interest import substantive_row
 from .kind_classifier import KINDS
 from .observability import log as obs_log
 from .reports import ReportGenerator
 from .storage import ContentListFilters, Storage
 from .validator import SourceValidator
+from .writer import WriteReport, WriterServices, write_stories
 
 console = Console()
 logger = logging.getLogger(__name__)
 
 # Per-content_id lock registry for POST /api/entries/{id}/extract.
 # Follows the module-level keyed-registry pattern from circuit_breaker.py:175-182.
-# INV-EXTRACT-RACE-1: at most one in-flight extractor.extract() per content_id.
+# INV-EXTRACT-RACE-1: at most one in-flight story write per content_id.
 _extract_locks: dict[str, asyncio.Lock] = {}
 
 
@@ -80,7 +80,8 @@ def _embed_text(text: str, title: str = "") -> list[float]:
 
 
 def _get_extract_lock(content_id: str) -> asyncio.Lock:
-    """Return the per-content_id asyncio.Lock for the extract critical section.
+    """Return the asyncio.Lock for the extract critical section of `content_id`,
+    the story lead the handler keys it on.
 
     Lazily creates the lock on first call. The extract_entry handler holds
     this lock across the idempotency check, LLM call, and write-back to
@@ -430,6 +431,13 @@ def _item_has_deep_extraction(item: dict) -> bool:
     """
     analysis = item.get("analysis")
     return isinstance(analysis, dict) and analysis.get("deep_extraction") is not None
+
+
+def _item_has_composite(item: dict) -> bool:
+    """Whether the item's full analysis holds its story's written composite; a
+    list-view row gets the flag computed in SQL instead."""
+    analysis = item.get("analysis")
+    return isinstance(analysis, dict) and analysis.get("composite") is not None
 
 
 def _parse_kind_filter(kind: str | None) -> list[str]:
@@ -1053,7 +1061,7 @@ async def get_content(
         source: Filter results to sources containing this substring (case-insensitive)
         compact: Return compact format for LLM consumption
         view: 'full' (default, today's fields) or 'list' (no content, analysis cut to
-              the list keys, plus has_deep_extraction)
+              the list keys, plus has_deep_extraction and has_composite)
         storage: Storage instance injected by FastAPI
         request: Carries the item count to the request-logging middleware
 
@@ -1314,6 +1322,7 @@ async def semantic_search(
             item["title_only"] = _item_title_only(item)
             item["title_only_reason"] = _item_title_only_reason(item)
             item["has_deep_extraction"] = _item_has_deep_extraction(item)
+            item["has_composite"] = _item_has_composite(item)
 
         # Filter to compact fields if requested
         if compact:
@@ -1383,6 +1392,7 @@ async def get_entry_summary(
         entry["title_only"] = _item_title_only(entry)
         entry["title_only_reason"] = _item_title_only_reason(entry)
         entry["has_deep_extraction"] = _item_has_deep_extraction(entry)
+        entry["has_composite"] = _item_has_composite(entry)
 
         # INV-API-TS-4: route through ContentItemModel so @field_serializer emits RFC3339 datetimes
         if include == "content":
@@ -1472,49 +1482,90 @@ async def get_entry_raw(
         return PlainTextResponse(f"Error: {message}", status_code=500)
 
 
+def _write_story(
+    storage: Storage, story_id: str, services: WriterServices
+) -> WriteReport:
+    """Write one story through the writer, with an Embedder for its lead's vector;
+    blocking, so call via asyncio.to_thread (the model load happens there too)."""
+    from .embeddings import Embedder
+
+    return write_stories(
+        storage,
+        datetime.now(UTC),
+        [story_id],
+        services=services,
+        embedder=Embedder(),
+    )
+
+
+def _composite_reply(message: str, story: dict) -> dict:
+    """The extract reply for a written story: its lead's composite and summary, the
+    entry the list shows for it."""
+    return {
+        "success": True,
+        "message": message,
+        "data": {
+            "composite": story["analysis"]["composite"],
+            "summary": story.get("summary"),
+        },
+    }
+
+
 @app.post("/api/entries/{content_id}/extract", dependencies=[Depends(verify_api_key)])
 async def extract_entry(
     content_id: str,
     storage: Storage = Depends(get_storage),
+    config: Config = Depends(get_config),
 ) -> dict:
-    """Run on-demand deep extraction for a content entry.
+    """Return a content entry's written story, writing it when there is none.
 
-    Idempotent: if `analysis.deep_extraction` is already populated, the existing
-    extraction is returned without an LLM call (INV-004).
+    Idempotent: a row with `analysis.composite` returns it, a member of a written
+    story returns its lead's, and a row with only an older `analysis.deep_extraction`
+    returns that, each without an LLM call (INV-004). Otherwise the row's whole story
+    is written through the writer (writer.py) -- for a story of one, the one-article
+    write -- and its lead's composite returned.
 
     Args:
         content_id: UUID of the content entry
         storage: Storage instance injected by FastAPI
+        config: Config naming the writer's services, injected by FastAPI
 
     Returns:
-        JSON with the extraction dict (synthesis, quotables, model, extracted_at).
+        JSON with `data.composite` ({headline, quotes, urls, tools, members, model,
+        written_at}) and `data.summary` (the story's written summary), or
+        `data.deep_extraction` for a row that has only that.
 
     Raises:
-        ServiceUnavailableError (503): Deep extraction not configured
-            (reason=`not_configured`) or the deep-service circuit breaker is
-            open (reason=`circuit_open`).
+        ServiceUnavailableError (503): a writer service's circuit breaker is open
+            (reason=`circuit_open`).
         NotFoundError (404): Entry with given ID not found.
-        ServerError (500): Unexpected extractor failure.
+        ValidationError (422): the entry is not yet placed in a story, or every row
+            of its story is withheld from the writer.
+        ServerError (500): the write failed, or wrote nothing.
     """
-    # Order matters: fetch + cached return BEFORE the extractor-None check, so
-    # cached idempotent reads succeed even when llm.deep_service is unconfigured.
-    # Cached reads don't need the extractor — they only read analysis JSON.
-    # P16 (root cause over symptom): the original ordering made INV-004
-    # idempotency unobservable in unconfigured environments — clients couldn't
-    # tell "your repeat call hit the cache" from "deep service is missing".
-    # Lock serializes the check-call-write sequence per content_id so two
-    # concurrent first-extract POSTs do not both invoke the LLM
+    # Lock serializes the check-call-write sequence per story -- keyed on the
+    # story's lead, so POSTs for its lead and for any member share one lock --
+    # so two concurrent first-extract POSTs do not both write it
     # (INV-EXTRACT-RACE-1). The second caller waits, then re-reads the now-
     # populated analysis and returns via the cached path (INV-004 preserved).
-    async with _get_extract_lock(content_id):
+    lock_key = next(iter(storage.story_ids_of([content_id])), None) or content_id
+    async with _get_extract_lock(lock_key):
         entry = storage.get_content_by_id(content_id)
         if not entry:
             raise NotFoundError("Entry", content_id)
 
         analysis = entry.get("analysis") or {}
+        if isinstance(analysis.get("composite"), dict):
+            return _composite_reply("Existing story returned", entry)
 
-        # INV-004 — idempotent return when extraction already exists. Runs before
-        # the extractor-availability check because no LLM call is needed.
+        story_id = next(iter(storage.story_ids_of([content_id])), None)
+        if story_id and story_id != content_id:
+            lead = storage.get_content_by_id(story_id)
+            lead_composite = ((lead or {}).get("analysis") or {}).get("composite")
+            if lead is not None and isinstance(lead_composite, dict):
+                return _composite_reply("Existing story returned", lead)
+
+        # A row from before story writing keeps the extraction it was given.
         if "deep_extraction" in analysis:
             return {
                 "success": True,
@@ -1522,60 +1573,42 @@ async def extract_entry(
                 "data": {"deep_extraction": analysis["deep_extraction"]},
             }
 
-        extractor = getattr(app.state, "deep_extractor", None)
-        if extractor is None:
-            raise ServiceUnavailableError(
-                "Deep extraction not configured (set llm.deep_service in config.toml)",
-                reason="not_configured",
+        if not story_id:
+            raise ValidationError(
+                "Entry is not yet placed in a story; it is written once it is"
             )
 
         try:
-            extraction = await asyncio.to_thread(
-                extractor.extract,
-                content=entry.get("content") or "",
-                title=entry.get("title") or "",
-                url=entry.get("url") or "",
+            report = await asyncio.to_thread(
+                _write_story, storage, story_id, WriterServices.from_config(config)
             )
-        except CircuitOpenError as e:
-            # Circuit-open is a known unavailability, not an unexpected server bug.
-            # Routed by exception type (P15: matches the api_errors hierarchy used
-            # everywhere else in this file).
-            raise ServiceUnavailableError(
-                f"Deep extraction unavailable: {e}", reason="circuit_open"
-            ) from e
         except Exception as e:
-            raise _server_error("Deep extraction failed", e) from e
+            raise _server_error("Story writing failed", e) from e
+        if story_id in report.circuit_open:
+            raise ServiceUnavailableError(
+                f"Story writing unavailable: {report.failed[0]}",
+                reason="circuit_open",
+            )
+        if report.failed:
+            raise _server_error(
+                "Story writing failed", RuntimeError("; ".join(report.failed))
+            )
+        if story_id not in report.written:
+            raise ValidationError(
+                "Entry's story was not written: every row of it is withheld from the "
+                "writer (flagged, or not yet checked for injected instructions)"
+            )
 
-        if not extraction:
-            raise ServerError("Deep extraction produced no output")
-
-        analysis["deep_extraction"] = extraction
-        storage.update_analysis(content_id, analysis)
+        lead = storage.get_content_by_id(story_id)
+        composite = ((lead or {}).get("analysis") or {}).get("composite")
+        if lead is None or not isinstance(composite, dict):
+            raise ServerError("Story writing produced no story")
         # Pop the lock entry now that write-back is complete. Done while still
         # holding the lock so queued waiters re-create a fresh lock on their
         # next acquire and immediately hit the cached-return path above.
         # Bounds registry size to in-flight content_ids only.
-        _extract_locks.pop(content_id, None)
-
-        # Regenerate embedding with combined text — best-effort.
-        # An embedding-regen failure must NOT fail the request.
-        try:
-            combined = f"{entry.get('summary') or ''}\n\n{extraction['synthesis']}"
-            emb = await asyncio.to_thread(
-                _embed_text, combined, entry.get("title") or ""
-            )
-            storage.add_embedding(content_id, emb)
-        except Exception as e:
-            logger.warning("Embedding regen failed for %s", content_id, exc_info=True)
-            console.print(
-                f"[yellow]Embedding regen failed for {escape(str(content_id))}: {escape(str(e))}[/yellow]"
-            )
-
-        return {
-            "success": True,
-            "message": "Deep extraction generated",
-            "data": {"deep_extraction": extraction},
-        }
+        _extract_locks.pop(lock_key, None)
+        return _composite_reply("Story written", lead)
 
 
 @app.get("/health")

@@ -9,9 +9,8 @@ from typing import TYPE_CHECKING, Any
 from rich.console import Console
 from rich.markup import escape
 
-from .analysis import build_llm_analysis, content_basis
+from .analysis import build_item_analysis, build_llm_analysis, content_basis
 from .config import Config, read_context_text
-from .deep_extractor import ContentDeepExtractor
 from .drift import run_drift_check
 from .injection_check import InjectionChecker
 from .interest import (
@@ -20,6 +19,7 @@ from .interest import (
     context_bullets,
     context_hash,
     interest_fields,
+    substantive_verdict,
 )
 from .kind_classifier import KindClassifier
 from .ladder import interest_level, matched_tiers, question_tiers, rank_stories
@@ -29,13 +29,19 @@ from .readability import is_readable
 from .source_health import is_due
 from .storage import Storage
 from .story import group_pending
-from .summarizer import ContentSummarizer
+from .summarizer import ContentSummarizer, ContentSummary
+from .writer import WriterServices, write_stories
 
 if TYPE_CHECKING:
     from .embeddings import Embedder
 
 console = Console()
 logger = logging.getLogger(__name__)
+
+# The source types whose items the light service summarizes: a transcript has no
+# opening a reader can skim. Every other item is read from its own text until its
+# story is written.
+SUMMARIZED_SOURCE_TYPES = ("youtube",)
 
 
 def _utc_now() -> datetime:
@@ -57,11 +63,11 @@ class DaemonOrchestrator:
         config: Config,
         console: Console | None = None,
         embedder: "Embedder | None" = None,
-        deep_extractor: ContentDeepExtractor | None = None,
         kind_classifier: KindClassifier | None = None,
         clock: Callable[[], datetime] | None = None,
         injection_checker: InjectionChecker | None = None,
         interest: InterestServices | None = None,
+        writer: WriterServices | None = None,
     ):
         """Initialize orchestrator with dependencies.
 
@@ -71,13 +77,11 @@ class DaemonOrchestrator:
             reddit_fetcher: Reddit fetcher instance
             file_fetcher: File fetcher instance
             youtube_fetcher: YouTube fetcher instance
-            summarizer: Summarizer instance for content analysis
+            summarizer: Summarizer of a YouTube item, the one item summarized on
+                arrival
             config: Configuration object with all daemon settings
             console: Optional Rich console for output
             embedder: Optional Embedder instance for semantic search (created if not provided)
-            deep_extractor: Optional ContentDeepExtractor for deep synthesis on
-                items whose own interest level passes config.auto_extract. None
-                disables deep extraction.
             kind_classifier: Optional KindClassifier for tagging each item's primary
                 kind (gh #77). None disables kind classification.
             clock: Returns the current UTC time; a cycle reads it once, at its start,
@@ -87,6 +91,9 @@ class DaemonOrchestrator:
             interest: Optional services of the interest step, which compiles
                 context.md into a question set when its bullets change and asks each
                 item that set. None disables the step.
+            writer: Optional services of story writing (writer.py), which writes
+                every story the ladder places on rung 1 or 2 at the end of the cycle.
+                None disables it.
         """
         self.storage = storage
         self.rss_fetcher = rss_fetcher
@@ -103,10 +110,10 @@ class DaemonOrchestrator:
 
             embedder = Embedder()
         self.embedder = embedder
-        self.deep_extractor = deep_extractor
         self.kind_classifier = kind_classifier
         self.injection_checker = injection_checker
         self.interest = interest
+        self.writer = writer
         self.clock: Callable[[], datetime] = clock or _utc_now
         # The context.md text the interest compile reads: the startup copy until a cycle
         # re-reads it.
@@ -177,59 +184,27 @@ class DaemonOrchestrator:
         )
         return None
 
-    @staticmethod
-    def _should_deep_extract(
-        priority: str | None,
-        auto_extract: str,
-        source_type: str | None = None,
-        exclude: list[str] | None = None,
-    ) -> bool:
-        """Decide whether to run deep extraction based on a level + config threshold.
-
-        Args:
-            priority: The item's own level ("high"|"medium"|"low"|None): a file
-                item's priority, any other item's interest level (ladder's
-                interest_level)
-            auto_extract: Threshold from config ("none"|"high"|"all")
-            source_type: The item's source type ("rss"|"reddit"|"youtube"|"file")
-            exclude: Source types to skip regardless of priority (config-driven)
-
-        Returns:
-            True if deep extraction should run for this item.
-        """
-        # Excluded sources skip deep extraction regardless of priority (low signal-to-noise)
-        if exclude and source_type in exclude:
-            return False
-        if not auto_extract or auto_extract == "none":
-            return False
-        if auto_extract == "all":
-            return priority in ("high", "medium", "low")
-        if auto_extract == "high":
-            return priority == "high"
-        return False
-
     def analyze_and_store_item(
         self,
         item: ContentItem,
         source: dict[str, Any],
     ) -> dict[str, Any] | None:
-        """Summarize and store one item; return what was stored.
+        """Analyse and store one item; return what was stored.
 
-        The per-item pipeline shared by the fetch loop and refetch: summarize,
-        build_llm_analysis, merge with fetcher metrics, kind classification, the
-        injection check, the interest ask, the deep-extraction gate (skipped for a
-        title_only item), create_or_update_content, embedding.
+        The per-item pipeline shared by the fetch loop, refetch and `analyze repair`:
+        a YouTube item's light summary, the interest ask, the title-only keys
+        (build_item_analysis) read from its substantive answer, merge with fetcher
+        metrics, kind classification, the injection check, create_or_update_content,
+        embedding. No other item is summarized: the writer (writer.py) writes a story
+        once the ladder places it on rung 1 or 2.
 
         A new item is stored with no priority -- the ladder (ladder.py) ranks its
         story at the end of the cycle -- except a file item, which keeps the 'high'
-        its fetcher gave it. The deep-extraction gate reads a file item's priority
-        and any other item's own interest level: the tiers its interest answers
-        matched (ladder's interest_level).
+        its fetcher gave it.
 
-        Kind classification, injection check, interest ask and deep extraction
-        failures never raise (INV-002): each is caught here and reported back in
-        the return dict for the caller to fold into its own stats, rather than
-        failing the item.
+        Kind classification, injection check and interest ask failures never raise
+        (INV-002): each is caught here and reported back in the return dict for the
+        caller to fold into its own stats, rather than failing the item.
 
         Args:
             item: ContentItem with content, title, url and any fetcher
@@ -237,50 +212,81 @@ class DaemonOrchestrator:
             source: Source dict with at least "type" and "name".
 
         Returns:
-            None if summarization returned nothing (nothing was stored,
-            mirroring the fetch loop's own skip). Otherwise a dict with
-            content_id, is_new, item_dict, priority, interest_level,
-            merged_analysis, kind_classify_failure, injection_check_failure,
-            interest_failure and deep_extract_failure (the last four None when
-            nothing failed).
+            None if the item has no content, or its YouTube summary returned nothing
+            (nothing was stored, mirroring the fetch loop's own skip). Otherwise a
+            dict with content_id, is_new, item_dict, priority, interest_level,
+            merged_analysis, kind_classify_failure, injection_check_failure and
+            interest_failure (the last three None when nothing failed).
         """
         source_type = source.get("type", "rss")
-
-        metadata = item.analysis.get("metrics", {}) if item.analysis else {}
-
-        summary_result = self.summarizer.summarize_with_analysis(
-            content=item.content or "",
-            title=item.title,
-            url=item.url,
-            source_type=source_type,
-            source_name=source.get("name", ""),
-            metadata=metadata,
-            content_basis=content_basis(item.content),
-        )
-
-        if not summary_result:
+        if not item.content or not item.content.strip():
             return None
 
-        mode = summary_result.metadata.get("summarization_mode", "standard")
-        word_count = summary_result.metadata.get("word_count", 0)
-        self.console.print(
-            f"       📝 Summarized with [cyan]{escape(str(mode))}[/cyan] mode ({escape(f'{word_count:,}')} words)"
-        )
+        summary_result: ContentSummary | None = None
+        if source_type in SUMMARIZED_SOURCE_TYPES:
+            metadata = item.analysis.get("metrics", {}) if item.analysis else {}
+            summary_result = self.summarizer.summarize_with_analysis(
+                content=item.content,
+                title=item.title,
+                url=item.url,
+                source_type=source_type,
+                source_name=source.get("name", ""),
+                metadata=metadata,
+                content_basis=content_basis(item.content),
+            )
+            if not summary_result:
+                return None
+            mode = summary_result.metadata.get("summarization_mode", "standard")
+            word_count = summary_result.metadata.get("word_count", 0)
+            self.console.print(
+                f"       📝 Summarized with [cyan]{escape(str(mode))}[/cyan] mode ({escape(f'{word_count:,}')} words)"
+            )
+        summary = summary_result.summary if summary_result else None
 
-        llm_analysis = build_llm_analysis(
-            summary_result,
+        # Interest questions, first because a youtube item's lead is its fresh summary
+        # and every item's title-only verdict is the substantive answer: the latest
+        # stored set asked over the item's title and lead. The one producer of
+        # matched_interests. A failed ask stores the item with `interest` recording the
+        # failure and no matched_interests, and is returned for the caller to count
+        # (INV-002).
+        interest: dict[str, Any] = {}
+        interest_failure: str | None = None
+        stored_set: dict[str, Any] | None = None
+        if self.interest is not None:
+            stored_set = self.storage.latest_interest_set()
+            interest, reason = interest_fields(
+                stored_set,
+                title=item.title,
+                content=item.content,
+                source_type=source_type,
+                summary=summary,
+                service=self.interest.ask_service,
+            )
+            if reason is not None:
+                interest_failure = f"Interest ask failed for '{item.title}': {reason}"
+                self.console.print(
+                    f"       ⚠️  Interest ask failed: {escape(reason)}",
+                    style="yellow",
+                )
+        answers = (interest.get("interest") or {}).get("answers")
+
+        llm_analysis = build_item_analysis(
             item.content,
             (item.analysis or {}).get("fetch_outcome"),
+            substantive_verdict(answers),
         )
+        if summary_result is not None:
+            llm_analysis.update(build_llm_analysis(summary_result))
 
         existing_analysis = item.analysis or {}
         merged_analysis = self._merge_analysis(existing_analysis, llm_analysis)
+        merged_analysis.update(interest)
 
-        # Kind classification (gh #77), after the light pass. Failure must NEVER
-        # raise into the pipeline (INV-002): caught below and returned for the
-        # caller to record, while the item still stores with its light summary
-        # just with no kind key in its analysis. No classifier
-        # configured means no call at all (SC-4).
+        # Kind classification (gh #77). Failure must NEVER raise into the pipeline
+        # (INV-002): caught below and returned for the caller to record, while the
+        # item still stores, just with no kind key in its analysis. No classifier
+        # configured means no call at all (SC-4). Only a YouTube item has a summary;
+        # every other item's kind is read from its title, source and opening.
         kind_classify_failure: str | None = None
         if self.kind_classifier:
             try:
@@ -288,9 +294,11 @@ class DaemonOrchestrator:
                     title=item.title,
                     source_type=source_type,
                     source_name=source.get("name", ""),
-                    summary=summary_result.summary or "",
-                    reading_summary=summary_result.reading_summary or "",
-                    raw_content=item.content or "",
+                    summary=summary or "",
+                    reading_summary=(
+                        summary_result.reading_summary or "" if summary_result else ""
+                    ),
+                    raw_content=item.content,
                 )
                 merged_analysis["kind"] = kind_result.kind
                 merged_analysis["kind_confidence"] = kind_result.confidence
@@ -306,10 +314,11 @@ class DaemonOrchestrator:
                 # Do NOT re-raise — pipeline continues without a kind (INV-002)
 
         # Injection check, after the kind question: the stored judgement the audio
-        # briefing, the context analyzer and the agent handoff read. It never decides
-        # whether or how the item is stored. A failed or malformed check stores no
-        # judgement (_merge_analysis never carries one over from older content) and is
-        # returned for the caller to record; `prismis-cli analyze injection` retries it.
+        # briefing, the context analyzer, the agent handoff and the writer read. It
+        # never decides whether or how the item is stored. A failed or malformed check
+        # stores no judgement (_merge_analysis never carries one over from older
+        # content) and is returned for the caller to record; `prismis-cli analyze
+        # injection` retries it.
         injection_check_failure: str | None = None
         if self.injection_checker:
             try:
@@ -317,7 +326,7 @@ class DaemonOrchestrator:
                     title=item.title,
                     source_type=source_type,
                     source_name=source.get("name", ""),
-                    content=item.content or "",
+                    content=item.content,
                 )
             except Exception as e:
                 injection_check_failure = (
@@ -330,36 +339,10 @@ class DaemonOrchestrator:
                 )
                 # Do NOT re-raise — the item stores without a judgement (INV-002)
 
-        # Interest questions, after the summarizer because a youtube item's lead is
-        # its fresh summary: the latest stored set asked over the item's title and
-        # lead. The one producer of matched_interests. A failed ask stores the item
-        # with `interest` recording the failure and no matched_interests, and is
-        # returned for the caller to count (INV-002).
-        interest_failure: str | None = None
-        stored_set: dict[str, Any] | None = None
-        if self.interest is not None:
-            stored_set = self.storage.latest_interest_set()
-            fields, reason = interest_fields(
-                stored_set,
-                title=item.title,
-                content=item.content,
-                source_type=source_type,
-                summary=summary_result.summary,
-                service=self.interest.ask_service,
-            )
-            merged_analysis.update(fields)
-            if reason is not None:
-                interest_failure = f"Interest ask failed for '{item.title}': {reason}"
-                self.console.print(
-                    f"       ⚠️  Interest ask failed: {escape(reason)}",
-                    style="yellow",
-                )
-
         item_dict = item.to_dict()
         # File sources always HIGH priority (user explicitly added); the ladder sets
         # every other item's priority from its story's rung.
         priority = item.priority if source_type == "file" and item.priority else None
-        answers = (merged_analysis.get("interest") or {}).get("answers")
         level = (
             interest_level(matched_tiers(answers, question_tiers(stored_set)))
             if isinstance(answers, dict)
@@ -367,62 +350,20 @@ class DaemonOrchestrator:
         )
         item_dict.update(
             {
-                "summary": summary_result.summary,
+                "summary": summary,
                 "analysis": merged_analysis,
                 "priority": priority,
             }
         )
 
-        # Deep extraction gate. Failure must NEVER raise into the pipeline
-        # (INV-002): caught below and returned, logging and continuing with
-        # the light summary only. A title-only item never deep-extracts
-        # (SC-3) even when its level passes the gate below -- there is no
-        # real content underneath the light summary to synthesize further.
-        deep_extract_failure: str | None = None
-        if (
-            self.deep_extractor
-            and not merged_analysis.get("title_only")
-            and self._should_deep_extract(
-                priority if source_type == "file" else level,
-                self.config.auto_extract,
-                source_type,
-                self.config.deep_extract_exclude,
-            )
-        ):
-            try:
-                extraction = self.deep_extractor.extract(
-                    content=item.content or "",
-                    title=item.title,
-                    url=item.url,
-                )
-                if extraction:
-                    merged_analysis["deep_extraction"] = extraction
-                    item_dict["analysis"] = merged_analysis
-                    self.console.print("       🧠 Deep extraction added")
-            except Exception as e:
-                # Not raised (INV-002), but returned: without this the
-                # light-only item is indistinguishable from one that was
-                # never meant to be deep-extracted (#72).
-                deep_extract_failure = f"Deep extraction failed for '{item.title}': {e}"
-                logger.warning(deep_extract_failure, exc_info=True)
-                self.console.print(
-                    f"       ⚠️  Deep extraction failed: {e}",
-                    style="yellow",
-                )
-                # Do NOT re-raise — pipeline continues with light summary only (INV-002)
-
         content_id, is_new = self.storage.create_or_update_content(item_dict)
 
-        # Generate and store embedding for semantic search. Uses summary +
-        # synthesis (when present) so search reflects the richer
-        # deep-extraction text.
+        # Generate and store embedding for semantic search, over a YouTube item's
+        # summary and every other item's content; the writer rebuilds a written lead's
+        # from its composite.
         try:
-            text_for_embedding = summary_result.summary or item.content or ""
-            synth = merged_analysis.get("deep_extraction", {}).get("synthesis")
-            if synth:
-                text_for_embedding = f"{text_for_embedding}\n\n{synth}"
             embedding = self.embedder.generate_embedding(
-                text=text_for_embedding,
+                text=summary or item.content,
                 title=item.title,
             )
             self.storage.add_embedding(content_id, embedding)
@@ -447,7 +388,6 @@ class DaemonOrchestrator:
             "kind_classify_failure": kind_classify_failure,
             "injection_check_failure": injection_check_failure,
             "interest_failure": interest_failure,
-            "deep_extract_failure": deep_extract_failure,
         }
 
     def fetch_source_content(
@@ -483,11 +423,8 @@ class DaemonOrchestrator:
             # None when the fetcher could not say.
             "served": None,
             "newest_entry_at": None,
-            # Items kept at the light summary because deep extraction failed; kept out
-            # of "errors", which counts pipeline failures (INV-002).
-            "deep_extract_failures": [],
             # Items stored without a kind because the classifier call itself failed;
-            # kept out of "errors" for the same reason (INV-002).
+            # kept out of "errors", which counts pipeline failures (INV-002).
             "kind_classify_failures": [],
             # Items stored without an injection judgement because the check failed or
             # was answered malformed; kept out of "errors" for the same reason.
@@ -665,13 +602,13 @@ class DaemonOrchestrator:
                             stats["items_new"] += 1
                         continue
 
-                    # Steps 3b-3f: summarize, build_llm_analysis, merge
-                    # with fetcher metrics, kind classification, the
-                    # deep-extraction gate, storage and embedding all live in
-                    # one method shared with refetch (SC-1).
+                    # Steps 3b-3f: a YouTube item's summary, the interest ask,
+                    # the analysis build, merge with fetcher metrics, kind
+                    # classification, storage and embedding all live in one
+                    # method shared with refetch (SC-1).
                     result = self.analyze_and_store_item(item, source)
                     if result is None:
-                        # Skip if summarization failed
+                        # Skip an item with no content, or a failed summary
                         continue
 
                     if result["kind_classify_failure"]:
@@ -684,10 +621,6 @@ class DaemonOrchestrator:
                         )
                     if result["interest_failure"]:
                         stats["interest_failures"].append(result["interest_failure"])
-                    if result["deep_extract_failure"]:
-                        stats["deep_extract_failures"].append(
-                            result["deep_extract_failure"]
-                        )
 
                     is_new = result["is_new"]
 
@@ -750,7 +683,6 @@ class DaemonOrchestrator:
             "total_new": 0,
             "total_updated": 0,
             "errors": [],
-            "deep_extract_failures": [],
             "kind_classify_failures": [],
             "injection_check_failures": [],
             "interest_failures": [],
@@ -768,6 +700,11 @@ class DaemonOrchestrator:
             # (None when it ran).
             "stories_ranked": 0,
             "ladder_failure": None,
+            # Stories the writer wrote or rewrote this cycle, the failures it left for
+            # the next cycle (one line per story), and why the pass itself failed.
+            "stories_written": 0,
+            "stories_write_failed": [],
+            "story_write_failure": None,
         }
 
         # Score this cycle against context.md as it is on disk now, and ask its items
@@ -829,9 +766,6 @@ class DaemonOrchestrator:
                 stats["total_new"] += source_stats["items_new"]
                 stats["total_updated"] += source_stats["items_updated"]
                 stats["errors"].extend(source_stats["errors"])
-                stats["deep_extract_failures"].extend(
-                    source_stats["deep_extract_failures"]
-                )
                 stats["kind_classify_failures"].extend(
                     source_stats["kind_classify_failures"]
                 )
@@ -881,6 +815,7 @@ class DaemonOrchestrator:
         # every open story, before the drift check counts the ranked stories.
         self._group_stories(stats)
         self._rank_stories(stats)
+        self._write_stories(stats)
         self._record_drift_check()
         self._record_source_health(cycle_start)
 
@@ -893,7 +828,6 @@ class DaemonOrchestrator:
             items_new=stats["total_new"],
             items_updated=stats["total_updated"],
             errors=len(stats["errors"]),
-            deep_extract_failures=len(stats["deep_extract_failures"]),
             kind_classify_failures=len(stats["kind_classify_failures"]),
             injection_check_failures=len(stats["injection_check_failures"]),
             interest_failures=len(stats["interest_failures"]),
@@ -904,6 +838,9 @@ class DaemonOrchestrator:
             story_group_failure=stats["story_group_failure"],
             stories_ranked=stats["stories_ranked"],
             ladder_failure=stats["ladder_failure"],
+            stories_written=stats["stories_written"],
+            stories_write_failed=len(stats["stories_write_failed"]),
+            story_write_failure=stats["story_write_failure"],
         )
 
         return stats
@@ -953,6 +890,31 @@ class DaemonOrchestrator:
         rungs = ", ".join(f"{n} on rung {r}" for r, n in sorted(counts.rungs.items()))
         self.console.print(
             f"🪜 Ladder: {counts.ranked} stories ranked ({rungs or 'none'})"
+        )
+
+    def _write_stories(self, stats: dict[str, Any]) -> None:
+        """Run the story-writing pass (writer.py) over every story with writer work
+        and add its counts to this cycle's `stats`.
+
+        Cycle boundary: a story whose write fails is left for the next cycle and
+        listed in stats["stories_write_failed"]; a failure of the pass itself is
+        logged with its traceback and recorded as stats["story_write_failure"].
+        """
+        if self.writer is None:
+            return
+        try:
+            report = write_stories(
+                self.storage, self.clock(), services=self.writer, embedder=self.embedder
+            )
+        except Exception as e:
+            logger.exception("Story writing pass failed")
+            stats["story_write_failure"] = str(e)
+            return
+        stats["stories_written"] = len(report.written)
+        stats["stories_write_failed"].extend(report.failed)
+        self.console.print(
+            f"✍️  Stories: {len(report.written)} written, {len(report.failed)} failed "
+            f"(${report.cost_usd:.4f})"
         )
 
     def _record_drift_check(self) -> None:

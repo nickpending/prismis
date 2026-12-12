@@ -36,9 +36,8 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 light_service = "openrouter"   # required: summaries and context analysis
 kind_service = "kind"          # required: confirms story copies, asks interests, tags kinds, checks injection
 compile_service = "claude"     # required: compiles context.md into interest questions
-# deep_service = "deep"        # optional: second-pass synthesis on items matching your interests
-auto_extract = "none"          # "none" | "high" | "all": which items get the deep pass
-deep_extract_exclude = ["reddit"]
+condense_service = "claude"    # required: condenses each source of a story the ladder ranks 1 or 2
+composite_service = "claude-sonnet"  # required: writes that story's one entry
 
 [services.openrouter]
 base_url = "https://openrouter.ai/api/v1"
@@ -78,22 +77,24 @@ base_url = "https://api.openai.com/v1"
 model    = "gpt-5-mini"
 api_key  = "env:OPENAI_API_KEY"
 
-# A reasoning-class model for the deep pass; also set deep_service = "deep" and auto_extract = "high"
-[services.deep]
-base_url = "https://openrouter.ai/api/v1"
-model    = "anthropic/claude-sonnet-4.5"
-api_key  = "env:OPENROUTER_API_KEY"
-
 # Any OpenAI-compatible local server
 [services.local]
 base_url = "http://localhost:8080/v1"
 model    = "llama3"
 
-# Interest-question compiling through Anthropic's Messages API (put ANTHROPIC_API_KEY in .env)
+# Interest-question compiling and story condensing through Anthropic's Messages API
+# (put ANTHROPIC_API_KEY in .env)
 [services.claude]
 adapter  = "anthropic"
 base_url = "https://api.anthropic.com"
 model    = "claude-haiku-5-5"
+api_key  = "env:ANTHROPIC_API_KEY"
+
+# Story writing: the entry the list shows for a story on rung 1 or 2
+[services.claude-sonnet]
+adapter  = "anthropic"
+base_url = "https://api.anthropic.com"
+model    = "claude-sonnet-5-5"
 api_key  = "env:ANTHROPIC_API_KEY"
 ```
 
@@ -114,14 +115,30 @@ its priority: rung 1 HIGH, rung 2 MEDIUM, rung 3 LOW, and rung 4 folded away and
 Eight or more independent sources put a story on rung 1. A High match is rung 1 with three or more
 sources or a strong source, else rung 2; a Medium match is rung 2; a Not Interested match folds
 the story away; a Low match is rung 3; a strong source alone holds rung 3. A story every one of
-whose sources is demoted is folded away. `prismis-cli analyze priority` re-asks recent items and
-re-ranks their stories. An anthropic service's cost comes from
+whose sources is demoted is folded away. `prismis-cli analyze priority` re-asks recent items,
+re-ranks their stories, and writes the ones it places on rung 1 or 2.
+
+**`condense_service` and `composite_service` are required.** The daemon refuses to load a config
+without either and names the missing key in the error. Name `adapter = "anthropic"` services:
+the writer's thinking, effort and JSON-schema settings are sent only through that adapter, and
+any other service is called without them. After ranking, each cycle writes every story on rung 1 or 2 that has no entry yet, or
+has a source its entry has not read. The condense service reads each source once and keeps what
+it adds: its claims with who asserts them, and the quotes, links and tools its own text holds.
+The composite service writes the story's one entry from those: a headline and a summary, and the
+quotes and links kept because a source's text holds them. The entry is stored on the story's
+lead, and the list, the TUI reader and the web panel show it in place of a single source's
+summary. A story whose sources are all flagged for text addressed to an AI reader, or not yet
+checked, is not written. A failed write keeps the story's old entry and is retried next cycle;
+it never blocks an item from being stored or ranked. `prismis-cli extract` writes the stories of
+items you pick now, and `POST /api/entries/{id}/extract` writes one. Only a YouTube video is
+summarized by the light service when it arrives; any other item's summary is its story's entry.
+`deep_service`, `auto_extract` and `deep_extract_exclude` are retired: a config that still sets
+them loads with a logged note naming each, and they do nothing. An anthropic service's cost comes from
 prismis's own price table, by model (claude-haiku-5-5 and claude-sonnet-5-5). Any other model
 records no cost.
 
-Optional `app_title` and `app_url` set the attribution headers OpenRouter shows. With no
-`deep_service` the daemon runs light-only; a deep-pass failure never blocks an item from being
-stored. An item the kind service isn't confident about stays unclassified, and
+Optional `app_title` and `app_url` set the attribution headers OpenRouter shows. An item the
+kind service isn't confident about stays unclassified, and
 `prismis-cli analyze kinds` classifies items analysed before a kind service existed.
 
 ## Fetching

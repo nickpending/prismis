@@ -116,11 +116,14 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
 
     storage = Storage(test_db)
     _seed_cerebro_votes(storage)
-    source_id = storage.add_source("https://news.example.com/feed", "reddit", "News")
+    # A YouTube source: the light service summarizes only YouTube items, so its prompt
+    # is the one a learned-preferences block would reach.
+    source_id = storage.add_source("https://youtube.com/@news", "youtube", "News")
     orchestrator = DaemonOrchestrator(
         storage=storage,
         rss_fetcher=_NoItems(),
-        reddit_fetcher=_OneItem(
+        reddit_fetcher=_NoItems(),
+        youtube_fetcher=_OneItem(
             ContentItem(
                 source_id=source_id,
                 external_id="new-item",
@@ -129,7 +132,6 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
                 content=_READABLE,
             )
         ),
-        youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
         summarizer=ContentSummarizer(config.llm_light_service),
         config=config,

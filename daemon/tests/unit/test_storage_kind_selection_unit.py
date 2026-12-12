@@ -16,6 +16,10 @@ from typing import Any
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
+# An analysis as the pipeline stores one for an item it analysed: an item is analysed
+# when it has an analysis, whatever its summary (only a YouTube video has one).
+_ANALYSED: dict[str, Any] = {"interest": {"answers": {}}}
+
 
 def _seed(
     storage: Storage,
@@ -44,11 +48,12 @@ def _seed(
     return content_id
 
 
-def test_selects_items_with_summary_and_no_kind_confidence_key(test_db: Path) -> None:
+def test_selects_items_with_analysis_and_no_kind_confidence_key(test_db: Path) -> None:
     """
-    INVARIANT: only an item with a summary and no kind_confidence key at all in its
-    analysis is returned -- an already-classified item, an already-unclassified item
-    (kind_confidence stored as null, not absent), and a summary-less item are excluded.
+    INVARIANT: only an item with an analysis and no kind_confidence key at all in it
+    is returned -- an already-classified item, an already-unclassified item
+    (kind_confidence stored as null, not absent), and an item never analysed (no
+    summary and no analysis) are excluded.
     BREAKS: json_extract() in place of json_type() would treat a stored null the same
     as an absent key, reselecting unclassified items on every run.
     """
@@ -70,7 +75,7 @@ def test_selects_items_with_summary_and_no_kind_confidence_key(test_db: Path) ->
         title="Already Unclassified",
         analysis={"kind": None, "kind_confidence": None},
     )
-    _seed(storage, source_id, title="No Summary", summary=None, analysis={})
+    _seed(storage, source_id, title="Never Analysed", summary=None, analysis=None)
 
     results = storage.get_content_needing_kind(limit=10)
 
@@ -90,17 +95,19 @@ def test_selects_newest_first_and_at_most_limit(test_db: Path) -> None:
         storage,
         source_id,
         title="Oldest",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=2),
     )
     middle_id = _seed(
         storage,
         source_id,
         title="Middle",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=1),
     )
-    newest_id = _seed(storage, source_id, title="Newest", analysis={}, fetched_at=now)
+    newest_id = _seed(
+        storage, source_id, title="Newest", analysis=_ANALYSED, fetched_at=now
+    )
 
     results = storage.get_content_needing_kind(limit=2)
 
@@ -120,10 +127,12 @@ def test_selects_only_items_fetched_within_since_days_when_given(test_db: Path) 
         storage,
         source_id,
         title="Ancient",
-        analysis={},
+        analysis=_ANALYSED,
         fetched_at=now - timedelta(days=10),
     )
-    recent_id = _seed(storage, source_id, title="Recent", analysis={}, fetched_at=now)
+    recent_id = _seed(
+        storage, source_id, title="Recent", analysis=_ANALYSED, fetched_at=now
+    )
 
     results = storage.get_content_needing_kind(limit=10, since_days=5)
 
@@ -152,3 +161,22 @@ def test_returned_analysis_is_parsed_json(test_db: Path) -> None:
         "reading_summary": "abc",
         "alpha_insights": ["x"],
     }
+
+
+def test_selects_an_item_with_an_empty_summary_and_no_kind_confidence(
+    test_db: Path,
+) -> None:
+    """
+    story-writing C24: an unarchived row with an empty summary and an analysis with
+    no kind_confidence is returned. Only a YouTube video is summarized on arrival, so
+    every other analysed item has no summary.
+    BREAKS: `analyze kinds` never classifies a non-YouTube item again.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+    empty_id = _seed(storage, source_id, title="Empty", summary="", analysis=_ANALYSED)
+    null_id = _seed(storage, source_id, title="Null", summary=None, analysis=_ANALYSED)
+
+    results = storage.get_content_needing_kind(limit=10)
+
+    assert sorted(item["id"] for item in results) == sorted([empty_id, null_id])

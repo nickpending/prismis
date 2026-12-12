@@ -64,7 +64,8 @@ def clean_circuit_registry() -> Iterator[None]:
 def test_config_kind_service_loads_when_present(isolated_xdg_env: Path) -> None:
     """
     SC-4's inverse: when [llm] does set kind_service, Config.from_file() carries it
-    through to llm_kind_service, the same way deep_service maps to llm_deep_service.
+    through to llm_kind_service, the same way condense_service maps to
+    llm_condense_service.
     BREAKS: The [llm] section gains kind_service but config.py never reads it, so an
     operator who sets it in config.toml gets silently ignored.
     """

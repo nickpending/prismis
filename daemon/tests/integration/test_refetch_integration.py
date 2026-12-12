@@ -268,6 +268,33 @@ def _youtube_fake_yt_dlp_cmd(
     return [sys.executable, str(script)]
 
 
+def _seed_recoverable_video(
+    storage: Storage, config: Config, tmp_path: Path
+) -> YouTubeFetcher:
+    """One stored YouTube item with no transcript whose video now has one, and the
+    YouTubeFetcher (a real subprocess standing in for yt-dlp) that refetches it. The
+    light service summarizes only YouTube items, so this is the refetch that pays for
+    a summarize call."""
+    fetcher = YouTubeFetcher(config=config)
+    fetcher.yt_dlp_cmd = _youtube_fake_yt_dlp_cmd(
+        tmp_path, "recoverable", "a fresh real transcript is now available"
+    )
+    source_id = storage.add_source(
+        "https://www.youtube.com/@TestChannel", "youtube", "Test Channel"
+    )
+    video_url = "https://www.youtube.com/watch?v=recoverable"
+    storage.add_content(
+        ContentItem(
+            source_id=source_id,
+            external_id=video_url,
+            title="Recoverable Video",
+            url=video_url,
+            content=format_youtube_no_transcript("Recoverable Video"),
+        )
+    )
+    return fetcher
+
+
 def test_refetch_rss_recovers_readable_items_and_patches_still_unreadable_ones(
     test_db: Path,
     isolated_xdg_env: Path,
@@ -335,7 +362,9 @@ def test_refetch_rss_recovers_readable_items_and_patches_still_unreadable_ones(
     recovered = storage.get_content_by_id(recovered_row["id"])
     assert recovered is not None
     assert "genuine article body" in recovered["content"]
-    assert recovered["summary"], (
+    # An rss item is not summarized; its re-analysis is the kind and injection
+    # questions asked of its new text.
+    assert recovered["analysis"].get("title_only") is False, (
         "a recovered item must be re-analysed, not just re-stored"
     )
     assert recovered["analysis"]["title_only"] is False
@@ -476,7 +505,7 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     isolated_xdg_env: Path,
     priced_chat_server: _PricedChatServer,
     decisions_server: DecisionsServer,
-    article_server: _ArticleServer,
+    tmp_path: Path,
 ) -> None:
     """
     SC-3 / refetch-cost-from-calls C2: a real run's reported cost is the sum of the
@@ -489,8 +518,11 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     """
     config = _real_config(priced_chat_server.base_url, decisions_server.url)
     storage = Storage(test_db)
-    orchestrator = _build_orchestrator(config, storage)
-    _seed_recoverable(storage, article_server)
+    orchestrator = _build_orchestrator(
+        config,
+        storage,
+        youtube_fetcher=_seed_recoverable_video(storage, config, tmp_path),
+    )
 
     before = complete(
         "A priced call outside any run.", service=LOCAL_LIGHT_SERVICE, max_tokens=100
@@ -499,7 +531,7 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     chat_before = len(priced_chat_server.requests)
     decisions_before = len(decisions_server.requests)
 
-    report = run_refetch(orchestrator, "rss", limit=10)
+    report = run_refetch(orchestrator, "youtube", limit=10)
 
     assert report.recovered == 1
     chat_in_run = len(priced_chat_server.requests) - chat_before
@@ -516,7 +548,7 @@ def test_refetch_real_cost_needs_no_observability_file(
     isolated_xdg_env: Path,
     priced_chat_server: _PricedChatServer,
     decisions_server: DecisionsServer,
-    article_server: _ArticleServer,
+    tmp_path: Path,
 ) -> None:
     """
     refetch-cost-from-calls C1: with the observability directory read-only, so no
@@ -527,8 +559,11 @@ def test_refetch_real_cost_needs_no_observability_file(
     """
     config = _real_config(priced_chat_server.base_url, decisions_server.url)
     storage = Storage(test_db)
-    orchestrator = _build_orchestrator(config, storage)
-    _seed_recoverable(storage, article_server)
+    orchestrator = _build_orchestrator(
+        config,
+        storage,
+        youtube_fetcher=_seed_recoverable_video(storage, config, tmp_path),
+    )
 
     # Read-only directory and files: the logger can neither create today's file nor
     # append to one setup already wrote; it reports the failure and carries on.
@@ -539,7 +574,7 @@ def test_refetch_real_cost_needs_no_observability_file(
         path.chmod(0o400)
     obs_dir.chmod(0o500)
     try:
-        report = run_refetch(orchestrator, "rss", limit=10)
+        report = run_refetch(orchestrator, "youtube", limit=10)
     finally:
         for path, mode in modes.items():
             path.chmod(mode)
@@ -561,7 +596,7 @@ def test_refetch_counts_a_paid_summarize_whose_reply_fails_to_parse(
     test_db: Path,
     isolated_xdg_env: Path,
     priced_chat_server: _PricedChatServer,
-    article_server: _ArticleServer,
+    tmp_path: Path,
 ) -> None:
     """
     refetch-cost-from-calls C4: the priced server answers the summarize request with
@@ -575,10 +610,13 @@ def test_refetch_counts_a_paid_summarize_whose_reply_fails_to_parse(
     )
     config = _real_config(priced_chat_server.base_url)
     storage = Storage(test_db)
-    orchestrator = _build_orchestrator(config, storage)
-    _seed_recoverable(storage, article_server)
+    orchestrator = _build_orchestrator(
+        config,
+        storage,
+        youtube_fetcher=_seed_recoverable_video(storage, config, tmp_path),
+    )
 
-    report = run_refetch(orchestrator, "rss", limit=10)
+    report = run_refetch(orchestrator, "youtube", limit=10)
 
     assert [(o.status, o.detail) for o in report.outcomes] == [
         ("failed", "summarization returned nothing")
@@ -614,7 +652,7 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     isolated_xdg_env: Path,
     local_pipeline_stub: str,
     stub_requests: list[dict[str, Any]],
-    article_server: _ArticleServer,
+    tmp_path: Path,
     learn_from_votes: bool,
 ) -> None:
     """
@@ -629,7 +667,11 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     if learn_from_votes:
         config = dataclasses.replace(config, learn_from_votes=True)
     storage = Storage(test_db)
-    orchestrator = _build_orchestrator(config, storage)
+    orchestrator = _build_orchestrator(
+        config,
+        storage,
+        youtube_fetcher=_seed_recoverable_video(storage, config, tmp_path),
+    )
 
     feedback_source_id = storage.add_source(
         "https://feeds.example.com/feedback-source", "rss", "Feedback Source"
@@ -652,24 +694,12 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     assert downvoted_id is not None
     storage.update_content_status(downvoted_id, user_feedback="down")
 
-    rss_source_id = storage.add_source(
-        "https://feeds.example.com/rss", "rss", "Test Feed"
-    )
-    storage.add_content(
-        ContentItem(
-            source_id=rss_source_id,
-            external_id="recoverable-rss",
-            title="Recoverable RSS Item",
-            url=f"{article_server.base_url}/recoverable",
-            content=RSS_NO_CONTENT_FALLBACK,
-        )
-    )
-
-    report = run_refetch(orchestrator, "rss", limit=10)
+    report = run_refetch(orchestrator, "youtube", limit=10)
 
     assert report.recovered == 1
     recovered_row = storage.conn.execute(
-        "SELECT id FROM content WHERE external_id = ?", ("recoverable-rss",)
+        "SELECT id FROM content WHERE external_id = ?",
+        ("https://www.youtube.com/watch?v=recoverable",),
     ).fetchone()
     recovered = storage.get_content_by_id(recovered_row["id"])
     assert recovered is not None
@@ -772,7 +802,6 @@ def test_a_blocked_story_is_recovered_from_its_discussion(
     assert "**bix6:**" in stored["content"]
     assert stored["analysis"]["content_basis"] == "discussion"
     assert stored["analysis"]["title_only"] is False
-    assert stored["summary"]
 
 
 @pytest.mark.usefixtures("http_cassette", "embedder_offline")

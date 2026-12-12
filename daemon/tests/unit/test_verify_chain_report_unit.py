@@ -44,7 +44,7 @@ _SERVICE = "verify-chain-test-service"
 #
 # The walk below skips relative imports, so every real collaborator the chain drives
 # (the orchestrator, storage, the fetchers, the summarizer, interest, embedder,
-# config, database, observability, deep extractor) sits outside this set by
+# config, database, observability, writer) sits outside this set by
 # construction and needs no entry here.
 _ALLOWED_IMPORTS = {
     "dataclasses",
@@ -331,9 +331,9 @@ _LINK_NAMES = [
     "dedup",
     "summarize",
     "kind",
-    "deep_extract",
     "store",
     "embed",
+    "write",
 ]
 
 
@@ -341,7 +341,7 @@ def test_a_chain_run_reports_no_evaluate_link() -> None:
     """
     story-ladder C19: a chain run over one item whose summarize and kind calls ran, and
     whose log still holds an evaluate call: the report's links are fetch, dedup,
-    summarize, kind, deep_extract, store and embed, and none is an evaluate link.
+    summarize, kind, store, embed and write, and none is an evaluate link.
     BREAKS: the report shows a link for a step the pipeline no longer runs, as
     never-reached on every healthy run.
     """
@@ -361,9 +361,22 @@ def test_a_chain_run_reports_no_evaluate_link() -> None:
     assert "evaluate" not in {link.name for link in links}
 
 
-def test_default_run_reports_deep_extract_as_skipped_by_flag() -> None:
+_PROBE = "probe-row"
+
+
+def _story_write(status: str, cost: float = 0.0, error: str | None = None) -> dict:
+    return {
+        "event": "story.write",
+        "story_id": _PROBE,
+        "status": status,
+        "cost_usd": cost,
+        "error": error,
+    }
+
+
+def test_default_run_reports_write_as_skipped_by_flag() -> None:
     """
-    SC-6: without --full deep extraction is skipped-by-flag, not absent and not empty.
+    SC-6: without --full the story write is skipped-by-flag, not absent and not empty.
     BREAKS: the operator cannot tell "I did not ask for this" from "this produced
     nothing", which is the distinction SC-6 names.
     """
@@ -371,7 +384,7 @@ def test_default_run_reports_deep_extract_as_skipped_by_flag() -> None:
         render_report(_stats(), [_fetch_complete(0)], _SOURCE_ID, full=False)
     )
 
-    assert links["deep_extract"].status == "skipped-by-flag"
+    assert links["write"].status == "skipped-by-flag"
     assert [link.name for link in render_report(_stats(), [], _SOURCE_ID, False)] == (
         _LINK_NAMES
     )
@@ -379,60 +392,88 @@ def test_default_run_reports_deep_extract_as_skipped_by_flag() -> None:
 
 def test_full_run_reports_the_same_links_with_no_notify() -> None:
     """
-    INVARIANT: --full adds deep extraction and nothing else; there is no notify link
+    INVARIANT: --full adds the story write and nothing else; there is no notify link,
+    and the write's cost is the one the writer logged for the probe
     BREAKS: the report keeps a link for a notifier the daemon no longer has
     """
     links = render_report(
         _stats(items_fetched=1, items_processed=1),
-        [_fetch_complete(1), _llm_success("deep_extract", cost=0.4)],
+        [
+            _fetch_complete(1),
+            _llm_success("condense", cost=0.01),
+            _llm_success("composite", cost=0.03),
+            _story_write("success", cost=0.04),
+        ],
         _SOURCE_ID,
         full=True,
-        deep_service="deep-svc",
+        probe_id=_PROBE,
     )
 
     assert [link.name for link in links] == _LINK_NAMES
-    assert _by_name(links)["deep_extract"].status == "ran"
+    write = _by_name(links)["write"]
+    assert write.status == "ran", write.detail
+    assert write.cost_usd == pytest.approx(0.04)
+    assert write.duration_ms == 200
 
 
-def test_full_without_a_deep_service_is_skipped_not_skipped_by_flag() -> None:
+def test_full_with_no_stored_row_reports_write_never_reached() -> None:
     """
-    SC-6: --full asked for deep extraction and the install has no deep service — a
-    different answer from "you did not ask for it".
+    --full asked for the write and the run stored no row to write: never-reached,
+    not skipped-by-flag and not ran.
+    BREAKS: a run that fetched nothing reads as a write that passed.
+    """
+    links = _by_name(
+        render_report(_stats(), [_fetch_complete(0)], _SOURCE_ID, full=True)
+    )
 
-    BREAKS: an unconfigured deep service looks like a deliberate opt-out.
+    assert links["write"].status == "never-reached"
+
+
+def test_a_failed_write_is_an_error_carrying_the_writers_message() -> None:
+    """
+    A write the writer reported failed is an error link whose detail is the writer's
+    own message, and it fails the run.
+    BREAKS: a refused composite reads as a written story.
     """
     links = _by_name(
         render_report(
             _stats(items_fetched=1, items_processed=1),
-            [_fetch_complete(1)],
+            [
+                _llm_success("condense"),
+                _story_write("failed", error="composite reply was cut"),
+            ],
             _SOURCE_ID,
             full=True,
-            deep_service=None,
+            probe_id=_PROBE,
         )
     )
 
-    assert links["deep_extract"].status == "skipped"
-    assert links["deep_extract"].detail == "deep service not configured"
+    assert links["write"].status == "error"
+    assert links["write"].detail == "composite reply was cut"
 
 
-def test_full_with_a_deep_service_reports_the_deep_calls() -> None:
+def test_a_write_refused_by_an_open_breaker_is_circuit_open() -> None:
     """
-    SC-6: --full includes deep extraction, and the report says the flag overrode the
-    operator's own auto_extract threshold.
-
-    BREAKS: the report reads as proof the operator's real config triggers deep
-    extraction, which --full does not establish.
+    A write whose composite call an open breaker refused is circuit-open, not error.
+    BREAKS: a quota-exhausted writer service looks exactly like a bad reply, and the
+    operator never learns the quota ran out.
     """
-    events = [_fetch_complete(1), _llm_success("deep_extract", cost=0.4)]
-    stats = _stats(items_fetched=1, items_processed=1)
-
+    refused = dict(_llm_success("composite"), status="circuit_open")
     links = _by_name(
-        render_report(stats, events, _SOURCE_ID, full=True, deep_service="deep-svc")
+        render_report(
+            _stats(items_fetched=1, items_processed=1),
+            [
+                _llm_success("condense"),
+                refused,
+                _story_write("failed", error="composite call refused"),
+            ],
+            _SOURCE_ID,
+            full=True,
+            probe_id=_PROBE,
+        )
     )
 
-    assert links["deep_extract"].status == "ran"
-    assert links["deep_extract"].cost_usd == pytest.approx(0.4)
-    assert "auto_extract=all" in links["deep_extract"].detail
+    assert links["write"].status == "circuit-open", links["write"].detail
 
 
 # --- Attribution guard ----------------------------------------------------------------

@@ -404,8 +404,8 @@ class APIClient:
             since_hours: Only return items from last N hours
             kind: Filter by kind, single value or comma-separated list
             view: Response shape. 'list' returns slim items (no content, analysis
-                cut to the list keys, plus has_deep_extraction); omitted keeps the
-                server's default full shape.
+                cut to the list keys, plus has_composite and has_deep_extraction);
+                omitted keeps the server's default full shape.
 
         Returns:
             List of content item dictionaries
@@ -532,20 +532,21 @@ class APIClient:
         return data.get("data", {}).get("sources", [])
 
     def extract_entry(self, entry_id: str) -> dict[str, Any]:
-        """Trigger deep extraction for a content entry.
+        """Have the daemon write the story a content entry belongs to.
 
-        Calls POST /api/entries/{id}/extract. Idempotent (server-side check):
-        items with existing analysis.deep_extraction are returned without
-        another LLM call.
+        Calls POST /api/entries/{id}/extract. Idempotent (server-side check): an
+        entry whose story is written, or that holds an older
+        analysis.deep_extraction, is returned without another LLM call.
 
-        Uses a local 120s timeout override because LLM extraction may exceed
-        the 30s class-level default for large documents on slow services.
+        Uses a local 120s timeout override because a story write (one condense call
+        per member, then a composite call) may exceed the 30s class-level default.
 
         Args:
-            entry_id: UUID of the content entry to extract
+            entry_id: UUID of the content entry whose story to write
 
         Returns:
-            Dict containing the analysis envelope (includes deep_extraction key)
+            Dict holding the story's `composite`, or an older entry's
+            `deep_extraction`
 
         Raises:
             RuntimeError: If API request fails

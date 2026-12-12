@@ -18,6 +18,23 @@ type ContentMetadata struct {
 	TitleOnly      bool     `json:"title_only"`
 	ContentBasis   string   `json:"content_basis"`
 	DeepExtraction *DeepExtraction
+	Composite      *Composite
+}
+
+// Composite is a written story's entry (analysis.composite): its headline, the quotes
+// and URLs the writer kept because a member's own text holds them, and the tools named.
+// The story's prose is the item's summary.
+type Composite struct {
+	Headline string           `json:"headline"`
+	Quotes   []CompositeQuote `json:"quotes"`
+	URLs     []string         `json:"urls"`
+	Tools    []string         `json:"tools"`
+}
+
+// CompositeQuote is one quote of a written story and the source it came from.
+type CompositeQuote struct {
+	Text   string `json:"text"`
+	Source string `json:"source"`
 }
 
 // contentBasisDiscussion is the analysis content_basis of an item summarized from its
@@ -109,7 +126,34 @@ func parseMetadata(analysisJSON string) ContentMetadata {
 		}
 	}
 
+	// Extract composite (a written story's entry). Round-tripped like deep_extraction.
+	if cRaw, ok := analysis["composite"]; ok && cRaw != nil {
+		if cBytes, err := json.Marshal(cRaw); err == nil {
+			var c Composite
+			if err := json.Unmarshal(cBytes, &c); err == nil {
+				metadata.Composite = &c
+			}
+		}
+	}
+
 	return metadata
+}
+
+// compositeQuotes is a written story's quotes as the reader shows them, each followed
+// by the source it came from.
+func compositeQuotes(c *Composite) []string {
+	var out []string
+	for _, q := range c.Quotes {
+		text := strings.TrimSpace(q.Text)
+		if text == "" {
+			continue
+		}
+		if q.Source != "" {
+			text = fmt.Sprintf("%s — %s", text, q.Source)
+		}
+		out = append(out, text)
+	}
+	return out
 }
 
 // appendSynthesisSection appends only the "Deep Synthesis" prose. Quotables are no
@@ -238,7 +282,17 @@ func (m *Model) updateReaderContent() tea.Cmd {
 	var contentToShow string
 	readingSummary := extractReadingSummary(item.Analysis)
 
-	if readingSummary != "" {
+	if metadata.Composite != nil {
+		// A written story: its summary is the story, never one source's raw text, then
+		// its quotes, then its tools and links below.
+		contentToShow = item.Summary
+		if contentToShow == "" {
+			contentToShow = metadata.Composite.Headline
+		}
+		contentToShow = appendQuotesSection(contentToShow, compositeQuotes(metadata.Composite))
+		metadata.Tools = metadata.Composite.Tools
+		metadata.URLs = metadata.Composite.URLs
+	} else if readingSummary != "" {
 		contentToShow = readingSummary
 	} else if item.Content != "" {
 		// Use the full article content
@@ -250,9 +304,12 @@ func (m *Model) updateReaderContent() tea.Cmd {
 		contentToShow = "No content available for this article."
 	}
 
-	// Deep synthesis prose, then a single unified Quotes section (light + deep, deduped)
-	contentToShow = appendSynthesisSection(contentToShow, metadata.DeepExtraction)
-	contentToShow = appendQuotesSection(contentToShow, combineQuotes(metadata.Quotes, metadata.DeepExtraction))
+	// Deep synthesis prose, then a single unified Quotes section (light + deep,
+	// deduped), for an item with no written story.
+	if metadata.Composite == nil {
+		contentToShow = appendSynthesisSection(contentToShow, metadata.DeepExtraction)
+		contentToShow = appendQuotesSection(contentToShow, combineQuotes(metadata.Quotes, metadata.DeepExtraction))
+	}
 
 	// Strip the title if it's the first line of markdown (to avoid double titles)
 	lines := strings.Split(contentToShow, "\n")

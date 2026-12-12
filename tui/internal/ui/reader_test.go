@@ -230,6 +230,50 @@ func TestParseMetadata_ContentBasis(t *testing.T) {
 	}
 }
 
+// TestReaderShowsAWrittenStorysSummaryQuotesAndLinksNotItsContent covers story-writing
+// C37: an item with content C, summary S and analysis.composite holding quote Q and URL
+// U renders S followed by Q and then U, and C is not shown.
+// BREAKS: a written story opens on one source's raw text, and the composite's grounded
+// quotes and links never reach the reader.
+func TestReaderShowsAWrittenStorysSummaryQuotesAndLinksNotItsContent(t *testing.T) {
+	const (
+		content = "RAW-CONTENT the fetched body of one source."
+		summary = "Birds migrate earlier\n\nEvery survey site counted earlier arrivals."
+		quote   = "arrivals came eleven days sooner"
+		link    = "https://survey.example.org/spring-report"
+	)
+	analysisJSON := `{"composite": {"headline": "Birds migrate earlier",` +
+		`"quotes": [{"text": "` + quote + `", "source": "Survey Feed"}],` +
+		`"urls": ["` + link + `"], "tools": [], "members": ["1"]}}`
+	model := Model{
+		items: []db.ContentItem{
+			{ID: "1", Title: "Spring survey", Content: content, Summary: summary,
+				Analysis: analysisJSON},
+		},
+		view:     "reader",
+		width:    100,
+		height:   30,
+		viewport: viewport.New(100, 30),
+	}
+
+	model.updateReaderContent()
+	shown := model.readerMarkdown
+
+	if strings.Contains(shown, "RAW-CONTENT") {
+		t.Fatalf("the reader must not show the raw content of a written story:\n%s", shown)
+	}
+	at := func(s string) int {
+		i := strings.Index(shown, s)
+		if i < 0 {
+			t.Fatalf("the reader must show %q:\n%s", s, shown)
+		}
+		return i
+	}
+	if s, q, u := at("Every survey site counted earlier arrivals."), at(quote), at(link); !(s < q && q < u) {
+		t.Fatalf("want summary, then quote, then link; got offsets %d, %d, %d:\n%s", s, q, u, shown)
+	}
+}
+
 // TestReaderViewWithMetadata tests reader displays analysis metadata
 func TestReaderViewWithMetadata(t *testing.T) {
 	analysisJSON := `{

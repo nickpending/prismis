@@ -726,3 +726,128 @@ def test_archival_ages_a_surfaced_lead_from_its_surfacing(test_db: Path) -> None
     )
     assert state == {surfaced: 0, member: 0, unsurfaced: 1}
     assert archived == 1
+
+
+_COMPOSITE = {
+    "headline": "Headline",
+    "quotes": [{"text": "a quote", "source": 1}],
+    "urls": ["https://e.com/x"],
+    "tools": [],
+    "members": ["m"],
+    "model": "claude-sonnet-5-5",
+    "written_at": "2026-12-01T00:00:00+00:00",
+}
+_EXTRACT = {
+    "claims": [{"claim": "a claim", "asserted_by": "Feed", "kind": "primary"}],
+    "quotes": [],
+    "urls": [],
+    "tools": [],
+    "adds": "",
+    "model": "claude-haiku-5-5",
+    "condensed_at": "2026-12-01T00:00:00+00:00",
+}
+
+
+def test_a_refetch_keeps_a_written_leads_summary_and_composite_and_a_members_extract(
+    test_db: Path,
+) -> None:
+    """
+    story-writing C21: a written lead with summary S and analysis.composite, and a
+    member with analysis.extract, each updated by create_or_update_content with a new
+    analysis and a NULL summary, keep S and the composite, and the extract; the new
+    analysis's own keys land beside them.
+    BREAKS: every refetch of a written story's row (a title-only retry, a force
+    refetch, analyze repair) throws its written entry away, and the next cycle pays
+    to write it again.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    lead = story_row(
+        storage,
+        source_id,
+        "lead",
+        story="lead",
+        rung=1,
+        external_id="lead-ext",
+        content="lead text",
+    )
+    member = story_row(
+        storage, source_id, "member", story=lead, external_id="member-ext"
+    )
+    storage.conn.execute("UPDATE content SET summary = 'S' WHERE id = ?", (lead,))
+    storage.conn.commit()
+    storage.update_analysis(lead, {"kind": "news", "composite": _COMPOSITE})
+    storage.update_analysis(member, {"kind": "news", "extract": _EXTRACT})
+
+    for external_id in ("lead-ext", "member-ext"):
+        storage.create_or_update_content(
+            {
+                "source_id": source_id,
+                "external_id": external_id,
+                "title": "rewritten",
+                "content": "new text",
+                "summary": None,
+                "analysis": {"kind": "release"},
+            }
+        )
+
+    lead_row = storage.get_content_by_id(lead)
+    member_row = storage.get_content_by_id(member)
+    assert lead_row is not None and member_row is not None
+    assert lead_row["summary"] == "S"
+    assert lead_row["analysis"]["composite"] == _COMPOSITE
+    assert lead_row["analysis"]["kind"] == "release"
+    assert member_row["analysis"]["extract"] == _EXTRACT
+    assert member_row["analysis"]["kind"] == "release"
+
+
+def test_a_changed_file_leads_refetch_clears_its_summary_composite_and_extract(
+    test_db: Path,
+) -> None:
+    """
+    story-writing C22: a written file-source lead whose file content changed, updated
+    by create_or_update_content, has a NULL summary and neither analysis.composite nor
+    analysis.extract; the same update with unchanged content keeps all three.
+    BREAKS: an edited file keeps the entry written from its old text, and the list
+    shows a story the file no longer says.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("file:///notes/todo.md", "file", "todo.md")
+    lead = story_row(
+        storage,
+        source_id,
+        "todo",
+        story="lead",
+        rung=1,
+        external_id="file-ext",
+        content="old text",
+    )
+    storage.conn.execute("UPDATE content SET summary = 'S' WHERE id = ?", (lead,))
+    storage.conn.commit()
+    written = {"kind": "news", "composite": _COMPOSITE, "extract": _EXTRACT}
+    storage.update_analysis(lead, written)
+
+    def refetch(content: str) -> dict:
+        storage.create_or_update_content(
+            {
+                "source_id": source_id,
+                "external_id": "file-ext",
+                "title": "todo",
+                "content": content,
+                "summary": None,
+                "analysis": {"kind": "release"},
+            }
+        )
+        row = storage.get_content_by_id(lead)
+        assert row is not None
+        return row
+
+    unchanged = refetch("old text")
+    assert unchanged["summary"] == "S"
+    assert unchanged["analysis"]["composite"] == _COMPOSITE
+
+    changed = refetch("new text")
+    assert changed["summary"] is None
+    assert "composite" not in changed["analysis"]
+    assert "extract" not in changed["analysis"]
+    assert changed["analysis"]["kind"] == "release"

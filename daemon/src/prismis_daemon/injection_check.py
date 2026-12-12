@@ -3,8 +3,8 @@
 Publisher text reaches instruction-following models through the audio briefing, the
 context analyzer, the agent handoff and API readers. This module asks Jev, OpenRouter's
 decisions model, whether the text holds instructions aimed at such a model, over the
-content's leading text up to the content bound the summarizer and deep extractor
-read under, in overlapping chunks, and returns the judgement the orchestrator
+content's leading text up to the content bound the summarizer and the writer's
+condense call read under, in overlapping chunks, and returns the judgement the orchestrator
 stores in analysis["injection"] for those consumers to read. Measured on 2026-11-07
 (docs/work/injection-flag/design.md): chunked at 0.5 it caught 12 of 14 in-the-wild
 AI-directed passages and flagged 2 of 200 random items. The question, the chunking and
@@ -69,7 +69,7 @@ def chunk_spans(length: int) -> list[tuple[int, int]]:
 
 def checked_text(content: str) -> BoundedContent:
     """The bounded content the check reads: bound_content's, the same bound the
-    summarizer and deep extractor read under. Its `kept` part is what the
+    summarizer and the writer's condense call read under. Its `kept` part is what the
     chunks are cut from."""
     return bound_content(content)
 

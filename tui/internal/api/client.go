@@ -850,12 +850,14 @@ func (c *APIClient) GenerateAudioBriefing() (*AudioBriefingResponse, error) {
 	return &audioResp, nil
 }
 
-// ExtractEntry triggers on-demand deep extraction for a content entry.
-// Returns the data field from the API response, which contains the
-// deep_extraction object on success (idempotent: repeat calls return cached result).
+// ExtractEntry has the daemon write the story a content entry belongs to.
+// Returns the data field from the API response: the story's composite and summary,
+// or an older entry's deep_extraction (idempotent: repeat calls return the stored
+// result).
 func (c *APIClient) ExtractEntry(contentID string) (map[string]any, error) {
-	// Deep extraction can take 10-30 seconds (LLM call); use a longer timeout.
-	status, body, err := c.doRequest("POST", "/api/entries/"+contentID+"/extract", nil, 60*time.Second)
+	// A story write is one condense call per member, then a composite call; use a
+	// longer timeout.
+	status, body, err := c.doRequest("POST", "/api/entries/"+contentID+"/extract", nil, 120*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -867,22 +869,16 @@ func (c *APIClient) ExtractEntry(contentID string) (map[string]any, error) {
 		return nil, fmt.Errorf("entry not found")
 	}
 	if status == 503 {
-		// Distinguish 503 sub-codes via data.reason so the user gets an actionable
-		// message. Daemon attaches reason="not_configured" or reason="circuit_open"
-		// (see api_errors.py ServiceUnavailableError). Falls back to the generic
-		// message when the daemon predates this contract or the field is missing.
+		// The daemon attaches reason="circuit_open" when a writer service's circuit
+		// breaker refused the write (see api_errors.py ServiceUnavailableError). Falls
+		// back to the generic message when the field is missing.
 		var apiResp APIResponse
 		if err := json.Unmarshal(body, &apiResp); err == nil {
-			if reason, ok := apiResp.Data["reason"].(string); ok {
-				switch reason {
-				case "not_configured":
-					return nil, fmt.Errorf("deep extraction not configured (set llm.deep_service in config.toml)")
-				case "circuit_open":
-					return nil, fmt.Errorf("deep extraction service unavailable, try again shortly")
-				}
+			if reason, ok := apiResp.Data["reason"].(string); ok && reason == "circuit_open" {
+				return nil, fmt.Errorf("story writing unavailable: a writer service's circuit is open, try again shortly")
 			}
 		}
-		return nil, fmt.Errorf("deep extraction unavailable (service not configured or circuit open)")
+		return nil, fmt.Errorf("story writing unavailable")
 	}
 	if status >= 400 {
 		return nil, apiErrorOrStatus(status, body)

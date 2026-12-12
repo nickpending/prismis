@@ -7,17 +7,20 @@ import (
 	"github.com/nickpending/prismis/internal/api"
 )
 
-// ExtractOperationMsg represents the result of an on-demand deep extraction request.
+// ExtractOperationMsg represents the result of an on-demand story write: the story's
+// composite and summary, or an older entry's deep extraction.
 type ExtractOperationMsg struct {
 	ContentID      string
+	Composite      map[string]any
+	Summary        string
 	DeepExtraction map[string]any
 	Success        bool
 	Error          error
 }
 
-// ExtractContent calls the API to trigger deep extraction for a content entry.
-// The returned tea.Cmd runs asynchronously; the API call may block 10-30s on
-// the first invocation, but is idempotent thereafter (cached result returned).
+// ExtractContent calls the API to write the story a content entry belongs to.
+// The returned tea.Cmd runs asynchronously; the API call may block for a minute on
+// the first invocation, but is idempotent thereafter (stored result returned).
 func ExtractContent(contentID string) tea.Cmd {
 	return func() tea.Msg {
 		apiClient, err := api.NewClient()
@@ -38,9 +41,13 @@ func ExtractContent(contentID string) tea.Cmd {
 			}
 		}
 
+		composite, _ := data["composite"].(map[string]any)
+		summary, _ := data["summary"].(string)
 		de, _ := data["deep_extraction"].(map[string]any)
 		return ExtractOperationMsg{
 			ContentID:      contentID,
+			Composite:      composite,
+			Summary:        summary,
 			DeepExtraction: de,
 			Success:        true,
 		}

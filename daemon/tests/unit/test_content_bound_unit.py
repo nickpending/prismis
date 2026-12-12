@@ -1,7 +1,7 @@
 """Unit tests for the article-text bound (bounded-llm-content SC-1, SC-2, SC-5).
 
 Invariants protected:
-- SC-1: no prompt the summarizer or deep extractor builds carries more than
+- SC-1: no prompt the summarizer or the writer's condense call builds carries more than
   MAX_CONTENT_BYTES UTF-8 bytes of article text or splits a character; a cut prompt
   carries the leading bytes followed by one line stating the cut and the sizes
 - SC-2: content within the bound reaches each prompt unchanged, with no cut line
@@ -19,9 +19,9 @@ from pathlib import Path
 import pytest
 
 import prismis_daemon
-from prismis_daemon.deep_extractor import ContentDeepExtractor
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES, bound_content
 from prismis_daemon.summarizer import ContentSummarizer
+from prismis_daemon.writer import condense_prompt
 
 _CUT_LINE = "\n\n[The article text above was cut"
 
@@ -31,7 +31,9 @@ def _prompts(content: str) -> dict[str, str]:
         "summarizer": ContentSummarizer("svc")._build_prompt(
             content, "T", "http://u", "rss", "", {}
         ),
-        "deep": ContentDeepExtractor("svc")._user_prompt(content, "T", "http://u"),
+        "condense": condense_prompt(
+            {"content": content, "title": "T", "url": "http://u"}, "Story"
+        ),
     }
 
 
@@ -43,7 +45,7 @@ def _article_part(prompt: str, content: str) -> str:
 
 
 @pytest.mark.parametrize("char", ["─", "⠿", "😀"])
-@pytest.mark.parametrize("builder", ["summarizer", "deep"])
+@pytest.mark.parametrize("builder", ["summarizer", "condense"])
 def test_oversized_content_is_cut_on_a_character_boundary_and_says_so(
     builder: str, char: str
 ) -> None:
@@ -69,7 +71,7 @@ def test_oversized_content_is_cut_on_a_character_boundary_and_says_so(
     assert f"{len(sent):,} of {total:,}" in lines[0]
 
 
-@pytest.mark.parametrize("builder", ["summarizer", "deep"])
+@pytest.mark.parametrize("builder", ["summarizer", "condense"])
 def test_ascii_content_over_the_bound_is_cut_to_exactly_the_bound(
     builder: str,
 ) -> None:
@@ -86,7 +88,7 @@ def test_ascii_content_over_the_bound_is_cut_to_exactly_the_bound(
     assert part == content[:MAX_CONTENT_BYTES]
 
 
-@pytest.mark.parametrize("builder", ["summarizer", "deep"])
+@pytest.mark.parametrize("builder", ["summarizer", "condense"])
 def test_content_within_the_bound_reaches_the_prompt_unchanged(builder: str) -> None:
     """
     SC-2: a 2,000-byte article is in the prompt verbatim and no cut line appears.
@@ -163,7 +165,7 @@ def test_every_prompt_builder_uses_the_one_helper() -> None:
     BREAKS: a fourth interpolation of raw `{content}` that bypasses the bound.
     """
     src = Path(prismis_daemon.__file__).parent
-    for name in ("summarizer.py", "deep_extractor.py"):
+    for name in ("summarizer.py", "writer.py"):
         text = (src / name).read_text()
         assert "bound_content" in text, name
         assert "{content}" not in text, name

@@ -2160,7 +2160,9 @@
                         }
                     }
 
-                    const summary = analysis.reading_summary || entry.summary || '';
+                    // A written story's summary is the story; a light reading summary
+                    // kept from arrival would show in its place.
+                    const summary = (composite ? entry.summary : analysis.reading_summary || entry.summary) || '';
 
                     content.innerHTML = `
                         <span class="priority-badge badge-${entry.priority || 'none'}">

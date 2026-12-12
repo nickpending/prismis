@@ -223,13 +223,15 @@ class WriterServices:
 class WriteReport:
     """What one pass did: the leads it wrote or rewrote, the failures it left for the
     next pass (one line each, naming the lead), the leads whose write an open breaker
-    refused, the leads whose newcomers added nothing, and the summed cost of every
-    priced call it made."""
+    refused, the leads whose newcomers added nothing, the leads every row of whose
+    story is withheld from the writer, and the summed cost of every priced call it
+    made."""
 
     written: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     circuit_open: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
+    withheld: list[str] = field(default_factory=list)
     cost_usd: float = 0.0
 
 
@@ -770,7 +772,8 @@ def compose(
     the headline included.
 
     Raises:
-        WriteFailed: on a failed or malformed call.
+        WriteFailed: on a failed or malformed call, or a reply with no prose left
+            once its unsupported names are cut.
     """
     rendered = _render(kept, copies)
     sources = {m.get("source_name") or "" for m in members}
@@ -819,6 +822,8 @@ def compose(
     ]
     headline = _without_names(reply["headline"], missing)
     prose = _without_names(reply["composite"], missing)
+    if not prose:
+        raise WriteFailed("composite reply is empty once its unsupported names are cut")
     summary = f"{headline}\n\n{prose}" if headline else prose
     composite = {
         "headline": headline,
@@ -894,11 +899,16 @@ def _write_one(
     embedder: Embedder | None,
     spend: _Spend,
 ) -> str:
-    """Write or rewrite one story; return "written", "unchanged" or "skipped".
+    """Write or rewrite one story; return "written", "unchanged", "withheld" (every
+    row is withheld from the writer) or "skipped" (the story or its lead is gone).
+
+    The lead's title and text reach a model only when the lead itself is not
+    withheld; otherwise the first unwithheld member stands for the story.
 
     Raises:
-        WriteFailed: when a call fails; the story is left as it was, less any extract
-            already stored, which the next pass reuses.
+        WriteFailed: when a call fails, or a member's content changed while it was
+            condensed; the story is left as it was, less any extract already stored,
+            which the next pass reuses.
     """
     rows = storage.story_rows(story_id)
     if not rows:
@@ -909,7 +919,8 @@ def _write_one(
         r for r in rows if not is_withheld(r.get("analysis"), check_enabled=True)
     ]
     if not members:
-        return "skipped"
+        return "withheld"
+    face = lead if members[0]["id"] == lead["id"] else members[0]
     written = analysis.get("composite")
     surfaced_at: datetime | None = None
     if isinstance(written, dict):
@@ -933,9 +944,13 @@ def _write_one(
         if isinstance(member_analysis.get("extract"), dict):
             continue
         extract = condense(
-            member, lead.get("title") or "", services.condense_service, spend, now
+            member, face.get("title") or "", services.condense_service, spend, now
         )
-        storage.store_extract(member["id"], member.get("content"), extract)
+        if not storage.store_extract(member["id"], member.get("content"), extract):
+            raise WriteFailed(
+                f"member {member['id']} changed while it was condensed; the next "
+                "pass condenses its new text"
+            )
         member["analysis"] = {**member_analysis, "extract": extract}
 
     summary, composite = compose(
@@ -946,11 +961,11 @@ def _write_one(
 
     try:
         kind = kind_classifier.KindClassifier(services.kind_service).classify(
-            title=lead.get("title") or "",
-            source_type=lead.get("source_type") or "",
-            source_name=lead.get("source_name") or "",
+            title=face.get("title") or "",
+            source_type=face.get("source_type") or "",
+            source_name=face.get("source_name") or "",
             summary=summary,
-            raw_content=lead.get("content") or "",
+            raw_content=face.get("content") or "",
         )
         storage.store_kind(story_id, kind.kind, kind.confidence)
     except Exception as e:
@@ -961,7 +976,7 @@ def _write_one(
     if embedder is not None:
         try:
             vector = embedder.generate_embedding(
-                text=summary, title=lead.get("title") or ""
+                text=summary, title=face.get("title") or ""
             )
             storage.add_embedding(story_id, vector)
         except Exception as e:
@@ -983,7 +998,9 @@ def write_stories(
 
     Without `story_ids`, the unwritten leads on rung 1-2, the unwritten file leads
     with no summary, and the written ones with a newcomer; with them, exactly those
-    leads. A story's failure is reported and the pass moves on. `now` is the pass time
+    leads. A story's failure -- a failed call or a database error inside its write --
+    is reported, logged in its story.write event with the spend so far, and the pass
+    moves on. `now` is the pass time
     a rewrite stamps as the lead's surfaced_at and every extract and composite records.
 
     Raises:
@@ -1001,10 +1018,16 @@ def write_stories(
             report.failed.append(f"Story write failed for {story_id}: {e}")
             if e.circuit_open:
                 report.circuit_open.append(story_id)
+        except Exception as e:
+            outcome, error = "failed", str(e)
+            logger.warning(f"Story write failed for {story_id}: {e}", exc_info=True)
+            report.failed.append(f"Story write failed for {story_id}: {e}")
         if outcome == "written":
             report.written.append(story_id)
         elif outcome == "unchanged":
             report.unchanged.append(story_id)
+        elif outcome == "withheld":
+            report.withheld.append(story_id)
         report.cost_usd += spend.cost_usd
         obs_log(
             WRITE_EVENT,

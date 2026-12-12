@@ -672,7 +672,8 @@ requests for the same entry at once write it once.
 An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
 text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open
 circuit breaker on a writer service returns 503 with `data.reason` `circuit_open`; a failed
-write returns 500 and keeps the story's old entry.
+write returns 500 and keeps the story's old entry. A story regrouped or removed while it is being
+written returns 409 and stores nothing; asking again writes the story as it now stands.
 
 ---
 

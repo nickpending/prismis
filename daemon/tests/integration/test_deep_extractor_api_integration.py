@@ -15,6 +15,7 @@ API key from the sealed XDG config; TEST_API_KEY is the key it was written with.
 from __future__ import annotations
 
 import re
+import sqlite3
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -247,6 +248,44 @@ def test_a_story_whose_rows_are_all_flagged_is_refused_with_no_call(
     assert response.status_code == 422, response.text
     assert "withheld" in response.json()["message"]
     assert writer_endpoint.requests == []
+    stored = storage.get_content_by_id(row)
+    assert stored is not None
+    assert "composite" not in stored["analysis"]
+
+
+def test_a_story_whose_lead_is_regrouped_mid_write_is_answered_409_not_withheld(
+    test_db: Path,
+    writer_endpoint: MessagesServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    INVARIANT: when the grouping pass moves an entry's lead into another story while
+    its write is in flight, so the composite is never stored, the endpoint answers
+    409 saying the story changed, not the 422 a withheld story gets, and stores no
+    composite.
+    BREAKS: a lost race is reported as a refusal of the story's text, so the caller
+            cannot tell a story it may retry from one that will never be written.
+    """
+    from conftest import A_COMPOSITE, writer_answer
+
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
+    storage = Storage(test_db)
+    row = _seed(storage, "regrouped")
+    other = _seed(storage, "other-story")
+
+    def _regroup_then_compose(body: dict[str, Any]) -> dict[str, Any]:
+        moved = sqlite3.connect(test_db)
+        moved.execute("UPDATE content SET story_id = ? WHERE id = ?", (other, row))
+        moved.commit()
+        moved.close()
+        return A_COMPOSITE
+
+    writer_endpoint.answer = writer_answer(composite=_regroup_then_compose)
+
+    response = _post(storage, row)
+
+    assert response.status_code == 409, response.text
+    assert "withheld" not in response.json()["message"]
     stored = storage.get_content_by_id(row)
     assert stored is not None
     assert "composite" not in stored["analysis"]

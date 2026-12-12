@@ -1541,7 +1541,9 @@ async def extract_entry(
         NotFoundError (404): Entry with given ID not found.
         ValidationError (422): the entry is not yet placed in a story, or every row
             of its story is withheld from the writer.
-        ServerError (500): the write failed, or wrote nothing.
+        APIError (409): the story was regrouped or removed while it was written, so
+            no composite was stored; a repeat request writes it as it now stands.
+        ServerError (500): the write failed.
     """
     # Lock serializes the check-call-write sequence per story -- keyed on the
     # story's lead, so POSTs for its lead and for any member share one lock --
@@ -1593,16 +1595,23 @@ async def extract_entry(
             raise _server_error(
                 "Story writing failed", RuntimeError("; ".join(report.failed))
             )
-        if story_id not in report.written:
+        if story_id in report.withheld:
             raise ValidationError(
                 "Entry's story was not written: every row of it is withheld from the "
                 "writer (flagged, or not yet checked for injected instructions)"
             )
 
+        # Read the lead back whatever the outcome: a story the cycle wrote first
+        # comes back unchanged with its composite stored, and a story regrouped or
+        # removed mid-write comes back with none.
         lead = storage.get_content_by_id(story_id)
         composite = ((lead or {}).get("analysis") or {}).get("composite")
         if lead is None or not isinstance(composite, dict):
-            raise ServerError("Story writing produced no story")
+            raise APIError(
+                409,
+                "Entry's story changed while it was being written (regrouped or "
+                "removed), so nothing was stored; ask again",
+            )
         # Pop the lock entry now that write-back is complete. Done while still
         # holding the lock so queued waiters re-create a fresh lock on their
         # next acquire and immediately hit the cached-return path above.

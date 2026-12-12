@@ -364,10 +364,9 @@ def test_refetch_rss_recovers_readable_items_and_patches_still_unreadable_ones(
     assert "genuine article body" in recovered["content"]
     # An rss item is not summarized; its re-analysis is the kind and injection
     # questions asked of its new text.
-    assert recovered["analysis"].get("title_only") is False, (
+    assert recovered["analysis"]["title_only"] is False, (
         "a recovered item must be re-analysed, not just re-stored"
     )
-    assert recovered["analysis"]["title_only"] is False
 
     still_unreadable_row = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("still-unreadable-rss",)

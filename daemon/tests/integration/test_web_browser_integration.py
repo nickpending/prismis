@@ -88,6 +88,7 @@ WRITTEN_SUMMARY = "Birds now migrate weeks earlier.\n\n" + " ".join(
 )
 COMPOSITE_QUOTE = "arrivals came eleven days sooner than a decade ago"
 COMPOSITE_URL = "https://survey.example.org/spring-report"
+LIGHT_READING_SUMMARY = "The light summary written on arrival, before the story."
 
 MARKDOWN_SUMMARY = f"""# Seeded heading
 
@@ -206,6 +207,7 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
         "medium",
         summary=WRITTEN_SUMMARY,
         analysis={
+            "reading_summary": LIGHT_READING_SUMMARY,
             "composite": {
                 "headline": "Birds now migrate weeks earlier",
                 "quotes": [{"text": COMPOSITE_QUOTE, "source": "Browser Feed"}],
@@ -214,7 +216,7 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
                 "members": [],
                 "model": "claude-sonnet-5-5",
                 "written_at": "2026-12-11T09:00:00+00:00",
-            }
+            },
         },
     )
     add("m2", "medium", read=True)
@@ -833,16 +835,19 @@ def test_a_written_storys_panel_shows_its_summary_quote_and_url(
 ) -> None:
     """
     story-writing C39: an entry with summary S and analysis.composite holding a quote
-    and a URL: the detail panel renders S, the quote and the URL as a link.
+    and a URL, and the light analysis.reading_summary a youtube item keeps from
+    arrival: the detail panel renders S, not the light summary, the quote and the URL
+    as a link.
     BREAKS: the composite's grounded quotes and links are written and paid for but rudy
-            never sees them in the web reader
+            never sees them in the web reader, or sees them under the old light
+            summary instead of the story
     """
     page = pages.open()
     _open_detail(page, seeded_ids["m1"])
 
-    expect(page.locator("#detailContent .detail-summary")).to_contain_text(
-        "Sentence 12 of the written story"
-    )
+    summary = page.locator("#detailContent .detail-summary")
+    expect(summary).to_contain_text("Sentence 12 of the written story")
+    expect(summary).not_to_contain_text(LIGHT_READING_SUMMARY)
     expect(page.locator("#detailContent .detail-quotes blockquote")).to_contain_text(
         COMPOSITE_QUOTE
     )

@@ -3615,13 +3615,19 @@ class Storage:
                 f"Failed to count content without embeddings: {e}"
             ) from e
 
-    def get_content_without_embeddings(self, limit: int = 100) -> list[dict[str, Any]]:
+    def get_content_without_embeddings(
+        self, limit: int = 100, after: str | None = None
+    ) -> list[dict[str, Any]]:
         """Get content items that don't have embeddings yet.
 
-        Used for batch embedding generation.
+        Used for batch embedding generation: without `after`, newest fetched first.
 
         Args:
             limit: Maximum number of items to return
+            after: Walk in id order instead, only rows whose id sorts after this one:
+                a caller walking every row passes the last id it read ("" to start),
+                so a row whose embedding failed is not read again in the same walk and
+                cannot hide the rows behind it
 
         Returns:
             List of content dicts without embeddings
@@ -3630,10 +3636,17 @@ class Storage:
             sqlite3.Error: If database operation fails
         """
         try:
+            if after is None:
+                return self._query_joined_content(
+                    """WHERE c.id NOT IN (SELECT content_id FROM embeddings)
+                       ORDER BY c.fetched_at DESC LIMIT ?""",
+                    (limit,),
+                    omit=("interesting_override", "user_feedback"),
+                )
             return self._query_joined_content(
                 """WHERE c.id NOT IN (SELECT content_id FROM embeddings)
-                   ORDER BY c.fetched_at DESC LIMIT ?""",
-                (limit,),
+                   AND c.id > ? ORDER BY c.id LIMIT ?""",
+                (after, limit),
                 omit=("interesting_override", "user_feedback"),
             )
 

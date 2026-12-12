@@ -153,7 +153,11 @@ def _generate_row_vectors(storage: "Storage") -> None:
     embedder = Embedder()
 
     processed = 0
-    failed: set[str] = set()
+    failed = 0
+    # Rows are read in id order after the last one read, so a row that failed is not
+    # read again in this run and cannot hide the rows behind it; the next run starts
+    # over and finds it. Every id sorts after the empty string.
+    after = ""
 
     with Progress(
         SpinnerColumn(),
@@ -162,18 +166,11 @@ def _generate_row_vectors(storage: "Storage") -> None:
     ) as progress:
         task = progress.add_task("Processing...", total=total_missing)
 
-        while True:
-            batch = [
-                item
-                for item in storage.get_content_without_embeddings(limit=BATCH_SIZE)
-                if item["id"] not in failed
-            ]
-            # Only rows that failed this run are left in the batch: the next read
-            # would return them again, so the phase ends here and reports them.
-            if not batch:
-                break
-
+        while batch := storage.get_content_without_embeddings(
+            limit=BATCH_SIZE, after=after
+        ):
             for item in batch:
+                after = item["id"]
                 try:
                     # Generate embedding from summary or content
                     text = item["summary"] or item["content"] or item["title"]
@@ -187,7 +184,7 @@ def _generate_row_vectors(storage: "Storage") -> None:
                         )
                         processed += 1
                     else:
-                        failed.add(item["id"])
+                        failed += 1
 
                 except Exception as e:
                     # Per-item boundary: one failure never stops the batch.
@@ -199,18 +196,18 @@ def _generate_row_vectors(storage: "Storage") -> None:
                     console.print(
                         f"[yellow]⚠ Failed to generate embedding for '{escape(str(item['title']))}': {escape(str(e))}[/yellow]"
                     )
-                    failed.add(item["id"])
+                    failed += 1
 
                 progress.update(
                     task,
                     advance=1,
-                    description=f"Processed {processed}/{total_missing} ({len(failed)} failed)",
+                    description=f"Processed {processed}/{total_missing} ({failed} failed)",
                 )
 
     console.print("\n[bold]Generation Complete[/bold]")
     console.print(f"  ✓ Generated: [green]{escape(str(processed))}[/green] embeddings")
     if failed:
-        console.print(f"  ✗ Failed: [red]{escape(str(len(failed)))}[/red] items")
+        console.print(f"  ✗ Failed: [red]{escape(str(failed))}[/red] items")
 
 
 def _generate_pieces(storage: "Storage") -> None:

@@ -508,12 +508,14 @@ def test_youtube_and_diff_piece_text_is_the_whole_de_chromed_content() -> None:
     1,500 characters is never searchable, which is the gap pieces close.
     """
     transcript = ("Kernel scheduling talk sentence. " * 100)[:3000].strip()
+    summary = "A summary of the scheduling talk."
     assert len(transcript) > LEAD_CHARS
 
     youtube = piece_text(transcript, "youtube", "Scheduling")
 
     assert youtube == transcript
-    assert "sandboxing" not in youtube
+    # The same item's lead is its summary; its piece text is the transcript instead.
+    assert lead(transcript, "youtube", summary) == summary
 
     added = [f"+Added line number {n} of the changelog." for n in range(80)]
     content = "--- CHANGELOG.md\n+++ CHANGELOG.md\n@@ -1,3 +1,83 @@\n" + "\n".join(

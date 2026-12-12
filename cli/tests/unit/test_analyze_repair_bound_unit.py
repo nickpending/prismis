@@ -358,3 +358,60 @@ def test_generate_with_every_row_pieced_writes_nothing(
         "generate committed a write"
     )
     assert "nothing to piece" in _plain(stream.getvalue()).lower()
+
+
+def test_generate_attempts_every_row_vector_past_a_full_batch_of_failures(
+    piece_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    INVARIANT: with 120 rows whose row-vector write the database refuses, fetched
+               after 5 rows it accepts, generate still writes the 5 row vectors and
+               reports the 120 failures
+    BREAKS: once a whole batch has failed, the next read returns only failed rows, so
+            the phase stops early, never tries the rows behind them, and reports a
+            stopped run as complete
+    """
+    storage = Storage(piece_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+
+    def add(title: str, fetched_at: str) -> str:
+        content_id = storage.add_content(
+            ContentItem(
+                source_id=source_id,
+                external_id=str(uuid.uuid4()),
+                title=title,
+                url=f"https://e.com/{title}",
+                content=_PARAGRAPH,
+            )
+        )
+        assert content_id is not None
+        storage.conn.execute(
+            "UPDATE content SET fetched_at = ? WHERE id = ?", (fetched_at, content_id)
+        )
+        storage.conn.commit()
+        return content_id
+
+    accepted = [add(f"Accepted {n}", "2026-01-01T00:00:00+00:00") for n in range(5)]
+    for n in range(120):
+        add(f"Refused {n}", "2026-06-01T00:00:00+00:00")
+    # A real refusal from the database: the row-vector write of a 'Refused' row aborts.
+    storage.conn.execute(
+        "CREATE TRIGGER refuse_row_vector BEFORE INSERT ON embeddings"
+        " WHEN (SELECT title FROM content WHERE id = NEW.content_id) LIKE 'Refused %'"
+        " BEGIN SELECT RAISE(ABORT, 'row vector refused'); END"
+    )
+    storage.conn.commit()
+    storage.close()
+
+    stream = _generate(piece_db, monkeypatch)
+
+    output = _plain(stream.getvalue())
+    reread = Storage(piece_db)
+    held = {
+        row[0]
+        for row in reread.conn.execute("SELECT content_id FROM embeddings").fetchall()
+    }
+    reread.close()
+    assert set(accepted) <= held, output
+    assert "Generated: 5 embeddings" in output
+    assert "Failed: 120 items" in output

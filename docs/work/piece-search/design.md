@@ -51,6 +51,7 @@ Net product lines: -200
 - A min_score floor of 0.15, the prismis skill's, removes 1 of the 7 top-3 phrase hits. (1 of 7 phrase queries with their target in the fusion's top 3)
 - The database grows by about 0.42 GB of search text, and the first daemon start after deploy fills it inside migration 10 before the daemon serves. (not a case: It is the database's one-time size and the one migration at the first start after deploy: the index over the 45,921-article copy took 21 s to build and 0.42 GB (docs/work/piece-search/evidence/after-c6/fts-build.txt), not a case met per use.)
 - A story found by keyword search that has no stored row vector scores at most 0.2, so a min_score above its priority and authority terms drops it until the embedding backfill gives it a vector. (0 of 45978 stored content rows)
+- No criterion proves the piece code's removal (stake 8): this job was reopened after its first build merged, and the lane judges a reopened job's criteria at its pre-merge base 481a755, which never held piece code, and its holds criteria at the merged main, which does, so a removal test is refused either way. Stake 8 is held by the reviewers, whose range for a reopened job starts at the merged sha and so shows the piece code's removal, and by the backfill, generate and Embedder tests the job leaves in the tree, which the gate runs. (not a case: It is the lane's proof bookkeeping for one reopened job, not a case of search use: the shipped tree is the same with or without the three criteria.)
 
 ## Risk
 

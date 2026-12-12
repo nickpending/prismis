@@ -1,0 +1,2 @@
+window 128: re-pieced 45921 of 45921 rows, 528766 pieces, failed 0, 763s; db 2.70 GB
+window 64: re-pieced 45921 of 45921 rows, 1040849 pieces, failed 0, 887s; db 3.16 GB

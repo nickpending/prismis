@@ -1,0 +1,6 @@
+✓ All items already have embeddings
+Piecing 45921 articles: about 276775 pieces, about 129 minutes
+  Pieced 45921/45921 (0 failed)
+Piecing Complete
+  ✓ Pieced: 45921 items
+exit 0

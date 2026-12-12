@@ -131,12 +131,23 @@ The web page's title-matching dedup becomes redundant.
 
 Search embeds summaries today. Without summaries for most items it would degrade. The embedding model (all-MiniLM-L6-v2) reads only 256 tokens, about 200 words.
 
-**Chosen (rudy):** semantic search over the whole raw article, local and free. Each article is cut into roughly 200-word pieces with one vector per piece, a search matches the best piece, and a hit maps to its story's lead.
+**First chosen (rudy, 2026-12-10), then replaced:** semantic search over the whole raw article, local and free. Each article was cut into roughly 200-word pieces with one vector per piece, a search matched the best piece, and a hit mapped to its story's lead.
 
 | | Pieces | Time on <host> (2 cores) | Storage |
 |---|---|---|---|
 | Per day | ~720 | ~20 s | — |
 | Back catalog (45,755 articles, 273M characters) | ~300,000 | ~2 h once | ~0.5 GB |
+
+**Chosen (rudy, 2026-12-12): keyword search replaces the pieces.** The pieces were built (#127, 254 tokens each) and failed their walk: 1 of 5 deep sentences reached the top 3. A comparison over the whole catalog (45,921 articles) explained why. A sentence's similarity to a 254-token piece is diluted by the rest of the piece. At the catalog's size, 6 of 25 deep sentences never reached the piece candidates, and smaller pieces recovered them slowly while latency grew with the piece count. An SQLite FTS5 index over each article's title and full text, ranked by BM25 and fused with the row vectors by best rank, beat the pieces at every size. It needs no backfill and adds 0.42 GB (docs/work/piece-search/evidence/after-c6/comparison.md):
+
+| | topic asks (11) | deep sentences (25) | phrases (25) | paraphrases (15) | search |
+|---|---|---|---|---|---|
+| row vectors only | 10 | 5 | 2 | 2 | 145 ms |
+| pieces, 254 tokens | 10 | 11 | 1 | — | 601 ms |
+| pieces, 64 tokens | 9 | 14 | 5 | 3 | 1,936 ms |
+| row vectors + keyword, best rank | 11 | 20 | 7 | 4 | 318 ms |
+
+Hits are counted in the top 3. Best rank orders a story by its best place in either list. Reciprocal-rank fusion of the same lists found only 14 of the 25 sentences. Priority and authority stay in each result's reported score and its min_score floor, read from the lead. They no longer move the order: ordering by that score found 4 of 25 sentences (docs/work/piece-search/evidence/keyword/score-fusion.txt).
 
 ### What a code review of this design found, and how each is settled
 
@@ -199,7 +210,7 @@ The "record" shown next to demote and strong is each source's count of stories i
 
 **Grouping inputs.** Each new item stores a title vector and an opening vector, kept for its story's open window. The Reddit chrome stripper used in the experiments (AutoModerator blocks, comment chrome) becomes code.
 
-**Search storage.** A new piece table holds the chunk vectors; `vec_content` stays one vector per row, for leads. Every writer and orphan cleanup that targets `vec_content` also targets the piece table. KNN runs deeper over pieces (enough to yield the top 100 distinct stories). Priority and authority are scored from the lead. Query latency at 300k vectors on <host> is measured before the backfill.
+**Search storage.** `vec_content` stays one vector per row. A full-text index holds each row's title and its full de-chromed text, written with the row and removed with it. Search fuses the row-vector neighbours and the keyword matches by best rank, and maps each hit to its story's lead. Priority and authority are scored from the lead. (This replaced a piece table of chunk vectors: see Search.)
 
 **The name check.** A personal name the output contains is accepted only if it appears verbatim in a source. On a miss, the call is retried once with the rejected names listed. On a second miss, the sentences carrying them are removed. Names are detected by a capitalised multi-word rule, checked against the full source text including each item's own URL. In the experiments that caught every invention once the URL counted as text.
 
@@ -280,7 +291,7 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
   - Single-item stories go through the same path.
 - **Refresh.** A newcomer joining a written story triggers a rewrite only when Jev judges it adds facts the composite lacks. Otherwise the count rises.
 - **Projection.** A story is its lead row. Rung 1 → high, 2 → medium, 3 → low, 4 → hidden. Existing articles are leads of a story of one, with no backfill. The web page's title dedup is dropped.
-- **Search** is local MiniLM over ~200-word pieces of the full article, and hits map to the story lead.
+- **Search** is the row vectors plus local keyword search (SQLite FTS5, BM25) over the full article, fused by best rank, and hits map to the story lead. It replaced chunk vectors after they failed their walk (see Search).
 - **Applied already:** context.md on <host> gained the cryptanalysis/PQC High bullet (backup `context.md.bak-20261207`).
 
 ## Candidate features

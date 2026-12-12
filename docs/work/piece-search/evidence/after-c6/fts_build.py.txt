@@ -1,0 +1,14 @@
+"""Build an FTS5 keyword index over every row's title and full text (piece_text), BM25-ranked."""
+import os, sqlite3, time
+from prismis_daemon.interest import piece_text
+path = os.path.expandvars("$XDG_DATA_HOME/prismis/prismis.db")
+before = os.path.getsize(path)
+con = sqlite3.connect(path)
+con.execute("DROP TABLE IF EXISTS fts_content")
+con.execute("CREATE VIRTUAL TABLE fts_content USING fts5(id UNINDEXED, title, body, tokenize='porter unicode61')")
+t = time.time(); n = 0
+rows = con.execute("select c.id, c.title, c.content, src.type from content c join sources src on src.id = c.source_id").fetchall()
+con.executemany("insert into fts_content(id, title, body) values (?,?,?)",
+                ((r[0], r[1] or "", piece_text(r[2], r[3], r[1] or "")) for r in rows))
+con.commit(); con.execute("VACUUM"); con.close()
+print(f"fts rows {len(rows)} built in {time.time() - t:.0f}s; db {before / 1e9:.2f} GB -> {os.path.getsize(path) / 1e9:.2f} GB")

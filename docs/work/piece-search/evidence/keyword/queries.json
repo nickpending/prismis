@@ -1,0 +1,442 @@
+[
+ {
+  "kind": "topic",
+  "text": "Runpod GPU container escape",
+  "targets": [
+   "13d87017-2ec4-4a6c-a1d1-9c8f154dc18e",
+   "ebff51a7-99e3-4c3c-8018-6f9ef1cbc58c"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "Chrome P-256 distrust",
+  "targets": [
+   "9e33fa08-4df2-4953-98c4-3761d4ee8c77",
+   "c322933e-46f9-4516-9cbe-565bc2208abb"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "TeamPCP hackers arrested in Australia",
+  "targets": [
+   "059bdc04-7d56-41c2-94d4-f8008d87aa26",
+   "37608510-1c00-4aae-9496-645688bc81f6",
+   "de7d428d-3637-4999-a0b1-3a8b10c9adf6"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "Danish Facebook alternative Theta",
+  "targets": [
+   "a41fbcb3-4036-47b4-b2a3-a52b264c9283",
+   "a86ae4e1-3f7d-4a88-ad14-a1b310cc2e68"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "GPT-6.3 Astra release",
+  "targets": [
+   "23422f90-e1fd-4d01-91d0-01c5a6217bcb"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "GitHub internal repositories breach",
+  "targets": [
+   "1e3c97b1-ea71-4490-8316-cae7ae51d475",
+   "20f2e0e6-3da0-4e19-acc5-562520507318",
+   "9b6b0728-5f96-40f1-89ec-95bfbd2e8e01",
+   "d902e3ec-ebac-4696-ab8b-66ba251f26a1"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "ChatGPT spotted a stroke",
+  "targets": [
+   "bbd55860-4487-41f5-b4af-94832e8d6deb"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "NSA asked AI labs to pause cryptography research",
+  "targets": [
+   "14d261dd-5a67-4672-9df5-2ff09c4e1b49",
+   "167f4811-3219-4a24-85b3-edcc71318a7e",
+   "7aab41bf-ced2-4a18-b5bd-cc16a8874d62",
+   "7fb6c3cb-af2b-4f84-8886-0bbc76d081fa",
+   "dadd1914-79d9-4358-b659-db4199563c31"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "GraphQL in Datasette",
+  "targets": [
+   "9f983764-02ed-4153-a554-749e3b299b67",
+   "fbbe4f2e-4e5c-4981-9983-8fccadfeeed0"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "Chinese hackers used AI to breach US government sites",
+  "targets": [
+   "216128ae-e5be-4a75-8758-66a4eae5902b"
+  ]
+ },
+ {
+  "kind": "topic",
+  "text": "healthcare CEO pay",
+  "targets": [
+   "608e7f99-a432-4cf5-94fc-7902d2f980f2"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Digital Governance Minister Dimitris Papastergiou said the pattern of intrusion attempts resembles activity involving artificial intelligence tools, although no specific details were shared.",
+  "targets": [
+   "9c3ba4a4-8fd8-49b4-8a16-af8cf1454b99"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "of intrusion attempts resembles activity involving",
+  "targets": [
+   "9c3ba4a4-8fd8-49b4-8a16-af8cf1454b99"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "## Discussion **tngranados:** > If you want something like this, please ask for it!",
+  "targets": [
+   "f5f75344-bf62-4161-9b8d-2d4b0eaafa50"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "If you want something like this,",
+  "targets": [
+   "f5f75344-bf62-4161-9b8d-2d4b0eaafa50"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Because this system that I talk about here like this thing is not only the coding agent, right?",
+  "targets": [
+   "5274a79c-8f0a-404b-8286-bc787bc7aa49"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "about here like this thing is",
+  "targets": [
+   "5274a79c-8f0a-404b-8286-bc787bc7aa49"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "I will maintain support for the jank binary as a wrapper, .jank file extensions, and :jank reader conditionals for a while, to aid people in transitioning.",
+  "targets": [
+   "42d49f62-f2ed-48e1-bbb5-e9201e261f04"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "wrapper, .jank file extensions, and :jank",
+  "targets": [
+   "42d49f62-f2ed-48e1-bbb5-e9201e261f04"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "The quadratic form for distance applies not only to physical space, but any representation that captures properties of distance and orthogonality and transformation.",
+  "targets": [
+   "9362dafa-d04f-459d-878c-80c76a8d9a74"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "to physical space, but any representation",
+  "targets": [
+   "9362dafa-d04f-459d-878c-80c76a8d9a74"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "just running around the internet, clicking links, downloading and running anything you could find?",
+  "targets": [
+   "91329c47-9e1a-4d60-ace6-604adf54fb1b"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "internet, clicking links, downloading and running",
+  "targets": [
+   "91329c47-9e1a-4d60-ace6-604adf54fb1b"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "In the pip output, check whether the Required-by field lists any packages.",
+  "targets": [
+   "bba7d8ea-3172-4fbc-a703-7b42e3eb0c35"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "output, check whether the Required-by field",
+  "targets": [
+   "bba7d8ea-3172-4fbc-a703-7b42e3eb0c35"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "People outside the Permanent Underclass, even at low a level, can afford a different scale of compute, and use it as an asymmetric multiplier.",
+  "targets": [
+   "6b616420-574d-4afc-8471-73f2b1623211"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "level, can afford a different scale",
+  "targets": [
+   "6b616420-574d-4afc-8471-73f2b1623211"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "An agent can patch Romacs, live-load it, or restart into a new build without dropping its own conversation.",
+  "targets": [
+   "10ef9115-4362-49c8-ab71-8f9208c0f6a1"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "it, or restart into a new",
+  "targets": [
+   "10ef9115-4362-49c8-ab71-8f9208c0f6a1"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "## Discussion **MayeulC:** > I discovered Tcl 3-ish years ago, I dived headfirst into a new position where Tcl code was my main responsibility with no prior experience.",
+  "targets": [
+   "787d753e-d0e7-4ffa-9020-09685be890cb"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "dived headfirst into a new position",
+  "targets": [
+   "787d753e-d0e7-4ffa-9020-09685be890cb"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "While administrators should rotate compromised machine keys, doing so alone will not mitigate any existing breaches, and compromised systems need to be investigated.",
+  "targets": [
+   "33acb192-dca6-4efa-b8db-8092957c9d49"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "so alone will not mitigate any",
+  "targets": [
+   "33acb192-dca6-4efa-b8db-8092957c9d49"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Shared Storage Exposed Other Users\u2019 Volumes Once we had root access on the VM, we checked whether its storage access was limited to our rental.",
+  "targets": [
+   "13d87017-2ec4-4a6c-a1d1-9c8f154dc18e"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "root access on the VM, we",
+  "targets": [
+   "13d87017-2ec4-4a6c-a1d1-9c8f154dc18e"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "(If so, CISO should have communicated such to the testers first.) Maybe the Ciso is testing your reporting capabilities \ud83e\uddd0 I would reach out to understand what happened.",
+  "targets": [
+   "800a1528-fda9-404c-a510-617aecf08c24"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "Maybe the Ciso is testing your",
+  "targets": [
+   "800a1528-fda9-404c-a510-617aecf08c24"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "enable_dev_usb_boot ALSO shells out to crossystem under the hood, gets the same (error), and prints SUCCESS anyway.",
+  "targets": [
+   "34018b21-4b2d-4b8c-8b80-e45a933aa09e"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "crossystem under the hood, gets the",
+  "targets": [
+   "34018b21-4b2d-4b8c-8b80-e45a933aa09e"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "so, here we need to add other frequencies to cancel out other parts in time domain where it is not shown.",
+  "targets": [
+   "f755c70c-3031-4860-802f-b660f487c076"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "frequencies to cancel out other parts",
+  "targets": [
+   "f755c70c-3031-4860-802f-b660f487c076"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Expected inputs: to pass tensors without load_processor x (windows, channels, samples) and, except for fMRI, channel_positions; for iEEG and fNIRS, regions and types, where known, go in channel_regions and channel_types.",
+  "targets": [
+   "463a95f0-5f1d-4ba3-baab-89460a77107a"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "except for fMRI, channel_positions; for iEEG",
+  "targets": [
+   "463a95f0-5f1d-4ba3-baab-89460a77107a"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "WebRTC no longer sends idle audio packets, and Silero VAD resets its state after each segment.",
+  "targets": [
+   "1b7c23e5-2552-46a7-b2fb-b8379b436cc5"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "audio packets, and Silero VAD resets",
+  "targets": [
+   "1b7c23e5-2552-46a7-b2fb-b8379b436cc5"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "* The Compliance API [Activity Feed](https://platform.claude.com/docs/en/manage-claude/compliance-activity-feed) now shows the Microsoft Purview sensitivity labels (MIP labels) of files that members upload to a chat or project.",
+  "targets": [
+   "34f97300-8d7b-4e01-9776-5833201fae5a"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "Microsoft Purview sensitivity labels (MIP labels)",
+  "targets": [
+   "34f97300-8d7b-4e01-9776-5833201fae5a"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "We\u2019re starting with work from people at Anthropic and a few creators we invited.",
+  "targets": [
+   "988a1b9b-c2a7-4dba-98ca-08c40445a117"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "from people at Anthropic and a",
+  "targets": [
+   "988a1b9b-c2a7-4dba-98ca-08c40445a117"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Also Live can't possibly replace the other two voice modes, as it lacks any real depth.",
+  "targets": [
+   "3d78a6bd-f3d5-4be7-ad9a-4ff040966166"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "the other two voice modes, as",
+  "targets": [
+   "3d78a6bd-f3d5-4be7-ad9a-4ff040966166"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Stealing a customer's or developer's credentials: As always, logging in is easier than breaking in, and credentials are easily leaked or stolen these days.",
+  "targets": [
+   "b384a6cb-fc6b-4867-a9dd-ca7a0a6f52af"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "in is easier than breaking in,",
+  "targets": [
+   "b384a6cb-fc6b-4867-a9dd-ca7a0a6f52af"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "The ransomware terminates database, backup, and Exchange services and also encrypts network shares.",
+  "targets": [
+   "ec0f6403-4387-4515-8aa6-11137693eb9b"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "database, backup, and Exchange services and",
+  "targets": [
+   "ec0f6403-4387-4515-8aa6-11137693eb9b"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "Pro is probably fine unless you literally cannot stop talking to Opus Ultracode in every conversation or have to upload images every minute.",
+  "targets": [
+   "1207a93d-75ab-4f44-b762-1ca44ed34154"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "stop talking to Opus Ultracode in",
+  "targets": [
+   "1207a93d-75ab-4f44-b762-1ca44ed34154"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "The same way a human employee sometimes forgets to run the tests or do something, have automatic deterministic gates so they don\u2019t just let errors propagate.",
+  "targets": [
+   "7935dc62-4e32-4c73-90c3-d9f134122aad"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "the tests or do something, have",
+  "targets": [
+   "7935dc62-4e32-4c73-90c3-d9f134122aad"
+  ]
+ },
+ {
+  "kind": "sentence",
+  "text": "It took me 3 prompts and 10k tokens to force them to do the right thing.",
+  "targets": [
+   "5977cda7-ae21-40bf-ad72-925dc8669fa0"
+  ]
+ },
+ {
+  "kind": "phrase",
+  "text": "and 10k tokens to force them",
+  "targets": [
+   "5977cda7-ae21-40bf-ad72-925dc8669fa0"
+  ]
+ }
+]

@@ -1,0 +1,41 @@
+"""Real search_content latency with the piece table at the size 64-token windows would give the whole
+catalog: random unit vectors spread over every article in a migrated db copy, then timed queries."""
+import os, random, sqlite3, sqlite_vec, statistics, sys, time
+from prismis_daemon.storage import Storage
+from prismis_daemon.embeddings import Embedder
+target = int(sys.argv[1])
+path = os.path.expandvars("$XDG_DATA_HOME/prismis/prismis.db")
+con = sqlite3.connect(path); con.enable_load_extension(True); sqlite_vec.load(con)
+ids = [r[0] for r in con.execute("select id from content")]
+have = con.execute("select count(*) from content_pieces").fetchone()[0]
+rng = random.Random(7)
+def unit():
+    v = [rng.gauss(0, 1) for _ in range(384)]; s = sum(x * x for x in v) ** 0.5
+    return [x / s for x in v]
+t = time.monotonic(); n = have; ordinal = 1000000 + have; batch_p, batch_v = [], []
+next_id = (con.execute("select coalesce(max(id),0) from content_pieces").fetchone()[0]) + 1
+while n < target:
+    for cid in ids:
+        if n >= target: break
+        batch_p.append((next_id, cid, ordinal)); batch_v.append((next_id, sqlite_vec.serialize_float32(unit())))
+        next_id += 1; n += 1
+        if len(batch_p) == 5000:
+            con.executemany("insert into content_pieces(id, content_id, ordinal) values (?,?,?)", batch_p)
+            con.executemany("insert into vec_pieces(piece_id, embedding) values (?,?)", batch_v)
+            batch_p, batch_v = [], []
+    ordinal += 1
+if batch_p:
+    con.executemany("insert into content_pieces(id, content_id, ordinal) values (?,?,?)", batch_p)
+    con.executemany("insert into vec_pieces(piece_id, embedding) values (?,?)", batch_v)
+con.commit()
+print(f"pieces {con.execute('select count(*) from vec_pieces').fetchone()[0]} (built in {time.monotonic()-t:.0f}s); db file {os.path.getsize(path)/1e9:.2f} GB")
+s = Storage(); e = Embedder()
+qs = ["post-quantum cryptography migration timeline", "Chrome stops trusting P-256 certificate authorities",
+      "the ban on encryption from the 90s", "unreleased models found weaknesses in elliptic curve cryptography",
+      "home network upgrade to 10 gigabit", "Danish social network reaches its user goal", "TeamPCP hackers arrested in Australia"]
+ts = []
+for q in qs:
+    v = e.generate_embedding(text=q)
+    for _ in range(2):
+        t = time.perf_counter(); s.search_content(v, limit=20); ts.append((time.perf_counter() - t) * 1000)
+print(f"search_content over {len(qs)} queries x2: median {statistics.median(ts):.0f} ms, max {max(ts):.0f} ms")

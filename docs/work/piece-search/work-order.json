@@ -1,313 +1,278 @@
 {
  "workOrder": "piece-search",
- "what": "Chunked full-article search (#127): every article's de-chromed text is cut on MiniLM's own tokens into pieces stored with local vectors, search reads pieces beside row vectors and maps hits to story leads, a covering index makes the join fast, every writer and delete covers pieces, and the CLI backfills the back catalog.",
+ "what": "#127 redone after walk C6 failed: an FTS5 keyword index over every row's title and full text, written with the row and removed with it, built for existing rows by migration 10, which drops the piece tables. Search fuses the row-vector and keyword rankings by best rank, scores each lead from its story's stored row vectors with priority and authority, and the piece code goes.",
  "why": "docs/work/piece-search/design.md",
  "issues": [
   127
  ],
+ "stakes": [
+  "A query whose words appear only past the opening of a stored article, among stored articles that share its topic but not those words, ranks that article's story first.",
+  "Every row stored through create_or_update_content or add_content has one search_text row holding its title and piece_text of its current content, and an update that changes its content rewrites that text.",
+  "Deleting a content row by any path leaves none of its text matchable in search_fts.",
+  "Migration 10 takes a database at user_version 9 to one with search_text, search_fts and its triggers filled for every existing row and no content_pieces or vec_pieces; a fresh database from schema.sql has the same tables and triggers.",
+  "search_content returns each story at most once, as its lead, ordered by best rank across the row-vector and keyword lists with ties broken by reciprocal-rank fusion, the filters and visibility rule applying to both lists, and N distinct stories whenever N visible stories match.",
+  "Each result's relevance_score is 0.8 x the best cosine of any of its story's stored row vectors to the query (0 when it has none) + 0.1 x priority + 0.1 x source authority from the lead, keyword-only leads included, and min_score drops leads below it without reordering the rest.",
+  "A query holding quotes, operators, parentheses, a hyphen or an asterisk, or 1,000 distinct words, returns results or none, never an error.",
+  "No piece code or table remains: embeddings generate writes row vectors only, backfill_embeddings returns processed and failed, and the Embedder has no piece methods."
+ ],
  "criteria": [
   {
    "id": "C1",
-   "unit": "daemon/src/prismis_daemon/interest.py",
-   "given": "a reddit item whose content is a post, then the discussion header, an AutoModerator comment block and one other user's comment",
-   "when": "piece_text runs over it",
-   "then": "the text holds the post and the other user's comment, and holds neither the AutoModerator block's words nor any **u/<name>:** marker",
-   "atBase": "At base interest.py has no piece_text, so the call raises AttributeError.",
+   "unit": "daemon/src/prismis_daemon/api.py",
+   "reproduces": true,
+   "given": "a database of 13 stored articles, each with its row vector from the real Embedder: 12 whose titles and openings are about GPU container escapes, and one target whose title and first 2,000 words are about cloud billing and whose only mention of 'dcgm exporter leaked tenant snapshots' comes after them",
+   "when": "GET /api/search?q=dcgm exporter leaked tenant snapshots&min_score=0 runs",
+   "then": "the target's story is the first result",
+   "atBase": "At base search reaches the target's late words only through its 254-token piece vector, whose diluted similarity ranks below the twelve on-topic title-led row vectors, so the target is not first; the builder confirms the rank the test sees at base.",
    "proof": [
-    "daemon/tests/unit/test_readability_unit.py"
+    "daemon/tests/integration/test_api_search_keyword_integration.py"
    ]
   },
   {
    "id": "C2",
-   "unit": "daemon/src/prismis_daemon/interest.py",
-   "given": "a youtube item with a 3,000-character transcript as its content and a summary, and a file item whose content is a unified diff",
-   "when": "piece_text runs over each",
-   "then": "the youtube text is the whole transcript and not the summary, the diff's text holds each added line without its leading + and holds no ---, +++ or @@ line, and neither is cut to 1,500 characters",
-   "atBase": "At base piece_text does not exist.",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "a reddit source and an rss source, and create_or_update_content storing a new rss row titled 'Quiet release' with content holding the word 'zircon', and a new reddit row whose content is a post holding 'basalt' followed by the discussion header and an AutoModerator block holding 'moderatorword'",
+   "when": "search_fts is matched for 'zircon', 'basalt', 'moderatorword' and 'quiet', and then the rss row is stored again by create_or_update_content with content holding 'obsidian' and not 'zircon'",
+   "then": "before the update 'zircon' and 'quiet' match the rss row, 'basalt' matches the reddit row and 'moderatorword' matches nothing; after it 'obsidian' matches the rss row and 'zircon' matches nothing, and the rss row has one search_text row",
+   "atBase": "At base no search_text or search_fts table exists, so the first match raises sqlite3.OperationalError.",
    "proof": [
-    "daemon/tests/unit/test_readability_unit.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C3",
-   "unit": "daemon/src/prismis_daemon/interest.py",
-   "given": "an item whose content is empty, and a reddit item whose content is only the discussion header and an AutoModerator block",
-   "when": "piece_text runs over each with the title 'Quiet release'",
-   "then": "each returns 'Quiet release'",
-   "atBase": "At base piece_text does not exist.",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "given": "two sources with stored rows whose content holds distinct words, one row of the first source favorited, an unprioritized row older than the prune window, and a row deleted directly with DELETE FROM content",
+   "when": "remove_source removes the first source, delete_unprioritized runs, and the direct delete runs",
+   "then": "no word of a deleted row matches search_fts, the favorited row and the kept rows still match their words, and search_text holds no row whose content_id is absent from content",
+   "atBase": "At base no search_fts table exists, so the first match raises sqlite3.OperationalError.",
    "proof": [
-    "daemon/tests/unit/test_readability_unit.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C4",
-   "unit": "daemon/src/prismis_daemon/embeddings.py",
-   "given": "a 900-word text of ordinary prose",
-   "when": "Embedder.cut_pieces runs over it",
-   "then": "it returns at least four pieces, each of which all-MiniLM-L6-v2's tokenizer encodes to at most max_seq_length tokens with its special tokens, and the pieces' words joined in order equal the text's words",
-   "atBase": "At base Embedder has no cut_pieces.",
+   "unit": "daemon/src/prismis_daemon/database.py",
+   "given": "a database at user_version 9 holding content_pieces and vec_pieces with pieces, and three content rows: an rss row, a reddit row with an AutoModerator block, and a row whose distinctive word sits past its first 5,000 characters",
+   "when": "init_db opens it",
+   "then": "user_version is 10, content_pieces and vec_pieces no longer exist, idx_content_search exists, every content row is kept, search_text holds one row per content row with body equal to piece_text of that row, the deep word matches its row in search_fts, the AutoModerator block's words match nothing, and the FTS5 integrity-check raises nothing",
+   "atBase": "At base the last migration is 9, so user_version stays 9, the piece tables remain and search_text does not exist.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_startup_migration_integration.py"
    ]
   },
   {
    "id": "C5",
-   "unit": "daemon/src/prismis_daemon/embeddings.py",
-   "given": "a 900-word text",
-   "when": "Embedder.embed_pieces runs over it",
-   "then": "it returns one 384-float vector per piece cut_pieces makes, each equal to generate_embedding of that piece without a title",
-   "atBase": "At base Embedder has no embed_pieces.",
+   "unit": "daemon/src/prismis_daemon/database.py",
+   "given": "no database file at the path",
+   "when": "init_db creates it",
+   "then": "user_version is 10, it holds search_text, search_fts, the three search_text triggers and idx_content_search, and holds no content_pieces or vec_pieces table",
+   "atBase": "At base a fresh database is at user_version 9 with content_pieces and vec_pieces and no search_text.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_startup_migration_integration.py"
    ]
   },
   {
    "id": "C6",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a visible lead stored with its row vector and pieces from embed_pieces, whose first 300 words are about sourdough baking and whose last paragraph alone describes a kernel use-after-free in io_uring, beside three other visible leads about baking",
-   "when": "search_content runs with the real embedding of 'io_uring use-after-free kernel bug'",
-   "then": "the lead is the first result",
-   "atBase": "At base search_content reads only vec_content, whose vector of the lead's opening is about baking, and replace_pieces does not exist.",
+   "given": "stored stories with fixed unit row vectors and content words: story A is nearest the query vector and its rows hold no query word, story B is first by keyword match and second nearest by row vector, and story E's member row D alone holds the query words",
+   "when": "search_content runs with the query vector and the query text, min_score 0",
+   "then": "the results come in the order of each story's best place in either list, ties broken by reciprocal-rank fusion at k=60, as computed by hand for the fixture: B comes before A, E is returned once as its lead, and the member D is never returned",
+   "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C7",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a story whose member, not its lead, holds the only piece near the query, and whose lead's own row vector is far from it",
-   "when": "search_content runs",
-   "then": "the story's lead is returned once, the member is not returned, and its relevance_score is computed from the member piece's similarity with the lead's priority and source authority",
-   "atBase": "At base no piece exists to hit.",
+   "given": "stored leads whose content holds the query's word: one of kind 'news', one of kind 'release', one from a source named 'Other', one with author 'alice', and one at rung 4",
+   "when": "search_content runs with that word under kind_filter ['news'], then source_filter 'Other', then author_filter 'alice', then with no filter",
+   "then": "each filtered search returns only the lead that filter names, and no search returns the rung-4 lead",
+   "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C8",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "one visible story holding 600 pieces nearer the query than any other piece, and 120 other visible stories holding one matching piece each",
-   "when": "search_content runs with limit 100",
-   "then": "it returns 100 results with distinct ids, the 600-piece story among them once",
-   "atBase": "At base pieces are not searched, and only the 100 nearest row vectors are read, so the 120 stories whose row vectors are far from the query are not returned.",
+   "given": "120 stored stories of one row each whose content holds the word 'tessellate' and whose row vectors are far from the query",
+   "when": "search_content runs with the word, limit 50 and min_score 0",
+   "then": "it returns 50 results with distinct ids",
+   "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C9",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "three stories whose pieces are nearest the query: one whose lead is on rung 4, one whose lead has kind 'opinion' and one whose lead has kind 'news'",
-   "when": "search_content runs with kind_filter ['news']",
-   "then": "only the 'news' story is returned",
-   "atBase": "At base pieces are not searched, so none of the three is returned through a piece.",
+   "given": "a story found only by the keyword list, its lead of priority 'high' from a source whose authority is a, and a member row whose stored row vector has cosine 0.5 with the query vector while the lead's has cosine 0.2; and a second keyword-only story of one row of priority 'low' with no stored row vector, from a source whose authority is b",
+   "when": "search_content runs with min_score 0, and again with min_score just above 0.8 x 0.5 + 0.1 + 0.1 x a",
+   "then": "the first run gives the first lead relevance_score round(0.8 x 0.5 + 0.1 x 1.0 + 0.1 x a, 3) and the second round(0.1 x b, 3), and the second run omits the first lead while every other result keeps its order",
+   "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C10",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a row stored with pieces from one text",
-   "when": "replace_pieces runs for it with the vectors of a different text",
-   "then": "the row's piece count is the new text's, and a search with the old text's first-piece vector does not reach the row through a piece",
-   "atBase": "At base replace_pieces does not exist.",
+   "given": "stored rows whose content holds 'alpha' and 'beta'",
+   "when": "search_content runs with each query text '\"', 'alpha AND (beta', '-alpha*', 'NEAR(alpha beta)', 'al\"pha', '*', '()', and 1,000 distinct words of which the first is 'alpha'",
+   "then": "no call raises, each query holding a word returns the rows that word matches among its results, and the punctuation-only queries return only row-vector results",
+   "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
+    "daemon/tests/integration/test_keyword_search_integration.py"
    ]
   },
   {
    "id": "C11",
-   "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a source with two unfavorited rows that have pieces and a second source with one pieced row",
-   "when": "remove_source runs for the first source",
-   "then": "content_pieces and vec_pieces hold no row for the deleted rows, and the second source's row keeps its pieces",
-   "atBase": "At base remove_source clears only vec_content, and no piece table exists.",
+   "unit": "daemon/src/prismis_daemon/orchestrator.py",
+   "given": "an orchestrator whose embedder raises on every call",
+   "when": "analyze_and_store_item stores an item whose content holds the word 'feldspar'",
+   "then": "the row is stored without a row vector and 'feldspar' matches it in search_fts",
+   "atBase": "At base no search_fts table exists, so the match raises sqlite3.OperationalError.",
    "proof": [
-    "daemon/tests/integration/test_storage.py"
+    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
    ]
   },
   {
    "id": "C12",
-   "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "two old unprioritized rows with pieces and one prioritized row with pieces",
-   "when": "delete_unprioritized runs",
-   "then": "no piece remains for the two deleted rows in either table, and the kept row keeps its pieces",
-   "atBase": "At base delete_unprioritized clears only vec_content.",
-   "proof": [
-    "daemon/tests/integration/test_storage.py"
-   ]
-  },
-  {
-   "id": "C13",
-   "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "two pieces in content_pieces and vec_pieces whose content row was deleted directly, and one row vector likewise orphaned",
-   "when": "cleanup_orphaned_vectors runs",
-   "then": "it returns 3, and neither piece table holds those pieces",
-   "atBase": "At base cleanup_orphaned_vectors counts and clears vec_content only and returns 1.",
-   "proof": [
-    "daemon/tests/integration/test_storage.py"
-   ]
-  },
-  {
-   "id": "C14",
-   "unit": "daemon/src/prismis_daemon/database.py",
-   "given": "a database at user_version 8 holding content rows",
-   "when": "the daemon's database is opened",
-   "then": "user_version is 9, content_pieces, vec_pieces and idx_content_search exist, and every content row is kept",
-   "atBase": "At base the migrations end at 8 and no piece table exists.",
-   "proof": [
-    "daemon/tests/integration/test_startup_migration_integration.py"
-   ]
-  },
-  {
-   "id": "C15",
-   "unit": "daemon/src/prismis_daemon/database.py",
-   "given": "no database file",
-   "when": "the daemon's database is created",
-   "then": "its user_version is 9 and it holds content_pieces, vec_pieces and idx_content_search",
-   "atBase": "At base a fresh database is at version 8 with none of them.",
-   "proof": [
-    "daemon/tests/integration/test_startup_migration_integration.py"
-   ]
-  },
-  {
-   "id": "C16",
-   "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a migrated database",
-   "when": "the query plan of search_content's piece candidate query with a kind and an author filter is read",
-   "then": "content is read through idx_content_search as a covering index, and no step scans the content table",
-   "atBase": "At base no piece candidate query or index exists.",
-   "proof": [
-    "daemon/tests/integration/test_piece_search_integration.py"
-   ]
-  },
-  {
-   "id": "C17",
    "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "a readable rss item with 900 words of content and a provider answering the analysis calls",
-   "when": "analyze_and_store_item runs",
-   "then": "the stored row has as many pieces as Embedder.cut_pieces makes from piece_text of the item",
-   "atBase": "At base analyze_and_store_item stores the row vector and no piece.",
-   "proof": [
-    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
-   ]
-  },
-  {
-   "id": "C18",
-   "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "a stored row with pieces, then the same external_id refetched with different content",
-   "when": "analyze_and_store_item runs for the refetched item",
-   "then": "the row's pieces are those of the new content only",
-   "atBase": "At base no piece is stored.",
-   "proof": [
-    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
-   ]
-  },
-  {
-   "id": "C19",
-   "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "an embedder whose embed_pieces raises",
-   "when": "analyze_and_store_item runs",
-   "then": "the row and its row vector are stored, the row has no piece, and the failure is logged with the content id",
-   "atBase": "At base no piece is written, so the row has none and nothing is logged for pieces.",
-   "proof": [
-    "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
-   ]
-  },
-  {
-   "id": "C20",
-   "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "a new source's first fetch, stored as a baseline without analysis",
-   "when": "the baseline path stores its items",
-   "then": "each stored item with content has pieces",
-   "atBase": "At base the baseline path stores a row vector only.",
-   "proof": [
-    "daemon/tests/integration/test_orchestrator_fetch_status_integration.py"
-   ]
-  },
-  {
-   "id": "C21",
-   "unit": "daemon/src/prismis_daemon/orchestrator.py",
-   "given": "60 rows with row vectors and no pieces",
-   "when": "backfill_embeddings runs with limit 50",
-   "then": "50 of them gain pieces and its stats count them",
-   "atBase": "At base backfill_embeddings only writes row vectors and selects none of these rows.",
+   "given": "three stored rows without row vectors",
+   "when": "backfill_embeddings runs",
+   "then": "the three rows gain row vectors and it returns exactly the keys processed and failed, 3 and 0",
+   "atBase": "At base it also returns pieced and piece_failed.",
    "proof": [
     "daemon/tests/integration/test_failures_surface_integration.py"
    ]
   },
   {
-   "id": "C22",
+   "id": "C13",
    "unit": "cli/src/cli/embeddings.py",
-   "given": "three rows with row vectors and no pieces whose content totals 9,920 characters",
+   "given": "a database with two rows without row vectors",
    "when": "prismis-cli embeddings generate runs",
-   "then": "before any piece is written it prints that it will piece 3 articles, about 10 pieces (characters over 992, rounded up) and about 1 minute (pieces over 36 a second, rounded up to whole minutes), and then every row has pieces",
-   "atBase": "At base generate writes row vectors only and prints nothing about pieces.",
+   "then": "both rows gain row vectors and its output says nothing of pieces",
+   "atBase": "At base generate's second phase prints that it will piece the rows and writes their pieces.",
    "proof": [
-    "cli/tests/unit/test_embeddings_generate_unit.py"
+    "cli/tests/unit/test_analyze_repair_bound_unit.py"
    ]
   },
   {
-   "id": "C23",
-   "unit": "cli/src/cli/embeddings.py",
-   "given": "every row already pieced",
-   "when": "prismis-cli embeddings generate runs again",
-   "then": "it writes no piece and reports nothing to piece",
-   "atBase": "At base generate has no piece step.",
+   "id": "C14",
+   "unit": "daemon/src/prismis_daemon/embeddings.py",
+   "given": "an Embedder",
+   "when": "its attributes are read",
+   "then": "it has neither cut_pieces nor embed_pieces",
+   "atBase": "At base the Embedder has both.",
    "proof": [
-    "cli/tests/unit/test_embeddings_generate_unit.py"
+    "daemon/tests/unit/test_embeddings_observability_unit.py"
+   ]
+  },
+  {
+   "id": "C15",
+   "unit": "daemon/src/prismis_daemon/interest.py",
+   "holds": true,
+   "given": "a reddit item whose content is a post, then the discussion header, an AutoModerator comment block and one other user's comment",
+   "when": "piece_text runs over it",
+   "then": "the text holds the post and the other user's comment, and holds neither the AutoModerator block's words nor any **u/<name>:** marker",
+   "atBase": "Base already strips them: piece_text was built for the pieces and is kept as the indexed text.",
+   "proof": [
+    "daemon/tests/unit/test_readability_unit.py"
+   ]
+  },
+  {
+   "id": "C16",
+   "unit": "daemon/src/prismis_daemon/interest.py",
+   "holds": true,
+   "given": "a youtube item with a 3,000-character transcript as its content and a summary, a file item whose content is a unified diff, and an item whose content is empty titled 'Quiet release'",
+   "when": "piece_text runs over each",
+   "then": "the youtube text is the whole transcript and not the summary, the diff's text holds each added line without its leading + and holds no ---, +++ or @@ line, neither is cut to 1,500 characters, and the empty item's text is 'Quiet release'",
+   "atBase": "Base already behaves so.",
+   "proof": [
+    "daemon/tests/unit/test_readability_unit.py"
    ]
   }
  ],
  "walks": [
   {
-   "criterion": "C6",
-   "when": "after merge, on a migrated copy of <host>'s prismis.db, the 300 newest articles longer than 3,000 characters are pieced with the installed code, and for five of them a sentence from past their first 254 tokens is searched through search_content",
-   "then": "each of the five articles' story is among the first three results, and the search's time is recorded",
-   "by": "driver"
+   "criterion": "C1",
+   "by": "driver",
+   "when": "after merge, on a migrated copy of <host>'s prismis.db, the 61 queries of docs/work/piece-search/evidence/keyword/queries.json (11 topic, 25 sentence, 25 phrase) run through the installed search_content with the installed Embedder, each target mapped to its current story's lead",
+   "then": "all 11 topic asks and at least 20 of the 25 sentences have their target in the top 3, and the median search time on <host> is under one second"
+  },
+  {
+   "criterion": "C4",
+   "by": "driver",
+   "when": "after merge, the installed init_db migrates a fresh copy of <host>'s prismis.db at user_version 9",
+   "then": "it completes, search_text holds one row per content row, the FTS5 integrity-check passes, and the migration's time and the database's size before and after are recorded"
   }
  ],
  "outOfScope": [
   {
    "kind": "cost",
-   "summary": "Until the operator runs prismis-cli embeddings generate on <host> (about 2.1 hours of both cores for about 276,000 pieces), an article stored before deploy is searchable only by its row vector.",
-   "frequency": {
-    "kind": "not-a-case",
-    "reason": "It is one run on <host> after deploy, about 276,000 pieces at 36 pieces a second (docs/work/piece-search/evidence/token-pieces.txt, piece-tokens.txt), not a case any use meets repeatedly."
-   }
-  },
-  {
-   "kind": "cost",
-   "summary": "The database grows by about 0.45 GB of piece vectors on a 4 GB machine, so page-cache pressure on the content table rises.",
-   "frequency": {
-    "kind": "not-a-case",
-    "reason": "It is the database's one-time size: 300,000 piece vectors took 472 MB (docs/work/piece-search/evidence/latency-synthetic.txt), not a case met per use."
-   }
-  },
-  {
-   "kind": "cost",
-   "summary": "A phrase that spans a cut between two pieces is matched by each half separately, since pieces do not overlap.",
+   "summary": "Priority and source authority no longer move the result order; they shape only each result's relevance_score and the min_score floor.",
    "frequency": {
     "kind": "measured",
-    "command": "token_pieces.py over a seeded 300-article sample of <host>'s prismis.db (docs/work/piece-search/evidence/token-pieces.txt)",
-    "records": "pieces cut from the sample",
-    "count": 1966,
-    "total": 2266
+    "command": "score.py over the whole-catalog copy (docs/work/piece-search/evidence/keyword/score-fusion.txt): target ranks under best rank against best rank with ties broken by the weighted score",
+    "records": "comparison queries (11 topic, 25 sentence, 25 phrase)",
+    "count": 8,
+    "total": 61
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "An ask whose words appear in no article and whose meaning lies past the opening is found only through the row vector: rows plus keyword search find 4 of 15 such paraphrases in the top 3, where adding 64-token pieces found 5.",
+   "frequency": {
+    "kind": "measured",
+    "command": "fusion3.py over the whole-catalog copy at 64-token pieces (docs/work/piece-search/evidence/after-c6/compare-paraphrase.txt): paraphrases in the top 3 with pieces fused in and not without",
+    "records": "hand-written paraphrases of deep sentences",
+    "count": 1,
+    "total": 15
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Fusing with the row vectors costs exact phrases: rows plus keyword search find 7 of 25 six-word phrases in the top 3, where keyword search alone finds 10.",
+   "frequency": {
+    "kind": "measured",
+    "command": "fusion2.py over the whole-catalog copy (docs/work/piece-search/evidence/after-c6/compare-rows-fts.txt): phrases in keyword search's top 3 and not in the fusion's",
+    "records": "six-word phrases from deep sentences",
+    "count": 3,
+    "total": 25
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A min_score floor of 0.15, the prismis skill's, removes 1 of the 7 top-3 phrase hits.",
+   "frequency": {
+    "kind": "measured",
+    "command": "score.py over the whole-catalog copy (docs/work/piece-search/evidence/keyword/score-fusion.txt): top-3 phrase hits whose weighted score falls below 0.15",
+    "records": "phrase queries with their target in the fusion's top 3",
+    "count": 1,
+    "total": 7
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The database grows by about 0.42 GB of search text, and the first daemon start after deploy fills it inside migration 10 before the daemon serves.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "It is the database's one-time size and the one migration at the first start after deploy: the index over the 45,921-article copy took 21 s to build and 0.42 GB (docs/work/piece-search/evidence/after-c6/fts-build.txt), not a case met per use."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A story found by keyword search that has no stored row vector scores at most 0.2, so a min_score above its priority and authority terms drops it until the embedding backfill gives it a vector.",
+   "frequency": {
+    "kind": "measured",
+    "command": "sqlite3 over a .backup copy of <host>'s prismis.db (docs/work/piece-search/evidence/keyword/rows-without-vector.txt): rows with no row in embeddings",
+    "records": "stored content rows",
+    "count": 0,
+    "total": 45978
    }
   }
- ],
- "stakes": [
-  "A query matching only text past an article's first 254 tokens returns that article's story.",
-  "Every row stored or re-stored through analyze_and_store_item or the baseline path has at least one piece, and a row whose content changed has only the pieces of its new text.",
-  "No piece is longer than the model's max_seq_length when tokenized, and a piece is cut from the de-chromed text of a reddit or diff item.",
-  "A search returns each story at most once, as its lead, scored by the best similarity of any of its rows' vectors or pieces, with priority and authority from the lead.",
-  "A search returns up to 100 distinct candidate stories even when one story holds most of the nearest pieces.",
-  "The visibility rule and the source, kind and author filters apply to piece hits as to row hits.",
-  "Deleting a source, deleting unprioritized content and orphan cleanup leave no piece whose content row is gone.",
-  "prismis-cli embeddings generate pieces every unpieced row, resumes after a stop, and states its article count, piece estimate and time before writing.",
-  "The daemon's straggler job pieces rows left without pieces.",
-  "A migrated and a fresh database both hold the piece tables and the covering index, and the search query plan reads content through that index.",
-  "Search and piecing make no paid call: the model runs locally."
  ]
 }

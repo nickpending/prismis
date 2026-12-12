@@ -1,0 +1,10 @@
+c67349b1 rank=None lead rung=None priority=None visible=1 best piece distance=1.107 piece rank among 4112=1
+f76d0b00 rank=None lead rung=None priority=None visible=1 best piece distance=0.976 piece rank among 4112=1
+1e3c97b1 rank=5 lead rung=None priority=medium visible=1 best piece distance=0.851 piece rank among 4112=1
+bbd55860 rank=None lead rung=None priority=None visible=1 best piece distance=0.904 piece rank among 4112=1
+a86ae4e1 rank=1 lead rung=None priority=None visible=1 best piece distance=0.924 piece rank among 4112=1
+c67349b1 rank at limit 100: 31 score 0.339 | top score 0.421 | #3 score 0.398
+f76d0b00 rank at limit 100: 28 score 0.449 | top score 0.53 | #3 score 0.518
+1e3c97b1 rank at limit 100: 5 score 0.621 | top score 0.783 | #3 score 0.68
+bbd55860 rank at limit 100: 23 score 0.503 | top score 0.609 | #3 score 0.568
+a86ae4e1 rank at limit 100: 1 score 0.519 | top score 0.519 | #3 score 0.452

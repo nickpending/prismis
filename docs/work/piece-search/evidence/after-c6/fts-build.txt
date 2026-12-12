@@ -1,0 +1,1 @@
+fts rows 45921 built in 21s; db 1.47 GB -> 1.89 GB

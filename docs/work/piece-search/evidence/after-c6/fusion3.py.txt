@@ -1,0 +1,125 @@
+"""#127 after C6: today's search_content scoring against rank fusions, all at 254-token pieces,
+over a whole-catalog pieced db copy. Query types: a deep sentence (past the first 254 tokens), six
+words from its middle, and short topic asks with a hand-checked target set."""
+import json, os, re, sqlite3, statistics, time
+from prismis_daemon.storage import Storage, SEARCH_CANDIDATES
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import piece_text
+
+s = Storage(); e = Embedder(); conn = s.conn
+
+TOPICS = {  # query -> id prefixes of the items it should find (any one counts)
+    "Runpod GPU container escape": ["ebff51a7", "13d87017"],
+    "Chrome P-256 distrust": ["9e33fa08", "c322933e"],
+    "TeamPCP hackers arrested in Australia": ["de7d428d", "37608510", "059bdc04"],
+    "Danish Facebook alternative Theta": ["a86ae4e1", "a41fbcb3"],
+    "GPT-6.3 Astra release": ["23422f90", "747b6213", "313a5ba6", "791f53be", "7d771cf1", "e4c384a8", "2a1934d3", "5ebd90fe"],
+    "GitHub internal repositories breach": ["20f2e0e6", "d902e3ec", "9b6b0728", "1e3c97b1"],
+    "ChatGPT spotted a stroke": ["bbd55860"],
+    "NSA asked AI labs to pause cryptography research": ["14d261dd", "167f4811", "dadd1914", "7aab41bf", "7fb6c3cb"],
+    "GraphQL in Datasette": ["9f983764", "fbbe4f2e", "280e32e4"],
+    "Chinese hackers used AI to breach US government sites": ["216128ae"],
+    "healthcare CEO pay": ["608e7f99"],
+}
+def full(prefix):
+    r = conn.execute("select id from content where id like ?", (prefix + "%",)).fetchall()
+    assert len(r) == 1, (prefix, len(r)); return r[0][0]
+def lead(cid): return conn.execute("select story_id from content where id = ?", (cid,)).fetchone()[0]
+
+PARA = {
+    "9c3ba4a4": "Greek official says the break-in attempts look like they used AI",
+    "42d49f62": "the old executable name will keep working for now to help users migrate",
+    "9362dafa": "the distance formula generalizes beyond geometry to any space with angles and perpendicularity",
+    "bba7d8ea": "check whether other installed libraries depend on this python package",
+    "10ef9115": "the coding assistant can modify and reload its own editor without losing the chat session",
+    "33acb192": "changing the leaked server secrets is not enough, hacked hosts must still be examined",
+    "13d87017": "after getting admin on the virtual machine they could read other renters' disks",
+    "34018b21": "the Chromebook developer boot command reports success even though it failed",
+    "1b7c23e5": "voice chat stops transmitting silence and the speech detector clears between utterances",
+    "34f97300": "the audit log now displays Microsoft document classification tags on uploaded files",
+    "b384a6cb": "attackers prefer signing in with stolen passwords over hacking their way in",
+    "ec0f6403": "the malware shuts down SQL servers and backups and locks files on shared drives",
+    "7935dc62": "AI agents need automated checks because like people they skip running the test suite",
+    "6b616420": "wealthier people can buy far more computing power and use it as leverage",
+    "463a95f0": "input format for brain recording models: arrays of electrode signals with sensor locations",
+}
+queries = [("paraphrase", q, {lead(full(p))}) for p, q in PARA.items()]
+
+def knn_lists(vec):
+    """The row and piece candidate lists search_content reads, each as leads in rank order."""
+    condition, cparams = s._lead_condition(None, None, None)
+    rq = ("SELECT content_id, distance FROM vec_content WHERE embedding MATCH ? AND content_id IN ("
+          "SELECT m.id FROM content m JOIN content c ON c.id = m.story_id LEFT JOIN sources s ON c.source_id = s.id "
+          "WHERE m.id IN (SELECT content_id FROM vec_content) AND " + condition + ") ORDER BY distance LIMIT " + str(SEARCH_CANDIDATES))
+    row_leads, seen = [], set()
+    for r in conn.execute(rq, [json.dumps(vec), *cparams]).fetchall():
+        l = lead(r["content_id"])
+        if l and l not in seen: seen.add(l); row_leads.append((l, r["distance"]))
+    pq, pp = s.piece_knn_query(vec)
+    piece_leads, seen = [], set()
+    for r in conn.execute(pq, pp).fetchall():
+        l = r["lead_id"]
+        if l and l not in seen:
+            seen.add(l); piece_leads.append((l, r["distance"]))
+            if len(seen) == SEARCH_CANDIDATES: break
+    return row_leads, piece_leads
+
+WORD = re.compile(r"\w+", re.UNICODE)
+def fts_list(text):
+    """Leads of the first SEARCH_CANDIDATES distinct visible stories BM25 ranks for the words of `text`."""
+    condition, cparams = s._lead_condition(None, None, None)
+    q = " OR ".join('"' + w + '"' for w in WORD.findall(text))
+    sql = ("SELECT c.id FROM fts_content f JOIN content m ON m.id = f.id JOIN content c ON c.id = m.story_id "
+           "LEFT JOIN sources s ON c.source_id = s.id WHERE fts_content MATCH ? AND " + condition + " ORDER BY bm25(fts_content) LIMIT 400")
+    out, seen = [], set()
+    for r in conn.execute(sql, [q, *cparams]).fetchall():
+        if r[0] not in seen:
+            seen.add(r[0]); out.append((r[0], 0))
+            if len(seen) == SEARCH_CANDIDATES: break
+    return out
+
+def knn_rows_only(vec):
+    condition, cparams = s._lead_condition(None, None, None)
+    rq = ("SELECT content_id, distance FROM vec_content WHERE embedding MATCH ? AND content_id IN ("
+          "SELECT m.id FROM content m JOIN content c ON c.id = m.story_id LEFT JOIN sources s ON c.source_id = s.id "
+          "WHERE m.id IN (SELECT content_id FROM vec_content) AND " + condition + ") ORDER BY distance LIMIT " + str(SEARCH_CANDIDATES))
+    return conn.execute(rq, [json.dumps(vec), *cparams]).fetchall()
+
+def rrf(*lists, k):
+    sc = {}
+    for lst in lists:
+        for i, (l, _) in enumerate(lst): sc[l] = sc.get(l, 0) + 1 / (k + i + 1)
+    return [l for l, _ in sorted(sc.items(), key=lambda x: -x[1])]
+def best_rank(*lists):
+    row_leads, piece_leads = lists[0], lists[1]
+    r = {}
+    for lst in lists:
+        for i, (l, _) in enumerate(lst): r.setdefault(l, []).append(i + 1)
+    tie = {l: x for x, l in enumerate(rrf(*lists, k=60))}
+    return sorted(r, key=lambda l: (min(r[l]), tie[l]))
+
+methods = ["rows-only", "fts-only", "best-rank(rows,fts)", "today(pieces)", "best-rank(rows,pieces)", "best-rank(rows,pieces,fts)"]
+res = {m: {k: [] for k in ("paraphrase",)} for m in methods}
+lat = {m: [] for m in methods}
+for kind, text, targets in queries:
+    vec = e.generate_embedding(text=text)
+    t = time.perf_counter(); hits = [h["id"] for h in s.search_content(vec, limit=100)]; pass
+    t = time.perf_counter(); rl, pl = knn_lists(vec); base_ms = (time.perf_counter() - t) * 1000
+    t = time.perf_counter(); knn_rows_only(vec); row_ms = (time.perf_counter() - t) * 1000
+    t = time.perf_counter(); fl = fts_list(text); fts_ms = (time.perf_counter() - t) * 1000
+    ranked = {"rows-only": [l for l, _ in rl], "fts-only": [l for l, _ in fl], "best-rank(rows,fts)": best_rank(rl, fl),
+              "today(pieces)": hits, "best-rank(rows,pieces)": best_rank(rl, pl), "best-rank(rows,pieces,fts)": best_rank(rl, pl, fl)}
+    for m in methods:
+        lat[m].append(0)
+        rank = next((i + 1 for i, l in enumerate(ranked[m]) if l in targets), 999)
+        res[m][kind].append(rank)
+print(f"queries: {len(queries)} paraphrase")
+print(f"pieces {conn.execute('select count(*) from content_pieces').fetchone()[0]}, row vectors {conn.execute('select count(*) from vec_content').fetchone()[0]}")
+for m in methods:
+    parts = []
+    for kind in ("paraphrase",):
+        r = res[m][kind]; parts.append(f"{kind} top3 {sum(x<=3 for x in r)}/{len(r)} top10 {sum(x<=10 for x in r)}/{len(r)}")
+    print(f"{m:9} | " + " | ".join(parts) + f" | median {statistics.median(lat[m]):.0f} ms, max {max(lat[m]):.0f} ms")
+for m in methods:
+    print(m, {k: v for k, v in res[m].items()})
+json.dump({"queries": [(k, t, sorted(x)) for k, t, x in queries], "ranks": res, "latency_ms": lat}, open(os.environ.get("FUSION_OUT", "fusion-results.json"), "w"), indent=1)

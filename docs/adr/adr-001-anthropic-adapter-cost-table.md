@@ -6,7 +6,7 @@ description: "Claude services use adapter = anthropic in llm_client, sent throug
 purpose: "Records the one exception to llm_client's provider-billed-cost rule so the Claude spend stays visible to the spend meter and refetch estimates"
 producer: skill
 id: "adr-001"
-status: "accepted"
+status: "superseded"
 informs: ["daemon"]
 supersedes: []
 ---

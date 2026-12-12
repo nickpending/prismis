@@ -1,0 +1,54 @@
+"""C6 walk at 54ce78d: piece the 300 newest articles over 3,000 characters on a migrated db copy,
+then search a sentence from past each of five articles' first 254 tokens and time the search."""
+import re, sqlite3, time, json
+from prismis_daemon.storage import Storage
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import piece_text
+
+s = Storage(); e = Embedder()
+import os; con = sqlite3.connect(os.path.expandvars("$XDG_DATA_HOME/prismis/prismis.db")); con.row_factory = sqlite3.Row; import sqlite_vec; con.enable_load_extension(True); sqlite_vec.load(con)
+print("user_version", con.execute("pragma user_version").fetchone()[0])
+rows = con.execute("""select c.id, c.title, c.content, c.story_id, src.type as source_type
+    from content c join sources src on src.id = c.source_id
+    where length(c.content) > 3000 order by c.fetched_at desc limit 300""").fetchall()
+t0 = time.time(); npieces = 0; failed = 0
+for r in rows:
+    try:
+        v = e.embed_pieces(piece_text(r["content"], r["source_type"], r["title"] or ""))
+        s.replace_pieces(r["id"], v); npieces += len(v)
+    except Exception as ex:
+        failed += 1; print("piece failure", r["id"], ex)
+print(f"pieced {len(rows) - failed} of {len(rows)} articles, {npieces} pieces, failed {failed}, {time.time()-t0:.1f}s")
+print("content_pieces", con.execute("select count(*) from content_pieces").fetchone()[0],
+      "vec_pieces", con.execute("select count(*) from vec_pieces").fetchone()[0],
+      "vec_content", con.execute("select count(*) from vec_content").fetchone()[0])
+
+# five articles spread across the 300, each with a story, a sentence from its second piece or later
+picked = []
+for r in rows[::37]:
+    if len(picked) == 5: break
+    if not r["story_id"]: continue
+    pieces = e.cut_pieces(piece_text(r["content"], r["source_type"], r["title"] or ""))
+    if len(pieces) < 2: continue
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", " ".join(pieces[1:])) if 12 <= len(x.split()) <= 40]
+    if not sents: continue
+    picked.append((r, sents[len(sents) // 2]))
+    opening = " ".join(pieces[:1])
+    assert sents[len(sents) // 2] not in opening
+
+results = []
+for r, sent in picked:
+    q = e.generate_embedding(text=sent)
+    t = time.perf_counter(); hits = s.search_content(q, limit=20); ms = (time.perf_counter() - t) * 1000
+    top = [h.get("story_id") or h.get("id") for h in hits[:3]]
+    lead_ids = [h.get("id") for h in hits[:3]]
+    rank = next((i + 1 for i, h in enumerate(hits) if h.get("id") == r["story_id"] or h.get("story_id") == r["story_id"]), None)
+    results.append({"article": r["id"], "story": r["story_id"], "title": r["title"], "sentence": sent,
+                    "rank": rank, "in_top3": rank is not None and rank <= 3, "search_ms": round(ms, 1),
+                    "top3": [(h.get("id"), (h.get("title") or "")[:70], h.get("relevance_score")) for h in hits[:3]]})
+for x in results:
+    print(f"{x['article'][:8]} story {x['story'][:8]} rank={x['rank']} top3={x['in_top3']} search {x['search_ms']} ms | {(x['title'] or '')[:60]}")
+    print("    sentence:", x["sentence"][:200])
+    for t in x["top3"]: print("    ", t)
+json.dump(results, open("c6-results.json", "w"), indent=1)
+print("ALL IN TOP 3" if len(results) == 5 and all(x["in_top3"] for x in results) else "NOT ALL IN TOP 3")

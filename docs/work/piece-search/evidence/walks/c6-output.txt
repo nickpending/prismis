@@ -1,0 +1,29 @@
+user_version 9
+pieced 300 of 300 articles, 4112 pieces, failed 0, 117.3s
+content_pieces 4112 vec_pieces 4112 vec_content 45921
+c67349b1 story c67349b1 rank=None top3=False search 311.6 ms | 4 years of ChatGPT: how much have your lives improved since 
+    sentence: It helped me organise everything after my step dad's death, and during my mother's house move.
+     ('9db85cc8-d84d-4130-8d5c-75da19dba5d5', 'What I Learned from My Mom (1941-2026)', 0.421)
+     ('e46c0a8b-def5-4438-903b-57eb6c7a5350', 'How Arbor Remembers', 0.414)
+     ('fdaa9cb3-ce78-4158-b7ba-14dd2253828b', "What's the most useful thing you've added to ChatGPT's memory?", 0.398)
+f76d0b00 story f76d0b00 rank=None top3=False search 229.0 ms | What's the most useful thing you've done with ChatGPT that O
+    sentence: I know somebody already did an attempt in 2023, but I am pretty sure Astra would do a qualitatively better job.
+     ('23422f90-e1fd-4d01-91d0-01c5a6217bcb', 'GPT-6.3 Astra', 0.53)
+     ('220b2220-5f36-4723-966b-7a7bea3c2f34', 'Astra (GPT-6) High Intelligence, Low Intuition', 0.528)
+     ('661e21c9-d65e-4160-bdd8-eb593b271e3f', 'GPT-6 Astra Is Here—and OpenAI Thinks It May Kick Off the AGI Era', 0.518)
+1e3c97b1 story 1e3c97b1 rank=5 top3=False search 221.6 ms | GitHub says hackers breached 4,300 internal repos in May inc
+    sentence: In August, Australian authorities arrested and charged two suspects accused of being part of the TeamPCP hacking group and linked to a string of developer supply chain attacks.
+     ('de7d428d-3637-4999-a0b1-3a8b10c9adf6', 'Australia arrests alleged TeamPCP hackers behind supply-chain attacks', 0.783)
+     ('37608510-1c00-4aae-9496-645688bc81f6', 'Authorities arrest 2 alleged members of prolific hacking group TeamPCP', 0.747)
+     ('059bdc04-7d56-41c2-94d4-f8008d87aa26', 'Two Alleged ‘TeamPCP’ Hackers Arrested in Australia', 0.68)
+bbd55860 story bbd55860 rank=None top3=False search 234.2 ms | BBC: ChatGPT spots man is having stroke during unrelated cha
+    sentence: In an earlier statement released by the hospital, Eichel said this was "further proof that AI can certainly help in specific medical cases" but warned it is "critical to acknowledge there is no replac
+     ('13c6db26-3ff9-4e85-af63-6573cd1b2627', 'Advancing Claude in healthcare and the life sciences', 0.609)
+     ('3c080cd5-bd57-4be3-92f8-162d20250e4d', 'Inside Abridge: The AI Listening to 100 Million Doctor Visits — Abridg', 0.582)
+     ('5261b901-0e99-4ce0-8676-19d6ec45e68e', 'Reddit is leaking again', 0.568)
+a86ae4e1 story a86ae4e1 rank=1 top3=True search 216.4 ms | Danish nonprofit Facebook alternative passed its two-year us
+    sentence: Clubs cannot yet bring a Facebook group’s history to Theta: the tool is still under development, avisen.dk reported.
+     ('a86ae4e1-3f7d-4a88-ad14-a1b310cc2e68', 'Danish nonprofit Facebook alternative passed its two-year user goal in', 0.519)
+     ('a41fbcb3-4036-47b4-b2a3-a52b264c9283', 'New Danish social network Theta reaches 86k users in two days', 0.486)
+     ('c405a280-e24f-463b-a10d-7b5c243c7b1e', "Hack Club has been handling children's data for 4 years without a priv", 0.452)
+NOT ALL IN TOP 3

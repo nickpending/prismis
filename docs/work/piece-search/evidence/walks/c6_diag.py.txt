@@ -1,0 +1,16 @@
+"""C6 diagnosis: for each walked article, its story lead's visibility and the best piece similarity."""
+import json, os, sqlite3, sqlite_vec, struct
+from prismis_daemon.storage import STORY_VISIBLE_SQL
+from prismis_daemon.embeddings import Embedder
+e = Embedder()
+con = sqlite3.connect(os.path.expandvars("$XDG_DATA_HOME/prismis/prismis.db")); con.row_factory = sqlite3.Row
+con.enable_load_extension(True); sqlite_vec.load(con)
+for x in json.load(open("c6-results.json")):
+    lead = con.execute(f"select c.id, c.rung, c.priority, c.story_id, ({STORY_VISIBLE_SQL}) as visible from content c where c.id = ?", (x["story"],)).fetchone()
+    q = e.generate_embedding(text=x["sentence"])
+    best = con.execute("""select min(v.distance) d from (select piece_id, distance from vec_pieces
+        where embedding match ? and k = 4000) v join content_pieces p on p.id = v.piece_id where p.content_id = ?""",
+        (sqlite_vec.serialize_float32(q), x["article"])).fetchone()["d"]
+    rank = con.execute("""select count(*) n from (select piece_id, distance from vec_pieces where embedding match ? and k = 4000) v
+        where v.distance < ?""", (sqlite_vec.serialize_float32(q), best)).fetchone()["n"] + 1 if best is not None else None
+    print(f"{x['article'][:8]} rank={x['rank']} lead rung={lead['rung']} priority={lead['priority']} visible={lead['visible']} best piece distance={best and round(best,3)} piece rank among 4112={rank}")

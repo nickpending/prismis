@@ -1,0 +1,9 @@
+"""C6 diagnosis: each walked article's rank and score at limit 100, against the top result's score."""
+import json
+from prismis_daemon.storage import Storage
+from prismis_daemon.embeddings import Embedder
+s = Storage(); e = Embedder()
+for x in json.load(open("c6-results.json")):
+    hits = s.search_content(e.generate_embedding(text=x["sentence"]), limit=100)
+    r = next(((i + 1, h) for i, h in enumerate(hits) if h["id"] == x["story"]), (None, None))
+    print(f"{x['article'][:8]} rank at limit 100: {r[0]} score {r[1] and r[1].get('relevance_score')} | top score {hits[0].get('relevance_score')} | #3 score {hits[2].get('relevance_score')}")

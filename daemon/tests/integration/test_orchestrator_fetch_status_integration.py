@@ -7,6 +7,8 @@ Invariants protected:
     member by the end of the cycle that stored it, the cycle's stats count it, and one
     story.group event records the pairs asked and their cost (story-identity C21)
   - re-analysing a member (the title-only retry) leaves its story as it was (C22)
+  - a file source's first fetch, stored as a baseline without analysis, stores the
+    item's search pieces (piece-search C20)
 
 Real collaborators throughout: the production orchestrator (the verify chain's
 `build_orchestrator` for the fetch tests, the daemon's own for the story tests), real
@@ -44,7 +46,7 @@ from prismis_daemon.__main__ import build_orchestrator as build_daemon_orchestra
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.embeddings import Embedder
-from prismis_daemon.interest import context_bullets, context_hash
+from prismis_daemon.interest import context_bullets, context_hash, piece_text
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.storage import Storage
 from prismis_daemon.verify_chain import (
@@ -305,3 +307,51 @@ def test_re_analysing_a_member_keeps_its_story(
     assert _story_id(storage, member) == lead
     assert after["analysis"]["story"] == before["analysis"]["story"]
     assert after["analysis"]["story"]["members"] == [lead, member]
+
+
+# The baseline path's search pieces (piece-search C20) -----------------------------------
+
+
+@pytest.mark.usefixtures("no_network", "_clean_circuit_registry", "_embedder_offline")
+def test_a_baseline_file_item_is_stored_with_its_pieces(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    decisions_server: DecisionsServer,
+    local_http_server: LocalHttpServer,
+) -> None:
+    """
+    C20: a new file source's first fetch of a file over 50,000 characters, stored as a
+    baseline without analysis by fetch_source_content: the stored item has as many
+    pieces as Embedder.cut_pieces makes from its piece text.
+    BREAKS: a large file the operator added is searchable only by its opening, since
+    the baseline path skips analyze_and_store_item and with it the piece write.
+    """
+    _configure(isolated_xdg_env, local_pipeline_stub, decisions_server)
+    storage = Storage(test_db)
+    body = " ".join(f"Note {n}: {TEXT}" for n in range(200))
+    assert len(body) > 50_000
+    local_http_server.routes["/notes.md"] = (200, "text/markdown", body.encode())
+    source_id = storage.add_source(
+        f"{local_http_server.base_url}/notes.md", "file", "notes.md"
+    )
+    (source,) = [s for s in storage.get_all_sources() if s["id"] == source_id]
+    orchestrator = build_daemon_orchestrator(Config.from_file(), storage)
+
+    stats = orchestrator.fetch_source_content(source)
+
+    assert stats["items_new"] == 1, stats
+    row = storage.conn.execute(
+        "SELECT id, title, content, analysis FROM content WHERE source_id = ?",
+        (source_id,),
+    ).fetchone()
+    assert "title_only" not in row["analysis"], "precondition: the baseline path"
+    expected = orchestrator.embedder.cut_pieces(
+        piece_text(row["content"], "file", row["title"])
+    )
+    (pieces,) = storage.conn.execute(
+        "SELECT COUNT(*) FROM content_pieces p JOIN vec_pieces v ON v.piece_id = p.id"
+        " WHERE p.content_id = ?",
+        (row["id"],),
+    ).fetchone()
+    assert pieces == len(expected) > 0

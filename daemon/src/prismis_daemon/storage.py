@@ -122,6 +122,17 @@ WINDOW_TIME_SQL = "datetime(COALESCE(c.surfaced_at, c.fetched_at))"
 # tui/internal/db/queries.go carries the same text as recencyKey.
 RECENCY_SQL = "datetime(COALESCE(c.surfaced_at, c.published_at))"
 
+# How many candidates each of search's two KNN queries gives before scoring: the
+# nearest rows by row vector, and the first distinct story leads of the nearest pieces.
+SEARCH_CANDIDATES = 100
+
+# How many of the pieces nearest a query search reads: under sqlite-vec's ceiling of
+# 4,096 for one knn query, and far above the pieces any one story holds, so a long
+# article with most of the nearest pieces cannot crowd the other stories out of the
+# first SEARCH_CANDIDATES leads. A knn query took about the same time at every depth
+# from 500 to 4,000 (docs/work/piece-search/evidence/latency-depth.txt).
+PIECE_KNN_DEPTH = 4000
+
 
 def utc_now_iso() -> str:
     """Current UTC time as an ISO 8601 string with an explicit +00:00 offset.
@@ -239,6 +250,8 @@ class Storage:
     @staticmethod
     def _kind_filter_sql(kind_filter: list[str] | None, params: list[Any]) -> str:
         """The `AND json_extract(...) IN (...)` fragment for a kind filter (SC-1/SC-2).
+        json_valid guards json_extract, which raises on a row whose analysis is not
+        JSON; such a row has no kind. idx_content_search indexes this same expression.
 
         Appends `kind_filter`'s values onto `params` (in placeholder order) and
         returns the fragment to concatenate onto the caller's own WHERE clause, or
@@ -251,7 +264,10 @@ class Storage:
             return ""
         placeholders = ",".join(["?"] * len(kind_filter))
         params.extend(kind_filter)
-        return f" AND json_extract(c.analysis, '$.kind') IN ({placeholders})"
+        return (
+            " AND json_extract(CASE WHEN json_valid(c.analysis) THEN c.analysis END,"
+            f" '$.kind') IN ({placeholders})"
+        )
 
     # The columns every source read selects; _source_row_to_dict maps them.
     _SOURCE_COLUMNS = (
@@ -1877,7 +1893,8 @@ class Storage:
         was deleted goes to its earliest remaining row from a source not demoted, else
         its earliest remaining row, and every story that lost a
         row or a source has its record refreshed (_hand_over); a deleted row's story
-        vectors go with it (ON DELETE CASCADE).
+        vectors go with it (ON DELETE CASCADE), and its row vector and search pieces,
+        which vec0 cannot cascade, are deleted explicitly.
 
         Args:
             source_id: UUID of the source to remove
@@ -1912,6 +1929,7 @@ class Storage:
             self.conn.execute(
                 "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
             )
+            self._delete_orphaned_pieces()
 
             # Finally, delete the source itself
             cursor = self.conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
@@ -3073,8 +3091,9 @@ class Storage:
         Deletes exactly what count_unprioritized counts, so never a row of an open
         story. A story whose lead was deleted goes to its earliest remaining row and
         every story that lost a row has its record refreshed (_hand_over); a deleted
-        row's story vectors go with it (ON DELETE CASCADE). One transaction; returns
-        the count of deleted items.
+        row's story vectors go with it (ON DELETE CASCADE), and its row vector and
+        search pieces, which vec0 cannot cascade, are deleted explicitly. One
+        transaction; returns the count of deleted items.
 
         Args:
             days: If provided, only delete items older than this many days
@@ -3103,6 +3122,7 @@ class Storage:
             self.conn.execute(
                 "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
             )
+            self._delete_orphaned_pieces()
 
             self.conn.commit()
 
@@ -3115,38 +3135,27 @@ class Storage:
             raise sqlite3.Error(f"Failed to delete unprioritized items: {e}") from e
 
     def cleanup_orphaned_vectors(self) -> int:
-        """Clean up orphaned vectors from vec_content table.
+        """Clean up orphaned row vectors from vec_content and orphaned search pieces
+        from content_pieces and vec_pieces.
 
         Virtual tables don't support CASCADE, so vectors can remain after
-        content deletion. This method removes vectors whose content_id
-        no longer exists in the content table.
+        content deletion. This method removes every row vector and every piece
+        whose content row no longer exists, in one transaction.
 
         Returns:
-            Number of orphaned vectors deleted
+            Number of orphaned row vectors plus orphaned pieces deleted
 
         Raises:
             sqlite3.Error: If database operation fails
         """
         try:
-            # Count orphans first
-            cursor = self.conn.execute(
-                """
-                SELECT COUNT(*) FROM vec_content
-                WHERE content_id NOT IN (SELECT id FROM content)
-                """
-            )
-            count = cursor.fetchone()[0]
-
-            if count == 0:
-                return 0
-
-            # Delete orphaned vectors
             cursor = self.conn.execute(
                 "DELETE FROM vec_content WHERE content_id NOT IN (SELECT id FROM content)"
             )
+            removed = cursor.rowcount + self._delete_orphaned_pieces()
             self.conn.commit()
 
-            return cursor.rowcount
+            return removed
 
         except Exception as e:
             self.conn.rollback()
@@ -3195,6 +3204,128 @@ class Storage:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to add embedding: {e}") from e
 
+    def replace_pieces(self, content_id: str, vectors: list[list[float]]) -> None:
+        """Store `vectors` as the row's search pieces, in order, replacing any it had.
+
+        The old pieces are deleted from both tables and the new ones inserted in one
+        transaction, so a re-stored row is searchable only by the pieces of its new
+        text. vec0 cannot cascade, so each old vector is deleted by its piece_id before
+        its content_pieces row.
+
+        Raises:
+            sqlite3.Error: If database operation fails; nothing is changed
+        """
+        try:
+            old = [
+                row[0]
+                for row in self.conn.execute(
+                    "SELECT id FROM content_pieces WHERE content_id = ?", (content_id,)
+                )
+            ]
+            self._delete_pieces(old)
+            for ordinal, vector in enumerate(vectors):
+                cursor = self.conn.execute(
+                    "INSERT INTO content_pieces (content_id, ordinal) VALUES (?, ?)",
+                    (content_id, ordinal),
+                )
+                self.conn.execute(
+                    "INSERT INTO vec_pieces (piece_id, embedding) VALUES (?, ?)",
+                    (cursor.lastrowid, json.dumps(vector)),
+                )
+            self.conn.commit()
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to replace pieces: {e}") from e
+
+    def _delete_pieces(self, piece_ids: list[int]) -> None:
+        """Delete pieces by id from vec_pieces, then from content_pieces, inside the
+        caller's transaction. Each vector is deleted by its own key: vec0 answers a
+        point delete without reading the rest of the table."""
+        self.conn.executemany(
+            "DELETE FROM vec_pieces WHERE piece_id = ?", [(i,) for i in piece_ids]
+        )
+        self.conn.executemany(
+            "DELETE FROM content_pieces WHERE id = ?", [(i,) for i in piece_ids]
+        )
+
+    def _delete_orphaned_pieces(self) -> int:
+        """Delete every piece whose content row is gone from both tables, inside the
+        caller's transaction; return how many pieces were removed."""
+        orphans = [
+            row[0]
+            for row in self.conn.execute(
+                "SELECT id FROM content_pieces"
+                " WHERE content_id NOT IN (SELECT id FROM content)"
+            )
+        ]
+        self._delete_pieces(orphans)
+        return len(orphans)
+
+    # The rows a piece backfill selects, over the content row aliased `c`: every row
+    # with no piece.
+    _WITHOUT_PIECES_SQL = (
+        "NOT EXISTS (SELECT 1 FROM content_pieces p WHERE p.content_id = c.id)"
+    )
+
+    def count_content_without_pieces(self) -> int:
+        """Count content rows with no search piece.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        try:
+            return self.conn.execute(
+                "SELECT COUNT(*) FROM content c WHERE " + self._WITHOUT_PIECES_SQL  # nosec B608 -- a class constant, not input
+            ).fetchone()[0]
+        except sqlite3.Error as e:
+            raise sqlite3.Error(f"Failed to count content without pieces: {e}") from e
+
+    def count_characters_without_pieces(self) -> int:
+        """The characters of content held by the rows with no search piece, the size
+        a piece backfill estimates its work from.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        try:
+            return self.conn.execute(
+                "SELECT COALESCE(SUM(LENGTH(c.content)), 0) FROM content c WHERE "  # nosec B608 -- a class constant, not input
+                + self._WITHOUT_PIECES_SQL
+            ).fetchone()[0]
+        except sqlite3.Error as e:
+            raise sqlite3.Error(
+                f"Failed to count characters without pieces: {e}"
+            ) from e
+
+    def get_content_without_pieces(
+        self, limit: int = 100, after: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Up to `limit` content rows with no search piece, in id order.
+
+        Args:
+            limit: Maximum number of rows to return
+            after: Only rows whose id sorts after this one: a caller walking the rows
+                passes the last id it read, so a row it failed to piece is not read
+                again in the same walk
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        try:
+            where = "WHERE " + self._WITHOUT_PIECES_SQL
+            params: list[Any] = []
+            if after is not None:
+                where += " AND c.id > ?"
+                params.append(after)
+            params.append(limit)
+            return self._query_joined_content(
+                where + " ORDER BY c.id LIMIT ?",
+                params,
+                omit=("interesting_override", "user_feedback"),
+            )
+        except sqlite3.Error as e:
+            raise sqlite3.Error(f"Failed to get content without pieces: {e}") from e
+
     def _calculate_source_authority(
         self, source_name: str | None, source_type: str | None
     ) -> float:
@@ -3223,6 +3354,73 @@ class Storage:
         }
         return type_authority.get(source_type or "", 0.5)
 
+    def _lead_condition(
+        self,
+        source_filter: str | None,
+        kind_filter: list[str] | None,
+        author_filter: str | None,
+    ) -> tuple[str, list[Any]]:
+        """The condition a search hit's story lead (`c`, with its source `s`) must
+        meet, and its params: listed (STORY_VISIBLE_SQL) and matching the source, kind
+        and author filters. Built once per search and applied to row and piece hits
+        alike. The kind and author expressions are spelled as idx_content_search
+        spells them (database.py), so the lead is read from that index alone."""
+        params: list[Any] = []
+        condition = STORY_VISIBLE_SQL
+        if source_filter:
+            condition += " AND LOWER(s.name) LIKE '%' || LOWER(?) || '%'"
+            params.append(source_filter)
+        condition += self._kind_filter_sql(kind_filter, params)
+        if author_filter:
+            condition += (
+                " AND LOWER(json_extract(CASE WHEN json_valid(c.analysis)"
+                " THEN c.analysis END, '$.metrics.author')) LIKE '%' || LOWER(?) || '%'"
+            )
+            params.append(author_filter)
+        return condition, params
+
+    def piece_knn_query(
+        self,
+        query_embedding: list[float],
+        source_filter: str | None = None,
+        kind_filter: list[str] | None = None,
+        author_filter: str | None = None,
+    ) -> tuple[str, list[Any]]:
+        """The SQL and params of search_content's piece query: the story lead and
+        distance of each of the PIECE_KNN_DEPTH pieces nearest `query_embedding`,
+        nearest first, among the pieces whose row's story lead meets the search's lead
+        condition (`_lead_condition`).
+
+        The candidate pieces are restricted to ids vec_pieces holds: sqlite-vec answers
+        a knn query whose IN set names an id it holds no vector for with no rows at all.
+        The hits and their leads are read in one statement: a piece id is reused once
+        its piece is deleted, so a mapping read apart from the hits could give a hit
+        the lead of a piece written in between. The lead join names idx_content_search:
+        left to itself the planner reads each hit's story_id through the unique id
+        index, from the row, past its content.
+        """
+        condition, params = self._lead_condition(
+            source_filter, kind_filter, author_filter
+        )
+        sql = (
+            "SELECT m.story_id AS lead_id, knn.distance AS distance FROM ("  # nosec B608 -- condition is fixed fragments with ? placeholders
+            "SELECT piece_id, distance FROM vec_pieces"
+            " WHERE embedding MATCH ? AND piece_id IN ("
+            "SELECT p.id FROM content_pieces p"
+            " JOIN content m ON m.id = p.content_id"
+            " JOIN content c ON c.id = m.story_id"
+            " LEFT JOIN sources s ON c.source_id = s.id"
+            " WHERE p.id IN (SELECT piece_id FROM vec_pieces) AND "
+            + condition
+            + ") ORDER BY distance LIMIT "
+            + str(PIECE_KNN_DEPTH)
+            + ") knn"
+            " JOIN content_pieces p ON p.id = knn.piece_id"
+            " JOIN content m INDEXED BY idx_content_search ON m.id = p.content_id"
+            " ORDER BY knn.distance"
+        )
+        return sql, [json.dumps(query_embedding), *params]
+
     def search_content(
         self,
         query_embedding: list[float],
@@ -3239,22 +3437,28 @@ class Storage:
         Search prioritizes semantic match, with boosts for priority and source authority.
         Authoritative sources (Anthropic, user files) rank higher than social discussion.
 
+        Two KNN queries find the hits: the SEARCH_CANDIDATES rows whose row vectors
+        are nearest the query, and the PIECE_KNN_DEPTH nearest search pieces, of which
+        the first SEARCH_CANDIDATES distinct story leads are kept, so a match anywhere
+        in an article's text is found, not only in its opening or summary.
+
         A story is returned once, as its lead: every hit stands for its story's lead,
-        scored with the best similarity of any of the story's rows, and the filters and
-        STORY_VISIBLE_SQL apply to the lead. A pending row (no story yet) is never hit.
+        scored with the best similarity of any of the story's rows' vectors or pieces,
+        and the filters and STORY_VISIBLE_SQL apply to the lead (`_lead_condition`),
+        for row and piece hits alike. A pending row (no story yet) is never hit.
 
         Args:
             query_embedding: Query vector (384 dimensions)
             limit: Maximum number of results to return
             min_score: Minimum relevance score (0.0-1.0)
             source_filter: Optional substring to filter source names (case-insensitive)
-            kind_filter: Optional list of kind values (SC-1). Constrains the KNN
-                candidate query itself via a `content_id IN (subquery)` restriction,
-                so a filter on anything outside the unfiltered top-100 nearest
-                neighbours still finds its matches -- filtering the top 100
-                afterward (the original defect) would silently drop them instead.
+            kind_filter: Optional list of kind values (SC-1). Constrains each KNN
+                candidate query itself via an `IN (subquery)` restriction, so a
+                filter on anything outside the unfiltered nearest neighbours still
+                finds its matches -- filtering the nearest afterward (the original
+                defect) would silently drop them instead.
             author_filter: Optional substring of analysis.metrics.author
-                (case-insensitive). Constrains the KNN candidate query like
+                (case-insensitive). Constrains the KNN candidate queries like
                 kind_filter; an item with no stored author never matches.
 
         Returns:
@@ -3264,8 +3468,10 @@ class Storage:
             sqlite3.Error: If database operation fails
         """
         try:
-            # First get top candidates by similarity from vec_content
             embedding_json = json.dumps(query_embedding)
+            condition, condition_params = self._lead_condition(
+                source_filter, kind_filter, author_filter
+            )
 
             # SC-1: the visibility condition and the kind/source/author filters
             # constrain the KNN candidate query itself, not the top-100 pool after the
@@ -3273,41 +3479,19 @@ class Storage:
             # is listed and matches the filters. The vector condition is not a
             # nicety: sqlite-vec answers a knn query whose content_id IN set names an
             # id it holds no vector for with no rows at all.
-            knn_params: list[Any] = [embedding_json]
-            candidate_query = (
+            knn_query = (
+                "SELECT content_id, distance FROM vec_content"  # nosec B608 -- condition is fixed fragments with ? placeholders
+                " WHERE embedding MATCH ? AND content_id IN ("
                 "SELECT m.id FROM content m JOIN content c ON c.id = m.story_id "
                 "LEFT JOIN sources s ON c.source_id = s.id "
                 "WHERE m.id IN (SELECT content_id FROM vec_content) AND "
-                + STORY_VISIBLE_SQL
+                + condition
+                + ") ORDER BY distance LIMIT "
+                + str(SEARCH_CANDIDATES)
             )
-            if source_filter:
-                candidate_query += " AND LOWER(s.name) LIKE '%' || LOWER(?) || '%'"
-                knn_params.append(source_filter)
-            candidate_query += self._kind_filter_sql(kind_filter, knn_params)
-            if author_filter:
-                candidate_query += (
-                    " AND LOWER(json_extract(c.analysis, '$.metrics.author'))"
-                    " LIKE '%' || LOWER(?) || '%'"
-                )
-                knn_params.append(author_filter)
-            knn_query = (
-                "SELECT content_id, distance FROM vec_content"  # nosec B608 -- candidate_query is fixed fragments with ? placeholders
-                " WHERE embedding MATCH ? AND content_id IN ("
-                + candidate_query
-                + ") ORDER BY distance LIMIT 100"
-            )
-
-            # Get top 100 candidates by similarity (we'll re-rank)
-            cursor = self.conn.execute(knn_query, tuple(knn_params))
-
-            candidates = cursor.fetchall()
-            if not candidates:
-                return []
-
-            # Each hit's story lead. Candidates come nearest first, so the first hit
-            # of a story is its best: convert L2 distance to cosine similarity
-            # (embeddings are unit-normalized by all-MiniLM-L6-v2's Normalize layer,
-            # so cosine_sim = 1 - L2_dist^2 / 2 holds).
+            candidates = self.conn.execute(
+                knn_query, [embedding_json, *condition_params]
+            ).fetchall()
             hit_ids = [row["content_id"] for row in candidates]
             lead_of = dict(
                 self.conn.execute(
@@ -3317,11 +3501,43 @@ class Storage:
                     hit_ids,
                 ).fetchall()
             )
+            row_hits = [
+                (lead_of.get(row["content_id"]), row["distance"]) for row in candidates
+            ]
+
+            # The pieces nearest the query, under the same condition, mapped to their
+            # leads; the first SEARCH_CANDIDATES distinct leads are taken, so one long
+            # article holding most of the nearest pieces leaves room for the rest.
+            piece_query, piece_params = self.piece_knn_query(
+                query_embedding, source_filter, kind_filter, author_filter
+            )
+            piece_rows = self.conn.execute(piece_query, piece_params).fetchall()
+            piece_hits: list[tuple[str | None, float]] = []
+            seen: set[str] = set()
+            for row in piece_rows:
+                lead_id = row["lead_id"]
+                if lead_id is None or lead_id in seen:
+                    continue
+                seen.add(lead_id)
+                piece_hits.append((lead_id, row["distance"]))
+                if len(seen) == SEARCH_CANDIDATES:
+                    break
+
+            # Each lead takes the best similarity of any of its rows' vectors or
+            # pieces: convert L2 distance to cosine similarity (embeddings are
+            # unit-normalized by all-MiniLM-L6-v2's Normalize layer, so
+            # cosine_sim = 1 - L2_dist^2 / 2 holds).
             best: dict[str, float] = {}
-            for candidate in candidates:
-                lead_id = lead_of.get(candidate["content_id"])
-                if lead_id is not None and lead_id not in best:
-                    best[lead_id] = 1.0 - (float(candidate["distance"]) ** 2 / 2)
+            for lead_id, distance in [*row_hits, *piece_hits]:
+                if lead_id is None:
+                    continue
+                similarity = 1.0 - (float(distance) ** 2 / 2)
+                if lead_id not in best or similarity > best[lead_id]:
+                    best[lead_id] = similarity
+            if not best:
+                return []
+            # Nearest first, so a tie in score keeps the nearer story first.
+            best = dict(sorted(best.items(), key=itemgetter(1), reverse=True))
 
             # The filters already narrowed the candidates to rows whose lead matched,
             # so this read of the leads needs no filter of its own.

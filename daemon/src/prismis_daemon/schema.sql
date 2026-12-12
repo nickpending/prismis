@@ -108,6 +108,24 @@ CREATE VIRTUAL TABLE IF NOT EXISTS vec_content USING vec0(
 
 CREATE INDEX IF NOT EXISTS idx_embeddings_model ON embeddings(model);
 
+-- Search pieces: a row's de-chromed text cut into model-sized pieces, one MiniLM vector
+-- each in vec_pieces under the piece's id. No foreign key: vec0 cannot cascade, so a
+-- deleted row's pieces stay until the delete removes them from both tables, vectors
+-- first. idx_content_search, the covering index the piece search joins content
+-- through, is created by database.py, not here: it reads story_id and rung, which an
+-- older content table lacks when this script runs.
+CREATE TABLE IF NOT EXISTS content_pieces (
+    id INTEGER PRIMARY KEY,
+    content_id TEXT NOT NULL,
+    ordinal INTEGER NOT NULL,  -- 0-based position of the piece in the row's text
+    UNIQUE(content_id, ordinal)
+);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS vec_pieces USING vec0(
+    piece_id INTEGER PRIMARY KEY,
+    embedding FLOAT[384]
+);
+
 -- Story vectors: the grouping pass's MiniLM vectors of a row's title and of the first
 -- 3,000 characters of its content, kept only while the row's story is open. A row
 -- without vectors (pre-switch, file source, closed story) is never a join candidate.

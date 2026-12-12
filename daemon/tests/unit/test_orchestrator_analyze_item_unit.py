@@ -21,6 +21,8 @@ patch of internal state.
 
 from __future__ import annotations
 
+import json
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -30,7 +32,8 @@ import pytest
 
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
-from prismis_daemon.interest import InterestServices
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import InterestServices, piece_text
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 from prismis_daemon.summarizer import ContentSummarizer
@@ -82,7 +85,9 @@ def _real_config(base_url: str) -> Config:
     return Config.from_file()
 
 
-def _build_orchestrator(config: Config, storage: Storage, kind_classifier=None):
+def _build_orchestrator(
+    config: Config, storage: Storage, kind_classifier=None, embedder=None
+):
     from prismis_daemon.orchestrator import DaemonOrchestrator
 
     return DaemonOrchestrator(
@@ -94,6 +99,7 @@ def _build_orchestrator(config: Config, storage: Storage, kind_classifier=None):
         summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         kind_classifier=kind_classifier,
+        embedder=embedder,
     )
 
 
@@ -476,3 +482,184 @@ def test_the_kind_question_reads_the_title_source_and_opening_with_no_summary(
         "reading_summary": "",
         "raw_content": content[:1_000],
     }
+
+
+# Search pieces (piece-search C17-C19): every row analyze_and_store_item stores gets the
+# pieces of its de-chromed text right after its row vector, best effort as the row
+# vector is. The real embedding model throughout, but for C19's failing stand-in.
+
+
+class _PieceFailingEmbedder(Embedder):
+    """The real embedder, but for embed_pieces raising -- the piece write's failure
+    path, through the orchestrator's constructor-injected embedder seam."""
+
+    def embed_pieces(self, text: str) -> list[list[float]]:
+        raise RuntimeError("Simulated piece embedding failure")
+
+
+def _prose(words: int, topic: str) -> str:
+    """Prose of exactly `words` words, a sentence about `topic` in a fixed cycle."""
+    cycle = (
+        f"The report on {topic} describes what changed this year and why it matters. "
+        f"Engineers who work on {topic} weighed the trade-offs in long public threads. "
+        "Several of them argued that the old approach had simply reached its limits."
+    ).split()
+    return " ".join(cycle[i % len(cycle)] for i in range(words))
+
+
+def _stored_pieces(storage: Storage, content_id: str) -> list[list[float]]:
+    """The row's piece vectors, in order, as vec_pieces holds them."""
+    rows = storage.conn.execute(
+        "SELECT vec_to_json(v.embedding) FROM content_pieces p"
+        " JOIN vec_pieces v ON v.piece_id = p.id"
+        " WHERE p.content_id = ? ORDER BY p.ordinal",
+        (content_id,),
+    ).fetchall()
+    return [json.loads(row[0]) for row in rows]
+
+
+def _rss_item(source: dict[str, Any], content: str) -> ContentItem:
+    return ContentItem(
+        source_id=source["id"],
+        external_id="pieces-001",
+        title="A Long Report",
+        url="https://example.com/pieces",
+        content=content,
+    )
+
+
+def test_a_stored_item_gets_the_pieces_of_its_text(
+    test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
+) -> None:
+    """
+    C17: a readable rss item with 900 words of content, stored by
+    analyze_and_store_item on a provider answering its calls: the row has as many
+    pieces as Embedder.cut_pieces makes from piece_text of the item.
+    BREAKS: a new article is searchable only by its opening, since nothing cuts it.
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    orchestrator = _build_orchestrator(config, storage)
+    content = _prose(900, "kernel schedulers")
+    expected = orchestrator.embedder.cut_pieces(
+        piece_text(content, "rss", "A Long Report")
+    )
+    assert len(expected) >= 4
+
+    result = orchestrator.analyze_and_store_item(_rss_item(source, content), source)
+
+    assert result is not None
+    assert len(_stored_pieces(storage, result["content_id"])) == len(expected)
+
+
+def test_a_refetched_item_keeps_only_the_pieces_of_its_new_text(
+    test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
+) -> None:
+    """
+    C18: a stored row with pieces, then the same external_id refetched with different
+    content through analyze_and_store_item: the row's pieces are those of the new
+    content only.
+    BREAKS: a changed article stays searchable by the words it no longer holds.
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    orchestrator = _build_orchestrator(config, storage)
+    first = orchestrator.analyze_and_store_item(
+        _rss_item(source, _prose(900, "kernel schedulers")), source
+    )
+    assert first is not None
+    assert len(_stored_pieces(storage, first["content_id"])) >= 4
+    new_content = _prose(200, "garden irrigation")
+
+    second = orchestrator.analyze_and_store_item(_rss_item(source, new_content), source)
+
+    assert second is not None and second["content_id"] == first["content_id"]
+    stored = _stored_pieces(storage, second["content_id"])
+    expected = orchestrator.embedder.embed_pieces(
+        piece_text(new_content, "rss", "A Long Report")
+    )
+    assert len(stored) == len(expected)
+    for vector, want in zip(stored, expected, strict=True):
+        assert vector == pytest.approx(want, abs=1e-5)
+    (held,) = storage.conn.execute("SELECT COUNT(*) FROM vec_pieces").fetchone()
+    assert held == len(expected), "the old text's piece vectors must be gone"
+
+
+def test_a_failed_piece_write_keeps_the_row_and_its_row_vector(
+    test_db: Path,
+    isolated_xdg_env: Path,
+    local_pipeline_stub: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """
+    C19: with an embedder whose embed_pieces raises, analyze_and_store_item stores the
+    row and its row vector, the row has no piece, and the failure is logged with the
+    content id.
+    BREAKS: a piece failure takes the row vector down with it, or raises out of the
+    item and loses the row; or it passes silently and the row is never known to lack
+    pieces.
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    orchestrator = _build_orchestrator(
+        config, storage, embedder=_PieceFailingEmbedder()
+    )
+
+    with caplog.at_level(logging.WARNING, logger="prismis_daemon.orchestrator"):
+        result = orchestrator.analyze_and_store_item(
+            _rss_item(source, _prose(300, "kernel schedulers")), source
+        )
+
+    assert result is not None
+    content_id = result["content_id"]
+    assert storage.get_content_by_id(content_id) is not None
+    assert storage.conn.execute(
+        "SELECT 1 FROM vec_content WHERE content_id = ?", (content_id,)
+    ).fetchone(), "the row vector must still be stored"
+    assert _stored_pieces(storage, content_id) == []
+    logged = [
+        r
+        for r in caplog.records
+        if content_id in r.getMessage() and "piece" in r.getMessage().lower()
+    ]
+    assert logged, [r.getMessage() for r in caplog.records]
+    exc_info = logged[0].exc_info
+    assert isinstance(exc_info, tuple)
+    assert "Simulated piece embedding failure" in str(exc_info[1])
+
+
+def test_a_refetched_item_whose_pieces_fail_is_left_for_the_backfill(
+    test_db: Path, isolated_xdg_env: Path, local_pipeline_stub: str
+) -> None:
+    """
+    INVARIANT: a stored row with pieces, refetched with different content while
+               embed_pieces fails, holds no piece of its old text afterwards and is
+               among the rows the backfill selects
+    BREAKS: the changed article stays searchable by the words it no longer holds, and
+            since it still has pieces the backfill never repairs it
+    """
+    config = _real_config(local_pipeline_stub)
+    storage = Storage(test_db)
+    source = _rss_source(storage)
+    first = _build_orchestrator(config, storage).analyze_and_store_item(
+        _rss_item(source, _prose(900, "kernel schedulers")), source
+    )
+    assert first is not None
+    assert _stored_pieces(storage, first["content_id"])
+
+    second = _build_orchestrator(
+        config, storage, embedder=_PieceFailingEmbedder()
+    ).analyze_and_store_item(
+        _rss_item(source, _prose(200, "garden irrigation")), source
+    )
+
+    assert second is not None and second["content_id"] == first["content_id"]
+    assert _stored_pieces(storage, second["content_id"]) == []
+    (held,) = storage.conn.execute("SELECT COUNT(*) FROM vec_pieces").fetchone()
+    assert held == 0
+    assert [r["id"] for r in storage.get_content_without_pieces()] == [
+        second["content_id"]
+    ]

@@ -305,6 +305,51 @@ def _migrate_8_content_surfaced_at(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE content ADD COLUMN surfaced_at TIMESTAMP")
 
 
+_CONTENT_PIECES_DDL = """
+CREATE TABLE IF NOT EXISTS content_pieces (
+    id INTEGER PRIMARY KEY,
+    content_id TEXT NOT NULL,
+    ordinal INTEGER NOT NULL,
+    UNIQUE(content_id, ordinal)
+)
+"""
+
+_VEC_PIECES_DDL = """
+CREATE VIRTUAL TABLE IF NOT EXISTS vec_pieces USING vec0(
+    piece_id INTEGER PRIMARY KEY,
+    embedding FLOAT[384]
+)
+"""
+
+# The covering index search_content reads content through, for a hit's row (`m`, by id
+# to its story_id) and for its lead (`c`, by id to every column the lead condition
+# tests). Each expression is spelled as the storage filter that tests it spells it --
+# the `_kind_filter_sql` helper and search_content's author filter -- or the planner
+# reads the row's content pages instead. json_valid guards each json_extract: an index
+# expression that raises on a row whose analysis is not JSON would refuse that row's
+# write and fail the migration that builds the index. Not in schema.sql, like _STORY_INDEX_DDL:
+# story_id and rung do not exist on an older content table when schema.sql runs.
+_SEARCH_INDEX_DDL = (
+    "CREATE INDEX IF NOT EXISTS idx_content_search ON content("
+    "id, story_id, rung, source_id,"
+    " json_extract(CASE WHEN json_valid(analysis) THEN analysis END, '$.kind'),"
+    " LOWER(json_extract(CASE WHEN json_valid(analysis) THEN analysis END,"
+    " '$.metrics.author')))"
+)
+
+
+def _migrate_9_content_pieces(conn: sqlite3.Connection) -> None:
+    """Add the content_pieces and vec_pieces tables and idx_content_search. Additive:
+    no existing row or table is touched, and every statement is IF NOT EXISTS, so on a
+    database schema.sql already gave the tables this is the index and the version bump,
+    like _migrate_2_drift_checks. Existing rows get no pieces here: the daemon's
+    embedding backfill and `prismis-cli embeddings generate` cut them.
+    """
+    conn.execute(_CONTENT_PIECES_DDL)
+    conn.execute(_VEC_PIECES_DDL)
+    conn.execute(_SEARCH_INDEX_DDL)
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
@@ -315,6 +360,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_6_story_identity,
     _migrate_7_source_standing_and_drift_measure,
     _migrate_8_content_surfaced_at,
+    _migrate_9_content_pieces,
 ]
 
 
@@ -432,6 +478,7 @@ def init_db(db_path: Optional[Path] = None) -> Path:
             # The schema just written already emits the current shape: nothing to
             # convert, nothing to back up.
             conn.execute(_STORY_INDEX_DDL)
+            conn.execute(_SEARCH_INDEX_DDL)
             conn.execute(f"PRAGMA user_version = {len(_MIGRATIONS)}")
             conn.commit()
         else:

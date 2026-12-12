@@ -3,13 +3,20 @@
 Covers the story identity storage contract too (story-identity C2-C6, C23-C26, C31):
 which rows the readers list, and how analysis rewrites, deletes, prune and archival
 keep a story whole; and archival aging a surfaced lead from its surfacing
-(story-surfacing C21). Real sqlite-vec database throughout; no LLM is involved.
+(story-surfacing C21). And the search pieces (piece-search C6-C13, C16): search
+reaching a story through any piece of any of its rows, under the same visibility and
+filters, the piece writes and every delete path. Real sqlite-vec database throughout,
+and the real embedding model where a test needs real text; no LLM is involved.
 """
 
+import math
 from pathlib import Path
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from conftest import story_row, unit_vector
+from prismis_daemon.embeddings import Embedder
 from prismis_daemon.storage import Storage
 from prismis_daemon.models import ContentItem
 
@@ -851,3 +858,470 @@ def test_a_changed_file_leads_refetch_clears_its_summary_composite_and_extract(
     assert "composite" not in changed["analysis"]
     assert "extract" not in changed["analysis"]
     assert changed["analysis"]["kind"] == "release"
+
+
+# Search pieces (piece-search) ------------------------------------------------------
+# Every row's text is cut into pieces, each with a vector in vec_pieces. Search reaches
+# a story through any piece of any of its rows, as its lead, under the visibility rule
+# and the filters; every write replaces a row's pieces and every delete takes them.
+
+
+@pytest.fixture(scope="module")
+def embedder() -> Embedder:
+    return Embedder()
+
+
+@pytest.fixture
+def _embedder_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading the embedding model asks huggingface.co whether it is current; offline,
+    the cached model needs no answer."""
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_OFFLINE", True)
+
+
+def _toward(dim: int, cosine: float) -> list[float]:
+    """A unit vector whose cosine with unit_vector(0) is `cosine`, leaning on `dim`."""
+    vector = [0.0] * 384
+    vector[0] = cosine
+    vector[dim] = math.sqrt(1.0 - cosine**2)
+    return vector
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def _pieces_of(storage: Storage, content_id: str) -> list[int]:
+    """The ids of a row's pieces, in order."""
+    rows = storage.conn.execute(
+        "SELECT id FROM content_pieces WHERE content_id = ? ORDER BY ordinal",
+        (content_id,),
+    ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def _vectors_held(storage: Storage, piece_ids: list[int]) -> list[int]:
+    """Which of `piece_ids` still have a vector in vec_pieces."""
+    return [
+        piece_id
+        for piece_id in piece_ids
+        if storage.conn.execute(
+            "SELECT 1 FROM vec_pieces WHERE piece_id = ?", (piece_id,)
+        ).fetchone()
+    ]
+
+
+_SOURDOUGH = (
+    "Sourdough baking starts with a starter, a paste of flour and water that wild "
+    "yeast and lactic bacteria slowly colonise. Feed it twice a day and it doubles "
+    "within hours, smelling faintly of yoghurt and green apples. The dough itself is "
+    "flour, water and salt, mixed until shaggy and left to rest so the flour can "
+    "hydrate. Every half hour the baker stretches and folds it, building strength "
+    "without kneading. Bulk fermentation takes most of a day in a cool kitchen, and "
+    "the dough should grow by about half and show bubbles along the sides of the "
+    "bowl. Shaping tightens the surface so the loaf holds its form, and a night in "
+    "the fridge deepens the sour flavour. In the morning the loaf goes into a "
+    "preheated cast iron pot, scored with a razor so it can open along a clean ear. "
+    "Twenty minutes with the lid on traps steam for a glossy crust, and twenty more "
+    "without it brings the colour to a deep mahogany. "
+)
+
+_IO_URING = (
+    "Separately, a kernel use-after-free in io_uring was disclosed this week: a "
+    "request could be freed while a completion was still pending, letting a local "
+    "user corrupt kernel memory and escalate privileges. The fix defers the free "
+    "until the completion queue entry is posted."
+)
+
+_OTHER_BAKING = (
+    (
+        "Laminating croissant dough",
+        "Croissant dough is folded around a slab of cold butter and rolled out again "
+        "and again, so that thin sheets of butter and dough alternate. Keep the "
+        "butter pliable but cold, rest the dough in the fridge between turns, and "
+        "proof the shaped croissants until they wobble before baking them golden.",
+    ),
+    (
+        "A flaky pie crust",
+        "A flaky pie crust needs cold butter cut into flour until the pieces are the "
+        "size of peas, then just enough iced water to bring the dough together. "
+        "Chill it before rolling, blind bake the shell with weights, and brush the "
+        "rim with egg so it browns evenly in the oven.",
+    ),
+    (
+        # About baking, but its word "kernels" puts its row vector nearer the io_uring
+        # query than the sourdough lead's, so the row vectors alone rank it first.
+        "Kernels in the crumb: a seeded loaf",
+        "Cracked wheat kernels and sunflower seeds go into this seeded loaf. Soak the "
+        "kernels so they do not steal water from the dough, then bake the bread until "
+        "the crust is dark and the crumb is set.",
+    ),
+)
+
+
+@pytest.mark.usefixtures("_embedder_offline")
+def test_search_reaches_an_article_through_text_past_its_opening(
+    test_db: Path, embedder: Embedder
+) -> None:
+    """
+    C6: a lead whose first 300 words are about sourdough baking and whose last
+    paragraph alone describes an io_uring use-after-free, stored with its row vector
+    and its pieces, beside three other baking leads: a search for 'io_uring
+    use-after-free kernel bug' returns it first.
+    BREAKS: the row vector reads only the model's first 256 tokens, so an article is
+    findable only by its opening, and the paragraph a reader remembers is never found.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    content = _SOURDOUGH + _SOURDOUGH + _IO_URING
+    assert len(_SOURDOUGH.split()) * 2 >= 300
+    title = "A weekend of sourdough baking"
+    target = story_row(storage, source_id, title, story="lead", content=content)
+    target_row_vector = embedder.generate_embedding(text=content, title=title)
+    storage.add_embedding(target, target_row_vector)
+    storage.replace_pieces(target, embedder.embed_pieces(content))
+    query = embedder.generate_embedding(text="io_uring use-after-free kernel bug")
+    other_row_similarities = []
+    for other_title, other_content in _OTHER_BAKING:
+        other = story_row(
+            storage, source_id, other_title, story="lead", content=other_content
+        )
+        row_vector = embedder.generate_embedding(text=other_content, title=other_title)
+        storage.add_embedding(other, row_vector)
+        storage.replace_pieces(other, embedder.embed_pieces(other_content))
+        other_row_similarities.append(_cosine(row_vector, query))
+    baking = embedder.generate_embedding(text="sourdough bread baking")
+    assert _cosine(target_row_vector, baking) > _cosine(target_row_vector, query), (
+        "precondition: the lead's row vector is about baking, not io_uring"
+    )
+    assert max(other_row_similarities) > _cosine(target_row_vector, query), (
+        "precondition: by row vectors alone another lead ranks above the target"
+    )
+
+    results = storage.search_content(query, limit=10, min_score=0.0)
+
+    assert results[0]["id"] == target
+
+
+def test_a_members_piece_scores_its_story_as_the_lead(test_db: Path) -> None:
+    """
+    C7: a story whose member holds the only piece near the query and whose lead's row
+    vector is far from it: search returns the lead once, not the member, scored from
+    the member piece's similarity with the lead's priority and source authority.
+    BREAKS: a story matched only through a member's text is dropped, listed as the
+    hidden member, or ranked with the member's priority and source.
+    """
+    storage = Storage(test_db)
+    forum = storage.add_source("https://forum.com/r/x", "reddit", "Forum")
+    feed = storage.add_source("https://feed.com/rss", "rss", "Feed")
+    lead = story_row(storage, forum, "lead", story="lead", priority="high")
+    member = story_row(storage, feed, "member", story=lead, priority="low")
+    storage.add_embedding(lead, unit_vector(1))
+    storage.add_embedding(member, unit_vector(2))
+    storage.replace_pieces(member, [unit_vector(3), _toward(4, 0.9)])
+
+    results = storage.search_content(unit_vector(0), limit=20, min_score=0.0)
+
+    assert [r["id"] for r in results] == [lead]
+    # The member piece's similarity 0.9 * 0.8, the lead's high priority 1.0 * 0.1,
+    # its reddit source's authority 0.3 * 0.1.
+    assert results[0]["relevance_score"] == round(0.9 * 0.8 + 0.1 + 0.03, 3)
+
+
+def test_one_story_with_most_of_the_nearest_pieces_leaves_room_for_the_rest(
+    test_db: Path,
+) -> None:
+    """
+    C8: one story holding 600 pieces nearer the query than any other, and 120 other
+    stories holding one matching piece each: search with limit 100 returns 100
+    results with distinct ids, the 600-piece story among them once.
+    BREAKS: the nearest pieces all belong to one long article, so the candidate pool
+    holds one story and every other match is dropped.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    long_story = story_row(storage, source_id, "long", story="lead")
+    storage.add_embedding(long_story, unit_vector(383))
+    storage.replace_pieces(long_story, [unit_vector(0)] * 600)
+    for i in range(120):
+        lead = story_row(storage, source_id, f"story-{i}", story="lead")
+        storage.replace_pieces(lead, [_toward(i + 1, 0.95 - i * 0.001)])
+
+    results = storage.search_content(unit_vector(0), limit=100, min_score=0.0)
+
+    ids = [r["id"] for r in results]
+    assert len(ids) == 100
+    assert len(set(ids)) == 100
+    assert ids.count(long_story) == 1
+
+
+def test_visibility_and_filters_apply_to_piece_hits(test_db: Path) -> None:
+    """
+    C9: three stories whose pieces are nearest the query -- one led on rung 4, one
+    whose lead has kind 'opinion', one whose lead has kind 'news': search with
+    kind_filter ['news'] returns only the 'news' story. The source and author filters
+    narrow piece hits the same way.
+    BREAKS: a piece hit bypasses the visibility rule and the filters every row hit
+    obeys, so a hidden story or one of another kind, source or author is listed.
+    """
+    storage = Storage(test_db)
+    news_feed = storage.add_source("https://news.com/rss", "rss", "News Daily")
+    blog = storage.add_source("https://blog.com/rss", "rss", "Blog")
+    hidden = story_row(
+        storage,
+        news_feed,
+        "hidden",
+        story="lead",
+        rung=4,
+        analysis={"kind": "news", "metrics": {"author": "Ada Lovelace"}},
+    )
+    opinion = story_row(
+        storage,
+        blog,
+        "opinion",
+        story="lead",
+        analysis={"kind": "opinion", "metrics": {"author": "Ada Lovelace"}},
+    )
+    news = story_row(
+        storage,
+        news_feed,
+        "news",
+        story="lead",
+        analysis={"kind": "news", "metrics": {"author": "Ada Lovelace"}},
+    )
+    for content_id in (hidden, opinion, news):
+        storage.replace_pieces(content_id, [unit_vector(0)])
+
+    def found(
+        kind_filter: list[str] | None = None,
+        source_filter: str | None = None,
+        author_filter: str | None = None,
+    ) -> list[str]:
+        results = storage.search_content(
+            unit_vector(0),
+            limit=20,
+            min_score=0.0,
+            source_filter=source_filter,
+            kind_filter=kind_filter,
+            author_filter=author_filter,
+        )
+        return [r["id"] for r in results]
+
+    assert found(kind_filter=["news"]) == [news]
+    assert sorted(found()) == sorted([opinion, news])
+    assert found(source_filter="news daily") == [news]
+    assert sorted(found(author_filter="lovelace")) == sorted([opinion, news])
+    assert found(author_filter="hopper") == []
+
+
+def test_a_row_whose_analysis_is_not_json_is_stored_and_skipped_by_filters(
+    test_db: Path,
+) -> None:
+    """
+    INVARIANT: a lead whose analysis is not JSON can be written, and a search with a
+               kind or author filter skips it rather than failing, while an unfiltered
+               search still returns it
+    BREAKS: the search index's json_extract expressions raise on the row, so writing
+            it fails, migrating a database that holds it stops the daemon, and every
+            filtered search errors
+    """
+    storage = Storage(test_db)
+    feed = storage.add_source("https://news.com/rss", "rss", "News Daily")
+    broken = story_row(storage, feed, "broken", story="lead")
+    storage.conn.execute(
+        "UPDATE content SET analysis = '{not json' WHERE id = ?", (broken,)
+    )
+    storage.conn.commit()
+    news = story_row(
+        storage,
+        feed,
+        "news",
+        story="lead",
+        analysis={"kind": "news", "metrics": {"author": "Ada Lovelace"}},
+    )
+    for content_id in (broken, news):
+        storage.replace_pieces(content_id, [unit_vector(0)])
+
+    def found(
+        kind_filter: list[str] | None = None, author_filter: str | None = None
+    ) -> list[str]:
+        results = storage.search_content(
+            unit_vector(0),
+            limit=20,
+            min_score=0.0,
+            kind_filter=kind_filter,
+            author_filter=author_filter,
+        )
+        return sorted(r["id"] for r in results)
+
+    assert found(kind_filter=["news"]) == [news]
+    assert found(author_filter="lovelace") == [news]
+    assert found() == sorted([broken, news])
+
+
+@pytest.mark.usefixtures("_embedder_offline")
+def test_replacing_pieces_leaves_only_the_new_texts_pieces(
+    test_db: Path, embedder: Embedder
+) -> None:
+    """
+    C10: a row stored with pieces from one text, then replace_pieces with the vectors
+    of a different text: the row holds the new text's piece count, and a search with
+    the old text's first-piece vector no longer reaches it through a piece.
+    BREAKS: a re-stored row keeps the pieces of text it no longer holds, so search
+    returns it for words it does not contain.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    row = story_row(storage, source_id, "row", story="lead")
+    old_vectors = embedder.embed_pieces(_SOURDOUGH * 4)
+    new_vectors = embedder.embed_pieces(_IO_URING)
+    assert len(old_vectors) >= 2 and len(new_vectors) == 1
+    storage.replace_pieces(row, old_vectors)
+    # min_score 0.8: only a piece at similarity above 0.92 reaches it (an rss
+    # source adds 0.06, no priority adds nothing).
+    near_old = storage.search_content(old_vectors[0], limit=5, min_score=0.8)
+    assert [r["id"] for r in near_old] == [row], "precondition: reachable by a piece"
+
+    storage.replace_pieces(row, new_vectors)
+
+    assert len(_pieces_of(storage, row)) == len(new_vectors)
+    # The row is the database's only one: every vector left is one of its new pieces.
+    (vectors,) = storage.conn.execute("SELECT COUNT(*) FROM vec_pieces").fetchone()
+    assert vectors == len(new_vectors)
+    assert storage.search_content(old_vectors[0], limit=5, min_score=0.8) == []
+
+
+def test_removing_a_source_takes_its_rows_pieces(test_db: Path) -> None:
+    """
+    C11: a source with two unfavorited pieced rows and a second source with one pieced
+    row: remove_source on the first leaves no piece of its rows in content_pieces or
+    vec_pieces, and the second source's row keeps its pieces.
+    BREAKS: vec0 cannot cascade, so a removed source's piece vectors stay, waste the
+    piece search's depth, and point at rows that no longer exist.
+    """
+    storage = Storage(test_db)
+    gone = storage.add_source("https://gone.com/feed", "rss", "Gone")
+    kept = storage.add_source("https://kept.com/feed", "rss", "Kept")
+    removed_rows = [
+        story_row(storage, gone, f"gone-{i}", story="lead") for i in range(2)
+    ]
+    kept_row = story_row(storage, kept, "kept", story="lead")
+    for i, content_id in enumerate([*removed_rows, kept_row]):
+        storage.replace_pieces(content_id, [unit_vector(i), unit_vector(i + 10)])
+    removed_pieces = [p for r in removed_rows for p in _pieces_of(storage, r)]
+    kept_pieces = _pieces_of(storage, kept_row)
+
+    storage.remove_source(gone)
+
+    for content_id in removed_rows:
+        assert _pieces_of(storage, content_id) == []
+    assert _vectors_held(storage, removed_pieces) == []
+    assert _pieces_of(storage, kept_row) == kept_pieces
+    assert _vectors_held(storage, kept_pieces) == kept_pieces
+
+
+def test_pruning_takes_the_deleted_rows_pieces(test_db: Path) -> None:
+    """
+    C12: two old unprioritized pieced rows and one prioritized pieced row:
+    delete_unprioritized leaves no piece of the two deleted rows in either table, and
+    the kept row keeps its pieces.
+    BREAKS: every prune leaves piece vectors behind for rows it deleted.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    pruned = [story_row(storage, source_id, f"old-{i}", story="lead") for i in (0, 1)]
+    kept = story_row(storage, source_id, "kept", story="lead", priority="high")
+    for i, content_id in enumerate([*pruned, kept]):
+        _set_fetched(storage, content_id, 30)
+        storage.replace_pieces(content_id, [unit_vector(i), unit_vector(i + 10)])
+    pruned_pieces = [p for r in pruned for p in _pieces_of(storage, r)]
+    kept_pieces = _pieces_of(storage, kept)
+
+    assert storage.delete_unprioritized() == 2
+
+    for content_id in pruned:
+        assert _pieces_of(storage, content_id) == []
+    assert _vectors_held(storage, pruned_pieces) == []
+    assert _pieces_of(storage, kept) == kept_pieces
+    assert _vectors_held(storage, kept_pieces) == kept_pieces
+
+
+def test_orphan_cleanup_counts_and_removes_orphaned_pieces(test_db: Path) -> None:
+    """
+    C13: two pieces and one row vector whose content row was deleted directly:
+    cleanup_orphaned_vectors returns 3 and neither piece table holds those pieces.
+    BREAKS: `prismis-cli embeddings cleanup` reports a clean index while orphaned
+    piece vectors stay in the search.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    row = story_row(storage, source_id, "row", story="lead")
+    storage.add_embedding(row, unit_vector(0))
+    storage.replace_pieces(row, [unit_vector(1), unit_vector(2)])
+    pieces = _pieces_of(storage, row)
+    storage.conn.execute("DELETE FROM content WHERE id = ?", (row,))
+    storage.conn.commit()
+    assert _pieces_of(storage, row) == pieces, (
+        "precondition: no foreign key took the pieces with the row"
+    )
+
+    assert storage.cleanup_orphaned_vectors() == 3
+
+    assert _pieces_of(storage, row) == []
+    assert _vectors_held(storage, pieces) == []
+
+
+def test_the_piece_search_reads_content_through_the_covering_index(
+    test_db: Path,
+) -> None:
+    """
+    C16: the query plan of search_content's piece query, with a kind and an author
+    filter, reads content through idx_content_search as a covering index and never
+    scans the content table.
+    BREAKS: the join to each hit's row and lead reads the content table's overflow
+    pages, and a piece search over a quarter-million pieces takes about ten seconds.
+    """
+    storage = Storage(test_db)
+    sql, params = storage.piece_knn_query(
+        unit_vector(0), kind_filter=["news"], author_filter="ada"
+    )
+
+    plan = [
+        row["detail"]
+        for row in storage.conn.execute("EXPLAIN QUERY PLAN " + sql, params)
+    ]
+
+    content_steps = [
+        d for d in plan if d.split(" USING ")[0].split()[-1] in ("c", "m", "content")
+    ]
+    assert content_steps, plan
+    for detail in content_steps:
+        assert detail.startswith("SEARCH "), plan
+        assert "USING COVERING INDEX idx_content_search" in detail, plan
+
+
+def test_rows_without_pieces_are_read_in_id_order_after_the_last_read(
+    test_db: Path,
+) -> None:
+    """
+    INVARIANT: get_content_without_pieces returns rows with no piece in id order, and
+               with `after` only those whose id sorts after it; count and characters
+               cover the same rows
+    BREAKS: a backfill walking the rows reads a row it failed to piece again and
+            again, and never ends, or skips rows it never read
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    ids = sorted(
+        story_row(storage, source_id, f"row-{n}", story="lead", content="x" * 10)
+        for n in range(4)
+    )
+    storage.replace_pieces(ids[1], [unit_vector(0)])
+    unpieced = [ids[0], ids[2], ids[3]]
+
+    first = storage.get_content_without_pieces(limit=2)
+    rest = storage.get_content_without_pieces(limit=2, after=first[-1]["id"])
+
+    assert [r["id"] for r in first] == unpieced[:2]
+    assert [r["id"] for r in rest] == unpieced[2:]
+    assert storage.count_content_without_pieces() == 3
+    assert storage.count_characters_without_pieces() == 30

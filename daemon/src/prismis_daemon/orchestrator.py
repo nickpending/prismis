@@ -19,6 +19,7 @@ from .interest import (
     context_bullets,
     context_hash,
     interest_fields,
+    piece_text,
     substantive_verdict,
 )
 from .kind_classifier import KindClassifier
@@ -378,6 +379,10 @@ class DaemonOrchestrator:
             )
             self.console.print("       ⚠️  Embedding generation failed", style="yellow")
 
+        # The row's search pieces, rebuilt from its current text on every store, so a
+        # refetched row is searchable only by what it now says.
+        self._store_pieces(content_id, item.content, source_type, item.title)
+
         return {
             "content_id": content_id,
             "is_new": is_new,
@@ -389,6 +394,41 @@ class DaemonOrchestrator:
             "injection_check_failure": injection_check_failure,
             "interest_failure": interest_failure,
         }
+
+    def _store_pieces(
+        self, content_id: str, content: str | None, source_type: str, title: str
+    ) -> bool:
+        """Cut a stored row's text (`piece_text`) into search pieces and replace the
+        row's pieces with them; return whether they were stored.
+
+        Best effort, as the row vector is: a failure is logged with the content id and
+        the row is left without pieces -- any of its old text's are deleted -- where
+        the embedding backfill and `prismis-cli embeddings generate` find it. Never
+        raises.
+        """
+        try:
+            vectors = self.embedder.embed_pieces(
+                piece_text(content, source_type, title)
+            )
+            self.storage.replace_pieces(content_id, vectors)
+        except Exception as e:
+            logger.warning(
+                "Failed to store search pieces for %s: %s", content_id, e, exc_info=True
+            )
+            self.console.print(
+                f"       ⚠️  Search pieces failed for {escape(content_id)}",
+                style="yellow",
+            )
+            try:
+                self.storage.replace_pieces(content_id, [])
+            except Exception:
+                logger.warning(
+                    "Failed to delete the old search pieces of %s",
+                    content_id,
+                    exc_info=True,
+                )
+            return False
+        return True
 
     def fetch_source_content(
         self,
@@ -597,6 +637,9 @@ class DaemonOrchestrator:
                                 f"Failed to generate embedding for {item.title}: {e}",
                                 exc_info=True,
                             )
+                        self._store_pieces(
+                            content_id, item.content, source_type, item.title
+                        )
 
                         if is_new:
                             stats["items_new"] += 1
@@ -1027,20 +1070,23 @@ class DaemonOrchestrator:
         return {"archived_count": count}
 
     def backfill_embeddings(self, limit: int = 50) -> dict:
-        """Generate embeddings for items without them (stragglers from failures).
+        """Generate row vectors and search pieces for rows without them (stragglers
+        from failures, and rows stored before pieces existed).
+
+        Up to `limit` rows without a row vector get one, then up to `limit` rows
+        without a search piece get their pieces (`_store_pieces`). Each item's failure
+        is logged with its traceback, counted, and the loop continues.
 
         Args:
-            limit: Maximum items to process per run (default 50)
+            limit: Maximum rows to process per kind of vector per run (default 50)
 
         Returns:
-            Dict with stats: processed_count, failed_count
+            Dict with stats: processed and failed (row vectors stored and failed),
+            pieced and piece_failed (rows whose pieces were stored and failed)
         """
         # A storage failure raises: the scheduler logs the job exception with its
         # traceback, where a zero count would read as "nothing to backfill".
         batch = self.storage.get_content_without_embeddings(limit=limit)
-
-        if not batch:
-            return {"processed": 0, "failed": 0}
 
         processed = 0
         failed = 0
@@ -1072,9 +1118,19 @@ class DaemonOrchestrator:
                 )
                 failed += 1
 
-        if processed > 0:
-            self.console.print(
-                f"[cyan]🔗 Auto-indexed {escape(str(processed))} stragglers ({escape(str(failed))} failed)[/cyan]"
-            )
+        pieced = 0
+        piece_failed = 0
+        for item in self.storage.get_content_without_pieces(limit=limit):
+            if self._store_pieces(
+                item["id"], item["content"], item["source_type"] or "", item["title"]
+            ):
+                pieced += 1
+            else:
+                piece_failed += 1
 
-        return {"processed": processed, "failed": failed}
+        return {
+            "processed": processed,
+            "failed": failed,
+            "pieced": pieced,
+            "piece_failed": piece_failed,
+        }

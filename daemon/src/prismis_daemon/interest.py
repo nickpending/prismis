@@ -6,7 +6,8 @@ Three steps, each its own function:
 - `lead` builds the text Jev reads: the item's raw content de-chromed by a fixed rule
   per source type, whitespace collapsed, the first LEAD_CHARS characters kept. The rule
   is the one the 463-item experiment measured (docs/work/context-interest-questions/
-  evidence/experiment-lead.py.txt).
+  evidence/experiment-lead.py.txt). `piece_text` shares that de-chroming, uncut, as
+  the text an item's search pieces are cut from.
 - `compile_questions` turns the counted bullets of context.md's four sections into a
   question set with one call on the compile service. The model writes the questions;
   code assigns each its key, its tier and its verbatim source bullet, and refuses the
@@ -202,6 +203,18 @@ def _diff_text(content: str) -> str:
     return "\n".join(line[1:] if line.startswith("+") else line for line in lines)
 
 
+def _de_chromed(content: str | None, source_type: str) -> str:
+    """An item's content de-chromed by its source type's rule, whitespace collapsed: a
+    reddit item through `_reddit_text`, a file item whose content is a diff (starting
+    `--- `) as its added text, any other item as stored."""
+    text = content or ""
+    if source_type == "reddit":
+        text = _reddit_text(text)
+    elif source_type == "file" and text.startswith("--- "):
+        text = _diff_text(text)
+    return _WHITESPACE.sub(" ", text).strip()
+
+
 def lead(content: str | None, source_type: str, summary: str | None) -> str:
     """The text Jev reads for an item, at most LEAD_CHARS characters.
 
@@ -211,14 +224,16 @@ def lead(content: str | None, source_type: str, summary: str | None) -> str:
     opening is a talk's warm-up rather than its subject. Whitespace is collapsed.
     """
     if source_type == "youtube":
-        text = summary or ""
-    else:
-        text = content or ""
-        if source_type == "reddit":
-            text = _reddit_text(text)
-        elif source_type == "file" and text.startswith("--- "):
-            text = _diff_text(text)
-    return _WHITESPACE.sub(" ", text).strip()[:LEAD_CHARS]
+        return _WHITESPACE.sub(" ", summary or "").strip()[:LEAD_CHARS]
+    return _de_chromed(content, source_type)[:LEAD_CHARS]
+
+
+def piece_text(content: str | None, source_type: str, title: str) -> str:
+    """The text an item's search pieces are cut from: its content de-chromed as `lead`
+    de-chromes it, with no length cap, and a youtube item's whole transcript rather
+    than its summary, since search must reach every word. The title when nothing is
+    left, so every row cuts into at least one piece."""
+    return _de_chromed(content, source_type) or title
 
 
 # --- Compile ---------------------------------------------------------------------------

@@ -14,11 +14,14 @@ Protects:
 - The interest lead built over that content (context-interest-questions C1-C3): reddit
   chrome and AutoModerator dropped, a youtube item read through its summary, a file
   diff read as its added text.
+- The piece text built over the same content (piece-search C1-C3): the lead's
+  de-chroming with no length cap and no youtube summary swap, and the title when
+  nothing is left.
 """
 
 import pytest
 
-from prismis_daemon.interest import lead
+from prismis_daemon.interest import LEAD_CHARS, lead, piece_text
 from prismis_daemon.readability import (
     DISCUSSION_HEADER,
     RSS_NO_CONTENT_FALLBACK,
@@ -459,3 +462,95 @@ def test_a_file_diff_lead_keeps_the_added_text_without_the_diff_headers() -> Non
     assert "CHANGELOG.md" not in text
     assert "@@" not in text
     assert "+" not in text
+
+
+# ---------------------------------------------------------------------------
+# The piece text (piece-search C1-C3): the text an item's search pieces are cut from is
+# the lead's de-chromed selection with no 1,500-character cap and no youtube summary
+# swap, and the title when nothing is left, so every row has at least one piece.
+# ---------------------------------------------------------------------------
+
+
+def test_reddit_piece_text_keeps_the_post_and_human_comments_without_the_chrome() -> (
+    None
+):
+    """
+    C1: a reddit item's piece text holds the post and alice's comment, and holds none
+    of AutoModerator's comment and no '**u/<name>:**' marker.
+    BREAKS: pieces cut from the raw thread are searchable by AutoModerator's
+    boilerplate, which every thread repeats, so a query about subreddit rules reaches
+    every reddit story.
+    """
+    body = "Has anyone   benchmarked\n\nquantized Qwen on an M4?"
+    content = body + format_discussion(
+        [
+            {"author": "AutoModerator", "body": "Please read the subreddit rules."},
+            {"author": "alice", "body": "Yes, 40 tokens per second at Q4."},
+        ],
+        author_prefix="u/",
+    )
+
+    text = piece_text(content, "reddit", "Qwen on M4")
+
+    assert "Has anyone benchmarked quantized Qwen on an M4?" in text
+    assert "Yes, 40 tokens per second at Q4." in text
+    assert "subreddit rules" not in text
+    assert "AutoModerator" not in text
+    assert "**u/" not in text
+
+
+def test_youtube_and_diff_piece_text_is_the_whole_de_chromed_content() -> None:
+    """
+    C2: a youtube item's piece text is its whole 3,000-character transcript and not its
+    summary; a file diff's piece text holds each added line without its '+' and no
+    ---, +++ or @@ line; neither is cut to 1,500 characters.
+    BREAKS: a talk is searchable only by its summary and an article's text past
+    1,500 characters is never searchable, which is the gap pieces close.
+    """
+    transcript = ("Kernel scheduling talk sentence. " * 100)[:3000].strip()
+    assert len(transcript) > LEAD_CHARS
+
+    youtube = piece_text(transcript, "youtube", "Scheduling")
+
+    assert youtube == transcript
+    assert "sandboxing" not in youtube
+
+    added = [f"+Added line number {n} of the changelog." for n in range(80)]
+    content = "--- CHANGELOG.md\n+++ CHANGELOG.md\n@@ -1,3 +1,83 @@\n" + "\n".join(
+        added
+    )
+
+    diff = piece_text(content, "file", "Changelog")
+
+    assert len(diff) > LEAD_CHARS
+    for line in added:
+        assert line[1:] in diff
+    assert "CHANGELOG.md" not in diff
+    assert "@@" not in diff
+    assert "+" not in diff
+
+
+@pytest.mark.parametrize(
+    "content,source_type",
+    [
+        ("", "rss"),
+        (None, "rss"),
+        (
+            format_discussion(
+                [{"author": "AutoModerator", "body": "Please read the rules."}],
+                author_prefix="u/",
+            ),
+            "reddit",
+        ),
+    ],
+    ids=["empty", "none", "reddit-automoderator-only"],
+)
+def test_piece_text_with_nothing_left_is_the_title(
+    content: str | None, source_type: str
+) -> None:
+    """
+    C3: an item whose de-chromed content is empty has the title as its piece text.
+    BREAKS: an empty text cuts into no piece, so the row is never searchable through
+    a piece and the backfill selects it forever.
+    """
+    assert piece_text(content, source_type, "Quiet release") == "Quiet release"

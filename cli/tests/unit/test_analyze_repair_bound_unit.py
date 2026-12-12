@@ -10,6 +10,9 @@ Invariants protected:
 - the model is sent no more than MAX_CONTENT_BYTES bytes of the article
 - a repaired row keeps its stored priority, and no request carries the retired
   evaluator's prompt
+- `embeddings generate` states the articles, pieces and minutes it will piece before it
+  writes a piece, then pieces every row left without pieces; with every row pieced it
+  commits nothing and says there is nothing to piece (piece-search C22, C23)
 
 Per constitution article tests-prove-logic only `prismis_daemon.llm_call.complete` (the shared LLM-call
 boundary) is stood in for; Storage, Config and the daemon's own per-item pipeline run
@@ -20,18 +23,23 @@ fail at resolution and no request leaves the machine.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
+import sqlite3
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch  # claudex-guard: allow-mock
 
+import huggingface_hub.constants
 import pytest
 from typer.testing import CliRunner
 
+from cli import embeddings as embeddings_cli
 from cli.analyze import app as analyze_app
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.database import init_db
@@ -216,3 +224,137 @@ def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
     assert stored["priority"] == "low"
     assert systems, "the light model was reached"
     assert not [s for s in systems if _EVALUATOR_PROMPT in s]
+
+
+# `embeddings generate`, the other maintenance backfill run against the local database
+# (piece-search C22, C23): it pieces every row left without search pieces, stating the
+# work before it writes, and writes nothing when every row is pieced. The real
+# embedding model runs from the machine's model cache, found where huggingface_hub
+# resolved it at import, before the suite sealed HOME.
+
+_MODEL_CACHE = huggingface_hub.constants.HF_HUB_CACHE
+
+_PARAGRAPH = (
+    "The harbour town woke slowly under a pale winter sky, and the fishermen hauled "
+    "their nets across the wet stones while arguing about the weather. "
+)
+
+
+class _PieceCountingStream(io.StringIO):
+    """Standard output that records, with each write, how many pieces the database
+    held at that moment, read on a connection of its own."""
+
+    def __init__(self, db_path: Path) -> None:
+        super().__init__()
+        self.db = sqlite3.connect(db_path)
+        self.writes: list[tuple[str, int]] = []
+
+    def write(self, text: str) -> int:
+        (pieces,) = self.db.execute("SELECT COUNT(*) FROM content_pieces").fetchone()
+        self.writes.append((text, pieces))
+        return super().write(text)
+
+
+@pytest.fixture
+def piece_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A fresh database where generate's own Storage() resolves it, and the embedding
+    model's cache where the model loads from it."""
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", _MODEL_CACHE)
+    db_path = Path(os.environ["XDG_DATA_HOME"]) / "prismis" / "prismis.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    init_db(db_path)
+    return db_path
+
+
+def _rows_with_row_vectors(db_path: Path, lengths: list[int]) -> list[str]:
+    """One stored row per length, its content that many characters, each with a row
+    vector and no pieces."""
+    storage = Storage(db_path)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    ids = []
+    for n, length in enumerate(lengths):
+        content_id = storage.add_content(
+            ContentItem(
+                source_id=source_id,
+                external_id=str(uuid.uuid4()),
+                title=f"Row {n}",
+                url=f"https://e.com/{n}",
+                content=(_PARAGRAPH * (length // len(_PARAGRAPH) + 1))[:length],
+            )
+        )
+        assert content_id is not None
+        vector = [0.0] * 384
+        vector[n] = 1.0
+        storage.add_embedding(content_id, vector)
+        ids.append(content_id)
+    storage.close()
+    return ids
+
+
+def _generate(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> _PieceCountingStream:
+    stream = _PieceCountingStream(db_path)
+    with monkeypatch.context() as patched:
+        patched.setattr(sys, "stdout", stream)
+        embeddings_cli.generate()
+    return stream
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", text).split())
+
+
+def test_generate_states_its_estimate_before_piecing_every_row(
+    piece_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    piece-search C22: three rows with row vectors and no pieces, their content
+    totalling 9,920 characters: before any piece is written generate prints that it
+    will piece 3 articles, about 10 pieces and about 1 minute, and then every row has
+    pieces.
+    BREAKS: the operator starts a two-hour run on a 4 GB machine with no idea of its
+    size, or rows that already hold a row vector are never pieced.
+    """
+    ids = _rows_with_row_vectors(piece_db, [3306, 3307, 3307])
+
+    stream = _generate(piece_db, monkeypatch)
+
+    before_any_piece = _plain("".join(text for text, held in stream.writes if not held))
+    assert "3 articles" in before_any_piece, stream.getvalue()
+    assert "about 10 pieces" in before_any_piece
+    assert "about 1 minute" in before_any_piece
+    storage = Storage(piece_db)
+    for content_id in ids:
+        (pieces,) = storage.conn.execute(
+            "SELECT COUNT(*) FROM content_pieces p JOIN vec_pieces v"
+            " ON v.piece_id = p.id WHERE p.content_id = ?",
+            (content_id,),
+        ).fetchone()
+        assert pieces >= 1, stream.getvalue()
+    assert storage.count_content_without_pieces() == 0
+    storage.close()
+
+
+def test_generate_with_every_row_pieced_writes_nothing(
+    piece_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    piece-search C23: every row already pieced: generate writes no piece -- nothing is
+    committed to the database at all -- and reports that there is nothing to piece.
+    BREAKS: a re-run re-embeds the whole catalog for hours, or ends silently so the
+    operator cannot tell a finished index from a run that did nothing.
+    """
+    storage = Storage(piece_db)
+    for n, content_id in enumerate(_rows_with_row_vectors(piece_db, [500, 600])):
+        vector = [0.0] * 384
+        vector[n + 10] = 1.0
+        storage.replace_pieces(content_id, [vector])
+    storage.close()
+    watcher = sqlite3.connect(piece_db)
+    (version,) = watcher.execute("PRAGMA data_version").fetchone()
+
+    stream = _generate(piece_db, monkeypatch)
+
+    assert watcher.execute("PRAGMA data_version").fetchone() == (version,), (
+        "generate committed a write"
+    )
+    assert "nothing to piece" in _plain(stream.getvalue()).lower()

@@ -1,0 +1,362 @@
+{
+ "9e33fa08-4df2-4953-98c4-3761d4ee8c77": {
+  "claims": [
+   {
+    "claim": "Chrome intends to stop trusting certification authority keys using ECDSA P-256 (secp256r1) as of March 15, 2027; sites whose certificates chain to an ECDSA P-256 CA would then see a full-page interstitial warning, giving site operators 101 days from December 4.",
+    "asserted_by": "unnamed",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google's post names no affected CA and gives no count of authorities, certificates or sites; it says only that Google has communicated with all CAs using impacted keys.",
+    "asserted_by": "unnamed",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google's post gives no technical reason for the change, cites 'increased urgency', does not mention AI, and does not name the NSA; its only NSA link is to the CNSA 1.0 reference.",
+    "asserted_by": "the item's author, reading Google's post",
+    "kind": "commentary"
+   },
+   {
+    "claim": "Replacement certificates must be issued by a CA that does not use an ECDSA P-256 key, ideally one that is CNSA 1.0 compliant. CNSA 1.0 calls for ECDSA on P-384 or RSA with keys of at least 3,072 bits for signatures.",
+    "asserted_by": "unnamed",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google Trust Services' ECDSA roots use P-384, while its current ECDSA issuing intermediates use NIST P-256 keys; it will temporarily stop ECDSA issuance until new intermediates with P-384 or higher keys are deployed, with no date given. It plans no near-term change to RSA issuance.",
+    "asserted_by": "Google Trust Services (December 2026 Issuing CA Defaults and Cryptographic Updates notice, December 3, 2026)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Cloudflare has not said how Chrome's plan affects them.",
+    "asserted_by": "Cloudflare Docs (Certificate authorities page, accessed December 4, 2026), as reported in the item",
+    "kind": "primary"
+   },
+   {
+    "claim": "Let's Encrypt lists ECDSA P-384 or RSA keys for its roots and four active intermediates on its chains of trust page, and no P-256 key.",
+    "asserted_by": "Let's Encrypt (Chains of Trust page, accessed December 4, 2026), as reported in the item",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google's post says operators should check whether any certificate in their chain has an ECDSA P-256 CA key and, if so, work with their CA or host to install a replacement before March 15, 2027; it strongly encourages moving server keys off P-256 and adopting hybrid ML-KEM key agreement (X25519MLKEM768). The warning itself is tied to CA keys.",
+    "asserted_by": "unnamed",
+    "kind": "primary"
+   },
+   {
+    "claim": "Chrome is working to shift the ecosystem to post-quantum cryptography at a further accelerated pace, will support Merkle Tree Certificates (a draft IETF standard) and is working with CAs to ensure availability very early next year; most other major browsers have announced MTC support. GTS plans an MTC test endpoint in January 2027, with production endpoints soon after.",
+    "asserted_by": "unnamed",
+    "kind": "primary"
+   },
+   {
+    "claim": "Cloudflare now aims to be fully post-quantum in 2027 instead of the 2029 date announced earlier in 2026, plans its first MTCs in early 2027, and says 73% of browser-generated connections to its network are already post-quantum encrypted, though those still use classical certificates.",
+    "asserted_by": "Cloudflare (Project Quantum Leap post, December 3, 2026)",
+    "kind": "primary"
+   },
+   {
+    "claim": "The December 2 joint statement from ONCD, the NSA and CISA says American AI companies disclosed discoveries that impact the security of some cryptography in use, calls them 'SI' (Super Intelligence) companies, and assesses that recent SI advances do not present an immediate and widespread threat to that cryptography.",
+    "asserted_by": "ONCD, NSA and CISA (joint statement, December 2, 2026), as cited by the item",
+    "kind": "primary"
+   },
+   {
+    "claim": "The NSA advisory calls for an immediate transition to quantum-resistant cryptography after the AI company disclosures.",
+    "asserted_by": "Cloudflare and the item's author, describing the NSA advisory of December 2",
+    "kind": "report"
+   },
+   {
+    "claim": "Numerama tied Chrome's plan to the NSA alert; that connection is Numerama's reading, and its article notes Google's post mentions neither AI nor any discovery.",
+    "asserted_by": "Numerama (December 4, 2026), as reported in the item",
+    "kind": "report"
+   },
+   {
+    "claim": "256-bit elliptic curves, P-256 included, are likely broken or significantly weaker than previously thought; this is Valsorda's deduction from the NSA texts, not a confirmed finding.",
+    "asserted_by": "Filippo Valsorda (What to Make of the NSA Advisory, December 2, 2026)",
+    "kind": "commentary"
+   },
+   {
+    "claim": "The NSA has not said which algorithms the disclosed discoveries affect, and neither the NSA nor Google has confirmed Valsorda's reading. Google's post never says P-256 is broken.",
+    "asserted_by": "the item's author",
+    "kind": "commentary"
+   },
+   {
+    "claim": "The New York Times reported, citing people familiar with the matter, that the NSA asked OpenAI and Anthropic to pause their cryptography research. As of December 4 morning, neither the agency nor the two companies had confirmed or denied it, and Google's post does not mention it.",
+    "asserted_by": "The New York Times (December 3, 2026), as reported in the item",
+    "kind": "report"
+   },
+   {
+    "claim": "eMudhra said Apple would drop its emSign G1 certificates on November 30, a single-authority precedent; Chrome's plan instead targets a key type across every CA using it.",
+    "asserted_by": "the item's author, citing eMudhra",
+    "kind": "commentary"
+   },
+   {
+    "claim": "Commenter u/Khyta linked Google's original blog post.",
+    "asserted_by": "Reddit user u/Khyta",
+    "kind": "commentary"
+   },
+   {
+    "claim": "Commenter u/Keensworth asks whether ECDSA with SHA-384 remains good, noting it is what Let's Encrypt gives them; no answer appears in the thread.",
+    "asserted_by": "Reddit user u/Keensworth",
+    "kind": "commentary"
+   }
+  ],
+  "quotes": [
+   {
+    "text": "As of March 15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys using ECDSA P-256 (secp256r1).",
+    "speaker": ""
+   },
+   {
+    "text": "Chrome will display a full-page interstitial to users visiting sites using TLS certificates that chain to an ECDSA P-256 CA.",
+    "speaker": ""
+   },
+   {
+    "text": "We\u2019ve communicated with all CAs using impacted keys.",
+    "speaker": ""
+   },
+   {
+    "text": "while GTS\u2019s current ECDSA issuing intermediates use NIST P-256 keys.",
+    "speaker": "Google Trust Services"
+   },
+   {
+    "text": "are likely broken or significantly weaker than we thought.",
+    "speaker": "Filippo Valsorda"
+   }
+  ],
+  "urls": [
+   "https://maccus.fr/en/chrome-p-256-certificates/",
+   "https://blog.google/security/keeping-https-connections-safe-in-chrome/",
+   "https://reddit.com/r/cybersecurity/comments/1yclfdt/chrome_plans_to_stop_trusting_p256_certificate/"
+  ],
+  "tools": [],
+  "adds": "A roundup of Chrome's P-256 CA plan that quotes Google's post, Google Trust Services, Cloudflare and Let's Encrypt docs, the NSA advisory and Valsorda's reading, with an explicit note that Google's post never mentions AI or the NSA beyond the CNSA link, plus two short forum comments.",
+  "model": "claude-haiku-5-5",
+  "condensed_at": "2026-12-12T03:02:21.710851+00:00"
+ },
+ "c322933e-46f9-4516-9cbe-565bc2208abb": {
+  "claims": [
+   {
+    "claim": "Google announced Chrome will stop trusting certificate authority keys using ECDSA P-256 (secp256r1) starting March 15, 2027.",
+    "asserted_by": "Google (announcement published Thursday, as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google says it has already contacted certificate authorities using the affected keys and advises website operators to obtain replacement certificates before the March deadline.",
+    "asserted_by": "Google (as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "After the March date, Chrome will display a full-page security warning to users visiting websites using impacted certificate chains.",
+    "asserted_by": "Google (as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google strongly encourages website operators to replace their own ECDSA P-256 server keys and adopt hybrid ML-KEM key agreement to protect HTTPS traffic.",
+    "asserted_by": "Google (as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google is working with certificate authorities to introduce support for Merkle Tree Certificates (MTCs) early next year, enabling post-quantum website authentication.",
+    "asserted_by": "Google (as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "BleepingComputer's analysis found numerous prominent websites use certificate chains containing P-256 CA keys, including Google, Cloudflare, OpenAI, ChatGPT, xAI, Grok, Anthropic's API, and the FBI.",
+    "asserted_by": "Bleepingcomputer",
+    "kind": "report"
+   },
+   {
+    "claim": "The NSA warned Wednesday that operators of national security systems should accelerate migration to post-quantum cryptography, saying AI companies disclosed recent discoveries affecting cryptographic systems in use, without identifying the algorithms or giving details.",
+    "asserted_by": "U.S. National Security Agency (as reported by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "A joint statement by ONCD, NSA and CISA said current assessment, in consultation with technology companies, is that recent SI advances do not present an immediate and widespread threat to existing cryptography, while urging industry and government to expeditiously upgrade digital infrastructure.",
+    "asserted_by": "ONCD, NSA and CISA joint statement (quoted by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI, Oracle and SpaceX issued a joint statement Wednesday.",
+    "asserted_by": "Bleepingcomputer (describing the companies' joint statement)",
+    "kind": "report"
+   },
+   {
+    "claim": "Cloudflare CEO Matthew Prince said the company was briefed on a discovery, that it is a big deal, that details cannot yet be given, and that encrypted systems should urgently move to post-quantum (maybe post-AI) standards.",
+    "asserted_by": "Matthew Prince (X post, as quoted by Bleepingcomputer)",
+    "kind": "primary"
+   },
+   {
+    "claim": "The UK NCSC confirmed a recent discovery affects cryptographic algorithms in use, separate from Anthropic's research into a theoretical quantum attack on next-generation cryptography, and that it learned of the discovery from the U.S. through classified channels.",
+    "asserted_by": "UK NCSC via NCSC CTO Ollie Whitehouse (as reported by The Record, cited by Bleepingcomputer)",
+    "kind": "report"
+   },
+   {
+    "claim": "Whitehouse declined to identify the affected algorithms, said there is no immediate threat, and expects exploitation to remain in the national security domain rather than with cybercriminals.",
+    "asserted_by": "Ollie Whitehouse (as reported by The Record, cited by Bleepingcomputer)",
+    "kind": "report"
+   },
+   {
+    "claim": "It is unclear whether Google's P-256 CA distrust decision is related to the undisclosed cryptographic discovery; Bleepingcomputer contacted Google with questions and had no reply at publication.",
+    "asserted_by": "Bleepingcomputer",
+    "kind": "commentary"
+   }
+  ],
+  "quotes": [
+   {
+    "text": "\"Our current assessment, in consultation with these technology companies, is that recent SI advances do not present an immediate and widespread threat to that cryptography,\"",
+    "speaker": "ONCD, NSA, and CISA joint statement"
+   }
+  ],
+  "urls": [
+   "https://www.bleepingcomputer.com/news/security/google-chrome-to-block-ecdsa-p-256-ca-certs-amid-cryptography-warnings/"
+  ],
+  "tools": [],
+  "adds": "Bleepingcomputer report on Google's March 15, 2027 P-256 CA distrust plan, with its scan of prominent sites using affected chains, and the NSA, joint ONCD/NSA/CISA, company and NCSC statements on the undisclosed AI-related cryptographic discovery, noting the two are not confirmed as linked.",
+  "model": "claude-haiku-5-5",
+  "condensed_at": "2026-12-12T03:02:21.710851+00:00"
+ },
+ "0dfad7cf-b022-47eb-a4ef-6fd3cabed74c": {
+  "claims": [
+   {
+    "claim": "Google has announced that Chrome will stop trusting Certification Authority (CA) keys using the ECDSA P-256 standard on March 15, 2027.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "Any site still using HTTPS certificate chains that include a P-256 CA after the cutoff will produce a full-page warning in Chrome to inform users of the risks.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google advises certification authorities using P-256 to immediately begin work on issuing new keys, recommending a key compliant with the Commercial National Security Algorithm Suite (CNSA) 1.0.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "The change will be a significant undertaking; an estimated 27.5 percent of new TLS certificates issued in November 2026 were directly signed by issuing CAs using P-256 keys.",
+    "asserted_by": "Ars Technica",
+    "kind": "report"
+   },
+   {
+    "claim": "Google has contacted all issuers that rely on P-256 to ensure they are aware of the changes.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google strongly urges website operators to move their own server keys away from ECDSA P-256 and suggests a hybrid ML-KEM key agreement setup to protect traffic from future attacks.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google is still moving toward Merkle Tree Certificates (MTCs) for the future of certificate chains, having announced support for this 'tree head' trust model in February.",
+    "asserted_by": "Google",
+    "kind": "primary"
+   },
+   {
+    "claim": "US federal agencies have publicly pushed for a quick transition to post-quantum cryptography.",
+    "asserted_by": "Ars Technica",
+    "kind": "report"
+   },
+   {
+    "claim": "Security experts have long said advanced quantum computers would one day break the encryption that makes the web work; quantum computing is not there yet by all accounts, though there is rampant speculation that AI labs may have discovered methods to bypass classical cryptography.",
+    "asserted_by": "Ars Technica",
+    "kind": "commentary"
+   },
+   {
+    "claim": "The actual risks of the change are still murky.",
+    "asserted_by": "Ars Technica",
+    "kind": "commentary"
+   }
+  ],
+  "quotes": [],
+  "urls": [
+   "https://arstechnica.com/security/2026/12/chrome-will-stop-trusting-popular-https-certificates-in-march/"
+  ],
+  "tools": [],
+  "adds": "Ars Technica news report of Google's announcement, adding the 27.5 percent figure for November 2026 P-256 issuance, the Merkle Tree Certificates context, and its own framing of quantum risk as murky.",
+  "model": "claude-haiku-5-5",
+  "condensed_at": "2026-12-12T03:02:21.710851+00:00"
+ },
+ "84c48e7b-b85e-4973-8718-66d948137871": {
+  "claims": [
+   {
+    "claim": "Google has announced that Chrome will stop trusting Certification Authority keys using ECDSA P-256 on March 15, 2027.",
+    "asserted_by": "Google (via Ars Technica report)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Any site still using HTTPS certificate chains that include a P-256 CA after the cutoff will produce a full-page warning in Chrome.",
+    "asserted_by": "Ars Technica",
+    "kind": "report"
+   },
+   {
+    "claim": "The actual risks of the P-256 trust change are still murky, according to the article.",
+    "asserted_by": "Ars Technica",
+    "kind": "commentary"
+   },
+   {
+    "claim": "Google advises certification authorities using P-256 to immediately begin issuing new keys and recommends moving to a CNSA 1.0 compliant system.",
+    "asserted_by": "Google (via Ars Technica report)",
+    "kind": "primary"
+   },
+   {
+    "claim": "It is estimated that 27.5 percent of new TLS certificates issued in November 2026 were directly signed by issuing CAs using P-256 keys.",
+    "asserted_by": "Ars Technica, citing an estimate",
+    "kind": "report"
+   },
+   {
+    "claim": "Google has contacted all issuers that rely on P-256 to make them aware of the changes.",
+    "asserted_by": "Google (via Ars Technica report)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google strongly urges website operators to move their own server keys away from ECDSA P-256 and suggests a hybrid ML-KEM key agreement setup to protect traffic from future attacks.",
+    "asserted_by": "Google (via Ars Technica report)",
+    "kind": "primary"
+   },
+   {
+    "claim": "Google is still moving toward Merkle Tree Certificates (MTCs), announced in February as a more secure tree head model of trust.",
+    "asserted_by": "Ars Technica",
+    "kind": "report"
+   },
+   {
+    "claim": "US federal agencies have publicly pushed for a quick transition to post-quantum cryptography.",
+    "asserted_by": "Ars Technica",
+    "kind": "report"
+   },
+   {
+    "claim": "Quantum computers are not yet able to break classical encryption, but there is rampant speculation that AI labs may have found ways to bypass classical cryptography.",
+    "asserted_by": "Ars Technica",
+    "kind": "commentary"
+   },
+   {
+    "claim": "A commenter advises checking intermediate certificates, not just the leaf, since an RSA leaf can still chain up through a P-256 issuing CA.",
+    "asserted_by": "u/cblacklabel",
+    "kind": "commentary"
+   },
+   {
+    "claim": "A commenter says the article cannot say what the risks are and calls it clickbait.",
+    "asserted_by": "u/Orangesteel",
+    "kind": "commentary"
+   }
+  ],
+  "quotes": [
+   {
+    "text": "Any site still using HTTPS certificate chains that include P-256 CA after the cutoff will produce a full-page warning in Chrome to inform users of the risks.",
+    "speaker": ""
+   },
+   {
+    "text": "Check your intermediate and not just your leaf, because you can be serving an RSA leaf that still chains up through a P-256 issuing CA.",
+    "speaker": "u/cblacklabel"
+   },
+   {
+    "text": "Yet can\u2019t say what they are. Click bait .",
+    "speaker": "u/Orangesteel"
+   }
+  ],
+  "urls": [
+   "https://arstechnica.com/security/2026/12/chrome-will-stop-trusting-popular-https-certificates-in-march/",
+   "https://reddit.com/r/cybersecurity/comments/1ye5cg6/chrome_will_stop_trusting_popular_https/"
+  ],
+  "tools": [],
+  "adds": "Reddit post linking an Ars Technica report on Google's March 15, 2027 Chrome P-256 CA distrust, with the 27.5 percent November 2026 issuance estimate and two forum comments, one on checking intermediate certificates and one dismissing the article as vague.",
+  "model": "claude-haiku-5-5",
+  "condensed_at": "2026-12-12T03:02:21.710851+00:00"
+ }
+}

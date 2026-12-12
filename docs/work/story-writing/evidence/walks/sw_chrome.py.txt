@@ -1,0 +1,26 @@
+"""C20 re-run on the Chrome P-256 story: condense its members and check the never-says denial."""
+import json, os, re
+from datetime import datetime, timezone
+from prismis_daemon.storage import Storage
+from prismis_daemon import writer
+s = Storage()
+ids = ["9e33fa08-4df2-4953-98c4-3761d4ee8c77", "c322933e-46f9-4516-9cbe-565bc2208abb",
+       "0dfad7cf-b022-47eb-a4ef-6fd3cabed74c", "84c48e7b-b85e-4973-8718-66d948137871"]
+rows = [s.get_content_by_id(i) for i in ids]
+spend = writer._Spend(); now = datetime.now(timezone.utc)
+ex = {r["id"]: writer.condense(r, rows[0]["title"], "prismis-condense", spend, now) for r in rows}
+json.dump(ex, open(os.path.expanduser("~/sw-walk/out/c20-chrome-extracts.json"), "w"), indent=1)
+print(f"condensed {len(ex)} members, cost ${spend.cost_usd:.4f}")
+t = rows[0]["content"]; i = t.find("never says P-256")
+print("source sentence:", t[max(0, t.rfind('.', 0, i) + 1):t.find('.', i) + 1].strip()[:400])
+for c in ex[ids[0]]["claims"]:
+    if re.search(r"never|not say|doesn.t say|broken|CNSA", json.dumps(c), re.I): print("  claim:", json.dumps(c)[:450])
+for q in ex[ids[0]]["quotes"]:
+    if re.search(r"never|broken|CNSA", json.dumps(q), re.I): print("  quote:", json.dumps(q)[:450])
+NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+n = lambda x: x.rstrip(".,").replace(",", "")
+for r in rows:
+    src = {n(x) for x in NUM.findall(writer._ground_text(r))}
+    for c in ex[r["id"]]["claims"]:
+        for x in NUM.findall(c["claim"]):
+            if n(x) not in src: print("  number not in text:", r["id"][:8], repr(x), "|", c["claim"][:200])

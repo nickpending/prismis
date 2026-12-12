@@ -1,0 +1,29 @@
+15 items to re-score (fetched in the last 1 days)
+Estimated cost: at most $0.0037 (99th-percentile interest ask cost $0.00025 per 
+item)
+Story writes: at most $2.6404 (14 stories at $0.1886 each: the 99th-percentile 
+logged story write, or the largest measured one)
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]Loading weights: 100%|██████████| 103/103 [00:00<00:00, 41780.78it/s]
+high → none: [AINews] TRACE Act tracks Open Weights Downloads
+low → none: Anthropic study projects AI will likely surpass top humans at most 
+cognitive tasks by late 2028
+low → none: datasette-graphql 3.2a0
+medium → high: GPT-6.3 Astra
+medium → none: **UPDATE** Captive Portal Website (500+)
+none → high: GPT-6.3 Astra is a <host> at 3D and costs nothing? :o
+high → low: Chinese-speaking hackers used AI to breach 80 different US 
+government websites in hours, researchers say
+medium → none: A kind thing more people should do
+high → none: Detecting unreported random number generation in scientific papers
+
+Re-score Complete
+  ✓ Re-asked: 15 items
+  Stories re-ranked: 13
+  Changed: 9
+  Stories written: 1 ($0.0640)
+    high → none: 2
+    low → none: 2
+    medium → none: 2
+    medium → high: 1
+    none → high: 1
+    high → low: 1

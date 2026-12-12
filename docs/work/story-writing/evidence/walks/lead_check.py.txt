@@ -1,0 +1,11 @@
+import json, os
+from prismis_daemon.storage import Storage
+from prismis_daemon.interest import lead as item_lead
+s = Storage()
+d = json.load(open(os.path.expanduser("~/sw-walk/nsa-story.json")))
+for p in ("a2ebd524", "4c868022", "456af4c0", "167f4811", "c6cc86fb"):
+    m = next(m for m in d["members"] if m["id"].startswith(p)); r = s.get_content_by_id(m["id"])
+    lead = item_lead(r.get("content"), r.get("source_type") or "", r.get("summary"))
+    c = r["content"] or ""
+    i = c.find("pause")
+    print(p, r["source_type"], "content", len(c), "lead", len(lead), "| 'pause' at", i, "| in lead:", "pause" in lead, "| RSA 2048 in lead:", "RSA 2048" in lead)

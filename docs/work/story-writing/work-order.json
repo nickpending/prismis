@@ -142,10 +142,10 @@
   {
    "id": "C13",
    "unit": "daemon/src/prismis_daemon/writer.py",
-   "given": "a written rung-2 story whose lead is read, a newcomer member not in analysis.composite.members, and Jev answering adds_facts 0.9",
+   "given": "a written rung-2 story whose lead is read, a newcomer member not in analysis.composite.members whose text states a fact only past its first 1,500 characters, condense answering with a claim carrying that fact, and Jev answering adds_facts 0.9",
    "when": "write_stories runs with now T",
-   "then": "the newcomer has an extract, the composite is rewritten with the newcomer among its members, the lead's surfaced_at is T and its read is still 1",
-   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "then": "the newcomer's condense request is sent before the adds_facts request, the adds_facts request's b carries the newcomer's extract claims with that fact among them, and the composite is rewritten with the newcomer among its members, the lead's surfaced_at T and its read still 1",
+   "atBase": "At base adds_facts sends the newcomer's title and its first 1,500 characters and condenses only after a yes: the adds_facts request precedes any condense request and its b holds no claim text.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
    ]
@@ -155,8 +155,8 @@
    "unit": "daemon/src/prismis_daemon/writer.py",
    "given": "a written rung-2 story with a newcomer member and Jev answering adds_facts 0.3",
    "when": "write_stories runs twice",
-   "then": "no condense or composite request is sent, the lead's summary is unchanged, and the second pass asks no adds_facts question",
-   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "then": "one condense request is sent, for the newcomer, and no composite request; the lead's summary is unchanged, the newcomer keeps its extract, and the second pass asks no adds_facts question",
+   "atBase": "At base a newcomer is condensed only after a yes: no condense request is sent and the newcomer has no extract.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
    ]
@@ -222,8 +222,8 @@
    "unit": "daemon/src/prismis_daemon/writer.py",
    "given": "a rung-2 story with one member and condense and composite system prompts",
    "when": "write_stories runs",
-   "then": "the condense request's system prompt tells the model to keep every exact number and everything a source says was not claimed, and to name who asserts each claim",
-   "atBase": "At base daemon/src/prismis_daemon/writer.py does not exist: the test's import of prismis_daemon.writer raises ModuleNotFoundError.",
+   "then": "the condense request's system prompt tells the model to keep every number and name exactly as the item writes it, never re-rendered, to keep everything a source says was not claimed, and to name who asserts each claim",
+   "atBase": "At base the condense system prompt says to keep every exact number but says nothing of keeping numbers and names exactly as written, never re-rendered: the assertion on that instruction fails.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
    ]
@@ -481,19 +481,52 @@
    "proof": [
     "daemon/tests/integration/test_web_browser_integration.py"
    ]
+  },
+  {
+   "id": "C44",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a written story whose composite prose is 12,000 characters and a newcomer whose extract claims serialize to more than 32,000 bytes",
+   "when": "write_stories runs",
+   "then": "the adds_facts decisions request's serialized questions and state are at most 32,000 bytes, its a carries the whole composite prose, and its b carries the newcomer's claims cut at a claim boundary",
+   "atBase": "At base b is the newcomer's 1,500-character lead: the assertion that b carries the newcomer's first claim fails.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C45",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a member whose text says \"the ban on encryption we had in the 90s\", a condense reply whose claim says \"1990s\", followed by a reply whose claim says \"90s\"",
+   "when": "write_stories runs",
+   "then": "a second condense request is sent listing 1990s as unsupported, and the member's extract holds the second reply's claim",
+   "atBase": "At base the extract's grounding check reads names only: no second condense request is sent and the extract keeps the claim saying 1990s.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C46",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "given": "a member whose text says \"the ban on encryption we had in the 90s\" and condense replies that both say \"1990s\" in one claim among others",
+   "when": "write_stories runs",
+   "then": "the member's extract has no claim containing 1990s and keeps every other claim",
+   "atBase": "At base the extract's grounding check reads names only: the extract keeps the claim saying 1990s.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
   }
  ],
  "walks": [
   {
    "criterion": "C13",
-   "when": "after merge, on a copy of <host>'s prismis.db, adds_facts is asked of each NSA story member fetched after Dec 5 (docs/work/story-writing/evidence/nsa-story.json) against the exploration's Dec 5 composite stored there",
-   "then": "every answer is recorded, and every such member whose own text carries a development the exploration names (Reuters' restriction plans, the NYT pause request, UK NCSC's 2031 timeline, FT's RSA-2048 not compromised, Cloudflare moving to 2027) is answered yes at 0.7 or above",
+   "when": "after merge, on a copy of <host>'s prismis.db, each NSA story member fetched after Dec 5 (docs/work/story-writing/evidence/nsa-story.json) is condensed through the real condense service and then asked adds_facts against the exploration's Dec 5 composite stored there",
+   "then": "every answer is recorded, and every such member whose own text carries a development the Dec 5 composite lacks (Reuters' restriction plans, the NYT pause request, RSA-2048 said not to be broken) is answered yes at 0.7 or above; Cloudflare moving to 2027 is in the Dec 5 composite already and UK NCSC's 2031 timeline is in no member's text (docs/work/story-writing/evidence/walks/c13-walk.md)",
    "by": "driver"
   },
   {
    "criterion": "C20",
-   "when": "after merge, on a copy of <host>'s prismis.db, the NSA story's members are condensed through the real condense service",
-   "then": "the extract of the member whose text says Google's post never says P-256 is broken carries that statement, and every number in each extract's claims appears in that member's text",
+   "when": "after merge, on a copy of <host>'s prismis.db, the Chrome P-256 story's members (9e33fa08, c322933e, 0dfad7cf, 84c48e7b) and the NSA story's members are condensed through the real condense service",
+   "then": "9e33fa08's extract carries that Google's post never says P-256 is broken, and every number in each extract's claims appears in that member's text as written (docs/work/story-writing/evidence/walks/c20-walk.md)",
    "by": "driver"
   },
   {
@@ -547,6 +580,17 @@
     "count": 0,
     "total": 632
    }
+  },
+  {
+   "kind": "cost",
+   "summary": "Every newcomer of a written story is condensed before adds_facts is asked, so a newcomer that adds nothing still costs one Haiku condense, about $0.0016.",
+   "frequency": {
+    "kind": "measured",
+    "command": "sw_nsa.py over a copy of <host>'s prismis.db (docs/work/story-writing/evidence/walks/c13-walk.md)",
+    "records": "NSA story members fetched after Dec 5, asked adds_facts against the Dec 5 composite",
+    "count": 6,
+    "total": 18
+   }
   }
  ],
  "stakes": [
@@ -555,7 +599,7 @@
   "A member that publisher's is_withheld withholds contributes no text to any condense or composite call.",
   "A composite's every quote is verbatim in the source it cites, every URL is in a member's text and is no member's own URL, every tool is named in a member's text, and every capitalised multi-word name appears in the member text or URLs; an extract's quotes, URLs, tools and names are held to its own member's text the same way.",
   "A name the check rejects is sent back once in a retried call; a name still unsupported after the retry removes the sentence carrying it.",
-  "A newcomer joining a written story is asked adds_facts once; a yes at 0.7 or above rewrites the composite over every member and stamps the lead's surfaced_at without changing read, and a no leaves the composite unchanged.",
+  "A newcomer joining a written story is condensed, then asked adds_facts once against its extract's claims, within Jev's 32,000-byte request limit; a yes at 0.7 or above rewrites the composite over every member and stamps the lead's surfaced_at without changing read, and a no leaves the composite unchanged and keeps the newcomer's extract.",
   "Every condense call sends max_tokens 8,000 with thinking disabled and effort low, every composite call max_tokens 4,000 with thinking between_tools and effort low, each with a JSON-schema output, and each call's cost reaches the spend meter.",
   "A failed condense or composite call (a provider error, an open breaker, a malformed reply or a cut reply) leaves the story unwritten or unchanged, is reported in the cycle's stats and the story.write event, and is retried by the next pass.",
   "A refetch or re-analysis of a written lead keeps its summary, its composite and every member's extract, except a changed file-source row, which is written anew by the next pass.",
@@ -565,6 +609,7 @@
   "analyze priority writes the composites its re-rank makes due, and its dry run states an upper bound on their cost, priced from the logged story.write costs or, before any, from the experiment's largest per-story cost.",
   "analyze priority, kind and injection select rows whether or not they carry a summary.",
   "The TUI reader and the web detail panel show a written lead's whole composite and its quotes and links, the web card clamps a summary to four lines, and a row with only a deep extraction renders as today.",
-  "prismis-cli extract prints how many rows it will write and their cost bound before its first call."
+  "prismis-cli extract prints how many rows it will write and their cost bound before its first call.",
+  "Every extract's numbers and names appear exactly as the member's text writes them: the condense prompt forbids re-rendering either, and a number the member's text does not hold is handled as an unsupported name is: sent back once in the retried call, then the claim still carrying it is removed."
  ]
 }

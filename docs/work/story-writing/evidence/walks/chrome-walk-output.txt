@@ -1,0 +1,7 @@
+condensed 4 members, cost $0.0071
+source sentence: It never says P-256 is broken, and its only reference to the NSA is the CNSA 1.
+  claim: {"claim": "Google's post gives no technical reason for the change, cites 'increased urgency', does not mention AI, and does not name the NSA; its only NSA link is to the CNSA 1.0 reference.", "asserted_by": "the item's author, reading Google's post", "kind": "commentary"}
+  claim: {"claim": "Replacement certificates must be issued by a CA that does not use an ECDSA P-256 key, ideally one that is CNSA 1.0 compliant. CNSA 1.0 calls for ECDSA on P-384 or RSA with keys of at least 3,072 bits for signatures.", "asserted_by": "unnamed", "kind": "primary"}
+  claim: {"claim": "256-bit elliptic curves, P-256 included, are likely broken or significantly weaker than previously thought; this is Valsorda's deduction from the NSA texts, not a confirmed finding.", "asserted_by": "Filippo Valsorda (What to Make of the NSA Advisory, December 2, 2026)", "kind": "commentary"}
+  claim: {"claim": "The NSA has not said which algorithms the disclosed discoveries affect, and neither the NSA nor Google has confirmed Valsorda's reading. Google's post never says P-256 is broken.", "asserted_by": "the item's author", "kind": "commentary"}
+  quote: {"text": "are likely broken or significantly weaker than we thought.", "speaker": "Filippo Valsorda"}

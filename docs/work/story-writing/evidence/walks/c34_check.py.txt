@@ -1,0 +1,43 @@
+import json, os, glob, sqlite3
+from prismis_daemon.storage import Storage
+from prismis_daemon import writer
+s = Storage()
+start = open(os.path.expanduser("~/sw-walk/c34-start.txt")).read().strip()
+items = s.get_content_for_rescore(limit=15, since_days=1)
+db = sqlite3.connect(os.path.expanduser("~/sw-walk/data/prismis/prismis.db"))
+sid = {i["id"]: db.execute("select story_id from content where id=?", (i["id"],)).fetchone()[0] for i in items}
+leads = sorted({sid[i["id"]] or i["id"] for i in items})
+print("items", len(items), "story leads", len(leads))
+ok = True
+for lid in leads:
+    lead = s.get_content_by_id(lid)
+    rung = db.execute("select rung from content where id=?", (lid,)).fetchone()[0]
+    comp = (lead.get("analysis") or {}).get("composite")
+    print(f"lead {lid[:8]} rung={rung} composite={'yes' if comp else 'no'} | {(lead.get('title') or '')[:70]}")
+    if rung in (1, 2) and not comp:
+        ok = False; print("   FAIL: rung 1-2 lead without a composite")
+    if not comp: continue
+    rows = s.story_rows(lid)
+    members = [r for r in rows if r["id"] in comp["members"]]
+    texts = [writer._ground_text(r) for r in members]
+    allsrc = "\n".join(texts)
+    print("   members", comp["members"], "model", comp.get("model"))
+    print("   headline:", comp["headline"])
+    print("   summary:", (lead.get("summary") or "")[:1500].replace("\n", " "))
+    for q in comp["quotes"]:
+        hit = any(writer._ws(q["text"]) in writer._ws(t) for t in texts)
+        print(f"   quote verbatim={hit} src={q.get('source')}: {q['text'][:160]}")
+        ok &= hit
+    bad = writer._ungrounded_names([lead.get("summary") or "", comp["headline"]], allsrc)
+    print("   multi-word names not in a member's text or URL:", bad)
+    ok &= not bad
+    print("   urls:", comp["urls"], "tools:", comp["tools"])
+cost = 0.0; events = []
+for f in sorted(glob.glob(os.path.expanduser("~/sw-walk/data/prismis/observability/*_events.jsonl"))):
+    for line in open(f):
+        e = json.loads(line)
+        if e.get("ts", "") >= start and e.get("event") == writer.WRITE_EVENT:
+            events.append(e); cost += float(e.get("cost_usd") or e.get("data", {}).get("cost_usd") or 0)
+print("story.write events since start:", len(events), "summed cost", round(cost, 4), "bound 2.6404, within:", cost <= 2.6404)
+for e in events: print("  ", json.dumps(e)[:400])
+print("ALL CHECKS PASS" if ok and cost <= 2.6404 else "A CHECK FAILED")

@@ -1,0 +1,24 @@
+items 15 story leads 14
+lead 13a56de7 rung=4 composite=no | Biology · Left to Solve
+lead 216128ae rung=3 composite=no | Chinese-speaking hackers used AI to breach 80 different US government 
+lead 23422f90 rung=1 composite=yes | GPT-6.3 Astra
+   members ['23422f90-e1fd-4d01-91d0-01c5a6217bcb', '747b6213-d7ee-41a6-af19-c406d274142e', '313a5ba6-932b-4f83-ab41-5f518cd0b66a', '791f53be-a51d-4651-84b4-2d1037f9bd1b', '8793f431-aa09-4a06-b5d5-42af2f81424c', '2a1934d3-f5c9-42e4-b49f-52cdce40557e', '5ebd90fe-eeb4-4748-9be2-07fca2132350', '2016662f-0462-4d78-9b3d-6f2ab0cd4225', '7d771cf1-3377-4a95-b0da-99adb7b36896'] model claude-sonnet-5-5
+   headline: OpenAI releases GPT-6.3 Astra at unchanged $8/$40 pricing; Artificial Analysis ranks it #2, a point behind Claude Fable 5.2
+   quote verbatim=True src=Hacker News: GPT-6.3 Astra costs $6.13 per Intelligence Index task at max effort, against $26.54 for Claude Fable 5.2 and $6.44 for Gemini 4 Neon.
+   quote verbatim=True src=Simon Willison: A 3x usage boost is a really big deal.
+   multi-word names not in a member's text or URL: []
+   urls: [] tools: ['Codex']
+lead 498becdf rung=4 composite=no | I Upgraded My Home Network to 10 Gb/s for 8 Gb/s Internet
+lead 608e7f99 rung=4 composite=no | As medical bills crush Americans, healthcare CEOs take home $4.3B: Rep
+lead 60d54f90 rung=None composite=no | Claude Developer Platform Updated
+lead 696e4c05 rung=4 composite=no | [AINews] TRACE Act tracks Open Weights Downloads
+lead 8e7f8cc7 rung=4 composite=no | Hell of a week. Treat yourself.
+lead 948a9422 rung=4 composite=no | Detecting unreported random number generation in scientific papers
+lead aa57964a rung=4 composite=no | {Update} My boss asked my to "appify" our entire business in 30 days. 
+lead eda8ed55 rung=4 composite=no | Anthropic study projects AI will likely surpass top humans at most cog
+lead f2fe99cf rung=4 composite=no | **UPDATE** Captive Portal Website (500+)
+lead f5f75344 rung=4 composite=no | A kind thing more people should do
+lead fbbe4f2e rung=4 composite=no | Adding GraphQL support to Datasette, and assembling queries with Datas
+story.write events since start: 1 summed cost 0.064 bound 2.6404, within: True
+   {"ts": "2026-12-12T03:01:01.993300+00:00", "event": "story.write", "story_id": "23422f90-e1fd-4d01-91d0-01c5a6217bcb", "status": "success", "cost_usd": 0.064014, "error": null}
+ALL CHECKS PASS

@@ -1,0 +1,262 @@
+[
+ {
+  "id": "75d7c6bd-1738-4501-af4b-1446331729db",
+  "source": "r/cybersecurity",
+  "title": "How the NSA Advisory implies 256-bit ECC is broken",
+  "fetched_at": "2026-12-05T14:02:20.904532+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.9
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "ft_rsa2048",
+   "cloudflare_2027"
+  ]
+ },
+ {
+  "id": "50865aaf-d8e3-4054-b82a-04f7174066c6",
+  "source": "Hacker News",
+  "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography",
+  "fetched_at": "2026-12-05T17:59:27.030243+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.85
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "cloudflare_2027"
+  ]
+ },
+ {
+  "id": "f4d1432d-7af0-42e6-beac-919d3969023c",
+  "source": "r/ClaudeAI",
+  "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography",
+  "fetched_at": "2026-12-05T18:01:40.214711+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.84
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": []
+ },
+ {
+  "id": "8dcfc121-fd67-4270-b0d4-c53fd941d601",
+  "source": "Anthropic News",
+  "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography",
+  "fetched_at": "2026-12-05T18:02:56.306219+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.83
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": []
+ },
+ {
+  "id": "0dc63ba9-83bc-46b3-874d-369d90003f47",
+  "source": "r/OpenAI",
+  "title": "OpenAI and Anthropic say unreleased models found weaknesses in cryptography now in use",
+  "fetched_at": "2026-12-05T18:04:01.402978+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.63
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": []
+ },
+ {
+  "id": "b9fc972c-4767-4c97-93f4-776cd87fc38f",
+  "source": "Simon Willison",
+  "title": "Quoting Joint statement from OpenAI and Anthropic",
+  "fetched_at": "2026-12-05T19:59:14.068157+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.64
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": []
+ },
+ {
+  "id": "9aedd0e3-a6aa-4381-adb0-85130a49cd83",
+  "source": "Bleepingcomputer",
+  "title": "Anthropic, OpenAI confirm flaws in cryptography securing the internet",
+  "fetched_at": "2026-12-05T20:01:07.079101+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.74
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "ft_rsa2048"
+  ]
+ },
+ {
+  "id": "a2ebd524-e76b-458f-bc6d-be93edffe47d",
+  "source": "r/ClaudeAI",
+  "title": "Anthropic and OpenAI say their unreleased AI found weaknesses in the encryption that protects the internet",
+  "fetched_at": "2026-12-05T20:01:20.263448+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.66
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": [
+   "nyt_pause"
+  ]
+ },
+ {
+  "id": "5f6b211e-5aca-45fa-9d9f-c6afba0b4865",
+  "source": "r/cybersecurity",
+  "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography",
+  "fetched_at": "2026-12-05T20:03:11.052283+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.83
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "nyt_pause",
+   "cloudflare_2027"
+  ]
+ },
+ {
+  "id": "4c868022-24c5-409a-9545-67568e191bc2",
+  "source": "r/OpenAI",
+  "title": "Anthropic and OpenAI say their unreleased AI found weaknesses in the encryption that protects the internet",
+  "fetched_at": "2026-12-05T22:04:02.845685+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.6
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": [
+   "nyt_pause"
+  ]
+ },
+ {
+  "id": "2d21cf63-7e17-4428-9d81-60be08da9785",
+  "source": "r/OpenAI",
+  "title": "OpenAI and Anthropic move their post-quantum migration forward to the first half of 2027",
+  "fetched_at": "2026-12-06T18:05:39.612522+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.76
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": []
+ },
+ {
+  "id": "c6cc86fb-0fe2-460f-a7f5-a06eeba83ab4",
+  "source": "r/cybersecurity",
+  "title": "Can someone explain the recent fearmongering news to a layman?",
+  "fetched_at": "2026-12-06T22:03:10.133377+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.33
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": [
+   "ft_rsa2048"
+  ]
+ },
+ {
+  "id": "456af4c0-03d5-4961-8931-d7cb23f42981",
+  "source": "r/OpenAI",
+  "title": "The NSA reportedly checks AI models in secret and sometimes slows them",
+  "fetched_at": "2026-12-06T22:04:59.535791+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.94
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "nyt_pause"
+  ]
+ },
+ {
+  "id": "7aab41bf-ced2-4a18-b5bd-cc16a8874d62",
+  "source": "Hacker News",
+  "title": "NSA weighing restrictions on AI-powered cryptography work",
+  "fetched_at": "2026-12-07T01:59:26.246473+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.87
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "reuters_restriction"
+  ]
+ },
+ {
+  "id": "7fb6c3cb-af2b-4f84-8886-0bbc76d081fa",
+  "source": "r/hacking",
+  "title": "NSA Weighing Restrictions on AI Powered Cryptography Work",
+  "fetched_at": "2026-12-07T14:07:28.788412+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.95
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "reuters_restriction"
+  ]
+ },
+ {
+  "id": "167f4811-3219-4a24-85b3-edcc71318a7e",
+  "source": "r/OpenAI",
+  "title": "Google, OpenAI, and Anthropic have frozen all cryptography research at the request of the NSA",
+  "fetched_at": "2026-12-07T18:07:03.047946+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.71
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "nyt_pause"
+  ]
+ },
+ {
+  "id": "f9cac242-c344-408d-8abf-601c611c081f",
+  "source": "r/cybersecurity",
+  "title": "Preparing for a Post-Quantum Cryptography World",
+  "fetched_at": "2026-12-07T22:02:57.543891+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.92
+  },
+  "yes": true,
+  "error": null,
+  "developments_in_text": [
+   "ft_rsa2048"
+  ]
+ },
+ {
+  "id": "dadd1914-79d9-4358-b659-db4199563c31",
+  "source": "r/ChatGPT",
+  "title": "Google, OpenAI, and Anthropic have frozen all cryptography research at the request of the NSA",
+  "fetched_at": "2026-12-07T22:07:47.189695+00:00",
+  "answer": {
+   "type": "noul",
+   "noul": 0.51
+  },
+  "yes": false,
+  "error": null,
+  "developments_in_text": []
+ }
+]

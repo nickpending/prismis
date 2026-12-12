@@ -1,0 +1,87 @@
+"""C20 and C13 driver walks: condense every NSA member through the real condense service,
+then ask adds_facts of each member fetched after Dec 5 against the Dec 5 composite."""
+import json, os, re
+from datetime import datetime, timezone
+from prismis_daemon.storage import Storage
+from prismis_daemon import writer, kind_classifier
+
+OUT = os.path.expanduser("~/sw-walk/out")
+os.makedirs(OUT, exist_ok=True)
+s = Storage()
+d = json.load(open(os.path.expanduser("~/sw-walk/nsa-story.json")))
+members = sorted(d["members"], key=lambda m: (m["fetched_at"], m["id"]))
+rows = [s.get_content_by_id(m["id"]) for m in members]
+now = datetime.now(timezone.utc)
+lead_title = rows[0]["title"] or ""
+print("lead title:", lead_title)
+
+# C20
+spend = writer._Spend()
+extracts, failed = {}, {}
+for r in rows:
+    try:
+        extracts[r["id"]] = writer.condense(r, lead_title, "prismis-condense", spend, now)
+    except writer.WriteFailed as e:
+        failed[r["id"]] = str(e)
+json.dump(extracts, open(f"{OUT}/c20-extracts.json", "w"), indent=1)
+print(f"C20 condensed {len(extracts)} of {len(rows)}, failed {len(failed)}: {failed}; cost ${spend.cost_usd:.4f}")
+
+NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+def norm_num(n): return n.rstrip(".,").replace(",", "")
+bad = []
+for r in rows:
+    ex = extracts.get(r["id"])
+    if not ex: continue
+    src = writer._ground_text(r)
+    src_nums = {norm_num(n) for n in NUM.findall(src)}
+    for c in ex["claims"]:
+        text = c.get("claim") if isinstance(c, dict) else str(c)
+        for n in NUM.findall(text or ""):
+            if norm_num(n) not in src_nums:
+                bad.append({"id": r["id"], "number": n, "claim": text})
+print(f"C20 numbers in claims not in their member's text: {len(bad)}")
+for b in bad: print("  ", b["id"][:8], repr(b["number"]), "|", b["claim"][:200])
+
+p256 = [r for r in rows if re.search(r"P-?256", r.get("content") or "") and re.search(r"never|does not|doesn't|not say", r.get("content") or "", re.I)]
+for r in p256:
+    sents = [x for x in re.split(r"(?<=[.!?])\s+", r["content"]) if re.search(r"P-?256", x)]
+    print("P-256 member", r["id"][:8], r["source_name"], "| text:", " / ".join(x[:220] for x in sents[:3]))
+    ex = extracts.get(r["id"]) or {}
+    for c in ex.get("claims", []):
+        t = c.get("claim") if isinstance(c, dict) else str(c)
+        if re.search(r"P-?256", t or ""): print("   extract claim:", json.dumps(c)[:400])
+
+# C13
+scores = {}
+orig = kind_classifier.decide
+def recording(state, **kw):
+    res = orig(state, **kw)
+    scores[recording.current] = res.answers.get(writer.ADDS_FACTS_QUESTION_NAME)
+    return res
+kind_classifier.decide = recording
+comp = d["dec5_composite"]
+spend2 = writer._Spend()
+after = [r for r, m in zip(rows, members) if m["fetched_at"] > "2026-12-05"]
+DEV = {
+    "reuters_restriction": lambda t: "reuters" in t and "restrict" in t,
+    "nyt_pause": lambda t: "pause" in t and ("new york times" in t or "nyt" in t or "nytimes" in t),
+    "ncsc_2031": lambda t: "2031" in t and "ncsc" in t,
+    "ft_rsa2048": lambda t: "rsa-2048" in t or "rsa 2048" in t,
+    "cloudflare_2027": lambda t: "cloudflare" in t and "2027" in t,
+}
+result = []
+for r in after:
+    recording.current = r["id"]
+    try:
+        yes = writer.adds_facts(comp["composite"], comp["headline"], r, "prismis-kind", spend2)
+        err = None
+    except writer.WriteFailed as e:
+        yes, err = None, str(e)
+    t = writer._ground_text(r).lower()
+    devs = [k for k, f in DEV.items() if f(t)]
+    result.append({"id": r["id"], "source": r["source_name"], "title": r["title"], "fetched_at": r["fetched_at"],
+                   "answer": scores.get(r["id"]), "yes": yes, "error": err, "developments_in_text": devs})
+json.dump(result, open(f"{OUT}/c13-adds-facts.json", "w"), indent=1)
+print(f"C13 asked {len(result)} members fetched after Dec 5; cost ${spend2.cost_usd:.4f}")
+for x in result:
+    print(f"  {x['id'][:8]} yes={x['yes']} answer={json.dumps(x['answer'])} devs={x['developments_in_text']} | {x['source']} | {(x['title'] or '')[:70]}")

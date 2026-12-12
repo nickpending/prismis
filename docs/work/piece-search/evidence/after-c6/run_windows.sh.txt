@@ -1,0 +1,12 @@
+#!/bin/sh
+# One embedder process at a time (#130): FTS index, compare at 254, then re-piece and compare at 128 and 64.
+W=<scratch>/s/322233163937/scratchpad/fuse; PY=~/development/projects/prismis/daemon/.venv/bin/python
+export XDG_CONFIG_HOME=$W/cfg XDG_DATA_HOME=$W/data
+cd $W
+$PY -I fts_build.py > fts-build.txt 2>> windows.err
+FUSION_OUT=fusion-results-254.json $PY -I fusion.py > fusion-254.txt 2>> windows.err
+for w in 128 64; do
+  $PY -I repiece.py $w > repiece-$w.txt 2>> windows.err
+  FUSION_OUT=fusion-results-$w.json $PY -I fusion.py > fusion-$w.txt 2>> windows.err
+done
+echo done

@@ -1,0 +1,14 @@
+"""Re-piece every row of the db copy at a window of WINDOW tokens (the model's max_seq_length - 2)."""
+import os, sys, time
+from prismis_daemon.storage import Storage
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import piece_text
+window = int(sys.argv[1]); s = Storage(); e = Embedder(); e.model.max_seq_length = window + 2
+rows = s.conn.execute("select c.id, c.title, c.content, src.type from content c join sources src on src.id = c.source_id").fetchall()
+t = time.time(); n = 0; failed = 0
+for r in rows:
+    try:
+        v = e.embed_pieces(piece_text(r[2], r[3], r[1] or "")); s.replace_pieces(r[0], v); n += len(v)
+    except Exception:
+        failed += 1
+print(f"window {window}: re-pieced {len(rows) - failed} of {len(rows)} rows, {n} pieces, failed {failed}, {time.time() - t:.0f}s; db {os.path.getsize(os.path.expandvars('$XDG_DATA_HOME/prismis/prismis.db')) / 1e9:.2f} GB")

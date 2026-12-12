@@ -2106,6 +2106,14 @@ def _adds_facts(score: float) -> Callable[[dict[str, Any]], DecisionAnswer]:
     return answer
 
 
+def _adds_facts_asks(decisions_server: DecisionsServer) -> list[dict[str, Any]]:
+    return [
+        r
+        for r in decisions_server.requests
+        if "adds_facts" in (r.get("questions") or {})
+    ]
+
+
 def test_a_newcomer_that_adds_facts_rewrites_and_resurfaces_a_read_story(
     test_db: Path,
     writer: WriterServices,
@@ -2113,26 +2121,44 @@ def test_a_newcomer_that_adds_facts_rewrites_and_resurfaces_a_read_story(
     decisions_server: DecisionsServer,
 ) -> None:
     """
-    story-writing C13: a written rung-2 story whose lead is read, a newcomer member not
-    in analysis.composite.members, and Jev answering adds_facts 0.9: with now T the
-    newcomer has an extract, the composite is rewritten with the newcomer among its
-    members, the lead's surfaced_at is T and its read is still 1.
-    BREAKS: a story rudy read never shows the development that came after, or shows
-    it as unread news he has already seen.
+    story-writing C13: a written rung-2 story whose lead is read, a newcomer whose
+    text states a fact only past its first 1,500 characters, condense answering with a
+    claim carrying that fact, and Jev answering adds_facts 0.9: the newcomer's condense
+    request is sent before the adds_facts request, the adds_facts request's b carries
+    the newcomer's claims with that fact among them, and with now T the composite is
+    rewritten with the newcomer among its members, surfaced_at T and read still 1.
+    BREAKS: a development a source reports past its opening is never seen by the
+    question that decides whether the story is rewritten, so rudy never sees it.
     """
     storage = Storage(test_db)
-    rows, newcomer = _write_then_join(
-        storage, writer, "The agency later extended the deadline to 2031."
+    late_fact = "the agency later extended the deadline to 2031"
+    newcomer_text = (
+        "the agency restated its migration guidance. " * 40 + late_fact + "."
     )
+    assert newcomer_text.index(late_fact) > 1_500
+    rows, newcomer = _write_then_join(storage, writer, newcomer_text)
     storage.conn.execute("UPDATE content SET read = 1 WHERE id = ?", (rows[0],))
     storage.conn.commit()
+    asks_at_condense: list[int] = []
+
+    def _condense(body: dict[str, Any]) -> dict[str, Any]:
+        asks_at_condense.append(len(_adds_facts_asks(decisions_server)))
+        extract = an_extract(condensed_title(body))
+        extract["claims"].append(
+            {"claim": late_fact, "asserted_by": "the item's author", "kind": "report"}
+        )
+        return extract
+
+    messages_server.answer = writer_answer(condense=_condense)
     decisions_server.answer = _adds_facts(0.9)
     later = WRITTEN_AT + timedelta(hours=3)
 
     report = write_stories(storage, later, services=writer)
 
+    [ask] = _adds_facts_asks(decisions_server)
+    assert asks_at_condense[0] == 0, "the newcomer is condensed before it is asked"
+    assert late_fact in ask["state"]["b"].get("claims", [])
     assert report.written == [rows[0]]
-    assert _stored(storage, newcomer)["analysis"]["extract"]["claims"]
     lead = _stored(storage, rows[0])
     assert sorted(lead["analysis"]["composite"]["members"]) == sorted([*rows, newcomer])
     assert lead["analysis"]["composite"]["written_at"] == later.isoformat()
@@ -2148,36 +2174,33 @@ def test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once(
 ) -> None:
     """
     story-writing C14: a written rung-2 story with a newcomer member and Jev answering
-    adds_facts 0.3, written twice: no condense or composite request is sent, the
-    lead's summary is unchanged, and the second pass asks no adds_facts question.
-    BREAKS: every copy of a story pays for a rewrite, or one that adds nothing is
-    asked about again every cycle.
+    adds_facts 0.3, written twice: one condense request is sent, for the newcomer, and
+    no composite request; the lead's summary is unchanged, the newcomer keeps its
+    extract, and the second pass asks no adds_facts question.
+    BREAKS: every copy of a story pays for a rewrite, its condensed extract is thrown
+    away, or one that adds nothing is asked about again every cycle.
     """
     storage = Storage(test_db)
-    rows, _newcomer = _write_then_join(
+    rows, newcomer = _write_then_join(
         storage, writer, "The agency repeated its earlier guidance."
     )
     summary = _stored(storage, rows[0])["summary"]
+    newcomer_title = _stored(storage, newcomer)["title"]
     messages_server.requests.clear()
     decisions_server.answer = _adds_facts(0.3)
 
+    first = write_stories(storage, WRITTEN_AT, services=writer)
+    asks_first = len(_adds_facts_asks(decisions_server))
     write_stories(storage, WRITTEN_AT, services=writer)
-    asks_first = [
-        r
-        for r in decisions_server.requests
-        if "adds_facts" in (r.get("questions") or {})
-    ]
-    write_stories(storage, WRITTEN_AT, services=writer)
-    asks = [
-        r
-        for r in decisions_server.requests
-        if "adds_facts" in (r.get("questions") or {})
-    ]
 
-    assert messages_server.requests == []
+    condensed = [b for b in messages_server.requests if is_condense(b)]
+    assert [condensed_title(b) for b in condensed] == [newcomer_title]
+    assert not [b for b in messages_server.requests if is_composite(b)]
+    assert first.unchanged == [rows[0]]
     assert _stored(storage, rows[0])["summary"] == summary
-    assert len(asks_first) == 1
-    assert len(asks) == 1
+    assert _stored(storage, newcomer)["analysis"]["extract"]["claims"]
+    assert asks_first == 1
+    assert len(_adds_facts_asks(decisions_server)) == 1
 
 
 def test_a_failed_composite_leaves_the_story_for_the_next_pass(
@@ -2290,10 +2313,11 @@ def test_the_condense_prompt_keeps_numbers_denials_and_who_asserts_each_claim(
 ) -> None:
     """
     story-writing C20: a rung-2 story with one member: the condense request's system
-    prompt tells the model to keep every exact number and everything a source says was
-    not claimed, and to name who asserts each claim.
-    BREAKS: condensing drops a single source's exact figures and its "never says",
-    the specifics the composite cannot recover.
+    prompt tells the model to keep every number and name exactly as the item writes
+    it, never re-rendered, to keep everything a source says was not claimed, and to
+    name who asserts each claim.
+    BREAKS: condensing re-renders a source's figures and names ('90s' as 1990s), or
+    drops its "never says", the specifics the composite cannot recover.
     """
     storage = Storage(test_db)
     _members_story(storage, THREE_TEXTS[:1])
@@ -2302,7 +2326,10 @@ def test_the_condense_prompt_keeps_numbers_denials_and_who_asserts_each_claim(
 
     [condense] = [b for b in messages_server.requests if is_condense(b)]
     system = condense["system"]
-    assert "Keep every exact number" in system
+    assert (
+        "Keep every number and every name exactly as the item writes it, never "
+        "re-rendered" in system
+    )
     assert "Keep everything the item says was not claimed" in system
     assert "name who asserts it" in system
 
@@ -2525,3 +2552,141 @@ def test_a_database_error_on_one_story_fails_it_and_the_pass_goes_on(
     assert writes[first[0]]["status"] == "failed"
     assert writes[first[0]]["cost_usd"] > 0
     assert writes[second[0]]["status"] == "success"
+
+
+def test_an_adds_facts_request_fits_jevs_limit_and_cuts_b_at_a_claim(
+    test_db: Path,
+    writer: WriterServices,
+    messages_server: MessagesServer,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    story-writing C44: a written story whose composite prose is 12,000 characters and
+    a newcomer whose extract claims serialize to more than 32,000 bytes: the adds_facts
+    request's serialized questions and state are at most 32,000 bytes, its a carries
+    the whole composite prose, and its b carries the newcomer's claims cut at a claim
+    boundary, the first claim included.
+    BREAKS: a long story's question is sent over Jev's limit, where it is answered
+    slower and worse, or b is cut mid-claim into a fact nobody stated.
+    """
+    storage = Storage(test_db)
+    prose = ("the event happened as every source reported it. " * 250)[:11_999] + "."
+    messages_server.answer = writer_answer(
+        composite=lambda body: {**A_COMPOSITE, "composite": prose}
+    )
+    rows, newcomer = _write_then_join(
+        storage, writer, "The agency repeated its earlier guidance at length."
+    )
+    newcomer_title = _stored(storage, newcomer)["title"]
+    claims = [
+        f"the item reports detail {'q' * (k + 1)} " + "of the agency guidance " * 30
+        for k in range(60)
+    ]
+    assert len(json.dumps(claims).encode()) > 32_000
+
+    def _condense(body: dict[str, Any]) -> dict[str, Any]:
+        extract = an_extract(condensed_title(body))
+        if condensed_title(body) == newcomer_title:
+            extract["claims"] = [
+                {"claim": c, "asserted_by": "the item's author", "kind": "report"}
+                for c in claims
+            ]
+        return extract
+
+    messages_server.answer = writer_answer(condense=_condense)
+    decisions_server.answer = _adds_facts(0.3)
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    [ask] = _adds_facts_asks(decisions_server)
+    size = len(
+        json.dumps({"questions": ask["questions"], "state": ask["state"]}).encode()
+    )
+    assert size <= 32_000
+    assert ask["state"]["a"]["lead"] == prose
+    sent = ask["state"]["b"].get("claims", [])
+    assert 1 <= len(sent) < len(claims)
+    assert sent == claims[: len(sent)]
+
+
+def _nineties_story(storage: Storage) -> list[str]:
+    return _members_story(
+        storage,
+        [
+            "Speaking at the hearing, the senator recalled the ban on encryption we "
+            "had in the 90s and said the agency should not repeat it."
+        ],
+    )
+
+
+def test_a_number_the_member_never_writes_is_sent_back_once(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-writing C45: a member whose text says "the ban on encryption we had in the
+    90s", a condense reply whose claim says 1990s, then a reply whose claim says 90s:
+    a second condense request is sent listing 1990s as unsupported, and the member's
+    extract holds the second reply's claim.
+    BREAKS: an extract re-renders a source's number into one it never wrote, and the
+    story states it as that source's fact.
+    """
+    storage = Storage(test_db)
+    rows = _nineties_story(storage)
+    first = "the senator recalled the encryption ban of the 1990s"
+    second = "the senator recalled the encryption ban of the 90s"
+    replies = iter([first, second])
+
+    def _condense(body: dict[str, Any]) -> dict[str, Any]:
+        extract = an_extract(condensed_title(body))
+        extract["claims"] = [
+            {"claim": next(replies), "asserted_by": "the senator", "kind": "report"}
+        ]
+        return extract
+
+    messages_server.answer = writer_answer(condense=_condense)
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    condensed = [b for b in messages_server.requests if is_condense(b)]
+    assert len(condensed) == 2
+    assert "1990s" in condensed[1]["messages"][0]["content"]
+    assert "1990s" not in condensed[0]["messages"][0]["content"]
+    claims = _stored(storage, rows[0])["analysis"]["extract"]["claims"]
+    assert [c["claim"] for c in claims] == [second]
+
+
+def test_a_number_still_unwritten_after_the_retry_loses_only_its_claim(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-writing C46: a member whose text says "the ban on encryption we had in the
+    90s" and condense replies that both say 1990s in one claim among others: the
+    member's extract has no claim containing 1990s and keeps every other claim.
+    BREAKS: a number the source never wrote survives into the extract, or one bad
+    number throws away every fact the source gave.
+    """
+    storage = Storage(test_db)
+    rows = _nineties_story(storage)
+    kept = [
+        "the senator spoke at the hearing",
+        "the senator said the agency should not repeat the ban",
+    ]
+
+    def _condense(body: dict[str, Any]) -> dict[str, Any]:
+        extract = an_extract(condensed_title(body))
+        extract["claims"] = [
+            {"claim": c, "asserted_by": "the senator", "kind": "report"}
+            for c in [kept[0], "the encryption ban dates from the 1990s", kept[1]]
+        ]
+        return extract
+
+    messages_server.answer = writer_answer(condense=_condense)
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    claims = [
+        c["claim"] for c in _stored(storage, rows[0])["analysis"]["extract"]["claims"]
+    ]
+    assert not [c for c in claims if "1990s" in c]
+    assert claims == kept

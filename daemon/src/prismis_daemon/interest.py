@@ -393,7 +393,7 @@ def question_map(questions: tuple[Question, ...]) -> dict[str, dict[str, Any]]:
     return rendered
 
 
-def request_bytes(questions: dict[str, Any], state: dict[str, str]) -> int:
+def request_bytes(questions: dict[str, Any], state: dict[str, Any]) -> int:
     """The serialized size of one decisions request's questions and state."""
     return len(json.dumps({"questions": questions, "state": state}).encode())
 

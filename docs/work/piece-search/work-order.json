@@ -145,7 +145,7 @@
       "given": "a reddit item whose content is a post, then the discussion header, an AutoModerator comment block and one other user's comment",
       "when": "piece_text runs over it",
       "then": "the text holds the post and the other user's comment, and holds neither the AutoModerator block's words nor any **u/<name>:** marker",
-      "atBase": "Base already strips them: piece_text was built for the pieces and is kept as the indexed text.",
+      "atBase": "This is a holds criterion, which the lane judges at the main it brought into this reopened job (9684552 at the resume), not at 481a755: that main holds the first build's piece_text in interest.py, which already strips the AutoModerator block and the **u/<name>:** markers.",
       "proof": [
         "daemon/tests/unit/test_readability_unit.py"
       ]
@@ -157,7 +157,7 @@
       "given": "a youtube item with a 3,000-character transcript as its content and a summary, a file item whose content is a unified diff, and an item whose content is empty titled 'Quiet release'",
       "when": "piece_text runs over each",
       "then": "the youtube text is the whole transcript and not the summary, the diff's text holds each added line without its leading + and holds no ---, +++ or @@ line, neither is cut to 1,500 characters, and the empty item's text is 'Quiet release'",
-      "atBase": "Base already behaves so.",
+      "atBase": "This is a holds criterion, which the lane judges at the main it brought into this reopened job (9684552 at the resume), not at 481a755: that main holds the first build's piece_text in interest.py, which already behaves so.",
       "proof": [
         "daemon/tests/unit/test_readability_unit.py"
       ]

@@ -243,7 +243,7 @@
     },
     {
       "kind": "cost",
-      "summary": "No criterion proves the piece code's removal (stake 8): this job was reopened after its first build merged, and the lane judges a reopened job's criteria at its pre-merge base 481a755, which never held piece code, and its holds criteria at the merged main, which does, so a removal test is refused either way. Stake 8 is held by the job's diff against 481a755, which the reviewers read and which holds no piece code, and by the backfill, generate and Embedder tests the job leaves in the tree.",
+      "summary": "No criterion proves the piece code's removal (stake 8): this job was reopened after its first build merged, and the lane judges a reopened job's criteria at its pre-merge base 481a755, which never held piece code, and its holds criteria at the merged main, which does, so a removal test is refused either way. Stake 8 is held by the reviewers, whose range for a reopened job starts at the merged sha and so shows the piece code's removal, and by the backfill, generate and Embedder tests the job leaves in the tree, which the gate runs.",
       "frequency": {
         "kind": "not-a-case",
         "reason": "It is the lane's proof bookkeeping for one reopened job, not a case of search use: the shipped tree is the same with or without the three criteria."

@@ -11,7 +11,7 @@ Invariants protected:
 - a repaired row keeps its stored priority, and no request carries the retired
   evaluator's prompt
 - `embeddings generate` writes the row vector of every row without one, past any number
-  of failures, and says nothing of pieces (piece-search C13)
+  of failures, and says nothing of pieces
 
 Per constitution article tests-prove-logic only `prismis_daemon.llm_call.complete` (the shared LLM-call
 boundary) is stood in for; Storage, Config and the daemon's own per-item pipeline run
@@ -224,8 +224,8 @@ def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
     assert not [s for s in systems if _EVALUATOR_PROMPT in s]
 
 
-# `embeddings generate`, the other maintenance backfill run against the local database
-# (piece-search C13): it writes the row vectors of rows without one, and nothing else.
+# `embeddings generate`, the other maintenance backfill run against the local
+# database: it writes the row vectors of rows without one, and nothing else.
 # The real embedding model runs from the machine's model cache, found where
 # huggingface_hub resolved it at import, before the suite sealed HOME.
 
@@ -275,8 +275,8 @@ def test_generate_writes_row_vectors_and_says_nothing_of_pieces(
     vector_db: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    piece-search C13: two stored rows without row vectors: generate gives both a row
-    vector, and its output says nothing of pieces.
+    INVARIANT: two stored rows without row vectors: generate gives both a row
+               vector, and its output says nothing of pieces
     BREAKS: generate still runs a piece phase over tables that no longer exist and
     fails after the row vectors, or tells the operator about work it no longer does.
     """

@@ -5,7 +5,7 @@ Invariants protected:
     name, the real vector dimension and a duration
   - A failure emits a distinguishable error event and still re-raises, so callers keep
     the behavior they have today
-  - The Embedder carries no piece method (piece-search C14)
+  - The Embedder carries no piece method
 
 Success criteria covered:
   SC-5 (the dark links emit records)
@@ -82,7 +82,7 @@ def test_failed_embedding_emits_error_event_and_re_raises() -> None:
 
 def test_the_embedder_has_no_piece_methods() -> None:
     """
-    piece-search C14: an Embedder has neither cut_pieces nor embed_pieces.
+    INVARIANT: an Embedder has neither cut_pieces nor embed_pieces
     BREAKS: the dropped chunk-vector path is still callable, so a caller can go on
     writing pieces no table holds and no search reads.
     """

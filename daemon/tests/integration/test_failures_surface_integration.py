@@ -7,7 +7,7 @@ Invariant protected:
   - the fetch cycle's isolation boundaries (one source, one item) keep the cycle going
     and record the traceback at WARNING or above
   - the straggler backfill writes row vectors and reports exactly what it wrote and
-    what failed (piece-search C12)
+    what failed
 
 Real collaborators throughout: real Storage over a sealed database that is broken by
 dropping a table, the real FastAPI app, the real orchestrator and summarizer.
@@ -300,9 +300,9 @@ def test_backfill_writes_row_vectors_and_reports_only_them(
     test_db: Path, isolated_xdg_env: Path
 ) -> None:
     """
-    piece-search C12: three stored rows without row vectors and backfill_embeddings on
-    the real embedding model: the three rows gain row vectors, and it returns exactly
-    processed 3 and failed 0.
+    INVARIANT: three stored rows without row vectors and backfill_embeddings on the
+               real embedding model: the three rows gain row vectors, and it
+               returns exactly processed 3 and failed 0
     BREAKS: the straggler job still reports a second kind of work that no longer
     exists, or stops writing the row vectors search ranks by.
     """

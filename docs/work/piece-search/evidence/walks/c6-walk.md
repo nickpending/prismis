@@ -50,3 +50,27 @@ are about exactly that. The other three losses are to stories on a nearby topic,
 dilution case.
 
 Search time was 216 to 312 ms at 4,112 pieces and 45,921 row vectors.
+
+## After the failure: piece size against recall and latency (not part of the walk)
+
+`c6_window.py.txt` (`c6-window-sizes.txt`) sampled 25 of the same 300 articles. It searched each
+by a deep sentence and by 6 words from the middle of that sentence, re-piecing all 300 articles at
+each window:
+
+| window | pieces per article | sentence in top 3 | sentence in top 20 | phrase in top 3 | phrase in top 20 |
+|---|---|---|---|---|---|
+| 254 tokens (built) | 13.7 | 13/25 | 19/25 | 5/25 | 11/25 |
+| 128 tokens | 26.8 | 18/25 | 20/25 | 7/25 | 11/25 |
+| 64 tokens | 53.3 | 23/25 | 24/25 | 9/25 | 14/25 |
+
+Piecing time did not grow with smaller windows (137 s, 110 s, 108 s for the 300 articles), so a
+full backfill stays about the same length. What grows is the table.
+`latency_by_size.py.txt` (`c6-latency-by-size.txt`) filled the migrated copy's piece table with
+random unit vectors spread over every article, at the size each window gives the whole catalog,
+and timed the real `search_content` over 7 queries:
+
+| pieces (window) | db file | search median | search max |
+|---|---|---|---|
+| 276,000 (254) | 1.47 GB | 784 ms | 1,298 ms |
+| 550,000 (128) | 1.93 GB | 2,816 ms | 3,023 ms |
+| 1,080,000 (64) | 2.81 GB | 5,160 ms | 8,683 ms |

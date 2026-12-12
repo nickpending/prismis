@@ -1,0 +1,36 @@
+"""After C6 failed: rank of 25 articles' stories for a deep sentence and a 6-word phrase from it,
+with pieces cut at windows of 254, 128 and 64 tokens over the same 300 newest long articles."""
+import os, re, sqlite3, sqlite_vec, time, statistics
+from prismis_daemon.storage import Storage
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.interest import piece_text
+s = Storage(); e = Embedder()
+con = sqlite3.connect(os.path.expandvars("$XDG_DATA_HOME/prismis/prismis.db")); con.row_factory = sqlite3.Row
+con.enable_load_extension(True); sqlite_vec.load(con)
+rows = con.execute("""select c.id, c.title, c.content, c.story_id, src.type as source_type from content c
+    join sources src on src.id = c.source_id where length(c.content) > 3000 order by c.fetched_at desc limit 300""").fetchall()
+text = {r["id"]: piece_text(r["content"], r["source_type"], r["title"] or "") for r in rows}
+picked = []
+for r in rows[::12]:
+    if not r["story_id"]: continue
+    pieces = e.cut_pieces(text[r["id"]])
+    if len(pieces) < 2: continue
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", " ".join(pieces[1:])) if 12 <= len(x.split()) <= 40]
+    if not sents: continue
+    sent = sents[len(sents) // 2]; w = sent.split(); mid = len(w) // 2
+    picked.append((r, sent, " ".join(w[max(0, mid - 3): mid + 3])))
+print(f"{len(picked)} articles sampled")
+qs = {(r["id"], kind): e.generate_embedding(text=q) for r, sent, phrase in picked for kind, q in (("sentence", sent), ("phrase", phrase))}
+for window in (254, 128, 64):
+    e.model.max_seq_length = window + 2
+    t0 = time.time(); n = 0
+    for r in rows:
+        v = e.embed_pieces(text[r["id"]]); s.replace_pieces(r["id"], v); n += len(v)
+    print(f"\nwindow {window}: {n} pieces over 300 articles ({n/300:.1f} each), pieced in {time.time()-t0:.0f}s")
+    for kind in ("sentence", "phrase"):
+        ranks, ms = [], []
+        for r, sent, phrase in picked:
+            t = time.perf_counter(); hits = s.search_content(qs[(r["id"], kind)], limit=100); ms.append((time.perf_counter() - t) * 1000)
+            ranks.append(next((i + 1 for i, h in enumerate(hits) if h["id"] == r["story_id"]), 101))
+        top3 = sum(x <= 3 for x in ranks); top20 = sum(x <= 20 for x in ranks)
+        print(f"  {kind:8} top3 {top3}/{len(ranks)}  top20 {top20}/{len(ranks)}  median rank {statistics.median(ranks)}  ranks {ranks}  median search {statistics.median(ms):.0f} ms")

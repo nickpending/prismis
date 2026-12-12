@@ -1,0 +1,4 @@
+# sqlite3 on a .backup copy of <host>'s prismis.db (ladder-walk2), 2026-12-12
+# select count(*), sum(id not in (select content_id from embeddings)) from content; select count(*) from content c left join sources s on s.id=c.source_id where s.id is null;
+45978|0
+0

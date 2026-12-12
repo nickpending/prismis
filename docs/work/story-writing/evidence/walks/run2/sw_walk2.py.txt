@@ -1,0 +1,64 @@
+"""C20 and C13 walks at d9c89de: condense the NSA and Chrome P-256 stories' members through the
+real condense service, check denials and numbers, then ask adds_facts of each NSA member fetched
+after Dec 5 against the Dec 5 composite, from its extract."""
+import json, os, re
+from datetime import datetime, timezone
+from prismis_daemon.storage import Storage
+from prismis_daemon import writer, kind_classifier
+
+OUT = os.path.expanduser("~/sw-walk/out")
+s = Storage(); now = datetime.now(timezone.utc)
+d = json.load(open(os.path.expanduser("~/sw-walk/nsa-story.json")))
+members = sorted(d["members"], key=lambda m: (m["fetched_at"], m["id"]))
+nsa = [s.get_content_by_id(m["id"]) for m in members]
+chrome = [s.get_content_by_id(i) for i in ("9e33fa08-4df2-4953-98c4-3761d4ee8c77", "c322933e-46f9-4516-9cbe-565bc2208abb",
+          "0dfad7cf-b022-47eb-a4ef-6fd3cabed74c", "84c48e7b-b85e-4973-8718-66d948137871")]
+
+def condense_all(rows, label):
+    spend = writer._Spend(); ex, failed = {}, {}
+    for r in rows:
+        try: ex[r["id"]] = writer.condense(r, rows[0]["title"] or "", "prismis-condense", spend, now)
+        except writer.WriteFailed as e: failed[r["id"]] = str(e)
+    print(f"C20 {label}: condensed {len(ex)} of {len(rows)}, failed {failed}, cost ${spend.cost_usd:.4f}")
+    return ex
+ex_n = condense_all(nsa, "NSA"); ex_c = condense_all(chrome, "Chrome")
+json.dump({"nsa": ex_n, "chrome": ex_c}, open(f"{OUT}/c20-extracts.json", "w"), indent=1)
+
+claims9 = [c["claim"] for c in ex_c.get(chrome[0]["id"], {}).get("claims", [])]
+hit = [c for c in claims9 if re.search(r"never says P-?256 is broken|never says.*P-?256|does not say.*P-?256.*broken|doesn.t say.*P-?256", c, re.I)]
+print("C20 9e33fa08 claims carrying the never-says statement:", len(hit))
+for c in hit: print("   ", c[:300])
+
+NUM = re.compile(r"\d[\d,]*(?:\.\d+)?"); n = lambda x: x.rstrip(".,").replace(",", "")
+bad = []
+for rows, ex in ((nsa, ex_n), (chrome, ex_c)):
+    for r in rows:
+        if r["id"] not in ex: continue
+        have = {n(x) for x in NUM.findall(writer._ground_text(r))}
+        for c in ex[r["id"]]["claims"]:
+            for x in NUM.findall(c["claim"]):
+                if n(x) not in have: bad.append((r["id"][:8], x, c["claim"][:200]))
+print(f"C20 digit runs in claims missing from their member's text: {len(bad)}")
+for b in bad: print("   ", b)
+for p in ("5a20f27d", "7aab41bf", "167f4811"):
+    k = next(k for k in ex_n if k.startswith(p))
+    print("   ", p, [c["claim"][:220] for c in ex_n[k]["claims"] if re.search(r"2128|2\^|90s|1990|vault", c["claim"], re.I)])
+
+scores = {}; orig = kind_classifier.decide; sent = {}
+def recording(state, **kw):
+    sent[recording.cur] = len(json.dumps(state)); res = orig(state, **kw)
+    scores[recording.cur] = res.answers.get(writer.ADDS_FACTS_QUESTION_NAME); return res
+kind_classifier.decide = recording
+comp = d["dec5_composite"]; spend2 = writer._Spend(); result = []
+for r, m in zip(nsa, members):
+    if m["fetched_at"] <= "2026-12-05" or r["id"] not in ex_n: continue
+    r = dict(r); r["analysis"] = dict(r.get("analysis") or {}); r["analysis"]["extract"] = ex_n[r["id"]]
+    recording.cur = r["id"]
+    try: yes, err = writer.adds_facts(comp["composite"], comp["headline"], r, "prismis-kind", spend2), None
+    except writer.WriteFailed as e: yes, err = None, str(e)
+    result.append({"id": r["id"], "source": r["source_name"], "title": r["title"], "answer": scores.get(r["id"]),
+                   "yes": yes, "error": err, "state_bytes": sent.get(r["id"])})
+json.dump(result, open(f"{OUT}/c13-adds-facts.json", "w"), indent=1)
+print(f"C13 asked {len(result)}; Jev cost ${spend2.cost_usd:.4f}")
+for x in result:
+    print(f"   {x['id'][:8]} yes={x['yes']} noul={(x['answer'] or {}).get('noul')} bytes={x['state_bytes']} err={x['error']} | {x['source']} | {(x['title'] or '')[:60]}")

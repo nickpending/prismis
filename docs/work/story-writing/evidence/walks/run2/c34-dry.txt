@@ -1,0 +1,5 @@
+15 items to re-score (fetched in the last 1 days)
+Estimated cost: at most $0.0037 (99th-percentile interest ask cost $0.00025 per 
+item)
+Story writes: at most $2.6404 (14 stories at $0.1886 each: the 99th-percentile 
+logged story write, or the largest measured one)

@@ -1,8 +1,8 @@
 ---
 type: design
-date: 2026-12-11
+date: 2026-12-12
 title: "Design: piece-search"
-description: "Make every word of a stored article searchable, locally and at no cost. Search today matches an article only by its summary or opening, and #126 removes most summaries. Each article's text is cut into model-sized pieces with one MiniLM vector each, and a search returns each matching story once, as its lead, as story-pipeline.md's Search section decides."
+description: "Make every word of a stored article findable, locally and at no cost, without chunk vectors. The pieces built for #127 failed walk C6: a sentence's similarity to a 254-token piece is diluted, so most deep sentences never reach the top 3. Keyword search over the full text, fused with the row vectors by best rank, finds 20 of 25 deep sentences and every topic ask in the top 3 at about 320 ms. rudy chose it on 2026-12-12 (story-pipeline.md, Search)."
 purpose: "The recorded design of the piece-search work order, read by its plan and its builders."
 producer: cli:shape
 ---
@@ -11,56 +11,50 @@ producer: cli:shape
 
 ## Purpose
 
-Make every word of a stored article searchable, locally and at no cost. Search today matches an article only by its summary or opening, and #126 removes most summaries. Each article's text is cut into model-sized pieces with one MiniLM vector each, and a search returns each matching story once, as its lead, as story-pipeline.md's Search section decides.
+Make every word of a stored article findable, locally and at no cost, without chunk vectors. The pieces built for #127 failed walk C6: a sentence's similarity to a 254-token piece is diluted, so most deep sentences never reach the top 3. Keyword search over the full text, fused with the row vectors by best rank, finds 20 of 25 deep sentences and every topic ask in the top 3 at about 320 ms. rudy chose it on 2026-12-12 (story-pipeline.md, Search).
 
 ## Form
 
-Pieces. interest.py gains piece_text(content, source_type, title): the text lead reads without its 1,500-character cap or its youtube summary swap. A reddit item goes through _reddit_text, a file diff through _diff_text and any other item as stored, a youtube transcript included, with whitespace collapsed; when that is empty, the title is the text, so every row has at least one piece. lead keeps its behaviour and shares the selection. embeddings.Embedder gains embed_pieces(text) -> list[list[float]]. It tokenizes the text with the model's own tokenizer (offsets, no special tokens) and cuts it into windows of max_seq_length minus 2 tokens (254). Each cut ends at the last word boundary inside its window, so no piece re-tokenizes past the window. The pieces are sliced from the original text by offset and encoded in one batch, with no title prefix and no overlap. These constants follow docs/work/piece-search/evidence/piece-tokens.txt, where 200-word cuts left 1,320 of 1,656 pieces truncated, and token-pieces.txt, where mid-word cuts left 23 of 2,266 over the window.
+Keyword search replaces the pieces. Migration 10 in database.py (the _MIGRATIONS list) does five things: it drops vec_pieces and content_pieces; it creates search_text (rowid INTEGER PRIMARY KEY, content_id TEXT NOT NULL UNIQUE REFERENCES content(id) ON DELETE CASCADE, title TEXT NOT NULL, body TEXT NOT NULL); it creates search_fts as an FTS5 external-content table over search_text's title and body with tokenize 'porter unicode61'; it adds the three triggers SQLite documents for external content, which mirror each insert, delete and update of search_text into search_fts; and it fills one search_text row per existing content row, with body = interest.piece_text(content, source type, title). schema.sql declares the same tables and triggers for a fresh database and drops the piece tables; idx_content_search stays. Storage writes a row's search text in the same transaction as the row itself. create_or_update_content's insert path (_insert_content_row, which add_content also uses) and its update path (_UPDATE_FETCHED_CONTENT_SQL) each upsert search_text with ON CONFLICT(content_id) DO UPDATE, reading the source's type for piece_text. Every content delete, by any path, cascades to search_text, and its delete trigger clears search_fts, so no delete path needs its own sweep. search_content(query_embedding, query_text, limit, min_score, filters) builds two lists of leads under the same _lead_condition. The row list is the row-vector KNN as today. The keyword list matches query_text's \w+ words, each double-quoted and OR'd, in search_fts, joined through search_text to the row and its story's lead, ordered by bm25 over at most KEYWORD_DEPTH (400) rows, and keeps the first SEARCH_CANDIDATES distinct leads; a query with no word characters skips it. Leads are ordered by best rank in either list, ties by reciprocal-rank fusion at k=60. Each lead's relevance_score is 0.8 x similarity + 0.1 x priority + 0.1 x source authority, read from the lead. Similarity is the best cosine between the query embedding and any stored row vector (the embeddings table) of the lead's story, for keyword-only leads too, so no vec0 scan scores a lead. Leads below min_score are dropped without reordering, and the first `limit` are returned. api.semantic_search passes q as query_text. The pieces go: Embedder.cut_pieces and embed_pieces; Storage.replace_pieces, _delete_orphaned_pieces, the unpieced selectors and counts, piece_knn_query and PIECE_KNN_DEPTH; orchestrator._store_pieces with its three call sites and the piece phase of backfill_embeddings, whose stats keep processed and failed, and __main__'s report with them; and the piece phase of prismis-cli embeddings generate. piece_text, idx_content_search and generate's row-vector keyset stay.
 
-Storage. Migration 9 (database.py) adds three things. content_pieces(id INTEGER PRIMARY KEY, content_id TEXT NOT NULL, ordinal INTEGER NOT NULL, UNIQUE(content_id, ordinal)) holds each piece. vec_pieces, a vec0 table (piece_id INTEGER PRIMARY KEY, embedding FLOAT[384]), holds its vector. idx_content_search is a covering index on content(id, story_id, rung, source_id, json_extract(analysis, '$.kind'), LOWER(json_extract(analysis, '$.metrics.author'))), its expressions spelled exactly as _kind_filter_sql and the author filter spell them. A fresh database gets the same: the tables in schema.sql and the index through a DDL constant, like _STORY_INDEX_DDL. The index stops the search join from walking each row's content overflow pages. On a copy of <host>'s database it took piece KNN at k=1000 from 10.4 s to 465 ms, today's row-vector search from 8.6 s to 150 ms, and a kind-filtered piece search from 4.9 s to 169 ms (latency-real.txt, latency-filters.txt). Storage gains replace_pieces(content_id, vectors), which deletes the row's pieces from both tables and inserts the new ones in one transaction, as add_embedding does for vec0. It also gains get_content_without_pieces(limit) and count_content_without_pieces(), and _delete_orphaned_pieces(), which removes from both tables every piece whose content row is gone. remove_source, delete_unprioritized and cleanup_orphaned_vectors call it beside their vec_content delete, and cleanup_orphaned_vectors' count includes the pieces it removed.
-
-Search. search_content builds its lead condition once: visible per STORY_VISIBLE_SQL, with the source, kind and author filters, over the lead `c`. It runs two KNN queries restricted by that condition. The first is over vec_content (rows whose story lead matches), as today, with the 100 nearest. The second is over vec_pieces (pieces whose row's story_id is in the matching leads) at k=4,000, under sqlite-vec's ceiling of 4,096, and its hits give their first 100 distinct leads. Piece KNN took about 470 ms at every depth from 500 to 4,000 (latency-depth.txt), so one deep query costs what a shallow one does, and no story holds anywhere near 3,900 pieces. Each lead takes the best similarity of any of its rows' vectors or pieces. Scoring, min_score, the rounding, the limit and the lead read stay as they are.
-
-Writers. analyze_and_store_item and the baseline path store a row's pieces right after its row vector, best effort as the row vector is: a failure is logged and the row is left without pieces. A changed row passes through the same path, so its pieces are rebuilt. backfill_embeddings, the daemon's 6-hourly straggler job, pieces up to its 50 rows lacking pieces as well. prismis-cli embeddings generate pieces every row lacking pieces after the row vectors, in batches of 100, so a stopped run resumes. Before it writes, it prints the article count, an estimate of their pieces at 992 characters a piece, and the time at 36 pieces a second, both constants citing token-pieces.txt and piece-tokens.txt.
-
-Acts on the gap: The gap is that no vector covers an article past its opening or summary. Every article gets model-sized piece vectors from its whole de-chromed text, search reads them beside the row vectors and maps each hit to its story's lead, and the covering index makes that join cheap enough to run over a quarter-million pieces.
+Acts on the cause: The cause's condition is that text past an article's opening is reachable only through a piece embedding whose similarity to a sentence is diluted, and nothing matches the query's words. The form removes the piece vectors and indexes every article's full text by its words, ranked by BM25. A deep sentence or phrase is found by the words it shares with the article, not by a diluted embedding, and the row vectors keep topical asks.
 
 ## Size
 
-Net product lines: +280
+Net product lines: -200
 
 - extends `daemon/src/prismis_daemon/storage.py`
 - extends `daemon/src/prismis_daemon/database.py`
 - extends `daemon/src/prismis_daemon/schema.sql`
-- extends `daemon/src/prismis_daemon/embeddings.py`
-- extends `daemon/src/prismis_daemon/interest.py`
 - extends `daemon/src/prismis_daemon/orchestrator.py`
+- extends `daemon/src/prismis_daemon/embeddings.py`
+- extends `daemon/src/prismis_daemon/api.py`
+- extends `daemon/src/prismis_daemon/__main__.py`
 - extends `cli/src/cli/embeddings.py`
 
 ## Commitments
 
-- A query matching only text past an article's first 254 tokens returns that article's story.
-- Every row stored or re-stored through analyze_and_store_item or the baseline path has at least one piece, and a row whose content changed has only the pieces of its new text.
-- No piece is longer than the model's max_seq_length when tokenized, and a piece is cut from the de-chromed text of a reddit or diff item.
-- A search returns each story at most once, as its lead, scored by the best similarity of any of its rows' vectors or pieces, with priority and authority from the lead.
-- A search returns up to 100 distinct candidate stories even when one story holds most of the nearest pieces.
-- The visibility rule and the source, kind and author filters apply to piece hits as to row hits.
-- Deleting a source, deleting unprioritized content and orphan cleanup leave no piece whose content row is gone.
-- prismis-cli embeddings generate pieces every unpieced row, resumes after a stop, and states its article count, piece estimate and time before writing.
-- The daemon's straggler job pieces rows left without pieces.
-- A migrated and a fresh database both hold the piece tables and the covering index, and the search query plan reads content through that index.
-- Search and piecing make no paid call: the model runs locally.
+- A query whose words appear only past the opening of a stored article, among stored articles that share its topic but not those words, ranks that article's story first.
+- Every row stored through create_or_update_content or add_content has one search_text row holding its title and piece_text of its current content, and an update that changes its content rewrites that text.
+- Deleting a content row by any path leaves none of its text matchable in search_fts.
+- Migration 10 takes a database at user_version 9 to one with search_text, search_fts and its triggers filled for every existing row and no content_pieces or vec_pieces; a fresh database from schema.sql has the same tables and triggers.
+- search_content returns each story at most once, as its lead, ordered by best rank across the row-vector and keyword lists with ties broken by reciprocal-rank fusion, the filters and visibility rule applying to both lists, and N distinct stories whenever N visible stories match.
+- Each result's relevance_score is 0.8 x the best cosine of any of its story's stored row vectors to the query + 0.1 x priority + 0.1 x source authority from the lead, keyword-only leads included, and min_score drops leads below it without reordering the rest.
+- A query holding quotes, operators, parentheses, a hyphen or an asterisk returns results or none, never an error.
+- No piece code or table remains: embeddings generate writes row vectors only, backfill_embeddings returns processed and failed, and the Embedder has no piece methods.
 
 ## Sacrifices
 
-- Until the operator runs prismis-cli embeddings generate on <host> (about 2.1 hours of both cores for about 276,000 pieces), an article stored before deploy is searchable only by its row vector. (not a case: It is one run on <host> after deploy, about 276,000 pieces at 36 pieces a second (docs/work/piece-search/evidence/token-pieces.txt, piece-tokens.txt), not a case any use meets repeatedly.)
-- The database grows by about 0.45 GB of piece vectors on a 4 GB machine, so page-cache pressure on the content table rises. (not a case: It is the database's one-time size: 300,000 piece vectors took 472 MB (docs/work/piece-search/evidence/latency-synthetic.txt), not a case met per use.)
-- A phrase that spans a cut between two pieces is matched by each half separately, since pieces do not overlap. (1966 of 2266 pieces cut from the sample)
+- Priority and source authority no longer move the result order; they shape only each result's relevance_score and the min_score floor. (8 of 61 comparison queries (11 topic, 25 sentence, 25 phrase))
+- An ask whose words appear in no article and whose meaning lies past the opening is found only through the row vector: rows plus keyword search find 4 of 15 such paraphrases in the top 3, where adding 64-token pieces found 5. (1 of 15 hand-written paraphrases of deep sentences)
+- Fusing with the row vectors costs exact phrases: rows plus keyword search find 7 of 25 six-word phrases in the top 3, where keyword search alone finds 10. (3 of 25 six-word phrases from deep sentences)
+- A min_score floor of 0.15, the prismis skill's, removes 1 of the 7 top-3 phrase hits. (1 of 7 phrase queries with their target in the fusion's top 3)
+- The database grows by about 0.42 GB of search text, and the first daemon start after deploy fills it inside migration 10 before the daemon serves. (not a case: It is the database's one-time size and the one migration at the first start after deploy: the index over the 45,921-article copy took 21 s to build and 0.42 GB (docs/work/piece-search/evidence/after-c6/fts-build.txt), not a case met per use.)
 
 ## Risk
 
-If the covering index is not used (an expression spelled differently from the filter's, or an older SQLite that will not cover with an indexed expression), a piece search walks every row's content again and takes about 10 seconds on <host>. A missed delete path leaves piece vectors that point at deleted rows, which the candidate restriction already excludes from results but which waste KNN depth. A cut that ignores the tokenizer silently truncates pieces again.
+If a Python's SQLite lacks FTS5, migration 10 fails and the daemon does not start; both machines' builds have it (3.50.4 on <host>, 3.53.1 here). If a connection ran with foreign keys off, a deleted row's text would stay in search_fts; the keyword query joins search_text to content, so such text never surfaces, but it wastes keyword depth. A writer of content text added later outside storage's two paths would leave the index stale for that row.
 
 ## Licensed by
 
-docs/explorations/story-pipeline.md:202
+docs/explorations/story-pipeline.md:141

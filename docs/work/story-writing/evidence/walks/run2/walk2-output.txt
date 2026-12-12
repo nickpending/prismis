@@ -1,0 +1,27 @@
+C20 NSA: condensed 45 of 45, failed {}, cost $0.0755
+C20 Chrome: condensed 4 of 4, failed {}, cost $0.0067
+C20 9e33fa08 claims carrying the never-says statement: 1
+    Google's post never says P-256 is broken and its only reference to the NSA is the CNSA 1.0 link; nothing Google published shows P-256 has been weakened.
+C20 digit runs in claims missing from their member's text: 0
+    5a20f27d []
+    7aab41bf ["A commenter says the proposed restriction reminds them of the ban on encryption from the '90s."]
+    167f4811 []
+C13 asked 18; Jev cost $0.0012
+   75d7c6bd yes=True noul=0.96 bytes=6011 err=None | r/cybersecurity | How the NSA Advisory implies 256-bit ECC is broken
+   50865aaf yes=True noul=0.93 bytes=4893 err=None | Hacker News | Joint statement from Anthropic and OpenAI on recent advances
+   f4d1432d yes=True noul=0.95 bytes=4423 err=None | r/ClaudeAI | Joint statement from Anthropic and OpenAI on recent advances
+   8dcfc121 yes=True noul=0.95 bytes=4337 err=None | Anthropic News | Joint statement from Anthropic and OpenAI on recent advances
+   0dc63ba9 yes=True noul=0.85 bytes=2994 err=None | r/OpenAI | OpenAI and Anthropic say unreleased models found weaknesses 
+   b9fc972c yes=False noul=0.42 bytes=3176 err=None | Simon Willison | Quoting Joint statement from OpenAI and Anthropic
+   9aedd0e3 yes=True noul=0.91 bytes=5295 err=None | Bleepingcomputer | Anthropic, OpenAI confirm flaws in cryptography securing the
+   a2ebd524 yes=True noul=0.95 bytes=5908 err=None | r/ClaudeAI | Anthropic and OpenAI say their unreleased AI found weaknesse
+   5f6b211e yes=True noul=0.95 bytes=5181 err=None | r/cybersecurity | Joint statement from Anthropic and OpenAI on recent advances
+   4c868022 yes=True noul=0.96 bytes=6392 err=None | r/OpenAI | Anthropic and OpenAI say their unreleased AI found weaknesse
+   2d21cf63 yes=True noul=0.95 bytes=4170 err=None | r/OpenAI | OpenAI and Anthropic move their post-quantum migration forwa
+   c6cc86fb yes=True noul=0.88 bytes=6496 err=None | r/cybersecurity | Can someone explain the recent fearmongering news to a layma
+   456af4c0 yes=True noul=0.96 bytes=7643 err=None | r/OpenAI | The NSA reportedly checks AI models in secret and sometimes 
+   7aab41bf yes=True noul=0.88 bytes=3821 err=None | Hacker News | NSA weighing restrictions on AI-powered cryptography work
+   7fb6c3cb yes=True noul=0.91 bytes=3149 err=None | r/hacking | NSA Weighing Restrictions on AI Powered Cryptography Work
+   167f4811 yes=True noul=0.81 bytes=4229 err=None | r/OpenAI | Google, OpenAI, and Anthropic have frozen all cryptography r
+   f9cac242 yes=True noul=0.95 bytes=4024 err=None | r/cybersecurity | Preparing for a Post-Quantum Cryptography World
+   dadd1914 yes=False noul=0.49 bytes=3220 err=None | r/ChatGPT | Google, OpenAI, and Anthropic have frozen all cryptography r

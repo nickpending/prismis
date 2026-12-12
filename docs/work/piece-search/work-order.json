@@ -11,8 +11,8 @@
   "Deleting a content row by any path leaves none of its text matchable in search_fts.",
   "Migration 10 takes a database at user_version 9 to one with search_text, search_fts and its triggers filled for every existing row and no content_pieces or vec_pieces; a fresh database from schema.sql has the same tables and triggers.",
   "search_content returns each story at most once, as its lead, ordered by best rank across the row-vector and keyword lists with ties broken by reciprocal-rank fusion, the filters and visibility rule applying to both lists, and N distinct stories whenever N visible stories match.",
-  "Each result's relevance_score is 0.8 x the best cosine of any of its story's stored row vectors to the query + 0.1 x priority + 0.1 x source authority from the lead, keyword-only leads included, and min_score drops leads below it without reordering the rest.",
-  "A query holding quotes, operators, parentheses, a hyphen or an asterisk returns results or none, never an error.",
+  "Each result's relevance_score is 0.8 x the best cosine of any of its story's stored row vectors to the query (0 when it has none) + 0.1 x priority + 0.1 x source authority from the lead, keyword-only leads included, and min_score drops leads below it without reordering the rest.",
+  "A query holding quotes, operators, parentheses, a hyphen or an asterisk, or 1,000 distinct words, returns results or none, never an error.",
   "No piece code or table remains: embeddings generate writes row vectors only, backfill_embeddings returns processed and failed, and the Embedder has no piece methods."
  ],
  "criteria": [
@@ -108,9 +108,9 @@
   {
    "id": "C9",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "given": "a story found only by the keyword list, its lead of priority 'high' from a source whose authority is a, and a member row whose stored row vector has cosine 0.5 with the query vector while the lead's has cosine 0.2",
+   "given": "a story found only by the keyword list, its lead of priority 'high' from a source whose authority is a, and a member row whose stored row vector has cosine 0.5 with the query vector while the lead's has cosine 0.2; and a second keyword-only story of one row of priority 'low' with no stored row vector, from a source whose authority is b",
    "when": "search_content runs with min_score 0, and again with min_score just above 0.8 x 0.5 + 0.1 + 0.1 x a",
-   "then": "the first run gives the lead relevance_score round(0.8 x 0.5 + 0.1 x 1.0 + 0.1 x a, 3), and the second omits it while every other result keeps its order",
+   "then": "the first run gives the first lead relevance_score round(0.8 x 0.5 + 0.1 x 1.0 + 0.1 x a, 3) and the second round(0.1 x b, 3), and the second run omits the first lead while every other result keeps its order",
    "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
     "daemon/tests/integration/test_keyword_search_integration.py"
@@ -120,7 +120,7 @@
    "id": "C10",
    "unit": "daemon/src/prismis_daemon/storage.py",
    "given": "stored rows whose content holds 'alpha' and 'beta'",
-   "when": "search_content runs with each query text '\"', 'alpha AND (beta', '-alpha*', 'NEAR(alpha beta)', 'al\"pha', '*' and '()'",
+   "when": "search_content runs with each query text '\"', 'alpha AND (beta', '-alpha*', 'NEAR(alpha beta)', 'al\"pha', '*', '()', and 1,000 distinct words of which the first is 'alpha'",
    "then": "no call raises, each query holding a word returns the rows that word matches among its results, and the punctuation-only queries return only row-vector results",
    "atBase": "At base search_content takes no query text, so the call raises TypeError.",
    "proof": [
@@ -261,6 +261,17 @@
    "frequency": {
     "kind": "not-a-case",
     "reason": "It is the database's one-time size and the one migration at the first start after deploy: the index over the 45,921-article copy took 21 s to build and 0.42 GB (docs/work/piece-search/evidence/after-c6/fts-build.txt), not a case met per use."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A story found by keyword search that has no stored row vector scores at most 0.2, so a min_score above its priority and authority terms drops it until the embedding backfill gives it a vector.",
+   "frequency": {
+    "kind": "measured",
+    "command": "sqlite3 over a .backup copy of <host>'s prismis.db (docs/work/piece-search/evidence/keyword/rows-without-vector.txt): rows with no row in embeddings",
+    "records": "stored content rows",
+    "count": 0,
+    "total": 45978
    }
   }
  ]

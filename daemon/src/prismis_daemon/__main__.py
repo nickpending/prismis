@@ -43,6 +43,9 @@ from .writer import WriterServices
 logger = logging.getLogger(__name__)
 
 console = Console()
+# The one port the daemon's API listens on and verify reads it at, so the two never
+# disagree. Read at call time, so a test serving the real app elsewhere can set it.
+API_PORT = 8989
 scheduler = None  # Global for signal handler
 api_server = None  # Global for API server
 
@@ -208,14 +211,16 @@ async def run_scheduler(config: Config, test_mode: bool = False) -> None:
         )
 
         # Start API server
-        console.print("[yellow]🌐 Starting API server on port 8989...[/yellow]")
+        console.print(
+            f"[yellow]🌐 Starting API server on port {escape(str(API_PORT))}...[/yellow]"
+        )
         from .api import app
 
         # Create API server config
         api_config = uvicorn.Config(
             app,
             host=config.api_host,
-            port=8989,
+            port=API_PORT,
             log_level="warning",  # Reduce noise
             access_log=False,  # Disable access logs for cleaner output
         )
@@ -226,7 +231,7 @@ async def run_scheduler(config: Config, test_mode: bool = False) -> None:
         # mid-flight and take the API server down with it.
         api_task = asyncio.create_task(api_server.serve())
         console.print(
-            f"[green]✅ API server running on http://{escape(str(config.api_host))}:8989[/green]"
+            f"[green]✅ API server running on http://{escape(str(config.api_host))}:{escape(str(API_PORT))}[/green]"
         )
         console.print("[dim]Press Ctrl+C to stop[/dim]\n")
 
@@ -775,6 +780,62 @@ def _print_drift_line(check: dict | None) -> None:
         )
 
 
+def _breaker_retry_text(service: dict) -> str:
+    """When a breaker that is not closed lets its service be called again."""
+    if service["state"] == "half_open":
+        return "trying again"
+    seconds = service["recovery_in_seconds"] or 0
+    if seconds > 0:
+        return f"retries in {-(-seconds // 60)} min"
+    return "retries on its next call"
+
+
+def _check_circuit_breakers(config: Config) -> int:
+    """Print verify's circuit breaker lines, read from the running daemon's own breaker
+    registry through GET /api/services, and return how many failures they count.
+
+    Each breaker not closed is one failure. A daemon that cannot be read leaves the
+    breakers unknown: warned, never counted as a failure and never as a pass.
+    """
+    host = config.api_host if config.api_host not in ("0.0.0.0", "") else "127.0.0.1"  # nosec B104 -- compares against the bind-all host, binds nothing
+    url = f"http://{host}:{API_PORT}/api/services"
+    try:
+        # trust_env=False: this is the daemon's own API, so a proxy named in the
+        # environment must not stand between verify and it.
+        response = httpx.get(
+            url, headers={"X-API-Key": config.api_key}, timeout=5, trust_env=False
+        )
+        response.raise_for_status()
+        services = response.json()["data"]["services"]
+        not_closed = [
+            (
+                str(s["state"]),
+                str(s["name"]),
+                ", ".join(s["roles"]),
+                _breaker_retry_text(s),
+            )
+            for s in services
+            if s["state"] != "closed"
+        ]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        console.print(
+            f"[yellow]⚠ daemon not reachable at {escape(url)}: "
+            "circuit breakers not checked[/yellow]"
+        )
+        return 0
+
+    for state, name, roles, retry in not_closed:
+        console.print(
+            f"[red]✗ circuit {escape(state)}: {escape(name)} ({escape(roles)}), "
+            f"{escape(retry)}[/red]"
+        )
+    if not not_closed:
+        console.print(
+            f"[green]✓ circuit breakers closed ({escape(str(len(services)))} services)[/green]"
+        )
+    return len(not_closed)
+
+
 @app.command()
 def verify(
     # Annotated form, not `x: bool = typer.Option(...)`: the latter leaves an OptionInfo
@@ -925,6 +986,10 @@ def verify(
         console.print(
             f"[yellow]○ drift: could not read the latest check: {escape(str(e))}[/yellow]"
         )
+
+    # 8. Circuit breakers, read from the running daemon: each one not closed is a
+    # failure, and a daemon that cannot be read is warned about but never counted.
+    failures += _check_circuit_breakers(config)
 
     # Roll-up
     if failures == 0:

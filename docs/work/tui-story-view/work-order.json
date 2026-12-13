@@ -18,10 +18,21 @@
       "id": "C2",
       "unit": "tui/internal/ui/feed.go",
       "holds": true,
-      "given": "listed rows whose analysis has no story key, a story with source_count 1, and a story whose sources is not a list",
+      "given": "listed rows whose analysis has no story key, a story with source_count 1, and a story whose sources is not a list, drawn at a width where each row's meta line fits the pane",
       "when": "renderContentList draws the list",
       "then": "each row renders exactly as the same row with no story key renders, with no × suffix and no \"sources:\" text",
       "atBase": "Base never reads analysis.story, so every such row already renders as a row without a story key; the test passes at base and must keep passing.",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ]
+    },
+    {
+      "id": "C15",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "a multi-source row (source_count 5, five long source names) and a single-source RSS row with a long source name, domain, content length and kind, drawn by renderContentList at a width of 69 (a 100-column terminal)",
+      "when": "the list is drawn and placed in the content pane by RenderList",
+      "then": "every line renderContentList returns is no wider than the pane's text width (width minus 2), the multi-source row's line 2 still shows its time-ago part and the start of \"5 sources:\", and the rendered pane shows each row on exactly two lines",
+      "atBase": "At base line 2 is never cut, so the single-source row's meta line exceeds the text width and the pane wraps it onto a third line; the test fails on the line width and the line count.",
       "proof": [
         "tui/internal/ui/feed_test.go"
       ]
@@ -106,9 +117,9 @@
     {
       "id": "C10",
       "unit": "tui/internal/ui/model.go",
-      "given": "remote mode with the source list open over a lead and two members, the server serving GET /api/entries/{member}?include=content for the second row",
-      "when": "Enter is pressed on the second row, then q",
-      "then": "after Enter the reader shows the member's title and reading summary with the position line \"SOURCE 2 of 3\"; after q the source list is shown again and the model's selected listed item is still the lead",
+      "given": "remote mode with the reader open on a listed lead, the source list opened from it with x over the lead and two members, and the server serving GET /api/entries/{member}?include=content for the second row",
+      "when": "Enter is pressed on the second row, then q, then esc",
+      "then": "after Enter the reader shows the member's title and reading summary with the position line \"SOURCE 2 of 3\"; after q the source list is shown again and the model's selected listed item is still the lead; after esc the reader shows the lead's title and its own text, with no trace of the member's reading summary",
       "atBase": "No source list exists at base, so Enter on it cannot open a member and the test fails on the missing member title and position line.",
       "proof": [
         "tui/internal/ui/hydrate_test.go"
@@ -154,6 +165,17 @@
       "when": "it renders",
       "then": "its NAVIGATION section lists x with a description naming the story's sources",
       "atBase": "The help modal lists no x at base, so the test fails on the missing row.",
+      "proof": [
+        "tui/internal/ui/modal_test.go"
+      ]
+    },
+    {
+      "id": "C16",
+      "unit": "tui/internal/ui/story_modal.go",
+      "given": "the source list holding 45 members in a terminal whose modal shows fewer rows than that",
+      "when": "the cursor moves to the last member with j, and back to the first with k",
+      "then": "the rendered modal shows the last member's title while the cursor is on it, and the first member's title again after moving back",
+      "atBase": "No source list exists at base, so the test does not compile against base and fails.",
       "proof": [
         "tui/internal/ui/modal_test.go"
       ]
@@ -220,6 +242,25 @@
         "records": "the one [remote] url in ~/.config/prismis/config.toml",
         "count": 0,
         "total": 1
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "At narrow widths the meta line's tail parts (content length, kind, title-only marker) are cut rather than wrapped onto a third line; the reader header still shows them.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 docs/work/tui-story-view/evidence/overflow.py list.json 100 (docs/work/tui-story-view/evidence/overflow.txt)",
+        "records": "the live daemon's GET /api/entries?limit=10000&view=list rows, meta line rebuilt at a 100-column terminal (4 of 10,000 at 120 columns)",
+        "count": 1525,
+        "total": 10000
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The TUI mirrors the daemon's story-count rule (_item_story_sources) and its members_of SQL instead of sharing code, as storyVisible mirrors STORY_VISIBLE_SQL, so a daemon change to either needs the TUI copy changed too.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A maintenance cost of keeping the TUI a separate unit (constitution three-components-one-contract), not a usage case: it bites only when the daemon changes either rule, which no open issue proposes."
       }
     },
     {

@@ -1,0 +1,5 @@
+$ grep -n -e '/members' -e 'composite ·' -e 'sources:' -e 'source_count' daemon/src/prismis_daemon/static/index.html
+(matches: 0)
+
+--- positive control: the row badge the page does have
+1741:                    duplicateBadge = `<span class="duplicate-badge" title="${this.escapeHtml(sourcesText)}">x${item.duplicate_count} sources</span>`;

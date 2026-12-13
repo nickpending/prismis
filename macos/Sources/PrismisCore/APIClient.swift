@@ -40,6 +40,12 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
   /// When the daemon's ladder last raised its story into rung 1 or 2, on the daemon's clock; nil when it
   /// never did, or the daemon is older than the field.
   public let surfacedAt: Date?
+  /// How many sources carry its story, as the daemon counts them: 1 for a lone item, or from a daemon older
+  /// than the field.
+  public let duplicateCount: Int
+  /// The names of the sources that carry its story, the lead's first, as the daemon lists them; empty for a
+  /// lone item, or from a daemon older than the field.
+  public let duplicateSources: [String]
 
   /// When it arrived for the new count, on the daemon's clock: its surfaced time, else its fetch time, the
   /// time the daemon's `since` window reads. What newness and the last-looked time are read from.
@@ -47,7 +53,8 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
 
   public init(
     id: String, title: String, sourceName: String?, kind: String? = nil, summary: String? = nil,
-    fetchedAt: Date? = nil, publishedAt: Date? = nil, surfacedAt: Date? = nil
+    fetchedAt: Date? = nil, publishedAt: Date? = nil, surfacedAt: Date? = nil,
+    duplicateCount: Int = 1, duplicateSources: [String] = []
   ) {
     self.id = id
     self.title = title
@@ -57,6 +64,8 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     self.fetchedAt = fetchedAt
     self.publishedAt = publishedAt
     self.surfacedAt = surfacedAt
+    self.duplicateCount = duplicateCount
+    self.duplicateSources = duplicateSources
   }
 
   enum CodingKeys: String, CodingKey {
@@ -65,12 +74,14 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     case fetchedAt = "fetched_at"
     case publishedAt = "published_at"
     case surfacedAt = "surfaced_at"
+    case duplicateCount = "duplicate_count"
+    case duplicateSources = "duplicate_sources"
   }
 
   private struct Analysis: Decodable { let kind: String? }
 
   /// Only the id and the title are required. Every other field that is missing, null or of the wrong type
-  /// is nil, so one odd item never fails the poll.
+  /// is nil, or 1 and empty for the story's count and sources, so one odd item never fails the poll.
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
@@ -83,6 +94,8 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
     fetchedAt = Self.time(c, .fetchedAt)
     publishedAt = Self.time(c, .publishedAt)
     surfacedAt = Self.time(c, .surfacedAt)
+    duplicateCount = (try? c.decodeIfPresent(Int.self, forKey: .duplicateCount)) ?? 1
+    duplicateSources = (try? c.decodeIfPresent([String].self, forKey: .duplicateSources)) ?? []
   }
 
   private static func time(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {

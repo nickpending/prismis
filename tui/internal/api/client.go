@@ -627,8 +627,9 @@ type ServiceStatus struct {
 }
 
 // servicesTimeout bounds the whole services read: the shared client sets no total
-// timeout and waits 30 seconds for a first byte, which an item load must not.
-const servicesTimeout = 5 * time.Second
+// timeout and waits 30 seconds for a first byte, which an item load must not. A var so
+// the package's tests can shorten it.
+var servicesTimeout = 5 * time.Second
 
 // GetServices retrieves each configured LLM service's circuit breaker state, in the
 // daemon's order. A daemon older than the endpoint answers 404, an error like any

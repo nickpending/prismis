@@ -968,10 +968,10 @@ func TestQuietServicesReadLeavesTheHeader(t *testing.T) {
 	}
 }
 
-// breaker-status-tui C7: a daemon that accepts the services read and never answers it holds
-// the load no longer than the read's own limit, never the shared client's 30-second wait for
-// a first byte. The read goes out on a one-off client over http.DefaultTransport, so a
-// 200 ms wait for the first byte on that transport stands in for the read's 5-second limit.
+// breaker-status-tui C7: a daemon that accepts the services read and never answers it does
+// not hold the load for the shared client's 30-second wait for a first byte: the read goes
+// out on its own client over http.DefaultTransport, which a 200 ms header wait ends here.
+// The read's own limit is proved at GetServices, in package api's client_services_test.go.
 func TestUnansweredServicesReadDoesNotHoldTheLoad(t *testing.T) {
 	remoteTestConfig(t)
 	transport := http.DefaultTransport

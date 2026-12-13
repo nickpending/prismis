@@ -1,0 +1,53 @@
+{
+  "workOrder": "menubar-story-view",
+  "what": "The menu bar's story view: ×N and \"N sources: A, B +k\" on the panel's multi-source rows, read from the list's duplicate_count and duplicate_sources.",
+  "why": "The menu bar panel shows a story's lead as one article with no source count (#132, docs/explorations/story-pipeline.md \"What every surface shows\"); this is the last of #132's four surface work orders. Design: docs/work/menubar-story-view/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "macos/Sources/PrismisCore/APIClient.swift",
+      "given": "a poll against FakeServer over loopback HTTP whose list-view body holds an item with duplicate_count 5 and five duplicate_sources, an item with duplicate_count 1 and duplicate_sources null, an item without either field, and an item whose duplicate_count is a string",
+      "when": "the poller polls",
+      "then": "the poll has no failure and decodes all four items: the first with duplicateCount 5 and the five names in order, the other three with duplicateCount 1 and no names",
+      "atBase": "Item has no duplicateCount or duplicateSources at base, so the test does not compile against base and fails.",
+      "proof": ["macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"]
+    },
+    {
+      "id": "C2",
+      "unit": "macos/Sources/PrismisCore/PanelPresentation.swift",
+      "given": "items whose duplicateCount is 5 (sources Hacker News, r/OpenAI, r/ChatGPT, Simon Willison, Latent Space), 2 (sources A, B) and 1",
+      "when": "PanelPresentation's story count and story sources texts are read for each",
+      "then": "the first gives \"×5\" and \"5 sources: Hacker News, r/OpenAI +3\", the second \"×2\" and \"2 sources: A, B\", and the third nil for both",
+      "atBase": "PanelPresentation has no story texts at base, so the test does not compile against base and fails.",
+      "proof": ["macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C2",
+      "by": "driver",
+      "when": "the merged menu bar app is built (swift build in macos/) and run against the live daemon from the Mac's ~/.config/prismis/config.toml, and its panel is opened from the menu bar and screenshotted",
+      "then": "the screenshot saved under docs/work/menubar-story-view/evidence/ shows the GPT-6.3 Astra row (or another unread HIGH multi-source story) with ×N beside its title and \"N sources: A, B +k\" on its meta line, beside single-source rows that look as before"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "On a multi-source row the meta line's lone source name gives way to the sources text, which names that source first.",
+      "frequency": {
+        "kind": "measured",
+        "command": "count unread high rows with duplicate_count > 1 in GET /api/entries?limit=10000&view=list on the live daemon (docs/work/menubar-story-view/evidence/ground.txt)",
+        "records": "the live daemon's unread HIGH rows, the rows the panel lists, 2026-12-13",
+        "count": 1,
+        "total": 7392
+      }
+    }
+  ],
+  "stakes": [
+    "The panel reads the daemon's own duplicate_count and duplicate_sources, so the menu bar, the web page and the CLI show the same count.",
+    "Every string the row derives comes from PanelPresentation, under swift test.",
+    "An item without the story fields, from an older daemon or an odd row, decodes and renders as today.",
+    "No daemon change."
+  ],
+  "issues": [132]
+}

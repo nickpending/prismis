@@ -1,0 +1,23 @@
+$ grep -n -e 'add_row(' -e 'Panel(' cli/src/cli/*.py
+cli/src/cli/get.py:60:            table.add_row("ID", entry.get("id", "N/A"))
+cli/src/cli/get.py:61:            table.add_row("Title", entry.get("title", "N/A"))
+cli/src/cli/get.py:62:            table.add_row("URL", entry.get("url", "N/A"))
+cli/src/cli/get.py:63:            table.add_row("Priority", entry.get("priority", "N/A").upper())
+cli/src/cli/get.py:64:            table.add_row("Source", entry.get("source_name", "N/A"))
+cli/src/cli/get.py:69:                table.add_row("Published", published)
+cli/src/cli/get.py:93:                    Panel(
+cli/src/cli/list.py:137:            table.add_row(
+cli/src/cli/search.py:129:            table.add_row(
+cli/src/cli/source.py:217:            table.add_row(*format_source_row(source))
+cli/src/cli/statistics.py:51:        table.add_row("Total Content", str(content_stats.get("total", 0)))
+cli/src/cli/statistics.py:52:        table.add_row("  Active", str(content_stats.get("active", 0)))
+cli/src/cli/statistics.py:53:        table.add_row("  Archived", str(content_stats.get("archived", 0)))
+cli/src/cli/statistics.py:56:        table.add_row("Priority: High", f"[red]{priority_counts.get('high', 0)}[/red]")
+cli/src/cli/statistics.py:57:        table.add_row(
+cli/src/cli/statistics.py:60:        table.add_row(
+cli/src/cli/statistics.py:63:        table.add_row(
+cli/src/cli/statistics.py:69:        table.add_row("Unread", str(read_counts.get("unread", 0)))
+cli/src/cli/statistics.py:70:        table.add_row("Read", str(read_counts.get("read", 0)))
+cli/src/cli/statistics.py:73:        table.add_row("Total Sources", str(source_stats.get("total", 0)))
+cli/src/cli/statistics.py:74:        table.add_row("  Active Sources", str(source_stats.get("active", 0)))
+cli/src/cli/statistics.py:75:        table.add_row("  Paused Sources", str(source_stats.get("paused", 0)))

@@ -1,0 +1,3 @@
+$ list.json = GET /api/entries?limit=10000&view=list on the live daemon (2026-12-13)
+rows with duplicate_count < 2 (empty Sources cell): 9996 of 10000
+story rows with more than one member (prompt gains a Sources list): 5 of 78; member counts: [2, 2, 3, 3, 19]

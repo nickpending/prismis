@@ -1,0 +1,152 @@
+{
+  "workOrder": "web-story-view",
+  "what": "The web page's story view: ×N and \"N sources: A, B +k\" on multi-source rows, a composite mark in the detail panel, and a Sources button in the panel that lists the story's members, each opening that article in the panel with a way back.",
+  "why": "The web page shows a story only as an \"x5 sources\" badge with hidden names, never marks a composite, and has no source list (#132, docs/explorations/story-pipeline.md \"What every surface shows\"). Design: docs/work/web-story-view/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the real page served by the real app over a database seeded with a listed story lead whose story has three sources A, B and C (duplicate_count 3)",
+      "when": "the page loads its list in Chromium",
+      "then": "that row shows ×3 beside its title and \"3 sources: A, B +1\" in its meta line, and the meta text carries no \"x3 sources\" wording",
+      "atBase": "renderItem writes only an 'x3 sources' badge at base, so the row has no ×3 and no '3 sources: A, B +1' and the test fails.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C2",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "holds": true,
+      "given": "the same page with a listed single-source item (duplicate_count 1)",
+      "when": "the page loads its list",
+      "then": "that row shows no × mark and no \"sources\" badge",
+      "atBase": "Base writes the badge only when duplicate_count > 1, so a single-source row already has neither; the test passes at base and must keep passing.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C3",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "a seeded lead whose analysis holds a composite with three member ids and a story with source_count 3, and a seeded item whose analysis holds only a reading_summary",
+      "when": "each item's detail panel is opened",
+      "then": "the first panel shows \"composite · written from 3 articles, 3 sources\" and the composite's summary as its text; the second panel shows no \"composite\" mark",
+      "atBase": "openDetail writes no composite mark at base, so the first panel lacks the mark and the test fails.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C4",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the detail panel open on a seeded story lead with two member rows, each from a named source with its own title and fetched_at",
+      "when": "the panel's Sources button is clicked",
+      "then": "the panel lists the lead and both members in the members endpoint's order (lead first, then by fetched_at), each row showing its source name, a date and its title, the lead marked, and the page made exactly one request to /api/entries/{lead}/members",
+      "atBase": "The panel has no Sources button at base, so nothing can be clicked and no members request is made; the test fails.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C5",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the source list open in the detail panel of that story",
+      "when": "the second row is clicked, then the panel's back control",
+      "then": "after the click the panel shows that member's own title and summary and a back control; after the back control the panel shows the lead's title and composite mark again",
+      "atBase": "No source list exists at base, so no member can be opened and the test fails on the member's missing title.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C6",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "a seeded member whose title and source name are hostile markup (an <img onerror> that would set a window flag)",
+      "when": "its story's source list is shown",
+      "then": "the row shows the markup as literal text, the page holds no element created from it, and the window flag is never set",
+      "atBase": "No source list exists at base, so the member's title never renders and the test fails on its missing text.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C7",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the detail panel open on a story lead whose rows are then deleted from the real database, so the members endpoint answers 404",
+      "when": "the Sources button is clicked",
+      "then": "the panel shows an error line where the list would be, and the panel and page stay usable (the close control still closes the panel)",
+      "atBase": "No Sources button exists at base, so no error line can render and the test fails.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    },
+    {
+      "id": "C8",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the help modal open",
+      "when": "its text is read",
+      "then": "it explains ×N and \"N sources\" on a row and the panel's Sources button, and no longer says \"xN sources\"",
+      "atBase": "Base help says 'xN sources means…' and names no Sources button, so the test fails.",
+      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "by": "driver",
+      "when": "the merged index.html is served from 127.0.0.1 by a small local proxy that forwards /api/* to the live daemon (the [remote] url in ~/.config/prismis/config.toml), and Chromium (Playwright) loads it with the live key",
+      "then": "a screenshot saved under docs/work/web-story-view/evidence/ shows a live multi-source story's row with ×N and \"N sources: A, B +k\" beside single-source rows"
+    },
+    {
+      "criterion": "C3",
+      "by": "driver",
+      "when": "in the same session the multi-source story's detail panel is opened",
+      "then": "the saved screenshot shows the composite as the text with the composite mark"
+    },
+    {
+      "criterion": "C4",
+      "by": "driver",
+      "when": "in the same session the panel's Sources button is clicked",
+      "then": "the saved screenshot shows every member's source, date and title, lead first, matching GET /api/entries/{id}/members for that story"
+    },
+    {
+      "criterion": "C5",
+      "by": "driver",
+      "when": "in the same session a non-lead row is clicked, then the back control",
+      "then": "the saved screenshots show the member's own panel, then the story's panel again"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The Sources button appears only when the story has more than one member row; a story of one shows no source list, since its one source is the open article.",
+      "frequency": {
+        "kind": "measured",
+        "command": "count listed rows by len(analysis.story.members) over GET /api/entries?limit=10000&view=list on the live daemon (docs/work/web-story-view/evidence/frequencies.txt)",
+        "records": "the live daemon's listed rows with a story record, 2026-12-13",
+        "count": 73,
+        "total": 78
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The source list lists every member row, so several copies from one source each get a row, following the members endpoint's contract.",
+      "frequency": {
+        "kind": "measured",
+        "command": "compare len(analysis.story.members) with analysis.story.source_count per item with duplicate_count > 1 (docs/work/tui-story-view/evidence/frequencies.txt)",
+        "records": "the live daemon's listed stories with more than one source, 2026-12-13",
+        "count": 2,
+        "total": 4
+      }
+    },
+    {
+      "kind": "defect",
+      "file": "daemon/src/prismis_daemon/storage.py",
+      "issue": 108,
+      "summary": "Stored publisher titles and URLs are not stripped of control characters at ingest; the page escapes them as HTML text, and the ingest fix belongs to that issue in a file this job does not touch."
+    },
+    {
+      "kind": "cost",
+      "summary": "The TUI, the CLI, the menu bar and the agent handoff's story view are the other work orders of #132; this work order leaves #132 open.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A scope split, not a usage case: each surface has its own work order over files this job does not touch, and #132 closes with the last of them."
+      }
+    }
+  ],
+  "stakes": [
+    "The row reads the API's own duplicate_count and duplicate_sources, so the page and the API cannot disagree, and a single-source row's markup is unchanged.",
+    "The source list comes from the members endpoint, lead first then by fetched_at, the order the TUI and CLI show.",
+    "A member opens in the same detail panel as a listed item, with a way back to the story.",
+    "Publisher text (titles, source names) enters the page only as escaped element text, never inside an attribute, and only storage-made UUIDs enter a request path.",
+    "No daemon change."
+  ],
+  "issues": []
+}

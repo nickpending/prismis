@@ -1,0 +1,20 @@
+# bandit B613 by code point: uvx bandit -q -ll -ii -f json over a one-line file x = "a<cp>b", bandit 1.9.4, 2026-12-12
+U+200B findings=0 
+U+200C findings=0 
+U+200D findings=0 
+U+2060 findings=0 
+U+FEFF findings=0 
+U+200E findings=0 
+U+200F findings=1 B613
+U+202A findings=1 B613
+U+202B findings=1 B613
+U+202C findings=1 B613
+U+202D findings=1 B613
+U+202E findings=1 B613
+U+2066 findings=1 B613
+U+2067 findings=1 B613
+U+2068 findings=1 B613
+U+2069 findings=1 B613
+U+061C findings=0 
+# the same character written as an escape:
+escape \u202e findings= 0

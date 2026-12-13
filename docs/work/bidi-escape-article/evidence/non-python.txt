@@ -1,0 +1,17 @@
+# the gate's opengrep runner over a Go and a Python file each holding a literal U+202E, 2026-12-12
+# command: bun --no-env-file <ember checkout>/shared/verify/src/static-scan-run.ts opengrep t.go t.py
+opengrep: scanned 2 of 2 files
+exit=0
+# non-Python sweep: git ls-files '*.go' '*.swift' '*.sh' '*.html' '*.js' scanned for a literal U+200B-200F, U+202A-202E, U+2060, U+2066-2069, U+FEFF or U+061C, and for an escaped one in Go or Swift
+102 non-Python files scanned; 0 hold a literal one []
+# Go: the gate's staticcheck (pinned-run.ts staticcheck ./..., default config: tui holds no staticcheck.conf) over a module whose string holds each literal code point
+Go U+202E exit=1 main.go:5:27: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead (ST1018)
+Go U+200B exit=1 main.go:5:27: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead (ST1018)
+Go U+200D exit=1 main.go:5:27: string literal contains the Unicode format character U+200D, consider using the '\u200d' escape sequence instead (ST1018)
+Go U+2060 exit=1 main.go:5:27: string literal contains the Unicode format character U+2060, consider using the '\u2060' escape sequence instead (ST1018)
+Go U+FEFF exit=1 -: # x
+# Swift: the gate's swiftlint 0.65.1 (lint --strict --disable-sourcekit --quiet) over T.swift, line 1 holding a literal U+202E and line 2 a literal U+200B
+T.swift:2:11: error: Invisible Character Violation: String literal should not contain invisible character U+200B (zero-width space) (invisible_character)
+# JavaScript: the gate's opengrep runner over t.js holding a literal U+202E
+opengrep: scanned 1 of 1 files
+exit=0

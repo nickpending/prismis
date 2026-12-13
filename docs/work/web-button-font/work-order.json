@@ -1,0 +1,57 @@
+{
+  "workOrder": "web-button-font",
+  "what": "Every button and form control on the web page draws in the page's own monospace font family, so the story Sources list, its Back to story and Sources buttons and the page's other buttons match the rest of the page.",
+  "why": "The story Sources list added for #132 draws in the browser's proportional button font beside the monospace panel, and the sweep found 9 of the page's 11 button classes with the same gap. Problem: docs/work/web-button-font/shape/problem.json.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "reproduces": true,
+      "given": "the served page over a real database holding a story lead with two members from different sources, its detail panel opened and its Sources list loaded, then a member opened so the Back to story button shows",
+      "when": "the computed font-family of the page body and of every button and input element in the document is read",
+      "then": "every story Sources row, the Sources button, the Back to story button, the Close button, the Mark Read and vote buttons, the API key Save button and the API key input compute the same font-family as the body",
+      "atBase": "At base no rule gives buttons or inputs the page's font family, so the browser's default control font applies and the story Sources rows compute a font-family other than the body's 'JetBrains Mono' stack; the test fails on the first such row.",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "holds": true,
+      "given": "the same served page with the story's Sources list loaded",
+      "when": "the computed font-size of a story Sources row, the Sources button and a Mark Read button is read",
+      "then": "each keeps the font-size its own rule sets: 13px for the Sources row and the Sources button, 11px for the Mark Read button",
+      "atBase": "Base already sets these sizes in each class's own rule; the test passes at base and must keep passing once the family is inherited.",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "by": "driver",
+      "when": "the merged index.html is served through a local read-only proxy to the live daemon and Chromium opens GPT-6.3 Astra's panel, its Sources list, and a member's panel",
+      "then": "screenshots saved under docs/work/web-button-font/evidence/ show the Sources rows, the Sources and Back to story buttons and the Mark Read and Close buttons in the same monospace as the rest of the page"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Buttons that drew in the browser's default font before (Mark Read, Close, the vote, retry, Save and audio buttons) now draw in the page's monospace, so their look changes along with the story list's.",
+      "frequency": {
+        "kind": "measured",
+        "command": "the button-class sweep in docs/work/web-button-font/evidence/button-font-sweep.txt",
+        "records": "the page's button classes at 5e024a2",
+        "count": 9,
+        "total": 11
+      }
+    }
+  ],
+  "stakes": [
+    "One rule gives every button and form control the page's font family, so a button added later inherits it without its own declaration.",
+    "Each control keeps its own size, weight and colour; only the family changes."
+  ],
+  "issues": []
+}

@@ -35,6 +35,11 @@ from playwright.sync_api import (
 
 from conftest import TEST_API_KEY, add_new_content, story_row
 from prismis_daemon import __version__
+from prismis_daemon.circuit_breaker import (
+    QuotaError,
+    get_circuit_breaker,
+    reset_circuit_breaker,
+)
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -738,6 +743,63 @@ def test_drift_warning_clears_when_no_longer_flagged_or_unreadable(
 
     page.evaluate("window.prismisApp.updateOfflineStatus()")
     assert page.locator("#statusInfo").evaluate("e => e.children.length") == 0
+
+
+# --------------------------------------------------------------------------- breaker warning
+
+
+@pytest.fixture
+def breakers() -> Iterator[None]:
+    """Every breaker closed going in; any opened by the test is reset in teardown, so
+    the app serving the next test reads closed breakers."""
+    reset_circuit_breaker()
+    yield
+    reset_circuit_breaker()
+
+
+def _status_classes(page: Page) -> list[str]:
+    return page.locator("#statusInfo").evaluate(
+        "e => Array.from(e.children).map(c => c.className)"
+    )
+
+
+@pytest.mark.usefixtures("breakers")
+def test_an_open_circuit_breaker_adds_one_warning_after_the_counts(
+    pages: PageFactory,
+) -> None:
+    """
+    C7: the kind service's breaker opened by quota errors in the app's process puts
+        exactly one .status-breaker span in #statusInfo, after the item counts, naming
+        circuit open, the service and its role
+    BREAKS: ingest stops on an out-of-credit service while the feed looks healthy
+    """
+    breaker = get_circuit_breaker("kind")
+    for _ in range(breaker.failure_threshold):
+        breaker.record_failure(QuotaError("out of credit", status_code=402))
+
+    page = pages.open()
+    _loaded(page)
+
+    warning = page.locator("#statusInfo .status-breaker")
+    expect(warning).to_have_text("⚠ Circuit open: kind (kind), retries in 60 min")
+    assert warning.count() == 1
+    classes = _status_classes(page)
+    assert classes.index("status-breaker") > classes.index("status-total"), classes
+
+
+@pytest.mark.usefixtures("breakers")
+def test_no_circuit_warning_while_every_breaker_is_closed(pages: PageFactory) -> None:
+    """
+    C8: with every breaker closed the status bar shows the item counts and no
+        .status-breaker span
+    BREAKS: a healthy install wears a credit warning it does not have
+    """
+    page = pages.open()
+    _loaded(page)
+
+    expect(page.locator("#statusInfo .badge-high")).to_have_text(f"{HIGH} high")
+    expect(page.locator("#statusInfo .status-unread")).to_have_text(f"{UNREAD} unread")
+    assert page.locator("#statusInfo .status-breaker").count() == 0
 
 
 # --------------------------------------------------------------------------- layout

@@ -49,6 +49,7 @@ from .api_models import (
 )
 from .audio import AudioScriptGenerator, LspeakTTSEngine
 from .auth import verify_api_key
+from .circuit_breaker import CircuitState, get_circuit_breaker
 from .config import Config
 from .context_analyzer import ContextAnalyzer
 from .interest import substantive_row
@@ -1204,6 +1205,56 @@ async def get_drift(storage: Storage = Depends(get_storage)) -> dict:
         }
     except Exception as e:
         raise _server_error("Failed to get drift check", e) from e
+
+
+@app.get("/api/services", dependencies=[Depends(verify_api_key)])
+async def get_services() -> dict:
+    """Get each configured LLM service's circuit breaker state, read from the daemon's
+    own breaker registry.
+
+    Services are listed in role order (light, kind, compile, condense, composite), one
+    entry per service name with every role that names it. Only the breaker's state is
+    served: a service's api_key, base_url and model never leave the daemon.
+
+    Returns:
+        JSON response whose data.services lists, per service, name, roles, state
+        (closed, open or half_open), failure_count, and opened_at and
+        recovery_in_seconds, both null for a breaker that has never opened.
+    """
+    try:
+        config = Config.from_file()
+        roles_by_service: dict[str, list[str]] = {}
+        for role, service in (
+            ("light", config.llm_light_service),
+            ("kind", config.llm_kind_service),
+            ("compile", config.llm_compile_service),
+            ("condense", config.llm_condense_service),
+            ("composite", config.llm_composite_service),
+        ):
+            roles_by_service.setdefault(service, []).append(role)
+
+        services = []
+        for name, roles in roles_by_service.items():
+            status = get_circuit_breaker(name).get_status()
+            services.append(
+                {
+                    "name": name,
+                    "roles": roles,
+                    "state": status["state"],
+                    "failure_count": status["failure_count"],
+                    "opened_at": status.get("opened_at"),
+                    "recovery_in_seconds": status.get("recovery_in_seconds"),
+                }
+            )
+
+        not_closed = sum(1 for s in services if s["state"] != CircuitState.CLOSED.value)
+        return {
+            "success": True,
+            "message": f"{not_closed} of {len(services)} service(s) not closed",
+            "data": {"services": services},
+        }
+    except Exception as e:
+        raise _server_error("Failed to get services", e) from e
 
 
 @app.get("/api/kinds", dependencies=[Depends(verify_api_key)])

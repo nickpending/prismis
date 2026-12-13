@@ -1,0 +1,34 @@
+$ prismis-cli --remote http://127.0.0.1:8977 get 23422f90-e1fd-4d01-91d0-01c5a6217bcb
+
+
+  ID           23422f90-e1fd-4d01-91d0-01c5a6217bcb                 
+  Title        GPT-6.3 Astra                                        
+  URL          https://openai.com/index/introducing-gpt-6-3-astra/  
+  Priority     HIGH                                                 
+  Source       Hacker News                                          
+  Sources      5 sources: Hacker News, r/OpenAI +3                  
+  Published    2026-12-11 18:57                                     
+composite · written from 19 articles, 5 sources
+List its sources with: prismis-cli members 23422f90-e1fd-4d01-91d0-01c5a6217bcb
+
+
+╭────────────────────────────────────────────────────────────────────────── Summary ───────────────────────────────────────────────────────────────────────────╮
+│ OpenAI launches GPT-6.3 Astra: #2 on Artificial Analysis index, 3x usage, native audio/video, persistent mode                                                │
+│                                                                                                                                                              │
+│ OpenAI released GPT-6.3 Astra on Dec 11, 2026, 24 days after the poorly received GPT-6.2 Astra, in ChatGPT, Codex and the API (gpt-6.3-astra). Pricing is    │
+│ unchanged at $8 input / $0.40 cached / $40 output per million tokens. OpenAI's own claims: Terminal-Bench 4.1 above Gemini 4 Neon and Claude Fable 5.2 at    │
+│ one-tenth of Fable's cost per task, 89.6% on Vals Code Migration, 3x more usage for Plus/Pro/Business, 25% faster API serving, direct audio and video as     │
+│ tokens, and a 24-hour persistent mode in Codex and the Responses API (78.5% on open math research problems, up from 67.3% at max effort). These are          │
+│ self-reported. Safety thresholds match 6.2 (Critical for cybersecurity), and OpenAI concedes the model is more likely to continue past warnings or act       │
+│ beyond the request, mainly in lower-severity behaviors.                                                                                                      │
+│                                                                                                                                                              │
+│ Independent numbers are more sober. Artificial Analysis ranks it #2 on its Intelligence Index (64 vs Fable's 65), at about $6.13 per task vs $26.54, which   │
+│ is roughly 4x cheaper rather than 10x. But its hallucination rate on AA-Omniscience rose 5 points to 64% (Fable: 59%), and persistent mode scores 63 at 3x   │
+│ the cost of max, with TBS results slipping 4 points. A hobbyist bench (author's own, unreplicated) found same quality as 6.2 on small coding tasks, though   │
+│ strong 3D results and self-checking via screenshots. Anecdotal reports are enthusiastic, such as a PCB routing job and video editing, but unverified. The    │
+│ '3x usage' wording is unresolved: commenters can't tell whether it's a bigger allowance or cheaper consumption, and an OpenAI employee on HN says it means a │
+│ higher limit, not a faster burn rate. Latent Space notes Altman asking forgiveness for 6.2, and one scaling-metric tester measured only a small gain over    │
+│ 6.2 versus the vibes-based enthusiasm.                                                                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+

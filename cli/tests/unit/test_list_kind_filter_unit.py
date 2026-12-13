@@ -2,8 +2,8 @@
 
 Protects:
 - INV: APIClient.get_content(kind=...) puts a `kind` param on the request only when a
-  value is given (mirrors the existing `priority`/`source` falsy-guard convention in
-  api_client.py:496-507), and passes a comma-separated value through unchanged.
+  value is given (mirrors the `priority`/`source` falsy-guard convention of the
+  same method), and passes a comma-separated value through unchanged.
 - INV: `list --kind` forwards the flag's value onto APIClient.get_content(kind=...)
   unmodified — single value and comma-separated list alike.
 - INV: the rendered table shows each returned item's `kind` field, and shows a dash
@@ -16,11 +16,15 @@ network boundary — no `unittest.mock`, no monkeypatched APIClient method. This
 same technique test_api_client_search_params.py's `param_probe` and
 test_extract_command_unit.py's closed-loopback-port tests use.
 
-The daemon's own `/api/entries` kind support (SC-5, a separate job with no dependency
-edge to this one) does not exist in this tree yet, so these tests stand up their own
-probe server that answers the shape the daemon will produce, rather than routing
-through `live_daemon` — proving only what this job owns: what the CLI puts on the
-wire and how it renders what comes back.
+The kind tests stand up their own probe server answering the shape the daemon's
+`/api/entries` produces, rather than routing through `live_daemon`, so they prove
+only the CLI's side: what it puts on the wire and how it renders what comes back.
+
+The story-view tests at the end run against `live_daemon`, the daemon's own app:
+- INV: a row for a story more than one source carried ends its title in ×N and names
+  them in the Sources cell; a single-source row shows neither.
+- INV: a publisher's title prints with its brackets as written, and its [link=…]
+  tag never becomes a terminal hyperlink.
 """
 
 import http.server
@@ -36,8 +40,11 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from agent_open_support import run_open
 from cli.api_client import APIClient
 from cli.list import list as list_command
+from conftest import LiveDaemon, seed_content, seed_story
+from prismis_daemon.storage import Storage
 
 
 def _make_client(base_url: str) -> APIClient:
@@ -132,7 +139,8 @@ def test_get_content_kind_comma_separated_passed_as_is(kind_param_probe: str) ->
     """
     INVARIANT: A comma-separated kind list is passed through unmodified, matching
     the API's documented single-or-comma-separated `kind` param (SC-5), the same
-    convention `priority` already uses (api.py's Query description at line 787).
+    convention `priority` already uses (the `priority` Query description of the
+    `/api/entries` route in api.py).
     """
     client = _make_client(kind_param_probe)
 
@@ -338,3 +346,94 @@ def test_list_command_shows_dash_for_unclassified_item(
         f"expected a standalone dash for the unclassified item's Kind cell, got: "
         f"{result.output!r}"
     )
+
+
+# ---------------------------------------------------------------------------
+# The story view, against the daemon's own app
+# ---------------------------------------------------------------------------
+
+# The SGR codes a FORCE_COLOR run wraps styled text in; OSC 8 opens a hyperlink.
+_SGR = re.compile(r"\x1b\[[0-9;]*m")
+_HYPERLINK = "\x1b]8;"
+
+
+def test_list_marks_a_multi_source_story_and_names_its_sources(
+    live_daemon: LiveDaemon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    INVARIANT: a story carried by Alpha, Beta and Gamma lists as one row titled
+               '... ×3' with the Sources cell '3 sources: Alpha, Beta +1'; a
+               single-source row has no × and an empty Sources cell
+    BREAKS: the reader cannot tell a story five sources carried from one item, or
+            every row claims a count of one
+    """
+    monkeypatch.setenv("COLUMNS", "200")
+    storage = Storage(live_daemon.db_path)
+    seed_story(
+        storage,
+        [
+            ("Alpha", "Story lead", "https://alpha.example.com/s"),
+            ("Beta", "Story copy", "https://beta.example.com/s"),
+            ("Gamma", "Story copy", "https://gamma.example.com/s"),
+        ],
+    )
+    lone_source = storage.add_source("https://lone.example.com/rss", "rss", "Lone")
+    seed_content(storage, lone_source, title="Lone item")
+
+    result = runner.invoke(_app, [])
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    (story_row,) = [line for line in lines if "Story lead" in line]
+    (lone_row,) = [line for line in lines if "Lone item" in line]
+    assert "Story lead ×3" in story_row, result.output
+    assert "3 sources: Alpha, Beta +1" in story_row, result.output
+    assert "×" not in lone_row, result.output
+    assert "sources" not in lone_row, result.output
+    assert "Sources" in result.output, "expected the Sources column header"
+
+
+def test_list_prints_a_bracketed_title_as_written_and_links_nothing(
+    live_daemon: LiveDaemon, tmp_path: Path
+) -> None:
+    """
+    INVARIANT: a title holding Rich markup prints every bracket as written, cut at
+               the column's 57 characters, source names in the Sources cell do too,
+               and no OSC 8 hyperlink reaches the terminal
+    BREAKS: '[PATCH] fix [bold]x[/bold]' prints as '[PATCH] fix x', and a publisher's
+            [link=…] tag puts a clickable link of its choosing in the operator's
+            terminal
+
+    The CLI runs as a real process under FORCE_COLOR, as in a colour terminal: a
+    console that writes no styles writes no hyperlinks either, so only a styled run
+    can show one.
+    """
+    storage = Storage(live_daemon.db_path)
+    source_id = storage.add_source("https://lists.example.com/rss", "rss", "Lists")
+    seed_content(
+        storage,
+        source_id,
+        title="[PATCH] fix [bold]x[/bold] and [link=https://e.com]y[/link]",
+    )
+    seed_story(
+        storage,
+        [
+            ("[b]A[/b]", "Named story", "https://a.example.com/s"),
+            ("[i]B[/i]", "Named story", "https://b.example.com/s"),
+        ],
+    )
+
+    result = run_open(
+        ["list"],
+        bin_dir=tmp_path,
+        cwd=tmp_path,
+        env={"FORCE_COLOR": "1", "COLUMNS": "200"},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _HYPERLINK not in result.stdout, repr(result.stdout)
+    shown = _SGR.sub("", result.stdout)
+    assert "[PATCH] fix [bold]x[/bold] and [link=https://e.com]y[/lin..." in shown, (
+        shown
+    )
+    assert "2 sources: [b]A[/b], [i]B[/i]" in shown, shown

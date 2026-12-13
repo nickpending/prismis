@@ -235,7 +235,8 @@ class ContentItemModel(BaseModel):
     # Search-only fields (None for non-search paths)
     relevance_score: float | None = None
     # The story's source count and, when more than one source carried it, their names,
-    # read off the lead's analysis.story by GET /api/entries (None on other paths)
+    # read off the lead's analysis.story by GET /api/entries and GET
+    # /api/entries/{content_id} (None on other paths)
     duplicate_count: int | None = None
     duplicate_sources: list[str] | None = None
 

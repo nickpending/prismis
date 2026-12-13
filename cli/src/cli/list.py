@@ -8,7 +8,12 @@ from rich.markup import escape
 from rich.table import Table
 
 from .api_client import APIClient
-from .format import format_kind, format_priority, format_published
+from .format import (
+    format_kind,
+    format_priority,
+    format_published,
+    story_sources_text,
+)
 
 console = Console()
 
@@ -111,16 +116,23 @@ def list(
         table.add_column("Kind", justify="center", width=10)
         table.add_column("Published", style="dim", width=19)
         table.add_column("Note", style="dim", width=10)
+        table.add_column("Sources", style="dim", width=30)
 
         # Add entries to table
         for entry in entries:
             # Truncate ID to first 8 characters
             entry_id = entry.get("id", "")[:8]
 
-            # Truncate title if too long
+            # A story more than one source carried ends in ×N, inside the column's
+            # 57 characters; the title is the publisher's, so it is escaped
+            count = entry.get("duplicate_count")
+            sources = story_sources_text(count, entry.get("duplicate_sources"))
+            suffix = f" ×{count}" if sources else ""
             title = entry.get("title", "N/A")
-            if len(title) > 57:
-                title = title[:57] + "..."
+            limit = 57 - len(suffix)
+            if len(title) > limit:
+                title = title[:limit] + "..."
+            title = escape(title) + suffix
 
             # Format priority with color
             priority_val = (entry.get("priority") or "N/A").upper()
@@ -135,7 +147,13 @@ def list(
             note = "title only" if entry.get("title_only") else ""
 
             table.add_row(
-                entry_id, title, priority_display, kind_display, published, note
+                entry_id,
+                title,
+                priority_display,
+                kind_display,
+                published,
+                note,
+                escape(sources),
             )
 
         # Display table

@@ -22,6 +22,7 @@ from cli import (  # noqa: E402 - must follow the sys.path setup above
     extract,
     get,
     list,
+    members,
     prune,
     report,
     search,
@@ -84,6 +85,9 @@ app.add_typer(analyze.app, name="analyze", help="Content analysis and repair")
 
 # Add single-command modules as direct commands
 app.command(name="get", help="Retrieve content entries")(get.get)
+app.command(name="members", help="List the sources of an entry's story")(
+    members.members
+)
 app.command(name="open", help="Open a content entry in your configured agent")(
     agent.open_entry
 )

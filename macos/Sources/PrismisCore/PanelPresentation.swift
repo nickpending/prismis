@@ -77,4 +77,23 @@ public enum PanelPresentation {
   public static func age(of item: Item, now: Date) -> String? {
     (item.publishedAt ?? item.fetchedAt).map { ago($0, now: now) }
   }
+
+  /// The count beside a multi-source row's title: "×5"; nil for a lone item.
+  public static func storyCount(of item: Item) -> String? {
+    item.duplicateCount > 1 ? "×\(item.duplicateCount)" : nil
+  }
+
+  /// A multi-source row's meta line in place of its lone source: "5 sources: Hacker News, r/OpenAI +3", the
+  /// first two names and then how many more; nil for a lone item. The count is the daemon's and is shown
+  /// whole even when it lists fewer names: the names go as far as they reach, every unnamed source is in
+  /// the +k, and with no names at all it reads "3 sources".
+  public static func storySources(of item: Item) -> String? {
+    let count = item.duplicateCount
+    guard count > 1 else { return nil }
+    let named = item.duplicateSources.prefix(2)
+    let rest = count - named.count
+    guard !named.isEmpty else { return "\(count) sources" }
+    let text = "\(count) sources: " + named.joined(separator: ", ")
+    return rest > 0 ? "\(text) +\(rest)" : text
+  }
 }

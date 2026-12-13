@@ -1,0 +1,6 @@
+$ grep -rn -e duplicate -e sources: -e source_count macos/Sources --include='*.swift'
+(matches: 0)
+
+$ live: unread HIGH multi-source stories the panel lists (GET /api/entries?priority=high&unread_only=true&view=list, from the 2026-12-13 list)
+unread high rows: 7392; with more than one source: 1
+  5 ['Hacker News', 'r/OpenAI', 'r/ChatGPT', 'Simon Willison', 'Latent Space'] GPT-6.3 Astra

@@ -1,6 +1,8 @@
 {
   "walls": false,
   "testPaths": {
-    "daemon/src/prismis_daemon/static/index.html": "daemon/tests/integration/test_web_browser_integration.py"
+    "daemon/src/prismis_daemon/static/index.html": "daemon/tests/integration/test_web_browser_integration.py",
+    "macos/Sources/PrismisCore/APIClient.swift": "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift",
+    "macos/Sources/PrismisCore/PanelPresentation.swift": "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
   }
 }

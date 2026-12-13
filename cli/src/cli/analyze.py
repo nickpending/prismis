@@ -37,6 +37,40 @@ def _check_local_mode(command: str) -> None:
         raise typer.Exit(1)
 
 
+def _service_key_error(services: list[str]) -> str | None:
+    """The first missing-key refusal among `services`, or None when each has its key.
+
+    Each name is resolved and its key loaded the way every provider call does it
+    (resolve_service, then load_api_key), so this check and the call agree on whether
+    a key is present, and no request is made. A keyless service passes.
+    """
+    from prismis_daemon.llm_client import ConfigError, load_api_key, resolve_service
+
+    for name in dict.fromkeys(services):
+        try:
+            load_api_key(resolve_service(name))
+        except ConfigError as e:
+            return str(e)
+    return None
+
+
+def _refuse_without_keys(command: str, services: list[str]) -> None:
+    """Exit 1 with one line naming the service and its variable when any of
+    `services` lacks its key.
+
+    Called before item selection and outside each command's broad except, so nothing
+    is selected, estimated or spent and the exit is reported once. The message names
+    the variable, never its value.
+    """
+    error = _service_key_error(services)
+    if error is not None:
+        console.print(
+            f"[red]✗ {escape(command)} cannot run: {escape(error)}[/red]",
+            soft_wrap=True,
+        )
+        raise typer.Exit(1)
+
+
 @app.command(name="status")
 def status() -> None:
     """Show content analysis status and repair statistics."""
@@ -101,6 +135,23 @@ def repair(
     rung.
     """
     _check_local_mode("analyze repair")
+
+    from prismis_daemon.config import Config
+
+    try:
+        config = Config.from_file()
+    except (OSError, ValueError) as e:
+        console.print(
+            f"[yellow]'analyze repair' cannot load config.toml: {escape(str(e))}[/yellow]"
+        )
+        raise typer.Exit(1) from e
+
+    # A YouTube item is summarized on the light service; every item is asked,
+    # classified and checked on the kind service.
+    _refuse_without_keys(
+        "analyze repair", [config.llm_light_service, config.llm_kind_service]
+    )
+
     try:
         from prismis_daemon.storage import Storage
 
@@ -119,7 +170,6 @@ def repair(
 
             # Lazy import heavy LLM dependencies (only when actually repairing)
             from prismis_daemon.__main__ import build_orchestrator
-            from prismis_daemon.config import Config
             from prismis_daemon.models import ContentItem
             from prismis_daemon.observability import get_logger as get_obs_logger
             from prismis_daemon.observability import log as obs_log
@@ -143,7 +193,6 @@ def repair(
 
             # The daemon's own wiring, so a repaired item is analysed exactly as a
             # fetched one is.
-            config = Config.from_file()
             orchestrator = build_orchestrator(config, storage)
 
             # Track repair operation start
@@ -254,11 +303,13 @@ def kinds(
     # A config without kind_service is refused at load, naming llm.kind_service.
     try:
         config = Config.from_file()
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         console.print(
             f"[yellow]'analyze kinds' cannot load config.toml: {escape(str(e))}[/yellow]"
         )
         raise typer.Exit(1) from e
+
+    _refuse_without_keys("analyze kinds", [config.llm_kind_service])
 
     try:
         from prismis_daemon.kind_classifier import KindClassifier
@@ -392,11 +443,13 @@ def injection(
     # A config without kind_service is refused at load, naming llm.kind_service.
     try:
         config = Config.from_file()
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         console.print(
             f"[yellow]'analyze injection' cannot load config.toml: {escape(str(e))}[/yellow]"
         )
         raise typer.Exit(1) from e
+
+    _refuse_without_keys("analyze injection", [config.llm_kind_service])
 
     failed = 0
     try:
@@ -527,11 +580,33 @@ def priority(
     every other field are kept, and so are read, favorited and votes.
     """
     _check_local_mode("analyze priority")
+
+    from prismis_daemon.config import Config
+
+    try:
+        config = Config.from_file()
+    except (OSError, ValueError) as e:
+        console.print(
+            f"[yellow]'analyze priority' cannot load config.toml: {escape(str(e))}[/yellow]"
+        )
+        raise typer.Exit(1) from e
+
+    if not dry_run:
+        # Each item is asked on the kind service, and each story is written on the
+        # condense and composite services. A dry run calls none of them.
+        _refuse_without_keys(
+            "analyze priority",
+            [
+                config.llm_kind_service,
+                config.llm_condense_service,
+                config.llm_composite_service,
+            ],
+        )
+
     failed = 0
     write_failed = 0
     gone = 0
     try:
-        from prismis_daemon.config import Config
         from prismis_daemon.interest import InterestServices, interest_fields
         from prismis_daemon.ladder import rank_stories
         from prismis_daemon.observability import get_logger as get_obs_logger
@@ -542,7 +617,6 @@ def priority(
         )
         from prismis_daemon.storage import Storage
 
-        config = Config.from_file()
         interest = InterestServices.from_config(config)
         with Storage() as storage:
             items = storage.get_content_for_rescore(limit=limit, since_days=since_days)

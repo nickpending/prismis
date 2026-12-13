@@ -172,7 +172,7 @@ private struct RowView: View {
         .frame(width: 6, height: 6)
         .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
       VStack(alignment: .leading, spacing: 3) {
-        Text(row.item.title)
+        title
           .font(.body.weight(row.isNew ? .semibold : .regular))
           .foregroundStyle(row.isNew ? .primary : .secondary)
           .lineLimit(2)
@@ -189,9 +189,21 @@ private struct RowView: View {
     .contentShape(Rectangle())
   }
 
+  /// The title, followed on a multi-source row by its story count in the secondary style, so both wrap
+  /// within the same two lines.
+  private var title: Text {
+    let title = Text(row.item.title)
+    guard let count = PanelPresentation.storyCount(of: row.item) else { return title }
+    return Text("\(title) \(Text(count).foregroundStyle(.secondary))")
+  }
+
   private var meta: some View {
     HStack(spacing: 6) {
-      if let source = row.item.sourceName { Text(source).lineLimit(1) }
+      if let sources = PanelPresentation.storySources(of: row.item) {
+        Text(sources).lineLimit(1)
+      } else if let source = row.item.sourceName {
+        Text(source).lineLimit(1)
+      }
       if let chip = PanelPresentation.chip(for: row.item.kind) {
         Text("·")
         ChipView(chip: chip)

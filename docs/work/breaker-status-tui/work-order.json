@@ -1,0 +1,104 @@
+{
+  "workOrder": "breaker-status-tui",
+  "what": "The TUI reads each service's breaker state from the daemon's GET /api/services on every item load, in local and remote mode, and its list header shows one warning per service that is not closed, worded as the web status bar words it, ahead of the drift and sources warnings.",
+  "why": "OpenRouter credit ran out three times in Nov-Dec 2026 and ingest stopped silently each time; the TUI header already shows the drift and sources warnings and should show the open breaker that causes them. See docs/work/breaker-status-tui/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "tui/internal/ui/model.go",
+      "given": "a remote-mode model whose daemon answers /api/entries with an empty feed, /api/drift with a flagged check (share 0.62, baseline 0.54) and /api/services with openrouter [light] closed, kind [kind] open with recovery_in_seconds 3540, and claude [compile, condense] closed",
+      "when": "a refresh load runs and its result is applied, and again for the initial load",
+      "then": "the list header's first line carries `⚠ Circuit open: kind (kind), retries in 59 min` before `⚠ Drift: 62% of the last 24 hours' items are unprioritized, usual is 54%`, and names neither openrouter nor claude.",
+      "atBase": "At base no load reads /api/services and RenderList writes no breaker text, so the header lacks the circuit warning and the test's contains assertion fails; the absent production change is the services read in fetchItemsRemote and the breaker texts in RenderList.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "tui/internal/ui/model.go",
+      "given": "a local-mode model (no remote URL) over a local database with no drift check, and a config whose API client resolves to a test daemon answering /api/services with kind [kind] half_open",
+      "when": "a local refresh load runs and its result is applied",
+      "then": "the list header's first line carries `⚠ Circuit half-open: kind (kind), trying again`.",
+      "atBase": "At base the local load reads only SQLite, so no breaker warning reaches the header and the contains assertion fails; the absent production change is the local load's services read and the breaker texts in RenderList.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "services kind [kind] open with recovery_in_seconds 0, openrouter [light] open with recovery_in_seconds 61, claude [compile, condense] closed, and claude-sonnet [composite] half_open",
+      "when": "the list header renders",
+      "then": "it carries, in that order, `⚠ Circuit open: kind (kind), retries on its next call`, `⚠ Circuit open: openrouter (light), retries in 2 min` and `⚠ Circuit half-open: claude-sonnet (composite), trying again`, and no text naming claude's breaker.",
+      "atBase": "At base RenderList writes no breaker text, so none of the three warnings appears and the test's assertions fail; the absent production change is the breaker texts in RenderList.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "tui/internal/ui/model.go",
+      "given": "a remote-mode model whose daemon answers /api/services first with kind [kind] open and then with every service closed",
+      "when": "a refresh load runs and is applied, then a second refresh load runs and is applied",
+      "then": "the header after the first load carries the kind circuit warning, and the header after the second load carries no `Circuit` text and equals, clock aside, the header of a model that never loaded.",
+      "atBase": "At base the first load's header lacks the circuit warning, so the first assertion fails; the absent production change is the services read and its store under driftRead.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "a 120-column list model with the drift check flagged (share 0.62, baseline 0.54) and kind [kind] open with recovery_in_seconds 3540",
+      "when": "the list header renders",
+      "then": "its first line carries the whole kind circuit warning, and the view has the same number of rows as the same model with no warnings.",
+      "atBase": "At base RenderList writes no breaker text, so the header lacks the circuit warning and the contains assertion fails; the absent production change is writing the breaker texts first in RenderList's warning loop.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "tui/internal/ui/model.go",
+      "holds": true,
+      "given": "a remote-mode model whose daemon answers /api/entries with an empty feed and /api/services, in turn, with every service closed, 404, 403, 500, a body that is not JSON, and a closed connection",
+      "when": "a refresh load runs and its result is applied, once per answer",
+      "then": "the load returns no error and the header carries no `Circuit` text and equals, clock aside, the header of a model that never loaded.",
+      "atBase": "Base reads no services, so every load already returns no error and an unchanged header; the job must keep that true for each failed or quiet read.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C7",
+      "unit": "tui/internal/ui/model.go",
+      "holds": true,
+      "given": "a remote-mode model whose daemon answers /api/entries with an empty feed and accepts /api/services but never answers it, with the services read's limit set to 200 ms",
+      "when": "a refresh load runs",
+      "then": "it returns its result with no error before the test's 3-second guard, and the applied header carries no `Circuit` text.",
+      "atBase": "Base makes no services request, so the load already returns at once; the job must keep a daemon that never answers /api/services from holding the load past the read's limit, which the shared client alone would hold for its 30-second time to first byte.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A local-mode item load now makes one request to the local daemon, so a daemon that accepts a connection and never answers delays each load by up to 5 seconds, where today a local load reads SQLite alone.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The API answers from uvicorn's event loop, and the one daemon hang on record (#130, concurrent MPS embedder loads) stalls worker threads under asyncio.to_thread, not that loop, so /api/services still answers through it; a loop that accepts and never answers has no recorded case, and with no daemon listening the request is refused at once."
+      }
+    }
+  ],
+  "stakes": [
+    "One source of truth: the TUI reads the daemon's own breaker registry through GET /api/services in both modes, never the database or a copy.",
+    "The cause leads: breaker warnings come first on the header line, ahead of the drift warning an open breaker brings with it.",
+    "Same words everywhere: the TUI warning is worded exactly as the web status bar's, retry text included.",
+    "A failed read is quiet: no key, no daemon, an older daemon without the endpoint, a timeout or a bad answer leave the header as it is without this change, and the item load never fails because of the read.",
+    "Bounded: the read waits at most 5 seconds, so a daemon that accepts and never answers delays a load by at most that."
+  ]
+}

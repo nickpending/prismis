@@ -9,22 +9,32 @@ Invariants protected:
   - All checks pass -> exit 0
   - Kind service reachable -> ok, not a failure (gh #82, SC-1)
   - Kind service unreachable, or answering with no kind -> FAIL rollup (exit 1)
+  - A circuit breaker not closed in the running daemon -> FAIL rollup (exit 1); every
+    breaker closed -> said so; the daemon unreachable -> warned, not a failure
 
 Success criteria covered:
   SC-15: verify command
   SC-1 (kind-health, gh #82): kind service check in verify
 """
 
+import socket
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import httpx
 import pytest
 
+from prismis_daemon import __main__ as daemon_main
 from prismis_daemon import llm_client
 from prismis_daemon.__main__ import verify
+from prismis_daemon.circuit_breaker import (
+    QuotaError,
+    get_circuit_breaker,
+    reset_circuit_breaker,
+)
 from prismis_daemon.storage import Storage
 
 from conftest import (
@@ -622,8 +632,10 @@ def _store_drift_check(test_db: Path, **overrides: object) -> None:
     Storage(test_db).insert_drift_check(check)
 
 
-def _run_verify_for_drift(monkeypatch, test_db, capsys) -> tuple[int, str]:
-    tmpdir, _ = _make_config_dir(_SERVICES_CONFIG)
+def _run_verify(
+    monkeypatch, test_db, capsys, config_text: str = _SERVICES_CONFIG
+) -> tuple[int, str]:
+    tmpdir, _ = _make_config_dir(config_text)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmpdir))
     _seed_source(test_db)
     with patch(_HEALTH_CHECK_MOCK, return_value=None):
@@ -637,7 +649,7 @@ def test_verify_says_no_drift_check_has_run_yet(monkeypatch, test_db, capsys) ->
     INVARIANT: with no stored check, verify says so and still passes
     BREAKS: a fresh install shows a blank or a crash where the drift line belongs
     """
-    code, out = _run_verify_for_drift(monkeypatch, test_db, capsys)
+    code, out = _run_verify(monkeypatch, test_db, capsys)
 
     assert code == 0
     assert "drift: no check has run yet" in out
@@ -654,7 +666,7 @@ def test_verify_marks_a_flagged_check_with_its_shares_but_does_not_fail(
     """
     _store_drift_check(test_db)
 
-    code, out = _run_verify_for_drift(monkeypatch, test_db, capsys)
+    code, out = _run_verify(monkeypatch, test_db, capsys)
 
     assert code == 0
     assert "drift FLAGGED" in out
@@ -671,7 +683,7 @@ def test_verify_does_not_mark_an_unflagged_check(monkeypatch, test_db, capsys) -
         test_db, share=0.56, baseline=0.55, deviation=0.01, flagged=False
     )
 
-    code, out = _run_verify_for_drift(monkeypatch, test_db, capsys)
+    code, out = _run_verify(monkeypatch, test_db, capsys)
 
     assert code == 0
     assert "drift ok" in out and "share 56%" in out and "baseline 55%" in out
@@ -694,7 +706,7 @@ def test_verify_marks_a_flag_kept_through_a_check_that_did_not_judge(
         reason="not judged: window holds 0 items, fewer than the 20 needed",
     )
 
-    code, out = _run_verify_for_drift(monkeypatch, test_db, capsys)
+    code, out = _run_verify(monkeypatch, test_db, capsys)
 
     assert code == 0
     assert "drift FLAGGED" in out
@@ -718,8 +730,118 @@ def test_verify_reports_why_the_latest_check_did_not_judge(
         reason="not judged: window holds 3 items, fewer than the 20 needed",
     )
 
-    code, out = _run_verify_for_drift(monkeypatch, test_db, capsys)
+    code, out = _run_verify(monkeypatch, test_db, capsys)
 
     assert code == 0
     assert "not judged: window holds 3 items" in out
     assert "drift ok" not in out
+
+
+# --- Circuit breakers (breaker-status-api work order, C4-C6) ---------------------
+
+# Four services across the five roles: compile and condense share `claude`.
+_BREAKER_CONFIG = _SERVICES_CONFIG.replace(
+    """\
+light_service = "prismis-openai"
+kind_service = "prismis-openrouter-kind"
+compile_service = "prismis-anthropic-compile"
+condense_service = "prismis-anthropic-condense"
+composite_service = "prismis-anthropic-composite"
+""",
+    """\
+light_service = "openrouter"
+kind_service = "kind"
+compile_service = "claude"
+condense_service = "claude"
+composite_service = "claude-sonnet"
+""",
+)
+
+
+@pytest.fixture
+def breakers_reset() -> Iterator[None]:
+    """Every breaker closed going in, and none opened here outliving the test."""
+    reset_circuit_breaker()
+    yield
+    reset_circuit_breaker()
+
+
+def _serve_daemon_api(monkeypatch, live_web_app: str) -> None:
+    """Point verify at the real daemon app `live_web_app` serves on loopback.
+
+    raising=False so the test reaches its own assertions on a build without API_PORT.
+    """
+    port = urlparse(live_web_app).port
+    monkeypatch.setattr(daemon_main, "API_PORT", port, raising=False)
+
+
+@pytest.mark.usefixtures("breakers_reset")
+def test_verify_fails_naming_an_open_circuit_breaker(
+    monkeypatch, test_db, capsys, live_web_app
+) -> None:
+    """
+    C4: the running daemon's kind breaker opened by quota errors -> verify prints a
+        circuit open line naming the service, its role and when it retries, counts it
+        as the one failure and exits 1
+    BREAKS: verify passes while ingest is stopped on an out-of-credit service
+    """
+    breaker = get_circuit_breaker("kind")
+    for _ in range(breaker.failure_threshold):
+        breaker.record_failure(QuotaError("out of credit", status_code=402))
+    _serve_daemon_api(monkeypatch, live_web_app)
+
+    code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
+
+    circuit_lines = [line for line in out.splitlines() if "circuit open" in line]
+    assert len(circuit_lines) == 1, out
+    assert "kind (kind)" in circuit_lines[0]
+    assert "retries in" in circuit_lines[0]
+    assert "1 check(s) failed" in out
+    assert code == 1
+
+
+@pytest.mark.usefixtures("breakers_reset")
+def test_verify_passes_with_every_circuit_breaker_closed(
+    monkeypatch, test_db, capsys, live_web_app
+) -> None:
+    """
+    C5: the running daemon's breakers all closed -> verify says so with the number of
+        services and exits 0, even with a proxy in the environment that answers nothing
+    BREAKS: a healthy install reports a credit problem it does not have, or verify asks
+            a proxy instead of the daemon on its own host
+    """
+    _serve_daemon_api(monkeypatch, live_web_app)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        dead_proxy = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    monkeypatch.setenv("HTTP_PROXY", dead_proxy)
+    monkeypatch.setenv("ALL_PROXY", dead_proxy)
+
+    code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
+
+    assert "circuit breakers closed (4 services)" in out
+    assert code == 0
+
+
+@pytest.mark.usefixtures("breakers_reset")
+def test_verify_reports_breakers_unchecked_when_the_daemon_is_unreachable(
+    monkeypatch, test_db, capsys
+) -> None:
+    """
+    C6: nothing listening on the daemon's port -> verify says the daemon is not
+        reachable and the breakers were not checked, and that alone does not fail it
+    BREAKS: verify run before the daemon starts fails a healthy install, or reads an
+            unknown breaker state as a pass
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        closed_port = sock.getsockname()[1]
+    monkeypatch.setattr(daemon_main, "API_PORT", closed_port, raising=False)
+
+    code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
+
+    assert (
+        f"daemon not reachable at http://127.0.0.1:{closed_port}/api/services: "
+        "circuit breakers not checked"
+    ) in " ".join(out.split())  # Rich wraps lines
+    assert code == 0

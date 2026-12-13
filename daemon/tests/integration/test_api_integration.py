@@ -3,6 +3,8 @@
 import asyncio
 import re
 import time
+from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -11,6 +13,13 @@ from fastapi.testclient import TestClient
 from prismis_daemon import api
 from prismis_daemon.api import app, get_validator
 from prismis_daemon.auth import CONFIG_UNAVAILABLE_MESSAGE
+from prismis_daemon.circuit_breaker import (
+    CircuitBreaker,
+    CircuitState,
+    QuotaError,
+    get_circuit_breaker,
+    reset_circuit_breaker,
+)
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 from prismis_daemon.validator import REDDIT_NOT_CONFIGURED
@@ -792,3 +801,179 @@ def test_version_endpoint_requires_key_and_health_carries_no_version(
     assert health.status_code == 200
     assert set(health.json()["data"]) == {"service", "database", "sources"}
     assert __version__ not in health.text
+
+
+# --------------------------------------------------------------------------- /api/services
+
+# Four distinct services across the five roles: compile and condense share `claude`.
+# Every [services.*] table carries a base_url, model and api_key reference, so a field
+# leaking into the response would be caught by the assertions below.
+_BREAKER_CONFIG = f"""\
+[daemon]
+fetch_interval = 30
+max_items_rss = 25
+max_items_reddit = 50
+max_items_youtube = 10
+max_items_file = 5
+max_days_lookback = 30
+
+[llm]
+light_service = "openrouter"
+kind_service = "kind"
+compile_service = "claude"
+condense_service = "claude"
+composite_service = "claude-sonnet"
+
+[services.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "openai/gpt-5.4-nano"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.kind]
+adapter = "decisions"
+base_url = "https://openrouter.ai/api/alpha/decisions"
+model = "typesafe/jev-1.13"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.claude]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-haiku-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+
+[services.claude-sonnet]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+
+[reddit]
+client_id = "env:REDDIT_CLIENT_ID"
+client_secret = "env:REDDIT_CLIENT_SECRET"
+user_agent = "test"
+max_comments = 100
+
+[api]
+key = "{TEST_API_KEY}"
+
+[archival]
+enabled = false
+
+[archival.windows]
+high_read = 30
+medium_unread = 14
+medium_read = 30
+low_unread = 7
+low_read = 30
+
+[context]
+"""
+
+_SERVICE_NAMES = ("openrouter", "kind", "claude", "claude-sonnet")
+
+
+@pytest.fixture
+def breaker_config(isolated_xdg_env: Path) -> Iterator[Path]:
+    """The C1 config in the sealed config directory, with every breaker reset around
+    the test so no breaker opened here outlives it."""
+    isolated_xdg_env.joinpath("config.toml").write_text(_BREAKER_CONFIG)
+    reset_circuit_breaker()
+    yield isolated_xdg_env
+    reset_circuit_breaker()
+
+
+def _open_breaker(name: str) -> CircuitBreaker:
+    """Open `name`'s real breaker the way production does: quota errors (HTTP 402)
+    recorded until it crosses its threshold."""
+    breaker = get_circuit_breaker(name)
+    for _ in range(breaker.failure_threshold):
+        breaker.record_failure(QuotaError("out of credit", status_code=402))
+    assert breaker.state == CircuitState.OPEN, "the breaker must actually be open"
+    return breaker
+
+
+def _services(api_client: TestClient) -> list[dict]:
+    response = api_client.get("/api/services", headers={"X-API-Key": TEST_API_KEY})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["success"] is True
+    return body["data"]["services"]
+
+
+@pytest.mark.usefixtures("breaker_config")
+def test_services_lists_each_service_with_its_roles_and_breaker_state(
+    api_client: TestClient,
+) -> None:
+    """
+    C1: GET /api/services lists the four configured services in role order, the kind
+        service's breaker open with its opened_at and recovery time, the rest closed
+        with null times, and no service carries an api_key, base_url or model
+    BREAKS: an out-of-credit service stops ingest with nothing on any surface saying so
+    """
+    _open_breaker("kind")
+
+    services = _services(api_client)
+
+    assert [s["name"] for s in services] == list(_SERVICE_NAMES)
+    by_name = {s["name"]: s for s in services}
+    assert by_name["openrouter"]["roles"] == ["light"]
+    assert by_name["kind"]["roles"] == ["kind"]
+    assert by_name["claude"]["roles"] == ["compile", "condense"]
+    assert by_name["claude-sonnet"]["roles"] == ["composite"]
+
+    kind = by_name["kind"]
+    assert kind["state"] == "open"
+    assert datetime.fromisoformat(kind["opened_at"])
+    assert kind["recovery_in_seconds"] > 0
+    for name in ("openrouter", "claude", "claude-sonnet"):
+        assert by_name[name]["state"] == "closed", name
+        assert by_name[name]["opened_at"] is None, name
+        assert by_name[name]["recovery_in_seconds"] is None, name
+
+    for service in services:
+        assert set(service) == {
+            "name",
+            "roles",
+            "state",
+            "failure_count",
+            "opened_at",
+            "recovery_in_seconds",
+        }, service
+
+
+@pytest.mark.usefixtures("breaker_config")
+def test_services_reports_a_breaker_admitting_its_retry_as_half_open(
+    api_client: TestClient,
+) -> None:
+    """
+    C2: an open breaker whose recovery timeout has passed and has admitted one call
+        through its check is served as half_open
+    BREAKS: a breaker trying again reads as still open, or as healthy
+    """
+    breaker = _open_breaker("kind")
+    breaker.recovery_timeout_seconds = 0
+    assert breaker.check_can_proceed() is True
+
+    by_name = {s["name"]: s for s in _services(api_client)}
+
+    assert by_name["kind"]["state"] == "half_open"
+
+
+@pytest.mark.usefixtures("breaker_config")
+def test_services_requires_the_api_key_and_names_nothing_without_it(
+    api_client: TestClient,
+) -> None:
+    """
+    C3: GET /api/services answers 403 with no key and with a wrong key, and neither
+        body names a service
+    BREAKS: which providers the operator pays for, and that one is out of credit, is
+            served to anyone who can reach the port
+    """
+    _open_breaker("kind")
+
+    for headers in ({}, {"X-API-Key": "wrong-key"}):
+        denied = api_client.get("/api/services", headers=headers)
+        assert denied.status_code == 403, headers
+        assert denied.json()["success"] is False
+        for name in _SERVICE_NAMES:
+            assert name not in denied.text, (headers, name)

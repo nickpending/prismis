@@ -22,7 +22,7 @@ written across the sources, with Sources (19) under the title.
 with source, date and title; the lead (Hacker News) comes first and is marked "lead". The JSON compares the
 page's rows with GET /api/entries/23422f90-…/members in the same session: 19 and 19, the same ids in the
 same order (same_ids_same_order: true). One title there was rewritten to a placeholder by the redaction
-check, which read "? :o" as a host; the id and order comparison is unaffected.
+check, because a word in it matches a host name on the operator's list; the id and order comparison is unaffected.
 
 **C5 (walk-c5-member.png, walk-c5-back.png).** Clicking the Simon Willison row opened that member's own
 panel: its own Overview ("Simon Willison discusses OpenAI's GPT-6.3 Astra…"), no composite mark and no

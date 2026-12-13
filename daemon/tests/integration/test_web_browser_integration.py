@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -32,7 +33,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_new_content, story_row
 from prismis_daemon import __version__
 from prismis_daemon.circuit_breaker import (
     QuotaError,
@@ -495,7 +496,7 @@ def test_help_lists_the_controls_the_page_has_and_no_others(pages: PageFactory) 
         "MEDIUM",
         "LOW",
         "✦",
-        "xN sources",
+        "×N",
         "interests-matched",
         "Top Must-Reads",
         "Audio Briefing",
@@ -1176,3 +1177,384 @@ def test_must_reads_rank_a_surfaced_story_by_its_surfacing(pages: PageFactory) -
     )
 
     assert titles == ["Surfaced", "Fresh"]
+
+
+# ------------------------------------------------------------------------- story view
+
+# A story of three sources, seeded beside the shared feed and kept out of seeded_ids so
+# TOTAL and the status-bar counts above stay the shared feed's. Its lead arrived last
+# and its members were stored latest-fetched first, so the members endpoint's order
+# (lead first, then by fetched_at) is neither storage order nor plain fetched_at order.
+STORY_SOURCES = {"lead": "Alpha Wire", "early": "Beta Post", "late": "Gamma Daily"}
+STORY_TITLES = {
+    "lead": "Harbour board approves the offshore wind terminal",
+    "early": "Offshore wind terminal plan clears the harbour vote",
+    "late": "Wind terminal gets a green light from the port",
+}
+STORY_HOURS_AGO = {"lead": 0.2, "early": 72.0, "late": 26.0}
+STORY_SUMMARY = (
+    "Harbour board approves the terminal\n\n"
+    "The board voted for the terminal after a year of public hearings."
+)
+EARLY_SUMMARY = "Beta Post's own account: the vote followed a year of hearings."
+
+# A second story whose member carries hostile markup in its title and in its source's
+# name, and an id storage never makes, which a request path built from it would steer
+# to /api/prune.
+HOSTILE_LEAD_TITLE = "Undersea data cable route surveyed off Cornwall"
+HOSTILE_LEAD_SOURCE = "Delta Times"
+HOSTILE_TITLE = "<img src=x onerror=\"window.__storyXss = 'title'\">"
+HOSTILE_SOURCE = '"><img src=x onerror="window.__storyXss = \'source\'">'
+HOSTILE_ID = "x/../../prune/count"
+
+# Rows the two stories add to the list: their leads; a member is never listed.
+STORY_LISTED = 2
+
+
+@dataclass(frozen=True)
+class Stories:
+    ids: dict[str, str]
+    fetched: dict[str, datetime]
+
+
+@pytest.fixture
+def stories(seeded_ids: dict[str, str], test_db: Path) -> Stories:
+    """Seed both stories through Storage beside the shared feed. Each lead's
+    analysis.story is written by Storage.refresh_story, as the grouping pass writes it,
+    and the first lead's composite by Storage.store_composite, as the writer does."""
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    names = [*STORY_SOURCES.values(), HOSTILE_LEAD_SOURCE, HOSTILE_SOURCE]
+    feeds = {
+        name: storage.add_source(f"https://feed{n}.example.com/rss", "rss", name)
+        for n, name in enumerate(names)
+    }
+    ids: dict[str, str] = {}
+    fetched: dict[str, datetime] = {}
+
+    def row(name: str, source: str, title: str, story: str, hours_ago: float) -> None:
+        fetched[name] = now - timedelta(hours=hours_ago)
+        ids[name] = story_row(
+            storage,
+            feeds[source],
+            title,
+            story=story,
+            summary=EARLY_SUMMARY if name == "early" else f"{title}: a summary.",
+            priority="medium",
+            published_at=fetched[name],
+            fetched_at=fetched[name],
+        )
+
+    for name in ("lead", "late", "early"):
+        story = "lead" if name == "lead" else ids["lead"]
+        row(name, STORY_SOURCES[name], STORY_TITLES[name], story, STORY_HOURS_AGO[name])
+    assert storage.store_composite(
+        ids["lead"],
+        STORY_SUMMARY,
+        {
+            "headline": "Harbour board approves the terminal",
+            "quotes": [],
+            "urls": [],
+            "tools": [],
+            "members": [ids["lead"], ids["early"], ids["late"]],
+            "model": "claude-sonnet-5-5",
+            "written_at": now.isoformat(),
+        },
+    )
+    storage.refresh_story(ids["lead"])
+
+    row("hostile_lead", HOSTILE_LEAD_SOURCE, HOSTILE_LEAD_TITLE, "lead", 0.5)
+    row("hostile", HOSTILE_SOURCE, HOSTILE_TITLE, ids["hostile_lead"], 2.0)
+    storage.conn.execute(
+        "DELETE FROM search_text WHERE content_id = ?", (ids["hostile"],)
+    )
+    renamed = storage.conn.execute(
+        "UPDATE content SET id = ? WHERE id = ?", (HOSTILE_ID, ids["hostile"])
+    )
+    assert renamed.rowcount == 1
+    storage.conn.commit()
+    ids["hostile"] = HOSTILE_ID
+    storage.refresh_story(ids["hostile_lead"])
+    return Stories(ids=ids, fetched=fetched)
+
+
+def _stories_loaded(page: Page) -> None:
+    """Wait until the feed has rendered with both stories' leads beside the shared feed."""
+    expect(page.locator("#statusInfo .status-total")).to_have_text(
+        f"{TOTAL + STORY_LISTED} items"
+    )
+
+
+def _row(page: Page, item_id: str) -> Locator:
+    return page.locator(f'#contentContainer .content-item[data-item-id="{item_id}"]')
+
+
+def _open_sources(page: Page, lead_id: str, count: int) -> Locator:
+    """Open the lead's panel, click its Sources button and return the listed rows."""
+    _summary_of(page, lead_id).click()
+    button = page.locator("#detailContent .detail-sources-btn")
+    expect(button).to_have_text(f"Sources ({count})")
+    button.click()
+    rows = page.locator("#detailContent .story-member")
+    expect(rows).to_have_count(count)
+    return rows
+
+
+def _members_requests(pages: PageFactory) -> list[str]:
+    return [p for p in pages.request_paths if p.endswith("/members")]
+
+
+def test_a_multi_source_row_shows_its_count_and_first_two_sources(
+    pages: PageFactory, stories: Stories
+) -> None:
+    """
+    web-story-view C1: a listed lead whose story has three sources A, B and C shows ×3
+    beside its title, outside the title link, and "3 sources: A, B +1" in its meta line,
+    with no "x3 sources" wording; the badge's tooltip keeps every source.
+    BREAKS: the row hides which sources carried the story behind a hover-only tooltip
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    row = _row(page, stories.ids["lead"])
+
+    expect(row.locator(".item-title")).to_contain_text("×3")
+    expect(row.locator(".item-title a")).not_to_contain_text("×")
+    meta = row.locator(".item-meta")
+    expect(meta).to_contain_text("3 sources: Alpha Wire, Beta Post +1")
+    expect(meta).not_to_contain_text("x3 sources")
+    expect(row.locator(".duplicate-badge")).to_have_attribute(
+        "title", "From: Alpha Wire, Beta Post, Gamma Daily"
+    )
+
+
+def test_a_single_source_row_shows_no_count_and_no_sources_badge(
+    pages: PageFactory, seeded_ids: dict[str, str], stories: Stories
+) -> None:
+    """
+    web-story-view C2: on the page that lists a three-source story, a single-source row
+    (duplicate_count 1) shows no × mark and no sources badge.
+    BREAKS: every row carries a ×1 or a "1 sources" badge, and the story rows stop
+            standing out
+    NOTE: the story row's badge on the same page is the positive control: the page
+          renders badges, so their absence on the single row is the guard's doing.
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    expect(_row(page, stories.ids["lead"]).locator(".duplicate-badge")).to_have_count(1)
+
+    single = _row(page, seeded_ids["h3"])
+    expect(single.locator(".item-title")).to_have_text(TITLES["h3"])
+    expect(single.locator(".duplicate-badge")).to_have_count(0)
+    expect(single.locator(".item-meta")).not_to_contain_text("sources")
+
+
+def test_a_composite_panel_shows_its_mark_and_a_reading_summary_panel_none(
+    pages: PageFactory, seeded_ids: dict[str, str], stories: Stories
+) -> None:
+    """
+    web-story-view C3: the panel of a lead whose composite names three members and whose
+    story has three sources shows "composite · written from 3 articles, 3 sources" and
+    the composite's summary; the panel of an item with only a reading summary shows no
+    composite mark. A composite naming no members drops the articles clause.
+    BREAKS: a story written from several articles reads like any single article
+    """
+    page = pages.open()
+    _stories_loaded(page)
+
+    _summary_of(page, stories.ids["lead"]).click()
+    _expect_detail_title(page, STORY_TITLES["lead"])
+    expect(page.locator("#detailContent .detail-composite")).to_have_text(
+        "composite · written from 3 articles, 3 sources"
+    )
+    expect(page.locator("#detailContent .detail-summary")).to_contain_text(
+        "after a year of public hearings"
+    )
+
+    page.locator("#detailClose").click()
+    _summary_of(page, seeded_ids["titled"]).click()
+    _expect_detail_title(page, TITLES["titled"])
+    expect(page.locator("#detailContent")).not_to_contain_text("composite")
+
+    page.locator("#detailClose").click()
+    _summary_of(page, seeded_ids["m1"]).click()
+    _expect_detail_title(page, TITLES["m1"])
+    expect(page.locator("#detailContent .detail-composite")).to_have_text(
+        "composite · written from 1 source"
+    )
+
+
+def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(
+    pages: PageFactory, stories: Stories
+) -> None:
+    """
+    web-story-view C4: the Sources button of a story lead with two members lists the
+    lead and both members, lead first then by fetched_at, each row with its source name,
+    its fetched date and its title, the lead marked, through exactly one request to
+    /api/entries/{lead}/members.
+    BREAKS: the reader cannot see which sources carried a story, or sees them in an
+            order the TUI and CLI do not show
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    lead = stories.ids["lead"]
+    rows = _open_sources(page, lead, 3)
+
+    for n, name in enumerate(("lead", "early", "late")):
+        row = rows.nth(n)
+        date = page.evaluate(
+            "iso => new Date(iso).toLocaleDateString()",
+            stories.fetched[name].isoformat(),
+        )
+        expect(row.locator(".story-member-source")).to_have_text(STORY_SOURCES[name])
+        expect(row.locator(".story-member-date")).to_have_text(date)
+        expect(row.locator(".story-member-title")).to_have_text(STORY_TITLES[name])
+    expect(rows.nth(0).locator(".story-member-lead")).to_have_text("lead")
+    expect(page.locator("#detailContent .story-member-lead")).to_have_count(1)
+    assert _members_requests(pages) == [f"/api/entries/{lead}/members"]
+
+
+def test_a_source_opens_in_the_panel_and_back_returns_to_the_story(
+    pages: PageFactory, seeded_ids: dict[str, str], stories: Stories
+) -> None:
+    """
+    web-story-view C5: clicking the second row of the source list shows that member's
+    own title and summary under a back control; the back control shows the lead's title
+    and composite mark again. A panel opened afterwards by a link has no back control.
+    BREAKS: a member opens nowhere, strands the reader with no way back to the story,
+            or a later panel offers a way back to a story it never came from
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    rows = _open_sources(page, stories.ids["lead"], 3)
+
+    rows.nth(1).click()
+    _expect_detail_title(page, STORY_TITLES["early"])
+    expect(page.locator("#detailContent .detail-summary")).to_have_text(EARLY_SUMMARY)
+    back = page.locator("#detailContent .detail-back")
+    expect(back).to_have_text("← Back to story")
+
+    back.click()
+    _expect_detail_title(page, STORY_TITLES["lead"])
+    expect(page.locator("#detailContent .detail-composite")).to_be_visible()
+    expect(page.locator("#detailContent .detail-back")).to_have_count(0)
+
+    page.locator("#detailContent .detail-sources-btn").click()
+    rows.nth(2).click()
+    _expect_detail_title(page, STORY_TITLES["late"])
+    expect(page.locator("#detailContent .detail-back")).to_have_count(1)
+    page.evaluate(f"location.hash = '#item={seeded_ids['h3']}'")
+    _expect_detail_title(page, TITLES["h3"])
+    expect(page.locator("#detailContent .detail-back")).to_have_count(0)
+
+
+def test_hostile_source_text_stays_text_and_a_foreign_id_requests_nothing(
+    pages: PageFactory, stories: Stories
+) -> None:
+    """
+    web-story-view C6: a member whose title and source name are an <img onerror> shows
+    both as literal text in the source list; no element and no attribute is made from
+    them anywhere on the page, the row's tooltip included, and the flag is never set. Its
+    id is no canonical UUID, so clicking its row opens nothing and requests nothing.
+    BREAKS: a publisher's title runs script on a page that holds the API key, or a
+            crafted id steers the panel's authenticated fetch to another daemon path
+    NOTE: openDetail replaces the panel synchronously on its call, so the source list
+          still standing right after the click shows no openDetail ran.
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    rows = _open_sources(page, stories.ids["hostile_lead"], 2)
+
+    hostile = rows.nth(1)
+    expect(hostile.locator(".story-member-title")).to_have_text(HOSTILE_TITLE)
+    expect(hostile.locator(".story-member-source")).to_have_text(HOSTILE_SOURCE)
+    assert page.locator("#detailContent img").count() == 0
+    assert page.locator("[onerror]").count() == 0
+    assert page.evaluate("window.__storyXss") is None
+
+    hostile.click(force=True)  # a row whose id is refused is disabled; click it anyway
+    assert page.locator("#detailContent .story-member").count() == 2
+    _expect_detail_title(page, HOSTILE_LEAD_TITLE)
+    assert _prune_requests(pages) == []
+
+
+def test_a_failed_sources_fetch_shows_an_error_and_the_panel_still_closes(
+    pages: PageFactory, stories: Stories, test_db: Path
+) -> None:
+    """
+    web-story-view C7: with the panel open on a story lead whose rows are then deleted
+    from the database, the Sources button's request answers 404 and the panel shows an
+    error line where the list would be; the panel keeps its title and still closes.
+    BREAKS: a failed source list leaves a blank space or a stuck loading line that
+            reads as a story with no sources
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    lead = stories.ids["lead"]
+    _summary_of(page, lead).click()
+    button = page.locator("#detailContent .detail-sources-btn")
+    expect(button).to_have_text("Sources (3)")
+
+    storage = Storage(test_db)
+    deleted = storage.conn.execute("DELETE FROM content WHERE story_id = ?", (lead,))
+    assert deleted.rowcount == 3
+    storage.conn.commit()
+    button.click()
+
+    expect(
+        page.locator("#detailContent .detail-sources-list .detail-error")
+    ).to_have_text("Failed to load sources: HTTP 404")
+    expect(page.locator("#detailContent .story-member")).to_have_count(0)
+    _expect_detail_title(page, STORY_TITLES["lead"])
+    assert _members_requests(pages) == [f"/api/entries/{lead}/members"]
+    page.locator("#detailClose").click()
+    expect(page.locator("#detailPanel")).to_be_hidden()
+
+
+def test_help_explains_the_story_marks_and_the_sources_button(
+    pages: PageFactory,
+) -> None:
+    """
+    web-story-view C8: the help explains ×N and "N sources" on a row and the panel's
+    Sources button, and no longer says "xN sources".
+    BREAKS: the help describes a badge the page no longer draws
+    """
+    page = pages.open()
+    _loaded(page)
+    page.keyboard.press("?")
+    text = page.locator("#helpModal").inner_text()
+
+    for needle in ("×N", "N sources: A, B +k", "Sources button"):
+        assert needle in text, f"help does not mention {needle!r}"
+    assert "xN sources" not in text
+
+
+def test_a_late_panel_response_never_replaces_a_later_open(
+    pages: PageFactory, seeded_ids: dict[str, str]
+) -> None:
+    """
+    INVARIANT: when a panel is opened while an earlier open's request is still pending,
+               the earlier response, arriving last, leaves the later item shown
+    BREAKS: clicking one item then another shows the first, whichever answered last
+    NOTE: the first open is called the way the summary's onclick calls it and the
+          second comes from a link; the first's promise is awaited, so the assertion
+          runs after the late response is handled.
+    """
+    page = pages.open()
+    _loaded(page)
+    first, second = seeded_ids["h2"], seeded_ids["h3"]
+    held: list[Route] = []
+    page.route(
+        lambda url: urlparse(url).path == f"/api/entries/{first}",
+        lambda route: held.append(route),
+    )
+
+    page.evaluate(
+        "id => { window.__firstOpen = window.prismisApp.openDetail(id); }", first
+    )
+    page.evaluate(f"location.hash = '#item={second}'")
+    _expect_detail_title(page, TITLES["h3"])
+    assert len(held) == 1
+    held[0].continue_()
+    page.evaluate("() => window.__firstOpen")
+
+    _expect_detail_title(page, TITLES["h3"])

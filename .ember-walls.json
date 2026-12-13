@@ -1,0 +1,6 @@
+{
+  "walls": false,
+  "testPaths": {
+    "daemon/src/prismis_daemon/static/index.html": "daemon/tests/integration/test_web_browser_integration.py"
+  }
+}

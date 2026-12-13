@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -70,6 +71,9 @@ _PATCH_SUBMIT = (
 _PATCH_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
 
 runner = CliRunner()
+
+# The kind service `local_env` defines.
+_KIND_SERVICE = "prismis-openrouter-kind"
 
 
 class _FakeDecisionCall:
@@ -129,11 +133,27 @@ def _write_config(
 
 
 @pytest.fixture
-def local_env(isolated_xdg_env: Path) -> Path:
+def local_env(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A sealed local install: kind_service configured, DB at Storage()'s own default
     resolution path ($XDG_DATA_HOME/prismis/prismis.db) so the command under test --
-    which builds its own Storage() with no injection point -- reaches it."""
-    _write_config(isolated_xdg_env, kind_service="prismis-openrouter-kind")
+    which builds its own Storage() with no injection point -- reaches it.
+
+    Every template service's key variable is set as a configured install has it, and
+    kind_service is keyless at a loopback port bound and released, so the commands'
+    key check passes; a decisions call not stood in for is refused at connect, and no
+    request leaves the machine.
+    """
+    for var in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(var, "prismis-cli-test-provider-key")
+    _write_config(isolated_xdg_env, kind_service=_KIND_SERVICE)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    with isolated_xdg_env.joinpath("config.toml").open("a") as config:
+        config.write(
+            f'\n[services.{_KIND_SERVICE}]\nbase_url = "http://127.0.0.1:{closed_port}/api/v1/decisions"\n'
+            'model = "typesafe/jev-1.13"\n'
+        )
 
     data_home = Path(os.environ["XDG_DATA_HOME"])
     db_path = data_home / "prismis" / "prismis.db"

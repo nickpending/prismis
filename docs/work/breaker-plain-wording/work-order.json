@@ -1,0 +1,188 @@
+{
+  "workOrder": "breaker-plain-wording",
+  "what": "The daemon words each open or half-open circuit breaker once, in plain impact merged by provider: who is out of credit or rate-limited, when it retries, and what is paused. GET /api/services serves those lines as data.warnings, beside new per-service provider and paused fields. The web status bar, TUI header, menu bar panel and `prismis-daemon verify` print them in place of their own 'Circuit open: <name> (<roles>)' wording. The menu bar icon's label and the TUI's story-write refusal drop the word circuit too.",
+  "why": "The operator read 'Circuit open: kind (kind)' and could not tell what it meant or which account to top up. See docs/work/breaker-plain-wording/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "a config whose light service openrouter and kind service kind have base_urls on openrouter.ai, and whose compile/condense service claude and composite service claude-sonnet are on api.anthropic.com, with the kind breaker opened by quota errors and the rest closed",
+      "when": "GET /api/services is read with the API key",
+      "then": "data.warnings is exactly ['OpenRouter out of credit or rate-limited, retrying in 60 min — grouping, interest, content-type and injection checks paused']. kind's provider is 'OpenRouter' and its paused is 'grouping, interest, content-type and injection checks'. claude's provider is 'Anthropic' and its paused is 'interest-question updates; story write-ups'. Every service still carries name, roles, state, failure_count, opened_at and recovery_in_seconds as today, and no service carries an api_key, base_url or model.",
+      "atBase": "At base get_services serves no warnings, provider or paused, so the read of data.warnings fails with a KeyError. The absent production change is breaker_wording and get_services serving it.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "that config with openrouter's breaker open and 61 seconds left, kind's open with 3540 seconds left, claude's half_open, and claude-sonnet's closed",
+      "when": "GET /api/services is read",
+      "then": "data.warnings is exactly ['OpenRouter out of credit or rate-limited, retrying in 2 min — summaries; grouping, interest, content-type and injection checks paused', 'Anthropic out of credit or rate-limited, retrying now — interest-question updates; story write-ups paused'], in that order: one line per provider, the soonest retry, and each paused phrase once in role order.",
+      "atBase": "At base there is no data.warnings, so the read fails with a KeyError. The absent production change is the provider merge, the soonest-retry choice and the phrase order in breaker_wording.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "a config whose five roles name services on https://api.openai.com/v1, http://localhost:8080/v1, https://user:secret@llm.example.net:8443/v1 and https://eu.openrouter.ai/api/v1, each breaker opened by quota errors",
+      "when": "GET /api/services is read",
+      "then": "the services' providers are 'OpenAI', 'Local model server', 'llm.example.net' and 'OpenRouter' respectively, and data.warnings names each of them. No field of any service and no warning contains 'secret', '8443' or '/v1'.",
+      "atBase": "At base no service carries a provider, so the read of provider fails with a KeyError. The absent production change is provider_name.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "the C1 config with every breaker closed",
+      "when": "GET /api/services is read",
+      "then": "data.warnings is an empty list, and every service carries its provider and paused fields.",
+      "atBase": "At base data.warnings is absent, so the read fails with a KeyError.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the web app served with the kind service on openrouter.ai and its breaker opened by quota errors in the app's process",
+      "when": "the page loads in the browser",
+      "then": "#statusInfo holds exactly one .status-breaker span, after the item counts, reading '⚠ OpenRouter out of credit or rate-limited, retrying in 60 min — grouping, interest, content-type and injection checks paused'.",
+      "atBase": "At base the span reads '⚠ Circuit open: kind (kind), retries in 60 min', the wording the operator could not read. The absent production change is breakerWarnings printing data.warnings.",
+      "reproduces": true,
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the running daemon's kind breaker opened by quota errors, its kind service on openrouter.ai",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints exactly one breaker line, '✗ OpenRouter out of credit or rate-limited, retrying in 60 min — grouping, interest, content-type and injection checks paused', counts it as the one failure ('1 check(s) failed') and exits 1. No line of its output contains 'circuit', in any case.",
+      "atBase": "At base verify prints '✗ circuit open: kind (kind), retries in 60 min', which fails both the exact-line and the no-'circuit' assertions. The absent production change is _check_circuit_breakers printing data.warnings.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
+    },
+    {
+      "id": "C7",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the running daemon's four services with every breaker closed",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints '✓ no model provider out of credit or rate-limited (4 services)' and exits 0.",
+      "atBase": "At base verify prints '✓ circuit breakers closed (4 services)'. The absent production change is the reworded pass line.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
+    },
+    {
+      "id": "C8",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "a remote-mode model whose daemon (httptest) answers /api/services with kind open and data.warnings ['OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused'], and a flagged drift check",
+      "when": "the model refreshes and the feed renders at a width that fits every warning",
+      "then": "the header holds '⚠ OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused' before the drift warning, and holds no 'Circuit' and no 'kind (kind)'. With data.warnings [] on the next refresh the header carries no breaker warning.",
+      "atBase": "At base the header words the breaker from the services list as '⚠ Circuit open: kind (kind), retries in 59 min'. The absent production change is GetServices returning data.warnings and breakerWarningTexts printing them.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C9",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "the C8 daemon state",
+      "when": "the feed renders at 120 columns",
+      "then": "the header holds the whole head '⚠ OpenRouter out of credit or rate-limited, retrying in 59 min', and the row count is the same as with no warning.",
+      "atBase": "At base the header holds '⚠ Circuit open: kind (kind), retries in 59 min' and no 'OpenRouter'.",
+      "proof": [
+        "tui/internal/ui/drift_header_test.go"
+      ]
+    },
+    {
+      "id": "C10",
+      "unit": "tui/internal/api/client.go",
+      "given": "a daemon (httptest) answering the story write with 503 and reason circuit_open",
+      "when": "ExtractEntry is called",
+      "then": "its error reads exactly 'story writing paused: its model provider is out of credit or rate-limited, try again later'.",
+      "atBase": "At base the error reads 'story writing unavailable: a writer service's circuit is open, try again shortly'.",
+      "proof": [
+        "tui/internal/api/client_services_test.go"
+      ]
+    },
+    {
+      "id": "C11",
+      "unit": "macos/Sources/PrismisCore/Poller.swift",
+      "given": "a FakeServer answering /api/entries with two listed items, and /api/services with kind open and data.warnings ['OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused']",
+      "when": "a poll runs",
+      "then": "the snapshot's breakerWarnings is exactly that one line, its breakers hold kind, IconState is circuitOpen and the rows and new count are the listed ones. When the next poll's services read fails, breakerWarnings is empty.",
+      "atBase": "At base PollSnapshot has no breakerWarnings, so the test does not compile against base. The absent production change is services() decoding data.warnings and the snapshot carrying it.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PollTests.swift"
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C5",
+      "by": "driver",
+      "when": "the merged daemon's FastAPI app is served on loopback by a script in the merged checkout's daemon environment. The script uses a temp XDG config home whose kind service is on openrouter.ai, and opens the kind breaker in its process with quota errors. The page is opened in headless Chromium and screenshotted.",
+      "then": "the screenshot, saved under docs/work/breaker-plain-wording/evidence/, shows the status bar's warning reading '⚠ OpenRouter out of credit or rate-limited, retrying in 60 min — grouping, interest, content-type and injection checks paused' (or 59 min) after the counts."
+    },
+    {
+      "criterion": "C8",
+      "by": "driver",
+      "when": "the merged TUI is built and run in remote mode inside a 160x40 tmux pane against a loopback stand-in daemon. The stand-in answers /api/entries with an empty list and /api/services with kind open and that data.warnings line. The pane is captured with tmux capture-pane once the feed has loaded.",
+      "then": "the capture, saved under docs/work/breaker-plain-wording/evidence/, shows the header line holding '⚠ OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused' and no 'Circuit'."
+    },
+    {
+      "criterion": "C11",
+      "by": "driver",
+      "when": "the merged menu bar's PanelView and MenuBarIcon are rendered offscreen through SwiftUI's ImageRenderer, as the breaker-status-menubar walk harness did. The harness polls a loopback stand-in answering /api/services with kind open and that data.warnings line.",
+      "then": "the panel render, saved under docs/work/breaker-plain-wording/evidence/, shows the orange line 'OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused' and no 'Circuit'. The harness prints the icon's accessibility label as 'Prismis: a model provider is out of credit or rate-limited'."
+    }
+  ],
+  "issues": [
+    135
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A TUI or menu bar build newer than the daemon it reads gets no data.warnings, so it shows no breaker warning line. The menu bar icon still warns, from the services' states.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The web page and verify come with the daemon itself. The TUI and menu bar ship in the release cut after the daemon is deployed to <host>, so a newer client meets an older daemon only inside one deploy window, and the menu bar icon still warns there."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A provider's merged warning shows its soonest retry, so a service of that provider that retries later is not timed separately.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A merged line's services share one provider account, and an out-of-credit account refuses all of them at once, so their breakers open within one ingest cycle of each other. Their retry times differ by that gap, and the soonest retry is when the provider is next tried."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A provider outside the named four is named by its hostname, which reaches every API client holding the key, where today no part of base_url leaves the daemon.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'grep -n -E \"^\\[services|^base_url\" ~/.config/prismis/config.toml'",
+        "records": "the [services.*] tables of <host>'s production config.toml, read 2026-12-13",
+        "count": 0,
+        "total": 5
+      }
+    }
+  ],
+  "stakes": [
+    "One wording: the daemon words every breaker warning once, and each surface prints those lines, adding only its own glyph or colour.",
+    "Plain impact: a warning names the provider, the condition, when it retries and what is paused. It never names a service's config name or a role code, and never says 'circuit'.",
+    "Merged by provider: one line per provider, each paused phrase once, the retry the soonest of its services.",
+    "Additive API: GET /api/services keeps every field it serves today.",
+    "Nothing secret leaves: the provider name comes from the hostname alone, never the key, path, port or userinfo."
+  ]
+}

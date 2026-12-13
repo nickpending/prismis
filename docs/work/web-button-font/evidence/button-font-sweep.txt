@@ -1,0 +1,14 @@
+$ sweep of daemon/src/prismis_daemon/static/index.html at 5e024a2
+Each button class or id, and whether any CSS rule naming it sets font-family (else the browser's system font applies):
+  .audio-button: NO font-family
+  .btn: NO font-family
+  .detail-back: NO font-family
+  .detail-close: NO font-family
+  .detail-sources-btn: NO font-family
+  .header-help: inherit via .header-help
+  .help-close: inherit via .help-close
+  .mark-read-btn: NO font-family
+  .retry-btn: NO font-family
+  .story-member: NO font-family
+  .vote-btn: NO font-family
+global button rule setting font-family: False

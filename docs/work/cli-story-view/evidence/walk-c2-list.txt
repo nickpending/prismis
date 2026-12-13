@@ -1,0 +1,165 @@
+$ prismis-cli --remote http://127.0.0.1:8977 list --limit 100 --priority high   (merged fcbcb09, API over a .backup copy of the live database, COLUMNS=160)
+
+
+┏━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID        ┃ Title                                                       ┃ Priori… ┃   Kind   ┃ Published          ┃ Note     ┃ Sources                       ┃
+┡━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 23422f90  │ GPT-6.3 Astra ×5                                            │  HIGH   │    -     │ 2026-12-11 18:57   │          │ 5 sources: Hacker News,       │
+│           │                                                             │         │          │                    │          │ r/OpenAI +3                   │
+│ 78b0fbbf  │ Claude Code Changelog Updated                               │  HIGH   │ release  │ 2026-12-11 20:33   │          │                               │
+│ 2b911683  │ A Unified Theory of the Harness vs. Models Debate           │  HIGH   │ analysis │ 2026-12-11 18:03   │          │                               │
+│ 60d54f90  │ Claude Developer Platform Updated                           │  HIGH   │ release  │ 2026-12-12 02:33   │          │                               │
+│ fc6dfd06  │ Loop, an autonomous, Kubernetes-native offensive            │  HIGH   │ release  │ 2026-12-11 11:21   │          │                               │
+│           │ security...                                                 │         │          │                    │          │                               │
+│ 865dc7b3  │ DOM Invader v3                                              │  HIGH   │ release  │ 2026-12-11 11:02   │          │                               │
+│ 40519823  │ Binary Ninja - Breaking HDCP 2.x -- Part 1: Keys in the     │  HIGH   │    -     │ 2026-12-11 10:54   │          │                               │
+│           │ F...                                                        │         │          │                    │          │                               │
+│ 73b36e09  │ The problem with pausing AI development. Plus, who owns     │  HIGH   │ analysis │ 2026-12-11 09:30   │          │                               │
+│           │ y...                                                        │         │          │                    │          │                               │
+│ 4821abd3  │ Anthropic claims that their internal model can improve      │  HIGH   │    -     │ 2026-12-11 09:13   │          │                               │
+│           │ it...                                                       │         │          │                    │          │                               │
+│ a74615c5  │ Eight separate operations exploited the same IIS/ASP.NET    │  HIGH   │    -     │ 2026-12-11 07:17   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ c0582102  │ The Agent Cloud: Databricks’ Bet on the Future of AI —      │  HIGH   │ analysis │ 2026-06-24 18:40   │          │                               │
+│           │ Ma...                                                       │         │          │                    │          │                               │
+│ b2297c23  │ 🔬 "The Most Innovative Diffusion Research Is Happening     │  HIGH   │ analysis │ 2026-06-30 21:41   │          │                               │
+│           │ in...                                                       │         │          │                    │          │                               │
+│ c5568f92  │ AI Agents Need Computers: 74% MoM Growth, 850K/Day Runs,    │  HIGH   │ analysis │ 2026-05-21 20:50   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ b910a32d  │ Why Every Agent Needs a Box — Aaron Levie, Box              │  HIGH   │ analysis │ 2026-03-05 00:54   │          │                               │
+│ e2ade4ed  │ [AINews] GPT 5.4: SOTA Knowledge Work -and- Coding -and-    │  HIGH   │    -     │ 2026-03-06 07:22   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ 159af86f  │ [AINews] Sam Altman's AI Combinator                         │  HIGH   │    -     │ 2026-01-29 03:58   │          │                               │
+│ 9da8e64c  │ The Professor of Outputmaxxing — Anjney Midha, AMP          │  HIGH   │ analysis │ 2026-06-18 17:30   │          │                               │
+│ bfc79f5b  │ Marc Andreessen introspects on The Death of the Browser,    │  HIGH   │ analysis │ 2026-04-03 16:57   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ 8c9c456c  │ Jev: System One models for Prod, not God — with Diogo       │  HIGH   │ analysis │ 2026-09-21 22:13   │          │                               │
+│           │ Alm...                                                      │         │          │                    │          │                               │
+│ 5402b070  │ Claude Code now reads AGENTS.md if there is no Claude.md    │  HIGH   │ release  │ 2026-09-18 21:00   │          │                               │
+│ 9da0d55f  │ GitHub’s Agent Era: 14x Commits, 200M Developers,           │  HIGH   │ analysis │ 2026-06-02 16:28   │          │                               │
+│           │ Copilot...                                                  │         │          │                    │          │                               │
+│ 08ee04a2  │ The Age of Async Agents — Cognition's Walden Yan &          │  HIGH   │ analysis │ 2026-05-28 18:41   │          │                               │
+│           │ OpenIn...                                                   │         │          │                    │          │                               │
+│ f79cb105  │ Age Verification as Mass Surveillance Infrastructure        │  HIGH   │ analysis │ 2026-04-06 10:33   │          │                               │
+│ 879a1cac  │ [AINews] A quiet April Fools                                │  HIGH   │   news   │ 2026-04-02 07:04   │          │                               │
+│ 6b1f8b86  │ A Conversation With Rishi Sharma                            │  HIGH   │    -     │ 2026-03-19 16:00   │          │                               │
+│ 1eb55290  │ NVIDIA's AI Engineers: Agent Inference at Planetary         │  HIGH   │    -     │ 2026-03-10 06:40   │          │                               │
+│           │ Scale...                                                    │         │          │                    │          │                               │
+│ 06d46a8e  │ A Conversation With Brandon Dixon                           │  HIGH   │ analysis │ 2026-09-01 16:00   │          │                               │
+│ 683eeb8d  │ 🔬 The Physical World Is More Forgiving Than You Think —    │  HIGH   │ analysis │ 2026-08-26 16:37   │          │                               │
+│           │ A...                                                        │         │          │                    │          │                               │
+│ 91ea97d3  │ Inside the Model Factory — Eiso Kant, Poolside AI           │  HIGH   │    -     │ 2026-07-23 05:09   │          │                               │
+│ 45e3e64f  │ 🔬 RL with Verifiable Rewards, but the Verifier is a Lab    │  HIGH   │ analysis │ 2026-07-16 13:30   │          │                               │
+│           │ —...                                                        │         │          │                    │          │                               │
+│ c0e342ed  │ A Conversation With Sarit Tager                             │  HIGH   │ analysis │ 2026-07-09 16:00   │          │                               │
+│ 03d72a3b  │ Why AI Infrastructure must evolve for Agent Experience —    │  HIGH   │ analysis │ 2026-07-08 22:55   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ aa1a032c  │ ⚡️Satya Nadella: No Priors x Latent Space Crossover         │  HIGH   │    -     │ 2026-06-03 17:13   │          │                               │
+│           │ Speci...                                                    │         │          │                    │          │                               │
+│ 52547ce1  │ GitHub's plan for Agents — Kyle Daigle, GitHub              │  HIGH   │    -     │ 2026-06-02 16:48   │          │                               │
+│ 77bb9d82  │ Cloudflare, Stripe, and Okta Decide Whether Your Agent      │  HIGH   │ analysis │ 2026-05-20 14:01   │          │                               │
+│           │ Sh...                                                       │         │          │                    │          │                               │
+│ b4f81f26  │ Google Chrome silently installs a 4 GB AI model on your     │  HIGH   │ analysis │ 2026-05-05 07:34   │          │                               │
+│           │ d...                                                        │         │          │                    │          │                               │
+│ ca48f908  │ OpenAI models coming to Amazon Bedrock: Interview with      │  HIGH   │    -     │ 2026-04-28 19:24   │          │                               │
+│           │ Op...                                                       │         │          │                    │          │                               │
+│ c6743fbf  │ A Conversation With Will Pearce                             │  HIGH   │    -     │ 2026-03-25 19:06   │          │                               │
+│ f98df46e  │ Why Every Agent Needs a Box — Aaron Levie, Box              │  HIGH   │ analysis │ 2026-03-05 00:33   │          │                               │
+│ b987fc45  │ Anthropic Economic Index economic primitives                │  HIGH   │ research │ 2026-01-22 21:54   │          │                               │
+│ f4b0f7f2  │ A Deepdive on the Personal AI Infrastructure Project        │  HIGH   │    -     │ 2025-12-16 16:00   │          │                               │
+│ 04b6f5c5  │ An attack that corrupts a LLM model about one specific      │  HIGH   │    -     │ 2026-10-19 13:53   │          │                               │
+│           │ fa...                                                       │         │          │                    │          │                               │
+│ 998649e1  │ AI Security Engineer Foundations + Certificate — Javier     │  HIGH   │ tutorial │ 2026-10-11 19:30   │          │                               │
+│           │ G...                                                        │         │          │                    │          │                               │
+│ 570bb4ed  │ A Worm With 302 Neurons Inspired Their Architecture —       │  HIGH   │    -     │ 2026-09-18 20:17   │          │                               │
+│           │ Ram...                                                      │         │          │                    │          │                               │
+│ 18c57c05  │ AI Agents Are Starting To Buy. Stripe Is Building How       │  HIGH   │ analysis │ 2026-09-17 14:00   │          │                               │
+│           │ The...                                                      │         │          │                    │          │                               │
+│ fb8bf52e  │ [AINews] Reality Checks on AI News (Yegge shuts down Gas    │  HIGH   │   news   │ 2026-09-17 07:28   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ 3a11a341  │ Underwriting Superintelligence: Backing Agents you can      │  HIGH   │    -     │ 2026-09-16 18:07   │          │                               │
+│           │ Su...                                                       │         │          │                    │          │                               │
+│ 49399b27  │ The Watchdogs of AGI — Rune Kvist of AI Underwriting        │  HIGH   │ analysis │ 2026-09-16 18:01   │          │                               │
+│           │ Comp...                                                     │         │          │                    │          │                               │
+│ bfd46312  │ The Most Important Chart In AI Right Now                    │  HIGH   │ analysis │ 2026-08-26 17:45   │          │                               │
+│ 7f589b5a  │ Stripe Paid $7.5 Billion For OpenRouter. You Are Living     │  HIGH   │ analysis │ 2026-08-24 14:00   │          │                               │
+│           │ I...                                                        │         │          │                    │          │                               │
+│ efa323f0  │ What are people actually using Claude for?                  │  HIGH   │ question │ 2026-07-18 21:44   │          │                               │
+│ 2088b731  │ Anthropic's Mythos Just Beat OpenAI's GPT-5.5 At Real       │  HIGH   │ analysis │ 2026-05-16 15:01   │          │                               │
+│           │ Hac...                                                      │         │          │                    │          │                               │
+│ 26681c20  │ Your $5,000 AI computer ends up running ChatGPT anyway.     │  HIGH   │ analysis │ 2026-05-01 14:01   │          │                               │
+│           │ H...                                                        │         │          │                    │          │                               │
+│ ff58715f  │ Stop Asking Which Agent Is Best. Ask These 5 Questions      │  HIGH   │ analysis │ 2026-04-29 14:01   │          │                               │
+│           │ In...                                                       │         │          │                    │          │                               │
+│ 2c6a2afd  │ Google Cloud CEO: Anthropic, TPUs, Mythos, NVIDIA and       │  HIGH   │    -     │ 2026-04-24 00:00   │          │                               │
+│           │ mor...                                                      │         │          │                    │          │                               │
+│ 1378748f  │ Dreamer: the Personal Agent OS — David Singleton            │  HIGH   │ release  │ 2026-03-20 21:03   │          │                               │
+│ f0cc651b  │ Why Anthropic Thinks AI Should Have Its Own Computer —      │  HIGH   │ analysis │ 2026-03-17 21:39   │          │                               │
+│           │ Fe...                                                       │         │          │                    │          │                               │
+│ 559c931e  │ 1.7M visitors here per week - wth you building?             │  HIGH   │    -     │ 2026-03-15 18:02   │          │                               │
+│ fefa9cc1  │ 3.7 - THE MIDDLEWARE TRAP                                   │  HIGH   │ analysis │ 2026-03-06 00:00   │          │                               │
+│ 017c949f  │ Your Engineers Just Built Your Most Valuable Asset on a     │  HIGH   │ analysis │ 2026-03-05 15:00   │          │                               │
+│           │ P...                                                        │         │          │                    │          │                               │
+│ 0453b9ec  │ [AINews] Moonshot Kimi K2.5 - Beats Sonnet 4.5 at half      │  HIGH   │    -     │ 2026-01-28 05:01   │          │                               │
+│           │ th...                                                       │         │          │                    │          │                               │
+│ e3fee147  │ How and Why I Built PAI, with Nathan Labenz                 │  HIGH   │    -     │ 2026-01-26 17:30   │          │                               │
+│ 0f151ac1  │ Jan 15, 2026Economic ResearchAnthropic Economic Index       │  HIGH   │ research │ 2026-01-15 00:00   │          │                               │
+│           │ rep...                                                      │         │          │                    │          │                               │
+│ 237447b0  │ Open-Source AI and Open Models Reading List                 │  HIGH   │ analysis │ 2026-09-14 00:22   │          │                               │
+│ df6d8d08  │ Show us what you've created with Claude!                    │  HIGH   │ question │ 2026-08-19 23:02   │          │                               │
+│ 46ddf00b  │ A Conversation with Liat Hayun                              │  HIGH   │ analysis │ 2026-08-12 16:00   │          │                               │
+│ 1a076cfe  │ Codex from 0 to 10M Users: Building ChatGPT Work —          │  HIGH   │    -     │ 2026-07-28 15:26   │          │                               │
+│           │ Akshay...                                                   │         │          │                    │          │                               │
+│ f3a839dd  │ [AINews] Much ado about Open Weights                        │  HIGH   │    -     │ 2026-07-28 06:20   │          │                               │
+│ 4e45db19  │ Show us what you've created with Claude!                    │  HIGH   │    -     │ 2026-07-22 23:01   │          │                               │
+│ 5d739762  │ Ask HN: What Are You Working On? (July 2026)                │  HIGH   │    -     │ 2026-07-12 21:26   │          │                               │
+│ 34063459  │ Better Auth is joining Vercel                               │  HIGH   │    -     │ 2026-07-07 15:52   │          │                               │
+│ 658e539b  │ Agentic coding notes from Galapogos Island                  │  HIGH   │ experie… │ 2026-07-04 04:37   │          │                               │
+│ 30b52a25  │ A Conversation with Duncan Greatwood                        │  HIGH   │ analysis │ 2026-07-02 16:00   │          │                               │
+│ 2d65e54c  │ Sophon PFG-1: a monolithic-3D AI ASIC with 330 GB of        │  HIGH   │ release  │ 2026-06-29 01:23   │          │                               │
+│           │ on-d...                                                     │         │          │                    │          │                               │
+│ 7e061248  │ Claude Developer Platform Updated                           │  HIGH   │ release  │ 2026-06-27 06:34   │          │                               │
+│ 21a4152c  │ Claude Tag is not what you think...                         │  HIGH   │ analysis │ 2026-06-25 23:33   │          │                               │
+│ d107a4b6  │ Why the Frontier Ecosystem must be Open — Matei Zaharia     │  HIGH   │    -     │ 2026-06-24 18:53   │          │                               │
+│           │ a...                                                        │         │          │                    │          │                               │
+│ 4e10e73b  │ Devin’s 80% Moment: Background Agents, 7x PRs, & End of     │  HIGH   │ analysis │ 2026-05-28 17:57   │          │                               │
+│           │ H...                                                        │         │          │                    │          │                               │
+│ 75e81e88  │ Giving Agents Computers — Ivan Burazin, Daytona             │  HIGH   │ analysis │ 2026-05-21 20:37   │          │                               │
+│ b13a408c  │ Google CEO: Agents, Open Source, Race to AGI,               │  HIGH   │    -     │ 2026-05-20 18:55   │          │                               │
+│           │ Cybersecuri...                                              │         │          │                    │          │                               │
+│ 0dbed4f3  │ AIE Europe Debrief + Agent Labs Thesis: Unsupervised        │  HIGH   │ analysis │ 2026-04-23 19:37   │          │                               │
+│           │ Lear...                                                     │         │          │                    │          │                               │
+│ b259187f  │ Extreme Harness Engineering for the 1B token/day Dark       │  HIGH   │    -     │ 2026-04-07 17:13   │          │                               │
+│           │ Fac...                                                      │         │          │                    │          │                               │
+│ 51bcf2a7  │ Do THIS with OpenClaw so you don't fall behind... (14       │  HIGH   │ tutorial │ 2026-03-18 21:48   │          │                               │
+│           │ Use...                                                      │         │          │                    │          │                               │
+│ 88adba27  │ Show HN: The Mog Programming Language                       │  HIGH   │ release  │ 2026-03-09 17:57   │          │                               │
+│ bf7775dd  │ [AINews] SpaceXai Grok Imagine API - the #1 Video Model,    │  HIGH   │   news   │ 2026-01-30 06:25   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ 5f92fca9  │ NCC Group’s 2021 Annual Research Report                     │  HIGH   │ research │ 2025-11-24 09:29   │          │                               │
+│ 556986e1  │ A conversation with Michael Leland At Island                │  HIGH   │    -     │ 2025-11-19 17:00   │          │                               │
+│ dcc661c1  │ Solo IT admin: Claude-Code + Visual Studio Code + M365      │  HIGH   │ experie… │ 2025-10-03 07:34   │          │                               │
+│           │ Te...                                                       │         │          │                    │          │                               │
+│ 99766cdf  │ Python Workers are now generally available                  │  HIGH   │ release  │ 2026-09-21 13:38   │          │                               │
+│ bc8ae479  │ AI researchers debate how close we are to recursive         │  HIGH   │ analysis │ 2026-09-11 21:35   │          │                               │
+│           │ self-...                                                    │         │          │                    │          │                               │
+│ 0c7a9477  │ [AINews] GPT-6 Astra: OpenAI’s biggest LLM launch of all    │  HIGH   │    -     │ 2026-09-04 05:18   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ 9a005f8c  │ What happened the last 3 years?                             │  HIGH   │ experie… │ 2026-08-23 17:53   │          │                               │
+│ 2722d855  │ [AINews] 10% worse, 100x cheaper, 10000x faster: Why        │  HIGH   │ analysis │ 2026-08-22 07:36   │          │                               │
+│           │ Simu...                                                     │         │          │                    │          │                               │
+│ 867f277c  │ [AINews] Stripe buys OpenRouter for $7B                     │  HIGH   │   news   │ 2026-08-17 23:13   │          │                               │
+│ 1819d1ad  │ Mark Zuckerberg’s Prediction of the Future Has One Major    │  HIGH   │ analysis │ 2026-08-11 17:49   │          │                               │
+│           │ ...                                                         │         │          │                    │          │                               │
+│ c232c8f6  │ [AINews] Qwen 3.8 Max(2.4T) and 27B, new open weights       │  HIGH   │ release  │ 2026-08-04 03:49   │          │                               │
+│           │ mod...                                                      │         │          │                    │          │                               │
+│ 97211595  │ [AINews] Fearing RSI: OpenAI, Anthropic, GDM, Meta,         │  HIGH   │   news   │ 2026-07-29 00:46   │          │                               │
+│           │ Think...                                                    │         │          │                    │          │                               │
+│ 80493ca8  │ DeepSeek Charges 87 Cents. Kimi K3 Charges $15. Neither     │  HIGH   │ analysis │ 2026-07-27 14:00   │          │                               │
+│           │ T...                                                        │         │          │                    │          │                               │
+│ 2572dd13  │ AI NEWS LIVE                                                │  HIGH   │ analysis │ 2026-07-15 19:56   │          │                               │
+│ 91afba39  │ The 100,000 Sandbox Problem — Akshat Bubna, Modal CTO       │  HIGH   │ analysis │ 2026-07-08 22:42   │          │                               │
+└───────────┴─────────────────────────────────────────────────────────────┴─────────┴──────────┴────────────────────┴──────────┴───────────────────────────────┘
+
+Showing 100 entries
+

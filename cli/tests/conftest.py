@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -57,8 +57,9 @@ ABSENT_WRITER_SERVICE = "prismis-cli-test-absent-writer"
 def isolated_xdg_env(tmp_path_factory, monkeypatch) -> Path:
     """Seal the CLI suite from the developer's XDG directories.
 
-    api_client.py:44 and remote.py:24 both read XDG_CONFIG_HOME first and only fall back
-    to Path.home(), so patching Path.home() alone misses the primary lookup path.
+    APIClient's `_load_api_key` (api_client.py) and `config_toml_path` (remote.py) both
+    read XDG_CONFIG_HOME first and only fall back to Path.home(), so patching
+    Path.home() alone misses the primary lookup path.
 
     FORCE_COLOR is sealed here too, and is deleted rather than overridden: Rich gives it
     precedence over both NO_COLOR and TERM=dumb, so nothing else turns it off. With it
@@ -126,6 +127,10 @@ def seed_content(
     content: str = "Article body long enough to summarize and extract from.",
     analysis: dict[str, Any] | None = None,
     published_at: datetime | None = None,
+    fetched_at: datetime | None = None,
+    summary: str | None = None,
+    url: str | None = None,
+    join: str | None = None,
 ) -> str:
     """Insert one content row and narrow the id to `str`.
 
@@ -133,31 +138,65 @@ def seed_content(
     A fresh uuid4 external_id per call means that never happens here; the assert
     documents the assumption instead of leaving it implicit.
 
-    The row leads a story of its own, so `GET /api/entries` lists it.
+    The row leads a story of its own, so `GET /api/entries` lists it; with `join`
+    it becomes a member of the story that row leads instead, as the grouping pass
+    places a copy, and storage rewrites that lead's story record.
 
     `published_at` controls the order `GET /api/entries` returns same-priority
     items in (`ORDER BY c.published_at DESC` — storage.py's
-    `get_content_by_priority`), for a test that needs a deterministic order.
+    `get_content_by_priority`), for a test that needs a deterministic order;
+    `fetched_at` the order a story's members are listed in.
     """
     content_id = storage.add_content(
         ContentItem(
             source_id=source_id,
             external_id=str(uuid.uuid4()),
             title=title,
-            url=f"http://example.com/{uuid.uuid4().hex[:8]}",
+            url=url or f"http://example.com/{uuid.uuid4().hex[:8]}",
             content=content,
+            summary=summary,
             priority=priority,
             analysis=analysis,
             published_at=published_at,
+            fetched_at=fetched_at,
         )
     )
     assert content_id is not None, (
         "expected a newly inserted content id, got a duplicate"
     )
     # A stored row stays pending, and listed nowhere, until the daemon's grouping pass
-    # places it; place it as the pass places a row it finds no copy of.
-    assert storage.start_story(content_id), "expected a pending row to place"
+    # places it; place it as the pass places a row it finds no copy of, or a copy.
+    if join is None:
+        assert storage.start_story(content_id), "expected a pending row to place"
+    else:
+        assert storage.join_story(content_id, join) == join, "expected a join"
     return content_id
+
+
+def seed_story(storage: Storage, rows: list[tuple[str, str, str]]) -> list[str]:
+    """Seed one story from (source name, title, url) rows and return their ids.
+
+    Each row comes from a new rss source of its own name. The first row leads and
+    the rest join it, fetched a minute apart in row order, so the members endpoint
+    lists them in that order and the story record names the sources in it.
+    """
+    start = datetime.now(UTC) - timedelta(hours=1)
+    ids: list[str] = []
+    for n, (source_name, title, url) in enumerate(rows):
+        source_id = storage.add_source(
+            f"https://feeds.example.com/{uuid.uuid4().hex[:8]}", "rss", source_name
+        )
+        ids.append(
+            seed_content(
+                storage,
+                source_id,
+                title=title,
+                url=url,
+                fetched_at=start + timedelta(minutes=n),
+                join=ids[0] if ids else None,
+            )
+        )
+    return ids
 
 
 def _write_remote_config(cfg_dir: Path, base_url: str, api_key: str) -> None:
@@ -165,8 +204,8 @@ def _write_remote_config(cfg_dir: Path, base_url: str, api_key: str) -> None:
 
     `cli.extract.APIClient()` constructs itself from config with no injection
     point (unlike `_make_client()` in the api_client unit tests), so this is the
-    only way to redirect it onto a fixture's ephemeral port. `is_remote_mode()`
-    (remote.py:64) is keyed off [remote].url alone; `[api]` is left untouched.
+    only way to redirect it onto a fixture's ephemeral port. remote.py's
+    `is_remote_mode` is keyed off [remote].url alone; `[api]` is left untouched.
     """
     config_path = cfg_dir / "config.toml"
     lines = config_path.read_text().splitlines()

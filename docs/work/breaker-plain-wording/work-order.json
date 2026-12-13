@@ -124,6 +124,17 @@
       "proof": [
         "macos/Tests/PrismisCoreTests/PollTests.swift"
       ]
+    },
+    {
+      "id": "C12",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the running daemon's light service openrouter and kind service kind, both on openrouter.ai, with both breakers opened by quota errors",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints exactly one breaker line, '✗ OpenRouter out of credit or rate-limited, retrying in 60 min — summaries; grouping, interest, content-type and injection checks paused', reports '1 check(s) failed' and exits 1.",
+      "atBase": "At base verify prints two 'circuit open' lines, one per service, and reports '2 check(s) failed'. The absent production change is verify printing data.warnings and counting one failure per line.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
     }
   ],
   "walks": [
@@ -183,6 +194,7 @@
     "Plain impact: a warning names the provider, the condition, when it retries and what is paused. It never names a service's config name or a role code, and never says 'circuit'.",
     "Merged by provider: one line per provider, each paused phrase once, the retry the soonest of its services.",
     "Additive API: GET /api/services keeps every field it serves today.",
-    "Nothing secret leaves: the provider name comes from the hostname alone, never the key, path, port or userinfo."
+    "Nothing secret leaves: the provider name comes from the hostname alone, never the key, path, port or userinfo.",
+    "One role table: the roles get_services lists and the words that say what each pauses are one table, so a new role cannot be served without its words."
   ]
 }

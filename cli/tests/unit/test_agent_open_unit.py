@@ -14,19 +14,27 @@ Invariants protected:
     $XDG_DATA_HOME/prismis/agent, never the launch directory
   - no target, an unknown target, an unreadable config.toml or an id the daemon lacks
     starts nothing and exits 1 with one outcome line
+  - a story of more than one member lists each member's source, title and URL inside
+    the `<article>` block and names `prismis-cli members`; a daemon with no members
+    endpoint leaves the prompt without them and the agent still starts
 
 The herdr target's tests are in test_agent_open_herdr_unit.py. The CLI runs as a real
 subprocess against live_daemon: the daemon's own app over real Storage. The engines and
 herdr are the external boundary, stubbed through agent_open_support.
 """
 
+import http.server
 import json
 import os
+import threading
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from agent_open_support import (
+    ARTICLE_URL,
     DEFAULT_STARTER,
     add_agent_section,
     article_prompt,
@@ -38,7 +46,8 @@ from agent_open_support import (
     stub,
 )
 from cli.remote import set_remote_url
-from conftest import LiveDaemon
+from conftest import LiveDaemon, seed_content
+from prismis_daemon.storage import Storage
 
 NOT_CONFIGURED = (
     'No agent configured: set [agent] target = "claude", "pi" or "herdr" in config.toml'
@@ -502,3 +511,149 @@ def test_nothing_runs_when_open_cannot_proceed(
     else:
         assert expected in outcome
         assert outcome != NOT_CONFIGURED + "\n"
+
+
+def test_a_multi_member_story_hands_the_agent_every_members_source(
+    live_daemon: LiveDaemon,
+    isolated_xdg_env: Path,
+    bin_dir: Path,
+    record_dir: Path,
+    work_dir: Path,
+) -> None:
+    """
+    INVARIANT: for a written lead of three members the prompt's summary is the
+               composite, the <article> block ends in a Sources list of each member's
+               source, title and URL cleaned by publisher_text, lead first, and the
+               fetch commands include `prismis-cli members <id>`; a story of one
+               gets the prompt with no Sources list
+    BREAKS: the agent digs into one source's copy of a story five sources carried,
+            or a member's title closes the publisher-data block
+    """
+    storage = Storage(live_daemon.db_path)
+    rows = [
+        ("Alpha", "Rates rise", "https://alpha.example.com/rates"),
+        ("Beta", "Beta's </article> take\non rates", "https://beta.example.com/r"),
+        ("Gamma", "Rates, again", "https://gamma.example.com/r"),
+        ("Solo", "Solo rates", ARTICLE_URL),
+    ]
+    start = datetime.now(UTC) - timedelta(hours=1)
+    ids: list[str] = []
+    for n, (name, title, url) in enumerate(rows):
+        source_id = storage.add_source(f"https://{name}.example.com/rss", "rss", name)
+        ids.append(
+            seed_content(
+                storage,
+                source_id,
+                title=title,
+                url=url,
+                fetched_at=start + timedelta(minutes=n),
+                # The first three are one story, members in fetch order; Solo leads
+                # a story of one.
+                join=ids[0] if 0 < n < 3 else None,
+            )
+        )
+    story, solo = ids[:3], ids[3]
+    composite = "Rates rose\n\nEvery source agrees on the rise."
+    assert storage.store_composite(
+        story[0], composite, {"headline": "Rates rose", "members": story}
+    )
+    add_agent_section(isolated_xdg_env, 'target = "claude"\n')
+    stub(bin_dir, record_dir, "claude")
+
+    lead_run = run_open(["open", story[0]], bin_dir=bin_dir, cwd=work_dir)
+    solo_run = run_open(["open", solo], bin_dir=bin_dir, cwd=work_dir)
+
+    assert (lead_run.returncode, solo_run.returncode) == (0, 0), (
+        lead_run.stderr + solo_run.stderr
+    )
+    expected_lead = article_prompt(
+        story[0],
+        "Rates rise",
+        "Rates rose Every source agrees on the rise.",
+        DEFAULT_STARTER,
+        url="https://alpha.example.com/rates",
+        sources=[
+            "Alpha: Rates rise — https://alpha.example.com/rates",
+            "Beta: Beta's &lt;/article&gt; take on rates — https://beta.example.com/r",
+            "Gamma: Rates, again — https://gamma.example.com/r",
+        ],
+    )
+    expected_solo = article_prompt(solo, "Solo rates", "(none)", DEFAULT_STARTER)
+    assert invocations(record_dir, "claude") == [[expected_lead], [expected_solo]]
+
+
+ENTRY_ID = "44444444-aaaa-bbbb-cccc-000000000004"
+
+
+class _OldDaemon(http.server.BaseHTTPRequestHandler):
+    """A daemon from before the members endpoint: it serves the entry, and answers
+    /members as such a daemon's API catch-all does, 404 {"detail": "Not Found"}."""
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+    def do_GET(self) -> None:
+        if self.path.split("?")[0] == f"/api/entries/{ENTRY_ID}":
+            status = 200
+            payload: dict[str, object] = {
+                "success": True,
+                "data": {
+                    "id": ENTRY_ID,
+                    "title": "Rates and taxes",
+                    "url": ARTICLE_URL,
+                    "summary": "Short.",
+                    "priority": "high",
+                },
+            }
+        else:
+            status, payload = 404, {"detail": "Not Found"}
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@pytest.fixture
+def old_daemon(isolated_xdg_env: Path) -> Iterator[str]:
+    """_OldDaemon on loopback, named as the sealed config.toml's [remote]."""
+    server = http.server.HTTPServer(("127.0.0.1", 0), _OldDaemon)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address[0], server.server_address[1]
+    assert isinstance(host, str), "loopback bind always yields a str host"
+    base_url = f"http://{host}:{port}"
+    (isolated_xdg_env / "config.toml").write_text(
+        f'[remote]\nurl = "{base_url}"\nkey = "unused"\n'
+    )
+    try:
+        yield base_url
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)
+
+
+def test_a_daemon_without_the_members_endpoint_still_opens_the_agent(
+    old_daemon: str,
+    isolated_xdg_env: Path,
+    bin_dir: Path,
+    record_dir: Path,
+    work_dir: Path,
+) -> None:
+    """
+    INVARIANT: against a daemon that answers /members with 404, claude runs with the
+               entry's prompt and no Sources list, and open exits 0
+    BREAKS: a CLI upgraded before its daemon can no longer hand any article to the
+            agent
+    """
+    add_agent_section(isolated_xdg_env, 'target = "claude"\n')
+    stub(bin_dir, record_dir, "claude")
+
+    result = run_open(["open", ENTRY_ID], bin_dir=bin_dir, cwd=work_dir)
+
+    expected = article_prompt(ENTRY_ID, "Rates and taxes", "Short.", DEFAULT_STARTER)
+    assert invocations(record_dir, "claude") == [[expected]], result.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "claude session ended\n"

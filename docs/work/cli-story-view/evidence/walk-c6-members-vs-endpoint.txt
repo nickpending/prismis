@@ -1,0 +1,2 @@
+$ GET /api/entries/23422f90-e1fd-4d01-91d0-01c5a6217bcb/members on the served copy, against the ids in walk-c6-members.txt
+endpoint 19 printed 19 same ids in the same order: True | lead first: True

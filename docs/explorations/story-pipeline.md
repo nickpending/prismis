@@ -291,6 +291,18 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
   - Single-item stories go through the same path.
 - **Refresh.** A newcomer joining a written story triggers a rewrite only when Jev judges it adds facts the composite lacks. Otherwise the count rises.
 - **Projection.** A story is its lead row. Rung 1 → high, 2 → medium, 3 → low, 4 → hidden. Existing articles are leads of a story of one, with no backfill. The web page's title dedup is dropped.
+- **What every surface shows (the view rudy approved; missed in the first build and recorded here after 0.5.0 shipped without it).**
+  - A multi-source story's row shows `×N` and "N sources: A, B +k".
+  - Opening it shows the composite as the story's text, marked as a composite, with sources named inline only where one adds a distinct angle.
+  - One action lists the story's sources (source, date, title), and picking one opens that article.
+  - This holds on every surface that lists items:
+    - the TUI, in remote and local mode
+    - the web page
+    - the CLI (`list`, `get` and a members view)
+    - the menu bar's rows, which show the source count
+    - the agent handoff, whose prompt for a multi-source story carries the composite and member links
+    - the API, which serves everything those need
+  - "Every surface keeps listing rows unchanged" referred to the data path only. It was never meant to cover what the user sees.
 - **Search** is the row vectors plus local keyword search (SQLite FTS5, BM25) over the full article, fused by best rank, and hits map to the story lead. It replaced chunk vectors after they failed their walk (see Search).
 - **Applied already:** context.md on <host> gained the cryptanalysis/PQC High bullet (backup `context.md.bak-20261207`).
 

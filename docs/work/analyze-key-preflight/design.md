@@ -36,7 +36,7 @@ Net product lines: +30
 
 ## Sacrifices
 
-none
+- A priority run in a shell holding the ask key but not the writer key is refused, even when its re-rank would leave no story to write; before, it re-asked and re-ranked and then failed each write, which the daemon's next cycle retries with its own keys. (0 of 5 this Mac's 5 daily observability event logs; the analyze runs happen on the server, whose logs this machine does not hold)
 
 ## Risk
 

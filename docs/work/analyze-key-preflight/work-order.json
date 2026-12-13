@@ -9,8 +9,8 @@
       "reproduces": true,
       "given": "a sealed database holding two analysed items with no injection judgement and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset in the environment",
       "when": "`prismis-cli analyze injection` runs through the real CLI entry, once with --force and once without it and with no input",
-      "then": "each run exits non-zero and its output names <VAR> and the kind service exactly once, in one refusal line; it prints no per-item header ([1/2]), no 'Failed' line, no 'Estimated cost' line, no confirmation prompt and no 'Injection Check Complete'; and both items are still without an injection judgement in the database.",
-      "atBase": "At base the command selects both items, prints the estimate (or the prompt without --force) and then, with --force, calls the checker per item; each call raises ConfigError inside the per-item boundary, so the output carries a [1/2] and a [2/2] header and names <VAR> twice in two 'Failed' lines. The absent production change is the up-front key check.",
+      "then": "each run exits non-zero and exactly one line of its output names <VAR>, a refusal that also names the kind service; it prints no per-item header ([1/2]), no 'Failed' line, no 'Estimated cost' line, no confirmation prompt and no 'Injection Check Complete'; and both items are still without an injection judgement in the database.",
+      "atBase": "At base the command selects both items, prints the estimate (or the prompt without --force) and then, with --force, calls the checker per item; each call raises ConfigError inside the per-item boundary, so the output carries a [1/2] and a [2/2] header and names <VAR> on two 'Failed' lines. The absent production change is the up-front key check.",
       "proof": [
         "cli/tests/unit/test_analyze_injection_unit.py"
       ]
@@ -20,8 +20,8 @@
       "unit": "cli/src/cli/analyze.py",
       "given": "a sealed database holding two analysed items with no kind_confidence and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset",
       "when": "`prismis-cli analyze kinds --force` runs through the real CLI entry",
-      "then": "it exits non-zero, its output names <VAR> and the kind service exactly once in one refusal line, it prints no per-item header, no 'Failed' line and no 'Kind Classification Complete', and both items still have no kind_confidence in their stored analysis.",
-      "atBase": "At base the command classifies per item; each call raises ConfigError inside the per-item boundary, so the output carries two per-item headers and names <VAR> in two 'Failed' lines, then prints 'Kind Classification Complete'. The absent production change is the up-front key check.",
+      "then": "it exits non-zero, exactly one line of its output names <VAR>, a refusal that also names the kind service, it prints no per-item header, no 'Failed' line and no 'Kind Classification Complete', and both items still have no kind_confidence in their stored analysis.",
+      "atBase": "At base the command classifies per item; each call raises ConfigError inside the per-item boundary, so the output carries two per-item headers and names <VAR> on two 'Failed' lines, then prints 'Kind Classification Complete'. The absent production change is the up-front key check.",
       "proof": [
         "cli/tests/unit/test_analyze_kinds_unit.py"
       ]
@@ -31,7 +31,7 @@
       "unit": "cli/src/cli/analyze.py",
       "given": "a sealed database holding analysed items fetched in the last day, a config.toml whose kind service's key variable is set and points at a loopback decisions server that counts requests, and whose condense and composite services have api_key = \"env:<WVAR>\" with <WVAR> unset",
       "when": "`prismis-cli analyze priority --since-days 1 --force` runs through the real CLI entry",
-      "then": "it exits non-zero, its output names <WVAR> exactly once in one refusal line, the loopback server receives zero requests, and every item's stored analysis is byte-for-byte what it was before the run.",
+      "then": "it exits non-zero, exactly one line of its output names <WVAR>, a refusal that also names the service lacking it, the loopback server receives zero requests, and every item's stored analysis is byte-for-byte what it was before the run.",
       "atBase": "At base priority checks no key, so it asks each item the interest questions through the loopback server (one request or more per item) and stores the new answers before its write phase fails per story on the missing key; the test sees a non-zero request count and changed analysis. The absent production change is the up-front check of every service priority can call.",
       "proof": [
         "cli/tests/unit/test_analyze_injection_unit.py"
@@ -42,7 +42,7 @@
       "unit": "cli/src/cli/analyze.py",
       "given": "a sealed database holding items stored with no analysis and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset, the light service's key set",
       "when": "`prismis-cli analyze repair --force` runs through the real CLI entry",
-      "then": "it exits non-zero, its output names <VAR> exactly once in one refusal line, it prints no per-item header, no 'Analyzed' line and no 'Repair Complete', and every item is still stored with no analysis.",
+      "then": "it exits non-zero, exactly one line of its output names <VAR>, a refusal that also names the kind service, it prints no per-item header, no 'Analyzed' line and no 'Repair Complete', and every item is still stored with no analysis.",
       "atBase": "At base repair analyses each item through the orchestrator, whose kind, injection and interest steps catch the ConfigError and store the item anyway, so the test sees per-item headers, 'Analyzed' lines and items that now hold an analysis recording failed steps. The absent production change is the up-front key check.",
       "proof": [
         "cli/tests/unit/test_analyze_injection_unit.py"
@@ -76,7 +76,19 @@
   "issues": [
     134
   ],
-  "outOfScope": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A priority run in a shell holding the ask key but not the writer key is refused, even when its re-rank would leave no story to write; before, it re-asked and re-ranked and then failed each write, which the daemon's next cycle retries with its own keys.",
+      "frequency": {
+        "kind": "measured",
+        "command": "cat ~/.local/share/prismis/observability/*_events.jsonl | grep -c '\"cli\\.'",
+        "records": "this Mac's 5 daily observability event logs; the analyze runs happen on the server, whose logs this machine does not hold",
+        "count": 0,
+        "total": 5
+      }
+    }
+  ],
   "stakes": [
     "One key mechanism: the check is resolve_service then load_api_key, the resolver every provider call already uses, so the check and the call can never disagree about whether a key is present, and no network call is made.",
     "Each command checks every service it can call, fixed per command: kinds and injection the kind service; priority, unless --dry-run, the kind, condense and composite services; repair the light and kind services.",

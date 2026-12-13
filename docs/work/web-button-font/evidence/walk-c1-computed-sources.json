@@ -1,0 +1,21 @@
+{
+  "body": "\"JetBrains Mono\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, Oxygen, Ubuntu, Cantarell, monospace",
+  "story_member_rows": 21,
+  "rows_all_body_family": true,
+  "sources_btn": {
+    "family": "\"JetBrains Mono\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, Oxygen, Ubuntu, Cantarell, monospace",
+    "size": "13px"
+  },
+  "mark_read": {
+    "family": "\"JetBrains Mono\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, Oxygen, Ubuntu, Cantarell, monospace",
+    "size": "11px"
+  },
+  "close": {
+    "family": "\"JetBrains Mono\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, Oxygen, Ubuntu, Cantarell, monospace",
+    "size": "13px"
+  },
+  "first_row": {
+    "family": "\"JetBrains Mono\", -apple-system, \"system-ui\", \"Segoe UI\", Roboto, Oxygen, Ubuntu, Cantarell, monospace",
+    "size": "13px"
+  }
+}

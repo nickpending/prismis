@@ -1,7 +1,8 @@
 import Foundation
 
 /// What the panel and the icon show after a poll: the newest rows, how many items are new since the
-/// operator last looked, and why the latest poll failed, if it did.
+/// operator last looked, the model services whose breaker is not closed, and why the latest poll failed,
+/// if it did.
 public struct PollSnapshot: Sendable, Equatable {
   /// One listed item, and whether it arrived (surfaced, else fetched) after the last-looked time.
   public struct Row: Sendable, Equatable, Identifiable {
@@ -26,17 +27,21 @@ public struct PollSnapshot: Sendable, Equatable {
   public var newestFetched: Date?
   /// Set when the latest poll failed; nil after a poll that got both lists.
   public var failure: PollFailure?
+  /// The model services whose circuit breaker is not closed, in the daemon's order. Empty when every
+  /// breaker is closed and when the services read failed; a failed poll leaves them as they were.
+  public var breakers: [ServiceStatus] = []
   /// When the latest poll ran, on the Mac's clock, whether it succeeded or not.
   public var checkedAt: Date?
 
   public init() {}
 }
 
-/// One poll: the newest rows and the items that arrived since the operator last looked, two requests to the
-/// daemon. An item arrives when it is fetched, and again when the daemon's ladder raises its story into
-/// rung 1 or 2 (`Item.arrivedAt`). The first poll with no last-looked time stores the newest arrival time
-/// it saw and counts nothing new, so a fresh install starts quiet. A failed poll keeps the last rows and count. Every
-/// decision goes to `log`.
+/// One poll: the newest rows, the items that arrived since the operator last looked, and the model services
+/// whose breaker is not closed, up to three requests to the daemon. An item arrives when it is fetched, and
+/// again when the daemon's ladder raises its story into rung 1 or 2 (`Item.arrivedAt`). The first poll with
+/// no last-looked time stores the newest arrival time it saw and counts nothing new, so a fresh install
+/// starts quiet. A failed poll keeps the last rows, count and breakers; the services are read only once the
+/// entries were, and a failed services read never fails the poll. Every decision goes to `log`.
 public actor Poller {
   /// The rows the panel lists.
   public static let rowLimit = 5
@@ -74,9 +79,11 @@ public actor Poller {
           + "\(snapshot.newCount) new")
       return snapshot
     }
+    let breakers = await readBreakers()
     let newest = (rows + fresh).compactMap(\.arrivedAt).max()
     snapshot.failure = nil
     snapshot.newestFetched = newest
+    snapshot.breakers = breakers
 
     guard let lastLooked else {
       snapshot.rows = rows.map { PollSnapshot.Row(item: $0, isNew: false) }
@@ -93,6 +100,22 @@ public actor Poller {
       "polled \(rows.count) rows, \(fresh.count) new since \(DaemonTime.format(lastLooked))"
         + "\(fresh.count >= Self.newLimit ? " (the most one poll counts)" : "")")
     return snapshot
+  }
+
+  /// The breakers not closed, from the daemon's own registry. The read is not part of the check: a failed
+  /// one is no breaker, and leaves the failure, the rows and the count to the entry reads.
+  private func readBreakers() async -> [ServiceStatus] {
+    let breakers: [ServiceStatus]
+    do {
+      breakers = try await client.services().filter { $0.state != "closed" }
+    } catch {
+      log("services read failed: \(error.description); no breaker shown")
+      return []
+    }
+    for breaker in breakers {
+      log("circuit not closed: \(breaker.name) (\(breaker.state))")
+    }
+    return breakers
   }
 
   /// No last look yet: the newest arrival time listed becomes it, so nothing listed now counts as new.

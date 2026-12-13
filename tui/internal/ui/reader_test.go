@@ -304,6 +304,20 @@ func TestReaderMarksAComposite(t *testing.T) {
 		t.Errorf("the reader's text = %q, want the story's summary", text)
 	}
 
+	// A story of one keeps both clauses in singular, as the web page and the CLI print it.
+	view, _ = reader(db.ContentItem{ID: "3", Title: "Lone story", Summary: "LONE SUMMARY",
+		Analysis: `{"composite":{"headline":"Lone story","quotes":[],"urls":[],"tools":[],"members":["m0"]},` +
+			`"story":{"members":["m0"],"source_count":1,"sources":["Hacker News"]}}`})
+	var mark string
+	for line := range strings.SplitSeq(view, "\n") {
+		if i := strings.Index(line, "composite"); i >= 0 {
+			mark = strings.TrimSpace(strings.TrimRight(line[i:], "│ "))
+		}
+	}
+	if mark != "composite · written from 1 article, 1 source" {
+		t.Errorf("the mark of a story of one = %q, want %q", mark, "composite · written from 1 article, 1 source")
+	}
+
 	view, _ = reader(db.ContentItem{ID: "2", Title: "One Article", Summary: "short",
 		Analysis: `{"reading_summary":"A reading summary."}`})
 	if strings.Contains(view, "composite") {

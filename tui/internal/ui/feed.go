@@ -830,8 +830,10 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 
 // compositeMark is the reader's "composite · written from K articles, N sources" for a
 // written story: K its composite's member ids, N its story's source count by
-// storySources. A clause whose number is missing is dropped; an item with no composite
-// has no mark.
+// storySources, each in singular agreement at 1 as the web page and the CLI print it. The
+// article clause is dropped when the composite lists no member ids; the sources clause is
+// always present, since storySources gives 1 for a story of one. An item with no
+// composite has no mark.
 func compositeMark(md ContentMetadata) string {
 	if md.Composite == nil {
 		return ""
@@ -840,12 +842,8 @@ func compositeMark(md ContentMetadata) string {
 	if k := len(md.Composite.Members); k > 0 {
 		clauses = append(clauses, fmt.Sprintf("%d article%s", k, pluralize(k)))
 	}
-	if n, _ := storySources(md); n > 1 {
-		clauses = append(clauses, fmt.Sprintf("%d sources", n))
-	}
-	if len(clauses) == 0 {
-		return "composite"
-	}
+	n, _ := storySources(md)
+	clauses = append(clauses, fmt.Sprintf("%d source%s", n, pluralize(n)))
 	return "composite · written from " + strings.Join(clauses, ", ")
 }
 

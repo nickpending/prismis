@@ -39,7 +39,7 @@
     {
       "id": "C4",
       "unit": "daemon/src/prismis_daemon/__main__.py",
-      "given": "the real daemon app served on loopback in the test's process with the `kind` breaker opened by quota errors, verify pointed at it, and every other verify check passing",
+      "given": "the real daemon app served on loopback in the test's process with the `kind` breaker opened by quota errors, the daemon's API_PORT set to the served app's port, and every other verify check passing",
       "when": "`prismis-daemon verify` runs",
       "then": "it prints a line naming circuit open, the kind service, its role and `retries in` a number of minutes, and exits 1.",
       "atBase": "At base verify never reads breaker state, so it prints no circuit line and, every other check passing, exits 0; the absent production change is verify's breaker section.",
@@ -50,7 +50,7 @@
     {
       "id": "C5",
       "unit": "daemon/src/prismis_daemon/__main__.py",
-      "given": "the real daemon app served on loopback with every breaker closed, verify pointed at it, and every other verify check passing",
+      "given": "the real daemon app served on loopback with every breaker closed, the daemon's API_PORT set to the served app's port, and every other verify check passing",
       "when": "`prismis-daemon verify` runs",
       "then": "it prints `circuit breakers closed (4 services)` and exits 0.",
       "atBase": "At base verify prints no circuit breaker line, so the test's look-up of that line fails; the absent production change is verify's breaker section.",
@@ -61,7 +61,7 @@
     {
       "id": "C6",
       "unit": "daemon/src/prismis_daemon/__main__.py",
-      "given": "nothing listening where verify looks for the daemon, and every other verify check passing",
+      "given": "the daemon's API_PORT set to a loopback port where nothing listens, and every other verify check passing",
       "when": "`prismis-daemon verify` runs",
       "then": "it prints a line saying the daemon is not reachable and circuit breakers were not checked, and exits 0.",
       "atBase": "At base verify prints no such line, so the test's look-up of it fails; the absent production change is verify's breaker section with its unreachable branch.",
@@ -109,6 +109,7 @@
     "Additive API: a new authenticated endpoint; /health and every existing response keep their shape, so older TUI and CLI builds are untouched.",
     "Behind the key: service names and their credit state are served only to a caller holding the API key, and no credential, URL or model is served at all.",
     "verify treats an open or half-open breaker as a failure, and an unreachable daemon as unknown, never as a pass or a failure.",
-    "The web warning sits beside the drift warning in its style and disappears when every breaker is closed or the read fails, so a failed read never invents or hides the feed."
+    "The web warning sits beside the drift warning in its style and disappears when every breaker is closed or the read fails, so a failed read never invents or hides the feed.",
+    "One port: the API port is a single module constant the daemon listens on and verify reads, so a test serves the real app on a free port by setting it, and the two can never disagree."
   ]
 }

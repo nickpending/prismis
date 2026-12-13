@@ -475,8 +475,10 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 			countSuffix = fmt.Sprintf(" ×%d", sourceCount)
 		}
 
-		// Format line 1: number, title
-		titleText := truncate(item.Title, width-20-ansi.StringWidth(countSuffix)) // Standard width since no separate star
+		// Format line 1: number, title. Every text the row prints from an item goes through
+		// singleLine first, so a control character or escape sequence it carries never
+		// reaches the terminal.
+		titleText := truncate(singleLine(item.Title), width-20-ansi.StringWidth(countSuffix)) // Standard width since no separate star
 		line1 := fmt.Sprintf("%s%s %2d. %s",
 			selector,
 			priorityIndicator,
@@ -496,13 +498,13 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 		var metaParts []string
 
 		// Source name if available (no need for source type - it's obvious from the name)
-		if item.SourceName != "" {
-			metaParts = append(metaParts, metaStyle.Render(item.SourceName))
+		if sourceName := singleLine(item.SourceName); sourceName != "" {
+			metaParts = append(metaParts, metaStyle.Render(sourceName))
 		}
 
 		// For RSS feeds, also show the domain
 		if item.SourceType == "rss" {
-			domain := extractDomain(item.URL)
+			domain := singleLine(extractDomain(item.URL))
 			metaParts = append(metaParts, metaStyle.Render(domain))
 		}
 
@@ -568,7 +570,7 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 		}
 
 		// Kind if classified (empty for unclassified items - no label shown)
-		if kind := metadata.Kind; kind != "" {
+		if kind := singleLine(metadata.Kind); kind != "" {
 			metaParts = append(metaParts, lipgloss.NewStyle().Foreground(theme.Cyan).Render(kind))
 		}
 
@@ -602,9 +604,12 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 }
 
 // storySourcesText is the list row's "N sources: A, B +k": the first two of the
-// story's source names, then how many more it counts.
+// story's source names, each through singleLine, then how many more it counts.
 func storySourcesText(count int, names []string) string {
-	shown := names[:min(len(names), 2)]
+	shown := make([]string, 0, 2)
+	for _, name := range names[:min(len(names), 2)] {
+		shown = append(shown, singleLine(name))
+	}
 	text := fmt.Sprintf("%d sources: %s", count, strings.Join(shown, ", "))
 	if more := count - len(shown); more > 0 {
 		text += fmt.Sprintf(" +%d", more)

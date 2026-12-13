@@ -434,6 +434,36 @@ func TestFeedRowShowsTheStorysSourceCountAndNames(t *testing.T) {
 	}
 }
 
+// TestFeedRowDropsControlCharactersFromItsText (C1): the row's title, source name, domain,
+// kind and story source names reach the terminal with their control characters dropped,
+// so an escape sequence carried in any of them is shown as inert text instead of acting.
+func TestFeedRowDropsControlCharactersFromItsText(t *testing.T) {
+	item := db.ContentItem{ID: "esc", Title: "Evil\x1b[2JTitle", SourceName: "Feed\x1b]0;pwned\x07Name",
+		SourceType: "rss", URL: "https://ex\x1b[1Aample.com/a", Published: time.Now().Add(-2 * time.Hour),
+		Analysis: `{"kind":"news\u001b[5m","story":{"members":["m1","m2"],"source_count":3,` +
+			`"sources":["Hacker\u001b[2KNews","r/Open\u009bAI","Third"]}}`}
+	m := Model{items: []db.ContentItem{item}, view: "list", priority: "low", theme: CleanCyberTheme}
+	raw := renderContentList(m, 200, 30, m.theme)
+	for _, seq := range []string{"\x1b[2J", "\x1b]0;", "\x07", "\x1b[1A", "\x1b[5m", "\x1b[2K", "\u009b"} {
+		if strings.Contains(raw, seq) {
+			t.Errorf("the row passes %q to the terminal:\n%q", seq, raw)
+		}
+	}
+	lines := strings.Split(ansi.Strip(raw), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want one row of two lines, got %d:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(lines[0], "Evil[2JTitle ×3") {
+		t.Errorf("line 1 = %q, want the title with its control character dropped", lines[0])
+	}
+	if want := "Feed]0;pwnedName | ex[1Aample.com | 2h | 3 sources: Hacker[2KNews, r/OpenAI +1"; !strings.Contains(lines[1], want) {
+		t.Errorf("line 2 = %q, want %q", lines[1], want)
+	}
+	if !strings.Contains(lines[1], "| news[5m") {
+		t.Errorf("line 2 = %q, want the kind with its control character dropped", lines[1])
+	}
+}
+
 // TestFeedRowOfASingleSourceStoryRendersAsBefore (C2): a row whose story record has
 // source_count 1, a count that is not an integer, or sources that are not a list renders
 // exactly as the same row with no story key, with no × suffix and no sources text.

@@ -1,0 +1,10 @@
+# Every place that words an open circuit breaker for a person, at 65ee053
+
+$ git grep -n -E "Circuit \$\{|circuit \{|Circuit \\(|func breakerWarningTexts|function breakerWarnings|_breaker_retry_text|breakerLine" -- daemon/src tui/internal macos/Sources cli/src
+daemon/src/prismis_daemon/__main__.py:783:def _breaker_retry_text(service: dict) -> str:
+daemon/src/prismis_daemon/__main__.py:829:            f"[red]✗ circuit {escape(state)}: {escape(name)} ({escape(roles)}), "
+daemon/src/prismis_daemon/static/index.html:1438:                        return `\u26A0 Circuit ${state}: ${service.name} (${roles}), ${retry}`;
+macos/Sources/Prismis/PanelView.swift:96:        reason(PanelPresentation.breakerLine(breaker))
+macos/Sources/PrismisCore/PanelPresentation.swift:107:  public static func breakerLine(_ service: ServiceStatus) -> String {
+macos/Sources/PrismisCore/PanelPresentation.swift:115:    return "Circuit \(halfOpen ? "half-open" : "open"): \(service.name) (\(roles)), \(retry)"
+tui/internal/ui/feed.go:141:func breakerWarningTexts(services []api.ServiceStatus) []string {

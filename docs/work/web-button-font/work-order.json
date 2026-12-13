@@ -11,7 +11,9 @@
       "when": "the computed font-family of the page body and of every button and input element in the document is read",
       "then": "every story Sources row, the Sources button, the Back to story button, the Close button, the Mark Read and vote buttons, the API key Save button and the API key input compute the same font-family as the body",
       "atBase": "At base no rule gives buttons or inputs the page's font family, so the browser's default control font applies and the story Sources rows compute a font-family other than the body's 'JetBrains Mono' stack; the test fails on the first such row.",
-      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
     },
     {
       "id": "C2",
@@ -19,9 +21,11 @@
       "holds": true,
       "given": "the same served page with the story's Sources list loaded",
       "when": "the computed font-size of a story Sources row, the Sources button and a Mark Read button is read",
-      "then": "each keeps the font-size its own rule sets: 13px for the Sources row and the Sources button",
+      "then": "each keeps the font-size its own rule sets: 13px for the Sources row and the Sources button, 11px for the Mark Read button",
       "atBase": "Base already sets these sizes in each class's own rule; the test passes at base and must keep passing once the family is inherited.",
-      "proof": ["daemon/tests/integration/test_web_browser_integration.py"]
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
     }
   ],
   "walks": [

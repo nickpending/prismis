@@ -54,7 +54,12 @@ type Model struct {
 	// Modal state
 	sourceModal SourceModal // Modal for managing sources
 	helpModal   HelpModal   // Modal for keyboard shortcuts help
+	storyModal  StoryModal  // The story's source list (x)
 	commandMode CommandMode // Neovim-style command mode
+	// member is the story member opened from the source list, which the reader shows in
+	// place of the listed item; nil shows the listed item. State actions stay on the
+	// listed item, the story's lead.
+	member *db.ContentItem
 	// Auto-refresh state
 	refreshInterval time.Duration // Interval for auto-refresh (0 = disabled)
 	// Prune confirmation state
@@ -165,6 +170,7 @@ func newModel(remoteURL string) Model {
 		flashItem:     -1,               // No item flashing initially
 		sourceModal:   NewSourceModal(), // Initialize source modal
 		helpModal:     NewHelpModal(),   // Initialize help modal
+		storyModal:    NewStoryModal(),  // Initialize the story's source list
 		commandMode:   NewCommandMode(), // Initialize command mode
 		// Initialize sources viewport
 		sourcesViewport: viewport.New(20, 10), // Will be resized properly in View()
@@ -253,6 +259,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Update modal sizes
 		m.sourceModal.SetSize(msg.Width, msg.Height)
 		m.helpModal.SetSize(msg.Width, msg.Height)
+		m.storyModal.SetSize(msg.Width, msg.Height)
 		m.commandMode.SetWidth(msg.Width)
 
 	case initRefreshMsg:
@@ -261,8 +268,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, autoRefreshCmd(m.refreshInterval)
 	}
 
+	// The model's own load results and timers pass every overlay below to the cases
+	// that act on them: an overlay takes the keyboard, and a reply it swallowed would be
+	// lost for good (an item load left loading, the auto-refresh timer stopped).
+	reply := modelReply(msg)
+
 	// Handle command mode updates first (highest priority)
-	if m.commandMode.IsActive() {
+	if m.commandMode.IsActive() && !reply {
 		m.commandMode, cmd = m.commandMode.Update(msg)
 
 		// Handle command messages
@@ -277,7 +289,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Handle source modal updates if it's visible; reloaded sources go on to the
 	// sourcesLoadedMsg case below, which hands them to the modal
 	_, reload := msg.(sourcesLoadedMsg)
-	if m.sourceModal.IsVisible() && !reload {
+	if m.sourceModal.IsVisible() && !reload && !reply {
 		m.sourceModal, cmd = m.sourceModal.Update(msg)
 		// If modal was closed, refresh sources
 		if !m.sourceModal.IsVisible() {
@@ -287,8 +299,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Handle help modal updates if it's visible
-	if m.helpModal.IsVisible() {
+	if m.helpModal.IsVisible() && !reply {
 		m.helpModal, cmd = m.helpModal.Update(msg)
+		return m, cmd
+	}
+
+	// The story's source list takes the keyboard while it is shown, as the help modal
+	// does; its loads arrive as storyMembersMsg and memberLoadedMsg, handled below.
+	if _, isKey := msg.(tea.KeyMsg); isKey && m.storyModal.IsVisible() {
+		m.storyModal, cmd = m.storyModal.Update(msg)
 		return m, cmd
 	}
 
@@ -382,15 +401,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, operations.EditContextFile()
 
 	case commands.FabricMsg:
-		// Execute Fabric pattern on current item's full content
+		// Execute Fabric pattern on the shown article's full content
 		currentContent := ""
-		if !msg.ListOnly && len(m.items) > 0 && m.cursor < len(m.items) {
+		if item := m.shownItem(); !msg.ListOnly && item != nil {
 			// A slim list item has no content; never run the pattern on empty text.
-			if err := m.hydrateItem(m.items[m.cursor].ID); err != nil {
+			if err := m.hydrateShown(); err != nil {
 				return m, clearStatusAfterDelay(3 * time.Second)
 			}
 			// Only use full content - no fallback to summary
-			currentContent = m.items[m.cursor].Content
+			currentContent = item.Content
 		}
 		return m, operations.ExecuteFabricCommand(msg.Pattern, msg.ListOnly, currentContent)
 
@@ -465,9 +484,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case commands.OpenMsg:
-		// Open URL in browser (works in both list and reader views)
-		if len(m.items) > 0 && m.cursor < len(m.items) {
-			item := m.items[m.cursor]
+		// Open the shown article's URL in the browser (works in both list and reader views)
+		if item := m.shownItem(); item != nil {
 			err := openInBrowser(item.URL)
 			if err != nil {
 				m.statusMessage = "Failed to open browser"
@@ -484,9 +502,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case commands.YankMsg:
-		// Copy URL to clipboard (works in both list and reader views)
-		if len(m.items) > 0 && m.cursor < len(m.items) {
-			item := m.items[m.cursor]
+		// Copy the shown article's URL to the clipboard (works in both list and reader views)
+		if item := m.shownItem(); item != nil {
 			err := clipboard.CopyToClipboard(item.URL)
 			if err != nil {
 				m.statusMessage = "Failed to copy URL"
@@ -497,14 +514,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case commands.CopyMsg:
-		// Copy content to clipboard (works in both list and reader views)
-		if len(m.items) > 0 && m.cursor < len(m.items) {
+		// Copy the shown article's content to the clipboard (works in both list and
+		// reader views)
+		if item := m.shownItem(); item != nil {
 			// Both targets read fields a slim list item lacks (content, and the
 			// analysis's reading summary), so fetch the full item first.
-			if err := m.hydrateItem(m.items[m.cursor].ID); err != nil {
+			if err := m.hydrateShown(); err != nil {
 				return m, clearStatusAfterDelay(3 * time.Second)
 			}
-			item := m.items[m.cursor]
 			var contentToCopy string
 			var description string
 
@@ -579,6 +596,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 
 		case "q":
+			if m.view == "reader" && m.member != nil {
+				// Leaving a story member goes back to the story's source list
+				return m, m.reopenStoryList()
+			}
 			if m.view == "reader" {
 				// In reader view, q goes back to list
 				m.view = "list"
@@ -586,6 +607,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			// In list view, q quits
 			return m, tea.Quit
+
+		// The story's source list for the listed item, from the list or the reader; from
+		// a story member, back to the list it was opened from
+		case "x":
+			if m.view == "reader" && m.member != nil {
+				return m, m.reopenStoryList()
+			}
+			if (m.view == "list" || m.view == "reader") && m.cursor < len(m.items) {
+				m.storyModal.SetSize(m.width, m.height)
+				return m, m.storyModal.Open(m.items[m.cursor].ID, m.view, m.remoteURL)
+			}
 
 		case "ctrl+c":
 			return m, tea.Quit
@@ -600,6 +632,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "esc":
+			if m.view == "reader" && m.member != nil {
+				return m, m.reopenStoryList()
+			}
 			if m.view == "reader" {
 				m.view = "list"
 			}
@@ -658,8 +693,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 
-		// Reader-specific navigation (only when content pane is focused)
+		// Reader-specific navigation (only when content pane is focused): a story member
+		// steps to the story's previous or next row, a listed item to the list's
 		case "h", "left":
+			if m.focusedPane == "content" && m.view == "reader" && m.member != nil {
+				return m, m.stepMember(-1)
+			}
 			if m.focusedPane == "content" && m.view == "reader" && m.cursor > 0 {
 				// Previous article
 				m.cursor--
@@ -668,6 +707,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "l", "right":
+			if m.focusedPane == "content" && m.view == "reader" && m.member != nil {
+				return m, m.stepMember(1)
+			}
 			if m.focusedPane == "content" && m.view == "reader" && m.cursor < len(m.items)-1 {
 				// Next article
 				m.cursor++
@@ -999,12 +1041,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flashItem = -1
 
 	case autoRefreshMsg:
-		// Handle automatic refresh - only if not already loading and in list view
-		if !m.loading && m.view == "list" && !m.sourceModal.IsVisible() {
+		// Handle automatic refresh - only if not already loading and in list view, with
+		// no list of sources or story's sources open over it
+		if !m.loading && m.view == "list" && !m.sourceModal.IsVisible() && !m.storyModal.IsVisible() {
 			m.loading = true
 
 			// Trigger refresh (timer rescheduled after completion)
 			cmds = append(cmds, m.buildRefreshCmd(true))
+		} else if m.refreshInterval > 0 {
+			// A skipped refresh waits for the next tick; without it the timer stops
+			cmds = append(cmds, autoRefreshCmd(m.refreshInterval))
+		}
+
+	case storyMembersMsg:
+		m.storyModal.membersLoaded(msg)
+
+	case memberLoadedMsg:
+		if c := m.memberLoaded(msg); c != nil {
+			cmds = append(cmds, c)
 		}
 
 	case operations.PruneCountMsg:
@@ -1199,6 +1253,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// go back to list view to avoid showing empty content
 				if m.view == "reader" && !m.showAll && msg.Read {
 					m.view = "list"
+					m.member = nil
 				}
 
 				// Trigger content refresh to update filtered view
@@ -1275,7 +1330,90 @@ func (m Model) View() string {
 		return m.helpModal.ViewWithOverlay(baseView, m.width, m.height, m.theme)
 	}
 
+	// Overlay the story's source list if visible (with dimming)
+	if m.storyModal.IsVisible() {
+		return m.storyModal.ViewWithOverlay(baseView, m.width, m.height, m.theme)
+	}
+
 	return baseView
+}
+
+// modelReply reports whether msg is a load result or timer the model itself acts on,
+// which no overlay may swallow.
+func modelReply(msg tea.Msg) bool {
+	switch msg.(type) {
+	case itemsLoadedMsg, autoRefreshMsg, storyMembersMsg, memberLoadedMsg:
+		return true
+	}
+	return false
+}
+
+// shownItem is the article the reader shows and the shown-article actions (:open,
+// :yank, :copy, :fabric) read: the story member opened from the source list, else the
+// listed item under the cursor; nil when there is neither.
+func (m Model) shownItem() *db.ContentItem {
+	if m.member != nil {
+		return m.member
+	}
+	if m.cursor < len(m.items) {
+		return &m.items[m.cursor]
+	}
+	return nil
+}
+
+// hydrateShown makes sure the shown article carries its full content: the listed item
+// through hydrateItem, while a member's row arrived full and needs no request.
+func (m *Model) hydrateShown() error {
+	if m.member != nil || m.cursor >= len(m.items) {
+		return nil
+	}
+	return m.hydrateItem(m.items[m.cursor].ID)
+}
+
+// memberLoaded shows the story member a load returned in the reader, when the source
+// list it was chosen from is still open or a member is still shown. A failed load is
+// shown in the open list, else on the status line.
+func (m *Model) memberLoaded(msg memberLoadedMsg) tea.Cmd {
+	if msg.leadID != m.storyModal.leadID || (!m.storyModal.IsVisible() && m.member == nil) {
+		return nil
+	}
+	if msg.err != nil {
+		if m.storyModal.IsVisible() {
+			m.storyModal.err = fmt.Errorf("failed to open the article: %w", msg.err)
+			m.storyModal.keepCursorInView()
+			return nil
+		}
+		m.statusMessage = fmt.Sprintf("Failed to open the article: %v", msg.err)
+		return clearStatusAfterDelay(3 * time.Second)
+	}
+	m.member = msg.item
+	m.storyModal.setCursor(msg.index)
+	m.storyModal.Hide()
+	m.view = "reader"
+	return m.updateReaderContent()
+}
+
+// stepMember opens the story's row delta places from the shown member, staying in the
+// story.
+func (m *Model) stepMember(delta int) tea.Cmd {
+	next := m.storyModal.cursor + delta
+	if next < 0 || next >= len(m.storyModal.members) {
+		return nil
+	}
+	return loadStoryMember(m.remoteURL, m.storyModal.leadID, next, m.storyModal.members[next].ID)
+}
+
+// reopenStoryList leaves the shown member for the source list, over the view it was
+// opened from. Back over the reader, the reader shows the listed item again, so none of
+// the member's text stays behind the lead's header once the list closes.
+func (m *Model) reopenStoryList() tea.Cmd {
+	m.member = nil
+	m.view = m.storyModal.origin
+	m.storyModal.Show()
+	if m.view == "reader" {
+		return m.updateReaderContent()
+	}
+	return nil
 }
 
 // fetchItemsWithState returns a command that fetches content with all current state applied
@@ -1427,33 +1565,7 @@ func fetchItemsRemote(m Model) itemsLoadedMsg {
 	mergedIDs := make([]string, 0, len(apiItems))
 	for _, apiItem := range apiItems {
 		mergedIDs = append(mergedIDs, apiItem.ID)
-		priority := ""
-		if apiItem.Priority != nil {
-			priority = *apiItem.Priority
-		}
-		analysis := ""
-		if len(apiItem.Analysis) > 0 && string(apiItem.Analysis) != "null" {
-			analysis = string(apiItem.Analysis)
-		}
-
-		newItem := db.ContentItem{
-			ID:                  apiItem.ID,
-			Title:               apiItem.Title,
-			URL:                 apiItem.URL,
-			Summary:             apiItem.Summary,
-			Priority:            priority,
-			Content:             apiItem.Content,
-			Analysis:            analysis,
-			Published:           apiItem.PublishedAt.Time,
-			Surfaced:            apiItem.SurfacedAt.Time,
-			Read:                apiItem.Read,
-			Favorited:           apiItem.Favorited,
-			InterestingOverride: apiItem.InterestingOverride,
-			UserFeedback:        apiItem.UserFeedback,
-			SourceType:          apiItem.SourceType,
-			SourceName:          apiItem.SourceName,
-			SourceID:            apiItem.SourceID,
-		}
+		newItem := apiToDBItem(apiItem)
 
 		// Merge: replace existing item or append new
 		merged := false
@@ -1486,6 +1598,38 @@ func fetchItemsRemote(m Model) itemsLoadedMsg {
 		sourceAttention: remoteSourceAttention(client),
 		services:        remoteServices(client),
 		err:             nil,
+	}
+}
+
+// apiToDBItem converts an item the API served, from a list or by id, into the item the
+// TUI holds: a missing priority is "", and a missing or null analysis is "".
+func apiToDBItem(apiItem api.ContentItem) db.ContentItem {
+	priority := ""
+	if apiItem.Priority != nil {
+		priority = *apiItem.Priority
+	}
+	analysis := ""
+	if len(apiItem.Analysis) > 0 && string(apiItem.Analysis) != "null" {
+		analysis = string(apiItem.Analysis)
+	}
+
+	return db.ContentItem{
+		ID:                  apiItem.ID,
+		Title:               apiItem.Title,
+		URL:                 apiItem.URL,
+		Summary:             apiItem.Summary,
+		Priority:            priority,
+		Content:             apiItem.Content,
+		Analysis:            analysis,
+		Published:           apiItem.PublishedAt.Time,
+		Surfaced:            apiItem.SurfacedAt.Time,
+		Read:                apiItem.Read,
+		Favorited:           apiItem.Favorited,
+		InterestingOverride: apiItem.InterestingOverride,
+		UserFeedback:        apiItem.UserFeedback,
+		SourceType:          apiItem.SourceType,
+		SourceName:          apiItem.SourceName,
+		SourceID:            apiItem.SourceID,
 	}
 }
 

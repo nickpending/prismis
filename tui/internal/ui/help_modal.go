@@ -136,7 +136,7 @@ func (m HelpModal) View(theme StyleTheme) string {
 	content.WriteString("\n")
 	content.WriteString(format2Col(":", "Command mode", "?", "This help"))
 	content.WriteString("\n")
-	content.WriteString(format2Col("S", "Source manager", "", ""))
+	content.WriteString(format2Col("S", "Source manager", "x", "Story's sources"))
 	content.WriteString("\n\n")
 
 	// FILTERS & SORTING section
@@ -197,64 +197,14 @@ func (m HelpModal) View(theme StyleTheme) string {
 	content.WriteString(footerStyle.Render(centeredFooter))
 
 	// Build the modal frame - matching other modals exactly
-	modalStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(theme.Cyan). // Cyan border like other modals
-		Width(m.width).
-		Height(m.height).
-		Padding(1, 2).
-		Align(lipgloss.Left)
-
-	return modalStyle.Render(content.String())
+	return modalFrameStyle(theme, m.width, m.height, lipgloss.Left).Render(content.String())
 }
 
-// ViewWithOverlay renders the modal over a dimmed background
+// ViewWithOverlay renders the modal over a dimmed background, centered, its width
+// counted with its border and padding as Modal's is
 func (m HelpModal) ViewWithOverlay(backgroundView string, width, height int, theme StyleTheme) string {
 	if !m.visible {
 		return backgroundView
 	}
-
-	// Get modal view
-	modalView := m.View(theme)
-
-	// Split background into lines
-	bgLines := strings.Split(backgroundView, "\n")
-
-	// Keep the first line (header) undimmed, clear everything else
-	for i := range bgLines {
-		if i == 0 {
-			// Keep the header line as-is (PRISMIS gradient bar)
-			continue
-		} else {
-			// Replace all other lines with empty space
-			bgLines[i] = strings.Repeat(" ", width)
-		}
-	}
-
-	// Rejoin the modified background
-	dimmedBg := strings.Join(bgLines, "\n")
-
-	// Calculate position to center modal
-	modalLines := strings.Split(modalView, "\n")
-	modalHeight := len(modalLines)
-	modalWidth := m.width + 4 // Account for border and padding
-
-	startY := max(0, (height-modalHeight)/2)
-	startX := max(0, (width-modalWidth)/2)
-
-	// Overlay modal on background
-	bgLinesArray := strings.Split(dimmedBg, "\n")
-	result := make([]string, max(len(bgLinesArray), startY+len(modalLines)))
-	copy(result, bgLinesArray)
-
-	// Place modal lines at the calculated position
-	for i, modalLine := range modalLines {
-		lineIdx := startY + i
-		if lineIdx < len(result) {
-			padding := strings.Repeat(" ", startX)
-			result[lineIdx] = padding + modalLine
-		}
-	}
-
-	return strings.Join(result, "\n")
+	return overlayModal(backgroundView, m.View(theme), width, height, m.width+4, 0)
 }

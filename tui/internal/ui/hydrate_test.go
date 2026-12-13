@@ -6,12 +6,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/commands"
 	"github.com/nickpending/prismis/internal/db"
@@ -362,6 +366,310 @@ func TestHydrate_SyncOfOtherItemsKeepsHydratedContent(t *testing.T) {
 	_, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	if got := ds.detailRequests(); got != 1 {
 		t.Errorf("detail requests = %d, want 1", got)
+	}
+}
+
+// storyMemberRow is one row the story server serves: its members-endpoint item and its
+// full entry.
+type storyMemberRow struct {
+	id, title, url, source, fetched, summary string
+}
+
+// storyRows is a story of three rows, the lead first, as the members endpoint orders
+// them.
+var storyRows = []storyMemberRow{
+	{"lead", "Lead story title", "https://lead.example/a", "Hacker News", "2026-12-01T09:00:00+00:00", "LEAD READING SUMMARY"},
+	{"m1", "First member title", "https://one.example/b", "r/OpenAI", "2026-12-01T10:30:00+00:00", "FIRST MEMBER READING SUMMARY"},
+	{"m2", "Second member title", "https://two.example/c", "Simon Willison", "2026-12-01T11:45:00+00:00", "SECOND MEMBER READING SUMMARY"},
+}
+
+// storyLeadAnalysis is the lead's list analysis: its story record of three sources.
+const storyLeadAnalysis = `{"kind":"news","story":{"members":["lead","m1","m2"],"sources":["A","B","C"],"source_count":3}}`
+
+// storyServer is a daemon over the story in storyRows: the list serves the lead with its
+// story record, the members endpoint serves the three rows (or membersStatus when set),
+// each row's full entry is served by id, and a PATCH of an entry succeeds. It records
+// every request.
+type storyServer struct {
+	*httptest.Server
+	mu            sync.Mutex
+	requests      []string
+	membersStatus int
+}
+
+func newStoryServer(t *testing.T) *storyServer {
+	t.Helper()
+	ss := &storyServer{}
+	entry := func(row storyMemberRow, analysis string) string {
+		return fmt.Sprintf(`{"id":%q,"title":%q,"url":%q,"summary":"short","analysis":%s,"priority":"high",`+
+			`"published_at":"2026-12-01T09:00:00+00:00","fetched_at":%q,"source_name":%q,"source_type":"rss"`,
+			row.id, row.title, row.url, analysis, row.fetched, row.source)
+	}
+	ss.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ss.mu.Lock()
+		ss.requests = append(ss.requests, r.Method+" "+r.URL.Path)
+		membersStatus := ss.membersStatus
+		ss.mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPatch {
+			fmt.Fprint(w, `{"success":true,"message":"updated"}`)
+			return
+		}
+		if r.URL.Path == "/api/entries" {
+			fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"items":[%s}],"total":1}}`, entry(storyRows[0], storyLeadAnalysis))
+			return
+		}
+		if r.URL.Path == "/api/entries/lead/members" {
+			if membersStatus != 0 {
+				w.WriteHeader(membersStatus)
+				fmt.Fprint(w, `{"detail":"Not Found"}`)
+				return
+			}
+			items := make([]string, 0, len(storyRows))
+			for i, row := range storyRows {
+				items = append(items, fmt.Sprintf(`{"id":%q,"title":%q,"url":%q,"source_name":%q,"source_type":"rss","fetched_at":%q,"lead":%v}`,
+					row.id, row.title, row.url, row.source, row.fetched, i == 0))
+			}
+			fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"items":[%s]}}`, strings.Join(items, ","))
+			return
+		}
+		for _, row := range storyRows {
+			if r.URL.Path == "/api/entries/"+row.id && r.URL.Query().Get("include") == "content" {
+				fmt.Fprintf(w, `{"success":true,"message":"ok","data":%s,"content":"BODY OF %s"}}`,
+					entry(row, fmt.Sprintf(`{"reading_summary":%q}`, row.summary)), row.id)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprint(w, `{"success":false,"message":"boom"}`)
+	}))
+	t.Cleanup(ss.Close)
+	return ss
+}
+
+// count is how many recorded requests were exactly request ("GET /api/entries/lead/members").
+func (ss *storyServer) count(request string) int {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	n := 0
+	for _, r := range ss.requests {
+		if r == request {
+			n++
+		}
+	}
+	return n
+}
+
+// storyRemoteModel is a remote-mode list view over the story server holding the slim
+// lead, rendered against an empty local database so the header's counts read nothing
+// real.
+func storyRemoteModel(t *testing.T, ss *storyServer) Model {
+	t.Helper()
+	// openLocalDB points XDG_CONFIG_HOME at an empty dir, so the remote config comes after it.
+	openLocalDB(t)
+	remoteTestConfig(t)
+	lead := db.ContentItem{ID: "lead", Title: storyRows[0].title, URL: storyRows[0].url, Summary: "short",
+		Priority: "high", SourceName: storyRows[0].source, SourceType: "rss", Analysis: storyLeadAnalysis}
+	return Model{remoteURL: ss.URL, items: []db.ContentItem{lead}, itemsCache: []db.ContentItem{lead},
+		view: "list", focusedPane: "content", width: 120, height: 50, showArchived: true,
+		priority: "low", filterType: "all", kindFilter: "all", theme: CleanCyberTheme,
+		viewport: viewport.New(80, 20)}
+}
+
+// runCmd runs cmd and applies the message it returns to m.
+func runCmd(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("expected a command, got none")
+	}
+	m, _ = update(t, m, cmd())
+	return m
+}
+
+// pressX presses x and applies the members load it starts.
+func pressX(t *testing.T, m Model) Model {
+	t.Helper()
+	m, cmd := update(t, m, key("x"))
+	return runCmd(t, m, cmd)
+}
+
+// shown is the model's rendered view with its styling stripped.
+func shown(m Model) string {
+	return ansi.Strip(m.View())
+}
+
+// openMember presses x from the reader on the lead, moves to row index and presses
+// Enter, applying each load.
+func openMember(t *testing.T, ss *storyServer, index int) Model {
+	t.Helper()
+	m, _ := update(t, storyRemoteModel(t, ss), tea.KeyMsg{Type: tea.KeyEnter})
+	m = pressX(t, m)
+	for range index {
+		m, _ = update(t, m, key("j"))
+	}
+	m, cmd := update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	return runCmd(t, m, cmd)
+}
+
+// TestStory_RemoteListShowsTheStorysSources (tui-story-view C3): the list a remote load
+// fetched shows the lead's title with ×3 and "3 sources: A, B +1".
+func TestStory_RemoteListShowsTheStorysSources(t *testing.T) {
+	ss := newStoryServer(t)
+	m := storyRemoteModel(t, ss)
+	m.items, m.itemsCache = nil, nil
+
+	m, _ = update(t, m, fetchItemsWithState(m, true)())
+
+	view := shown(m)
+	for _, want := range []string{storyRows[0].title + " ×3", "3 sources: A, B +1"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the remote list lacks %q:\n%s", want, view)
+		}
+	}
+}
+
+// TestStory_XListsTheStorysSourcesFromTheListAndTheReader (tui-story-view C6): x in the
+// list, and again in the reader on the same lead, shows every member's source, fetched
+// date and title in the endpoint's order with the lead marked, one members request per
+// press.
+func TestStory_XListsTheStorysSourcesFromTheListAndTheReader(t *testing.T) {
+	ss := newStoryServer(t)
+	m := storyRemoteModel(t, ss)
+
+	assertList := func(m Model, press int) {
+		t.Helper()
+		view := shown(m)
+		last := -1
+		for i, row := range storyRows {
+			fetched, _ := time.Parse(time.RFC3339, row.fetched)
+			var line string
+			for l := range strings.SplitSeq(view, "\n") {
+				if strings.Contains(l, row.title) {
+					line = l
+				}
+			}
+			at := strings.Index(view, row.title)
+			if line == "" || at < last {
+				t.Fatalf("press %d: row %s missing or out of order:\n%s", press, row.id, view)
+			}
+			last = at
+			for _, want := range []string{row.source, fetched.Local().Format("Jan 02 15:04")} {
+				if !strings.Contains(line, want) {
+					t.Errorf("press %d: row %q lacks %q", press, line, want)
+				}
+			}
+			if marked := strings.Contains(line, storyLeadMarker); marked != (i == 0) {
+				t.Errorf("press %d: row %q lead marker = %v, want %v", press, line, marked, i == 0)
+			}
+		}
+		if got := ss.count("GET /api/entries/lead/members"); got != press {
+			t.Errorf("after press %d the server saw %d members requests", press, got)
+		}
+	}
+
+	m = pressX(t, m)
+	assertList(m, 1)
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.view != "reader" {
+		t.Fatalf("Enter did not open the reader on the lead (view %q)", m.view)
+	}
+	m = pressX(t, m)
+	assertList(m, 2)
+}
+
+// TestStory_EnterOpensAMemberAndQReturnsToTheList (tui-story-view C10): from the reader
+// on the lead, Enter on the second row shows that member's title and reading summary at
+// "SOURCE 2 of 3"; q shows the source list again with the lead still selected; esc
+// shows the lead's reader with none of the member's text.
+func TestStory_EnterOpensAMemberAndQReturnsToTheList(t *testing.T) {
+	ss := newStoryServer(t)
+	m := openMember(t, ss, 1)
+
+	view := shown(m)
+	for _, want := range []string{storyRows[1].title, storyRows[1].summary, "SOURCE 2 of 3"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the member's reader lacks %q:\n%s", want, view)
+		}
+	}
+	if got := ss.count("GET /api/entries/m1"); got != 1 {
+		t.Errorf("opening the member made %d entry requests for it, want 1", got)
+	}
+
+	m, _ = update(t, m, key("q"))
+	if view := shown(m); !strings.Contains(view, "STORY'S SOURCES") || !strings.Contains(view, storyRows[2].title) {
+		t.Errorf("q did not show the source list again:\n%s", view)
+	}
+	if got := m.items[m.cursor].ID; got != "lead" {
+		t.Errorf("the selected listed item is %q, want the lead", got)
+	}
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	view = shown(m)
+	if !strings.Contains(view, storyRows[0].title) || !strings.Contains(view, storyRows[0].summary) ||
+		!strings.Contains(view, "ARTICLE 1 of 1") {
+		t.Errorf("esc did not show the lead's reader:\n%s", view)
+	}
+	if strings.Contains(view, storyRows[1].summary) {
+		t.Errorf("the member's reading summary stayed behind the lead's header:\n%s", view)
+	}
+}
+
+// TestStory_ShownArticleActionsFollowTheMemberAndStateActionsTheLead (tui-story-view
+// C11): with the second row open, :yank copies its URL; l opens the third row ("SOURCE
+// 3 of 3"); :mark sends its read update for the lead.
+func TestStory_ShownArticleActionsFollowTheMemberAndStateActionsTheLead(t *testing.T) {
+	clipboardFile, _ := recordingTools(t)
+	ss := newStoryServer(t)
+	m := openMember(t, ss, 1)
+	// The read update goes through the service's client, which resolves the daemon here.
+	api.SetRemoteURL(ss.URL)
+	t.Cleanup(func() { api.SetRemoteURL("") })
+
+	m, _ = update(t, m, commands.YankMsg{})
+	if got, _ := readRecorded(t, clipboardFile); got != storyRows[1].url {
+		t.Errorf(":yank copied %q, want the shown member's URL %q", got, storyRows[1].url)
+	}
+
+	m, cmd := update(t, m, key("l"))
+	m = runCmd(t, m, cmd)
+	if view := shown(m); !strings.Contains(view, "SOURCE 3 of 3") || !strings.Contains(view, storyRows[2].title) {
+		t.Errorf("l did not open the third row:\n%s", view)
+	}
+
+	_, cmd = update(t, m, commands.MarkMsg{})
+	if cmd == nil {
+		t.Fatal(":mark returned no command")
+	}
+	if res, ok := cmd().(operations.ArticleMarkedMsg); !ok || !res.Success || res.ID != "lead" {
+		t.Errorf(":mark result = %#v, want a successful update of the lead", res)
+	}
+	if lead, m2 := ss.count("PATCH /api/entries/lead"), ss.count("PATCH /api/entries/m2"); lead != 1 || m2 != 0 {
+		t.Errorf("read updates: lead %d, shown member %d, want 1 and 0", lead, m2)
+	}
+}
+
+// TestStory_MembersEndpoint404ShowsAnErrorLine (tui-story-view C12): against a daemon
+// whose members endpoint answers 404, x shows an error line naming the failure, the
+// model keeps running, and esc returns to the unchanged list.
+func TestStory_MembersEndpoint404ShowsAnErrorLine(t *testing.T) {
+	ss := newStoryServer(t)
+	ss.membersStatus = http.StatusNotFound
+	m := storyRemoteModel(t, ss)
+	steady := regexp.MustCompile(`\d\d:\d\d |Memory:\s+[\d.]+ MB`)
+	before := steady.ReplaceAllString(shown(m), "")
+
+	m = pressX(t, m)
+	view := shown(m)
+	if !strings.Contains(view, "⚠") || !strings.Contains(view, "404") {
+		t.Errorf("the source list shows no error line naming the 404:\n%s", view)
+	}
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	if after := steady.ReplaceAllString(shown(m), ""); after != before || m.view != "list" {
+		t.Errorf("esc did not return to the unchanged list:\n%s\nwant\n%s", after, before)
 	}
 }
 

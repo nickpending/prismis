@@ -1,0 +1,45 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant       Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24411 | Archived: 13617  ◆ 03:37
+
+ ── SYSTEM ──────────────────────────── │ SOURCE 9 of 19
+                                        │
+ Sources:     52 active                 │ ● GPT-6.3 Astra [ Simon Willison • simonwillison.net • 1d • analysis ]
+ Total:       7392 items                │
+ Priority:    ▲ 7392 high               │ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Feed Health: ● Online                  │
+ Memory:      431 MB                    │ ▸ Overview
+ Updates:     7h ago                    │ ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+                                        │ │ Simon Willison discusses OpenAI’s GPT-6.3 Astra and frames it as a top flagship model for 2026. He focuses      │
+                                        │ │ on reported benchmark gains, cost/performance tradeoffs, and practical API capabilities that expand             │
+                                        │ │ multimodal and longer-horizon reasoning.                                                                        │
+                                        │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                        │
+                                        │ ▸ Key Points
+ ── SOURCES ─────────────────────────── │
+                                        │   ◆ GPT-6.3 Astra is presented as outperforming Gemini 4 Neon and Claude Fable 5.2 on Terminal-Bench 4.1,
+ RSS [32]                               │     with much lower cost per task.
+ ● AI Village [9]                       │   ◆ Astra’s 2-point gain over GPT-6.2 Astra is described as costing only about ~4k extra output tokens per
+ ● Anthropic Eng... [12]                │     task.
+ ● Anthropic Fro... [24]                │   ◆ OpenAI is increasing usage 3x for ChatGPT Plus/Pro/Business and boosting API serving speeds (standard and
+ ● Anthropic News [132]                 │     fast modes) by 25%.
+ ● Anthropic Res... [96]                │   ◆ The Responses API supports multimodal input beyond images, including direct audio and tool-based video
+ ● Ars Tecnica [3694]                   │     understanding.
+ ● Bleepingcomputer [3028]              │   ◆ Video understanding can be handled by uploading video to OpenAI or by implementing a client-side flow
+ ● Claude Blog [265]                    │     using a `video_read_call`-style tool.
+ ● Daniel Stenberg [39]                 │   ◆ “Persistent reasoning” allows the model to work toward a goal across multiple tool calls, with a
+ ◐ Evilsocket [2]                       │     provided JSON example setting a 24h deadline.
+ ● HF speech-to-... [1]                 │
+ ● Hacker News [12835]                  │ ▸ Summary
+ ◇ Hnsecurity [0]                       │
+ ● Hysun Chung [11]                     │   The post begins by positioning GPT-6.3 Astra as what might be OpenAI’s last “flagship” model of 2026, and
+ ● Latent Space [380]                   │   notes that OpenAI’s own benchmark claims look compelling. Willison highlights OpenAI’s Terminal-Bench 4.1
+ ● Lcamtuf [66]                         │   results: GPT-6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, while achieving this at a
+ ✗ NCC Group [145]                      │   fraction of the cost. He emphasizes cost effectiveness in particular, citing that Claude’s model holds a narrow
+ ◐ Nahamsec [0]                         │   point advantage in some comparison, but requires substantially more output tokens—implying a much higher cost
+ ● OWASP GenAI [13]                     │   for a marginal lead.
+ ● Orange Tsai [1]                      │
+ ◐ Paul Graham [2]                      │
+ ● Pollen Reachy... [11]                │
+ ● Pollen conver... [5]                 │
+ ● Portswigger [21]                     │
+ HIGH: 7392  MED: 0  LOW: 0  ★: 47  |  Press ? for help
+

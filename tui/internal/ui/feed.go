@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/db"
 )
@@ -499,13 +500,24 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 
 		// No separate star indicator needed - stars are now part of priority indicator
 
-		// Format line 1: number, title
-		titleText := truncate(item.Title, width-20) // Standard width since no separate star
+		// A story carried by more than one source says so: " ×N" after its title, which
+		// gives up the suffix's width so line 1 keeps its length.
+		metadata := parseMetadata(item.Analysis)
+		sourceCount, sourceNames := storySources(metadata)
+		countSuffix := ""
+		if sourceCount > 1 {
+			countSuffix = fmt.Sprintf(" ×%d", sourceCount)
+		}
+
+		// Format line 1: number, title. Every text the row prints from an item goes through
+		// singleLine first, so a control character or escape sequence it carries never
+		// reaches the terminal.
+		titleText := truncate(singleLine(item.Title), width-20-ansi.StringWidth(countSuffix)) // Standard width since no separate star
 		line1 := fmt.Sprintf("%s%s %2d. %s",
 			selector,
 			priorityIndicator,
 			i+1,
-			lipgloss.NewStyle().Foreground(titleColor).Render(titleText),
+			lipgloss.NewStyle().Foreground(titleColor).Render(titleText+countSuffix),
 		)
 
 		// Format line 2: metadata
@@ -520,18 +532,24 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 		var metaParts []string
 
 		// Source name if available (no need for source type - it's obvious from the name)
-		if item.SourceName != "" {
-			metaParts = append(metaParts, metaStyle.Render(item.SourceName))
+		if sourceName := singleLine(item.SourceName); sourceName != "" {
+			metaParts = append(metaParts, metaStyle.Render(sourceName))
 		}
 
 		// For RSS feeds, also show the domain
 		if item.SourceType == "rss" {
-			domain := extractDomain(item.URL)
+			domain := singleLine(extractDomain(item.URL))
 			metaParts = append(metaParts, metaStyle.Render(domain))
 		}
 
 		// Time ago
 		metaParts = append(metaParts, metaStyle.Render(timeAgo))
+
+		// The story's sources, right after the time so a cut to the pane's width drops
+		// the tail parts first
+		if sourceCount > 1 {
+			metaParts = append(metaParts, metaStyle.Render(storySourcesText(sourceCount, sourceNames)))
+		}
 
 		// Reddit-specific metrics
 		if item.SourceType == "reddit" {
@@ -586,14 +604,14 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 		}
 
 		// Kind if classified (empty for unclassified items - no label shown)
-		if kind := parseMetadata(item.Analysis).Kind; kind != "" {
+		if kind := singleLine(metadata.Kind); kind != "" {
 			metaParts = append(metaParts, lipgloss.NewStyle().Foreground(theme.Cyan).Render(kind))
 		}
 
 		// Title-only marker (SC-6): the item's stored content wasn't readable, so
 		// it stayed in the feed as a title-only row. Lower case, per the TUI's
 		// marker convention; shown for title-only items only.
-		if parseMetadata(item.Analysis).TitleOnly {
+		if metadata.TitleOnly {
 			metaParts = append(metaParts, lipgloss.NewStyle().Foreground(theme.Orange).Render("title only"))
 		}
 
@@ -609,12 +627,28 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 			metaParts = append([]string{feedbackIndicator}, metaParts...)
 		}
 
-		line2 = "        " + strings.Join(metaParts, " | ")
+		// Cut at the pane's text width (the content pane pads 1 column each side), so
+		// the pane never wraps the row onto a third line and every row stays two lines
+		line2 = ansi.Truncate("        "+strings.Join(metaParts, " | "), width-2, "…")
 
 		lines = append(lines, line1, line2)
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+// storySourcesText is the list row's "N sources: A, B +k": the first two of the
+// story's source names, each through singleLine, then how many more it counts.
+func storySourcesText(count int, names []string) string {
+	shown := make([]string, 0, 2)
+	for _, name := range names[:min(len(names), 2)] {
+		shown = append(shown, singleLine(name))
+	}
+	text := fmt.Sprintf("%d sources: %s", count, strings.Join(shown, ", "))
+	if more := count - len(shown); more > 0 {
+		text += fmt.Sprintf(" +%d", more)
+	}
+	return text
 }
 
 func renderLoading(theme StyleTheme) string {
@@ -638,11 +672,13 @@ func renderEmptyState(theme StyleTheme) string {
 		Render("No unread items. Press 'a' to add sources.")
 }
 
+// truncate cuts s to max display columns, its last three columns "..." when it is cut;
+// runes are never split.
 func truncate(s string, max int) string {
-	if len(s) <= max {
+	if ansi.StringWidth(s) <= max {
 		return s
 	}
-	return s[:max-3] + "..."
+	return ansi.Truncate(s, max, "...")
 }
 
 func formatTime(d time.Duration) string {
@@ -707,20 +743,25 @@ func extractContentLength(analysis string) int {
 	return length
 }
 
-// renderReaderContent renders the article reader in the content pane (right side)
+// renderReaderContent renders the article reader in the content pane (right side): the
+// shown article, a story member opened from the source list or else the listed item
 func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
-	if m.cursor >= len(m.items) || len(m.items) == 0 {
+	shown := m.shownItem()
+	if shown == nil {
 		return lipgloss.NewStyle().
 			Foreground(theme.Gray).
 			Italic(true).
 			Render("No content selected. Press 'q' to return.")
 	}
 
-	item := m.items[m.cursor]
+	item := *shown
 	var content strings.Builder
 
-	// Article position indicator
+	// Position indicator: the member's row in its story, else the item's in the list
 	positionText := fmt.Sprintf("ARTICLE %d of %d", m.cursor+1, len(m.items))
+	if m.member != nil {
+		positionText = fmt.Sprintf("SOURCE %d of %d", m.storyModal.cursor+1, len(m.storyModal.members))
+	}
 	positionStyle := lipgloss.NewStyle().Foreground(theme.Cyan).Bold(true)
 	content.WriteString(positionStyle.Render(positionText))
 	content.WriteString("\n\n")
@@ -805,6 +846,12 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Orange).Render(discussionBasisNotice))
 	}
 
+	// Composite mark: the text is a story written from several articles, not one
+	// article's summary. On its own line, like the discussion notice.
+	if mark := compositeMark(parseMetadata(item.Analysis)); mark != "" {
+		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Cyan).Render(mark))
+	}
+
 	content.WriteString("\n\n")
 
 	// Divider
@@ -818,6 +865,25 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 	content.WriteString(m.viewport.View())
 
 	return content.String()
+}
+
+// compositeMark is the reader's "composite · written from K articles, N sources" for a
+// written story: K its composite's member ids, N its story's source count by
+// storySources, each in singular agreement at 1 as the web page and the CLI print it. The
+// article clause is dropped when the composite lists no member ids; the sources clause is
+// always present, since storySources gives 1 for a story of one. An item with no
+// composite has no mark.
+func compositeMark(md ContentMetadata) string {
+	if md.Composite == nil {
+		return ""
+	}
+	var clauses []string
+	if k := len(md.Composite.Members); k > 0 {
+		clauses = append(clauses, fmt.Sprintf("%d article%s", k, pluralize(k)))
+	}
+	n, _ := storySources(md)
+	clauses = append(clauses, fmt.Sprintf("%d source%s", n, pluralize(n)))
+	return "composite · written from " + strings.Join(clauses, ", ")
 }
 
 // getMemoryUsage returns current memory usage

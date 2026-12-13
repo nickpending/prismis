@@ -3,8 +3,11 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/viewport"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -387,5 +390,167 @@ func TestFeedEmptyStates(t *testing.T) {
 	output = model.View()
 	if !strings.Contains(output, "Loading") {
 		t.Error("Loading state should show loading message")
+	}
+}
+
+// storyAnalysis is an analysis holding kind news and a story record with the given JSON
+// values for source_count and sources.
+func storyAnalysis(count, sources string) string {
+	return `{"kind":"news","story":{"members":["m1","m2"],"source_count":` + count + `,"sources":` + sources + `}}`
+}
+
+// listLines draws items with renderContentList at width columns and returns its lines
+// with the styling stripped.
+func listLines(width int, items ...db.ContentItem) []string {
+	m := Model{items: items, view: "list", priority: "low", theme: CleanCyberTheme}
+	return strings.Split(ansi.Strip(renderContentList(m, width, 30, m.theme)), "\n")
+}
+
+// TestFeedRowShowsTheStorysSourceCountAndNames (C1): a lead whose story has five sources
+// shows ×5 after its title and "5 sources: Hacker News, r/OpenAI +3" right after its
+// time-ago part; a story of two sources shows both names and no +k.
+func TestFeedRowShowsTheStorysSourceCountAndNames(t *testing.T) {
+	published := time.Now().Add(-2 * time.Hour)
+	lines := listLines(120,
+		db.ContentItem{ID: "five", Title: "GPT-6.3 Astra", SourceName: "Hacker News", Published: published,
+			Analysis: storyAnalysis("5", `["Hacker News","r/OpenAI","r/ChatGPT","Simon Willison","Latent Space"]`)},
+		db.ContentItem{ID: "two", Title: "Two Source Story", SourceName: "A", Published: published,
+			Analysis: storyAnalysis("2", `["A","B"]`)},
+	)
+	if len(lines) != 4 {
+		t.Fatalf("want two rows of two lines, got %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(lines[0], "GPT-6.3 Astra ×5") {
+		t.Errorf("line 1 = %q, want the title followed by ×5", lines[0])
+	}
+	if want := "2h | 5 sources: Hacker News, r/OpenAI +3"; !strings.Contains(lines[1], want) {
+		t.Errorf("line 2 = %q, want %q", lines[1], want)
+	}
+	if !strings.Contains(lines[2], "Two Source Story ×2") {
+		t.Errorf("line 1 = %q, want the title followed by ×2", lines[2])
+	}
+	if want := "2h | 2 sources: A, B"; !strings.Contains(lines[3], want) || strings.Contains(lines[3], "+") {
+		t.Errorf("line 2 = %q, want %q and no +k", lines[3], want)
+	}
+}
+
+// TestFeedRowDropsControlCharactersFromItsText (C1): the row's title, source name, domain,
+// kind and story source names reach the terminal with their control characters dropped,
+// so an escape sequence carried in any of them is shown as inert text instead of acting.
+func TestFeedRowDropsControlCharactersFromItsText(t *testing.T) {
+	item := db.ContentItem{ID: "esc", Title: "Evil\x1b[2JTitle", SourceName: "Feed\x1b]0;pwned\x07Name",
+		SourceType: "rss", URL: "https://ex\x1b[1Aample.com/a", Published: time.Now().Add(-2 * time.Hour),
+		Analysis: `{"kind":"news\u001b[5m","story":{"members":["m1","m2"],"source_count":3,` +
+			`"sources":["Hacker\u001b[2KNews","r/Open\u009bAI","Third"]}}`}
+	m := Model{items: []db.ContentItem{item}, view: "list", priority: "low", theme: CleanCyberTheme}
+	raw := renderContentList(m, 200, 30, m.theme)
+	for _, seq := range []string{"\x1b[2J", "\x1b]0;", "\x07", "\x1b[1A", "\x1b[5m", "\x1b[2K", "\u009b"} {
+		if strings.Contains(raw, seq) {
+			t.Errorf("the row passes %q to the terminal:\n%q", seq, raw)
+		}
+	}
+	lines := strings.Split(ansi.Strip(raw), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want one row of two lines, got %d:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(lines[0], "Evil[2JTitle ×3") {
+		t.Errorf("line 1 = %q, want the title with its control character dropped", lines[0])
+	}
+	if want := "Feed]0;pwnedName | ex[1Aample.com | 2h | 3 sources: Hacker[2KNews, r/OpenAI +1"; !strings.Contains(lines[1], want) {
+		t.Errorf("line 2 = %q, want %q", lines[1], want)
+	}
+	if !strings.Contains(lines[1], "| news[5m") {
+		t.Errorf("line 2 = %q, want the kind with its control character dropped", lines[1])
+	}
+}
+
+// TestFeedRowOfASingleSourceStoryRendersAsBefore (C2): a row whose story record has
+// source_count 1, a count that is not an integer, or sources that are not a list renders
+// exactly as the same row with no story key, with no × suffix and no sources text.
+func TestFeedRowOfASingleSourceStoryRendersAsBefore(t *testing.T) {
+	plain := db.ContentItem{ID: "row", Title: "Single Source Row", SourceName: "Feed",
+		SourceType: "rss", URL: "https://feed.example.com/a", Priority: "high",
+		Published: time.Now().Add(-3 * time.Hour), Analysis: `{"kind":"news"}`}
+	want := strings.Join(listLines(120, plain), "\n")
+
+	for name, analysis := range map[string]string{
+		"source_count 1":        storyAnalysis("1", `["Feed"]`),
+		"sources not a list":    storyAnalysis("3", `"Feed"`),
+		"source_count a float":  storyAnalysis("2.0", `["Feed","Other"]`),
+		"source_count a string": storyAnalysis(`"2"`, `["Feed","Other"]`),
+		"source_count a bool":   storyAnalysis("true", `["Feed","Other"]`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := plain
+			row.Analysis = analysis
+			got := strings.Join(listLines(120, row), "\n")
+			if got != want {
+				t.Errorf("row renders\n%s\nwant it as the row with no story key renders\n%s", got, want)
+			}
+			if strings.Contains(got, "×") || strings.Contains(got, "sources:") {
+				t.Errorf("row shows a story count:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestFeedRowsStayTwoLinesAtNarrowWidths (C15): at a 100-column terminal (content width
+// 69) a single-source RSS row with a long source name, domain, length and kind, and a
+// five-source row with long names, each draw lines no wider than the pane's text width,
+// the story row keeps its time-ago part and the start of its sources text, and the pane
+// shows every row on exactly two lines.
+func TestFeedRowsStayTwoLinesAtNarrowWidths(t *testing.T) {
+	openLocalDB(t)
+	published := time.Now().Add(-2 * time.Hour)
+	items := []db.ContentItem{
+		{ID: "rss", Title: "Long RSS Row", Priority: "high", SourceType: "rss", Published: published,
+			SourceName: "An Exceedingly Long Publisher Name Weekly",
+			URL:        "https://www.an-exceedingly-long-domain-name.example.com/posts/1",
+			Analysis:   `{"kind":"vulnerability","content_length":12345}`},
+		{ID: "story", Title: "Five Source Story", Priority: "high", SourceName: "Hacker News", Published: published,
+			Analysis: storyAnalysis("5", `["Extremely Long Source Name One","Extremely Long Source Name Two",`+
+				`"Extremely Long Source Name Three","Extremely Long Source Name Four","Extremely Long Source Name Five"]`)},
+		{ID: "plain", Title: "Short Plain Row", Priority: "high", SourceName: "S", Published: published},
+	}
+
+	const contentWidth = 69 // RenderList's content width on a 100-column terminal
+	lines := listLines(contentWidth, items...)
+	for i, line := range lines {
+		if w := ansi.StringWidth(line); w > contentWidth-2 {
+			t.Errorf("line %d is %d columns, wider than the pane's text width %d: %q", i, w, contentWidth-2, line)
+		}
+	}
+	if len(lines) != 6 || !strings.Contains(lines[3], "2h | 5 sources:") {
+		t.Errorf("the story row's line 2 lost its time-ago part or its sources text:\n%s", strings.Join(lines, "\n"))
+	}
+
+	m := Model{items: items, view: "list", priority: "low", width: 100, height: 30,
+		showArchived: true, theme: CleanCyberTheme, viewport: viewport.New(100, 30)}
+	pane := strings.Split(ansi.Strip(RenderList(m)), "\n")
+	at := func(title string) int {
+		for i, line := range pane {
+			if strings.Contains(line, title) {
+				return i
+			}
+		}
+		t.Fatalf("the pane does not show %q:\n%s", title, strings.Join(pane, "\n"))
+		return -1
+	}
+	rss, story, plain := at("Long RSS Row"), at("Five Source Story"), at("Short Plain Row")
+	if story-rss != 2 || plain-story != 2 {
+		t.Errorf("rows start on pane lines %d, %d, %d, want each two lines after the last:\n%s",
+			rss, story, plain, strings.Join(pane, "\n"))
+	}
+}
+
+// TestTruncateCutsByDisplayWidth: a title of multi-byte runes is cut to the column
+// count asked for, into valid UTF-8.
+func TestTruncateCutsByDisplayWidth(t *testing.T) {
+	got := truncate("Ünïcödé títlé wïth äccénts", 10)
+	if !utf8.ValidString(got) {
+		t.Fatalf("truncate cut a rune in half: %q", got)
+	}
+	if w := ansi.StringWidth(got); w != 10 || !strings.HasSuffix(got, "...") {
+		t.Errorf("truncate = %q (%d columns), want 10 columns ending in ...", got, w)
 	}
 }

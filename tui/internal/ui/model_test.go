@@ -997,3 +997,44 @@ func TestUnansweredServicesReadDoesNotHoldTheLoad(t *testing.T) {
 		t.Fatal("a daemon that never answers /api/services held the load past 3 seconds")
 	}
 }
+
+// An item load that lands while the command line or the help modal holds the keyboard
+// is applied, not swallowed.
+// BREAKS: typing a command, or reading the help, as a load finishes leaves the list
+// loading with its old items until the next refresh.
+func TestAnItemLoadReachesTheModelUnderAnOverlay(t *testing.T) {
+	loaded := itemsLoadedMsg{items: []db.ContentItem{{ID: "new", Title: "Arrived"}}}
+	for name, open := range map[string]func(*Model){
+		"command line": func(m *Model) { m.commandMode.Show() },
+		"help modal":   func(m *Model) { m.helpModal.Show() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := listModel("")
+			m.loading = true
+			open(&m)
+
+			next, _ := m.Update(loaded)
+			got := next.(Model)
+			if got.loading || len(got.items) != 1 || got.items[0].ID != "new" {
+				t.Errorf("under the %s the load left loading=%v items=%v", name, got.loading, got.items)
+			}
+		})
+	}
+}
+
+// An auto-refresh tick that lands where no refresh may run (the reader) schedules the
+// next tick.
+// BREAKS: one tick landing in the reader stops auto-refresh for the rest of the session.
+func TestASkippedAutoRefreshWaitsForTheNextTick(t *testing.T) {
+	m := listModel("")
+	m.view = "reader"
+	m.refreshInterval = time.Millisecond
+
+	_, cmd := m.Update(autoRefreshMsg{})
+	if cmd == nil {
+		t.Fatal("a skipped auto-refresh scheduled no next tick")
+	}
+	if _, ok := cmd().(autoRefreshMsg); !ok {
+		t.Error("the skipped auto-refresh's command is not the next tick")
+	}
+}

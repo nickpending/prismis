@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -756,6 +757,66 @@ func (c *APIClient) FetchEntry(id string) (*ContentItem, error) {
 	}
 
 	return decodeDataEnvelope[ContentItem](body)
+}
+
+// ErrStoryMembersNotFound is the members endpoint answering 404: the daemon is older
+// than 0.5.0, which has no such endpoint, or the entry is gone.
+var ErrStoryMembersNotFound = errors.New("the daemon has no story members for this entry (404: a daemon older than 0.5.0, or the entry is gone)")
+
+// storyMember is one item of GET /api/entries/{id}/members (the daemon's
+// StoryMemberModel); source_name, source_type and fetched_at may be null.
+type storyMember struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	URL        string   `json:"url"`
+	SourceName *string  `json:"source_name"`
+	SourceType *string  `json:"source_type"`
+	FetchedAt  *apiTime `json:"fetched_at"`
+	Lead       bool     `json:"lead"`
+}
+
+// FetchMembers lists the story an entry belongs to (GET /api/entries/{id}/members):
+// its lead first, then its members by fetched_at, as the daemon orders them. A 403 is
+// the authentication error and a 404 is ErrStoryMembersNotFound.
+func (c *APIClient) FetchMembers(id string) ([]db.StoryMember, error) {
+	status, body, err := c.doRequest("GET", "/api/entries/"+url.PathEscape(id)+"/members", nil, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := authFailedIfForbidden(status); err != nil {
+		return nil, err
+	}
+	if status == 404 {
+		return nil, ErrStoryMembersNotFound
+	}
+	if status >= 400 {
+		return nil, apiErrorOrStatus(status, body)
+	}
+
+	data, err := decodeDataEnvelope[struct {
+		Items []storyMember `json:"items"`
+	}](body)
+	if err != nil {
+		return nil, err
+	}
+
+	members := make([]db.StoryMember, 0, len(data.Items))
+	for _, item := range data.Items {
+		member := db.StoryMember{ID: item.ID, Title: item.Title, URL: item.URL, Lead: item.Lead}
+		if item.SourceName != nil {
+			member.SourceName = *item.SourceName
+		}
+		if item.SourceType != nil {
+			member.SourceType = *item.SourceType
+		}
+		if item.FetchedAt != nil && !item.FetchedAt.IsZero() {
+			fetched := item.FetchedAt.Time
+			member.FetchedAt = &fetched
+		}
+		members = append(members, member)
+	}
+	return members, nil
 }
 
 // decodeDataEnvelope parses the {success, message, data} envelope the content

@@ -24,7 +24,7 @@ import (
 // [remote] key, which api.NewClientWithURL requires once a non-empty baseURL
 // puts it in remote mode - even though the explicit baseURL argument (the
 // httptest server's URL) overrides the config's own [remote].url. Restores
-// the previous XDG_CONFIG_HOME via the returned func.
+// the previous XDG_CONFIG_HOME at test cleanup.
 func remoteTestConfig(t *testing.T) {
 	t.Helper()
 	tmpDir := t.TempDir()
@@ -926,5 +926,74 @@ func TestAnExtractResultHoldingACompositeIsStoredAndReportedReady(t *testing.T) 
 	}
 	if updated.items[0].Analysis != `{"kind": "news"}` {
 		t.Fatalf("only the item the result names may change, got %s", updated.items[0].Analysis)
+	}
+}
+
+// servicesAnswerServer answers /api/services with answer and any other path with an empty feed.
+func servicesAnswerServer(t *testing.T, answer http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.Handle("/api/services", answer)
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"success":true,"message":"","data":{"items":[],"total":0}}`)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server
+}
+
+// breaker-status-tui C6: a services read that finds every breaker closed, or fails, never
+// fails the item load and leaves the header a never-loaded model renders.
+func TestQuietServicesReadLeavesTheHeader(t *testing.T) {
+	remoteTestConfig(t)
+	want, _ := headerOf(listModel("http://unused"))
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { http.Error(w, `{"detail":"no"}`, code) }
+	}
+	for name, answer := range map[string]http.HandlerFunc{
+		"all closed": func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprint(w, `{"success":true,"message":"ok","data":{"services":[{"name":"kind","roles":["kind"],`+
+				`"state":"closed","failure_count":0,"opened_at":null,"recovery_in_seconds":null}]}}`)
+		},
+		"404": status(404), "403": status(403), "500": status(500),
+		"not JSON":          func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>oops</html>") },
+		"closed connection": func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			header, _ := headerOf(loaded(t, listModel(servicesAnswerServer(t, answer).URL), refreshLoad))
+			if strings.Contains(header, "Circuit") || withoutClock(header) != withoutClock(want) {
+				t.Fatalf("header changed:\n got %q\nwant %q", header, want)
+			}
+		})
+	}
+}
+
+// breaker-status-tui C7: a daemon that accepts the services read and never answers it holds
+// the load no longer than the read's own limit, never the shared client's 30-second wait for
+// a first byte. The read goes out on a one-off client over http.DefaultTransport, so a
+// 200 ms wait for the first byte on that transport stands in for the read's 5-second limit.
+func TestUnansweredServicesReadDoesNotHoldTheLoad(t *testing.T) {
+	remoteTestConfig(t)
+	transport := http.DefaultTransport
+	http.DefaultTransport = &http.Transport{ResponseHeaderTimeout: 200 * time.Millisecond}
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	release := make(chan struct{})
+	server := servicesAnswerServer(t, func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(release) }) // runs before server.Close, which waits on the handler
+	m := listModel(server.URL)
+	msgs := make(chan any, 1)
+	go func() { msgs <- refreshLoad(m) }()
+	select {
+	case msg := <-msgs:
+		if header, _ := headerOf(loaded(t, m, func(Model) any { return msg })); strings.Contains(header, "Circuit") {
+			t.Fatalf("an unanswered services read must leave no circuit text: %q", header)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a daemon that never answers /api/services held the load past 3 seconds")
 	}
 }

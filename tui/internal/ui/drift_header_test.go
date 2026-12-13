@@ -246,11 +246,13 @@ func localDB(t *testing.T) *sql.DB {
 }
 
 // openLocalDB points XDG_DATA_HOME, and the db package's pool, at a fresh empty
-// prismis.db and opens it.
+// prismis.db and opens it. XDG_CONFIG_HOME points at an empty dir, so a local load's
+// services read builds no client and reaches no real daemon.
 func openLocalDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dataHome := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dataHome)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := os.MkdirAll(filepath.Join(dataHome, "prismis"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -466,5 +468,160 @@ func TestNarrowTerminalKeepsTheWarningAndFiveRows(t *testing.T) {
 	_, plainView := headerOf(plain)
 	if strings.Count(view, "\n") != strings.Count(plainView, "\n") {
 		t.Errorf("a flagged header must not add rows")
+	}
+}
+
+const (
+	kindOpenWarning     = "⚠ Circuit open: kind (kind), retries in 59 min"
+	kindHalfOpenWarning = "⚠ Circuit half-open: kind (kind), trying again"
+)
+
+// servicesBody is a GET /api/services answer listing the given service entries in order.
+func servicesBody(entries ...string) string {
+	return `{"success":true,"message":"ok","data":{"services":[` + strings.Join(entries, ",") + `]}}`
+}
+
+// serviceEntry is one data.services entry; recovery is the raw recovery_in_seconds value.
+func serviceEntry(name, roles, state, recovery string) string {
+	return fmt.Sprintf(`{"name":%q,"roles":[%s],"state":%q,"failure_count":0,"opened_at":null,"recovery_in_seconds":%s}`,
+		name, roles, state, recovery)
+}
+
+// breakerServer answers /api/drift with driftBody, /api/services with whatever *services
+// holds when the request arrives, and /api/entries with an empty feed.
+func breakerServer(t *testing.T, driftBody string, services *string) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/drift":
+			fmt.Fprint(w, driftBody)
+		case "/api/services":
+			fmt.Fprint(w, *services)
+		default:
+			fmt.Fprint(w, `{"success":true,"message":"","data":{"items":[],"total":0}}`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// breaker-status-tui C1: a remote load reads GET /api/services, and the header names the
+// open breaker ahead of the drift warning it brings, and no closed one.
+func TestRemoteHeaderLeadsWithTheOpenBreaker(t *testing.T) {
+	remoteTestConfig(t)
+	services := servicesBody(
+		serviceEntry("openrouter", `"light"`, "closed", "null"),
+		serviceEntry("kind", `"kind"`, "open", "3540"),
+		serviceEntry("claude", `"compile","condense"`, "closed", "null"),
+	)
+	for name, load := range map[string]func(Model) any{"refresh": refreshLoad, "initial": initialLoad} {
+		t.Run(name, func(t *testing.T) {
+			server := breakerServer(t, flaggedBody, &services)
+			header, _ := headerOf(loaded(t, listModel(server.URL), load))
+			circuit, drift := strings.Index(header, kindOpenWarning), strings.Index(header, flaggedWarning)
+			if circuit < 0 || drift < 0 || circuit > drift {
+				t.Fatalf("header %q must carry %q before %q", header, kindOpenWarning, flaggedWarning)
+			}
+			if strings.Contains(header, "openrouter") || strings.Contains(header, "claude") {
+				t.Errorf("a closed breaker must not be named: %q", header)
+			}
+		})
+	}
+}
+
+// breaker-status-tui C2: a local load reads the breakers from the daemon its config
+// resolves to, beside its SQLite read.
+func TestLocalHeaderCarriesTheHalfOpenBreaker(t *testing.T) {
+	localDB(t)
+	services := servicesBody(serviceEntry("kind", `"kind"`, "half_open", "null"))
+	server := breakerServer(t, nullBody, &services)
+	configDir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "prismis")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config := fmt.Sprintf("[remote]\nurl = %q\nkey = \"test-key\"\n", server.URL)
+	if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, load := range map[string]func(Model) any{"refresh": refreshLoad, "initial": initialLoad} {
+		t.Run(name, func(t *testing.T) {
+			if header, _ := headerOf(loaded(t, listModel(""), load)); !strings.Contains(header, kindHalfOpenWarning) {
+				t.Fatalf("header %q lacks %q", header, kindHalfOpenWarning)
+			}
+		})
+	}
+}
+
+// breaker-status-tui C3: each breaker that is not closed renders in daemon order, worded
+// as the web status bar's breakerWarnings, retry text included.
+func TestHeaderWordsEachBreakerAsTheWebStatusBar(t *testing.T) {
+	remoteTestConfig(t)
+	services := servicesBody(
+		serviceEntry("kind", `"kind"`, "open", "0"),
+		serviceEntry("openrouter", `"light"`, "open", "61"),
+		serviceEntry("claude", `"compile","condense"`, "closed", "null"),
+		serviceEntry("claude-sonnet", `"composite"`, "half_open", "null"),
+	)
+	server := breakerServer(t, nullBody, &services)
+	m := loaded(t, listModel(server.URL), refreshLoad)
+	m.width = 300
+	header, _ := headerOf(m)
+
+	last := -1
+	for _, want := range []string{
+		"⚠ Circuit open: kind (kind), retries on its next call",
+		"⚠ Circuit open: openrouter (light), retries in 2 min",
+		"⚠ Circuit half-open: claude-sonnet (composite), trying again",
+	} {
+		at := strings.Index(header, want)
+		if at <= last {
+			t.Fatalf("header %q must carry %q after the warning before it", header, want)
+		}
+		last = at
+	}
+	if strings.Contains(header, ": claude (") {
+		t.Errorf("a closed breaker must not be named: %q", header)
+	}
+}
+
+// breaker-status-tui C4: a refresh whose read finds every breaker closed clears the
+// warning the refresh before it showed.
+func TestBreakerWarningClearsWhenTheBreakerCloses(t *testing.T) {
+	remoteTestConfig(t)
+	want, _ := headerOf(listModel("http://unused"))
+	services := servicesBody(serviceEntry("kind", `"kind"`, "open", "3540"))
+	server := breakerServer(t, nullBody, &services)
+
+	m := loaded(t, listModel(server.URL), refreshLoad)
+	if header, _ := headerOf(m); !strings.Contains(header, kindOpenWarning) {
+		t.Fatalf("header %q lacks %q", header, kindOpenWarning)
+	}
+
+	services = servicesBody(serviceEntry("kind", `"kind"`, "closed", "null"))
+	m = loaded(t, m, refreshLoad)
+	header, _ := headerOf(m)
+	if strings.Contains(header, "Circuit") || withoutClock(header) != withoutClock(want) {
+		t.Fatalf("a closed breaker must leave today's header:\n got %q\nwant %q", header, want)
+	}
+}
+
+// breaker-status-tui C5: on a 120-column header the breaker warning, written first, stays
+// whole where the drift warning after it is cut, and the view keeps its row count.
+func TestNarrowHeaderKeepsTheWholeBreakerWarning(t *testing.T) {
+	remoteTestConfig(t)
+	services := servicesBody(serviceEntry("kind", `"kind"`, "open", "3540"))
+	server := breakerServer(t, flaggedBody, &services)
+	narrow := listModel(server.URL)
+	narrow.width = 120
+	header, view := headerOf(loaded(t, narrow, refreshLoad))
+	if !strings.Contains(header, kindOpenWarning) {
+		t.Fatalf("a 120-column header must keep the whole breaker warning: %q", header)
+	}
+	plain := listModel(server.URL)
+	plain.width = 120
+	if rows, plainRows := strings.Count(view, "\n"), strings.Count(RenderList(plain), "\n"); rows != plainRows {
+		t.Errorf("the breaker warning must not change the row count: %d vs %d", rows, plainRows)
 	}
 }

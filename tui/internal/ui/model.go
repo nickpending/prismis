@@ -37,6 +37,7 @@ type Model struct {
 	hiddenCount       int                 // Count of hidden unprioritized items
 	drift             *db.DriftCheck      // Latest drift check from the last item reload (nil = none or unreadable)
 	sourceAttention   *db.SourceAttention // Sources needing attention from the last item reload (nil = none or unreadable)
+	services          []api.ServiceStatus // Breaker states from the last item reload (nil = none or unreadable)
 	// View state fields for header display
 	showAll         bool     // Show all items vs unread only (default false - unread only)
 	showArchived    bool     // Show archived items only (default false - exclude archived)
@@ -93,9 +94,10 @@ type itemsLoadedMsg struct {
 	hiddenCount     int      // Count of unprioritized items that were filtered out
 	availableKinds  []string // Kind values present in the data, for the kind filter cycle
 	err             error
-	driftRead       bool                // True when this load read drift and source attention; false leaves the held ones alone
+	driftRead       bool                // True when this load read drift, source attention and services; false leaves the held ones alone
 	drift           *db.DriftCheck      // The check that read returned (nil = none or unreadable)
 	sourceAttention *db.SourceAttention // The attention counts that read returned (nil = unreadable)
+	services        []api.ServiceStatus // The breaker states that read returned (nil = none or unreadable)
 	preserveCursor  bool                // If true, try to preserve cursor position
 	targetItemID    string              // Item ID to position cursor on (if preserveCursor is true)
 	isAutoRefresh   bool                // If true, this was triggered by auto-refresh timer
@@ -900,6 +902,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.driftRead {
 				m.drift = msg.drift
 				m.sourceAttention = msg.sourceAttention
+				m.services = msg.services
 			}
 
 			// The saved kind is judged once, against the first data that loads: a kind the
@@ -1313,56 +1316,10 @@ func fetchItemsWithState(m Model, refreshData bool) tea.Cmd {
 			driftRead:       true,
 			drift:           localDrift(),
 			sourceAttention: localSourceAttention(),
+			services:        localServices(),
 			err:             nil,
 		}
 	}
-}
-
-// localDrift reads the latest drift check from the local database. A read error is no
-// check: the feed loads and renders as it does without drift.
-func localDrift() *db.DriftCheck {
-	check, err := db.LatestDriftCheck()
-	if err != nil {
-		return nil
-	}
-	return check
-}
-
-// remoteDrift reads the latest drift check from GET /api/drift. A read error is no
-// check, for the same reason as localDrift.
-func remoteDrift(client *api.APIClient) *db.DriftCheck {
-	check, err := client.GetDrift()
-	if err != nil {
-		return nil
-	}
-	return check
-}
-
-// localSourceAttention counts the sources the daemon flags, from the local database.
-// A read error is no count: the feed loads and renders as it does without the line.
-func localSourceAttention() *db.SourceAttention {
-	counts, err := db.SourcesNeedingAttention()
-	if err != nil {
-		return nil
-	}
-	return counts
-}
-
-// remoteSourceAttention counts the sources GET /api/sources marks with attention, by
-// their stored health. A read error is no count, for the same reason as
-// localSourceAttention.
-func remoteSourceAttention(client *api.APIClient) *db.SourceAttention {
-	resp, err := client.GetSources()
-	if err != nil {
-		return nil
-	}
-	counts := &db.SourceAttention{}
-	for _, source := range resp.Sources {
-		if source.Attention && source.Health != nil {
-			counts.Add(*source.Health, 1)
-		}
-	}
-	return counts
 }
 
 // buildRefreshCmd returns a tea.Cmd that reloads items and preserves the
@@ -1401,6 +1358,7 @@ func (m *Model) buildRefreshCmd(isAutoRefresh bool) tea.Cmd {
 					driftRead:       true,
 					drift:           localDrift(),
 					sourceAttention: localSourceAttention(),
+					services:        localServices(),
 					err:             nil,
 				}
 			}
@@ -1526,6 +1484,7 @@ func fetchItemsRemote(m Model) itemsLoadedMsg {
 		driftRead:       true,
 		drift:           remoteDrift(client),
 		sourceAttention: remoteSourceAttention(client),
+		services:        remoteServices(client),
 		err:             nil,
 	}
 }

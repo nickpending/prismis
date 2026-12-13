@@ -223,7 +223,8 @@ func NewClientWithURL(baseURL string) (*APIClient, error) {
 // decodeSuccessOnlyData). When timeout > 0 the request is sent through a
 // one-off *http.Client with that timeout instead of c.httpClient, matching
 // the pre-extraction behavior of the three callers that need a longer
-// deadline than c.httpClient's tuned transport provides — c.httpClient's
+// deadline than c.httpClient's tuned transport provides, and giving
+// GetServices the total bound c.httpClient lacks — c.httpClient's
 // connection pooling is intentionally not reused for them, not lost by
 // accident.
 func (c *APIClient) doRequest(method, path string, body []byte, timeout time.Duration) (int, []byte, error) {
@@ -613,6 +614,47 @@ func (c *APIClient) GetDrift() (*db.DriftCheck, error) {
 		return nil, fmt.Errorf("API error: %s", apiResp.Message)
 	}
 	return apiResp.Data, nil
+}
+
+// ServiceStatus is one entry of GET /api/services' data.services: an LLM service's
+// circuit breaker state (closed, open or half_open) and the roles that name it.
+// RecoveryInSeconds is nil for a breaker that has never opened.
+type ServiceStatus struct {
+	Name              string   `json:"name"`
+	Roles             []string `json:"roles"`
+	State             string   `json:"state"`
+	RecoveryInSeconds *int     `json:"recovery_in_seconds"`
+}
+
+// servicesTimeout bounds the whole services read: the shared client sets no total
+// timeout and waits 30 seconds for a first byte, which an item load must not.
+const servicesTimeout = 5 * time.Second
+
+// GetServices retrieves each configured LLM service's circuit breaker state, in the
+// daemon's order. A daemon older than the endpoint answers 404, an error like any
+// other non-2xx; an error always comes with nil services.
+func (c *APIClient) GetServices() ([]ServiceStatus, error) {
+	status, body, err := c.doRequest("GET", "/api/services", nil, servicesTimeout)
+	if err != nil {
+		return nil, err
+	}
+	if err := authFailedIfForbidden(status); err != nil {
+		return nil, err
+	}
+	if status >= 400 {
+		return nil, apiErrorOrStatus(status, body)
+	}
+
+	apiResp, err := parseEnvelope[struct {
+		Services []ServiceStatus `json:"services"`
+	}](body)
+	if err != nil {
+		return nil, err
+	}
+	if !apiResp.Success {
+		return nil, fmt.Errorf("API error: %s", apiResp.Message)
+	}
+	return apiResp.Data.Services, nil
 }
 
 // ContentUpdateRequest represents a request to update content properties.

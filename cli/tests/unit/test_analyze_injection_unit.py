@@ -3,7 +3,8 @@
 `analyze priority` and `analyze repair` make through the same decisions endpoint
 (context-interest-questions C12, C13, C21), and the story writing `analyze priority`
 does after it re-ranks (story-writing C34, C35) and `analyze repair`'s selection
-(story-writing C25).
+(story-writing C25), and the key check every model-calling analyze command makes
+before it selects an item (analyze-key-preflight C1 to C6).
 
 Invariants protected:
   - it checks only analysed items with no judgement, newest first, narrowed to upvoted
@@ -46,6 +47,10 @@ from prismis_daemon.storage import Storage
 runner = CliRunner()
 
 _SERVICE = "prismis-decisions-stub"
+
+# What the template's light, compile, condense and composite services name as their
+# api_key variables.
+_PROVIDER_KEY_VARS = ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY")
 
 Answer = tuple[int, dict[str, Any]]
 
@@ -115,9 +120,18 @@ def _clean_circuit_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
-def db(isolated_xdg_env: Path, decisions: _Decisions) -> Path:
+def db(
+    isolated_xdg_env: Path, decisions: _Decisions, monkeypatch: pytest.MonkeyPatch
+) -> Path:
     """A sealed local install: kind_service names the loopback decisions endpoint, and
-    the database sits where the command's own Storage() looks for it."""
+    the database sits where the command's own Storage() looks for it.
+
+    The template's light, compile and writer services read their keys from the two
+    provider variables, set here as a configured install has them, so the commands'
+    key check passes; every call that would spend one is patched at llm_call.complete.
+    """
+    for var in _PROVIDER_KEY_VARS:
+        monkeypatch.setenv(var, "prismis-cli-test-provider-key")
     text = re.sub(
         r"(?m)^kind_service = .*$",
         f'kind_service = "{_SERVICE}"',
@@ -954,3 +968,270 @@ def test_priority_writes_the_read_story_it_raises_onto_rung_1(
     assert composite is not None, result.output
     assert sorted(composite["members"]) == sorted(ids)
     assert "composite" in calls and "other" not in calls
+
+
+# ---------------------------------------------------------------------------
+# The key check (analyze-key-preflight C1 to C6): each model-calling command loads the
+# key of every service it can call before it selects an item, and a missing one is
+# refused once, naming the variable and the service, with nothing selected or spent.
+# ---------------------------------------------------------------------------
+
+# The variable the loopback decisions service reads its key from, once
+# `_require_decisions_key` gives it one.
+_KEY_VAR = "PRISMIS_TEST_DECISIONS_KEY"
+
+
+def _require_decisions_key(cfg_dir: Path) -> None:
+    """Give the loopback decisions service an api_key read from `_KEY_VAR`."""
+    path = cfg_dir / "config.toml"
+    header = f"[services.{_SERVICE}]\n"
+    text = path.read_text()
+    assert text.count(header) == 1, "the stub service's table moved"
+    path.write_text(text.replace(header, f'{header}api_key = "env:{_KEY_VAR}"\n'))
+
+
+def _lines_naming(output: str, var: str) -> list[str]:
+    return [line for line in output.splitlines() if var in line]
+
+
+def _two_items(db: Path) -> list[str]:
+    """Two analysed items fetched in the last day, with no kind and no judgement."""
+    now = datetime.now(UTC)
+    return [
+        _seed(db, "First item", _ANALYSED, fetched_at=now),
+        _seed(db, "Second item", _ANALYSED, fetched_at=now - timedelta(hours=1)),
+    ]
+
+
+@pytest.mark.parametrize("args", [["--force"], []], ids=["force", "no-force-no-input"])
+def test_injection_without_the_kind_key_refuses_once_before_selecting(
+    db: Path,
+    decisions: _Decisions,
+    isolated_xdg_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+) -> None:
+    """
+    C1: the kind service's key variable unset: `analyze injection`, with --force and
+    without it and with no input, exits non-zero with one line naming the variable
+    and the service, before any item header, estimate or prompt, and stores nothing.
+    BREAKS: a shell without the key turns the backfill into one failed check per item
+            (0 of 27, 0 of 122 on the first post-deploy runs)
+    """
+    ids = _two_items(db)
+    _require_decisions_key(isolated_xdg_env)
+    monkeypatch.delenv(_KEY_VAR, raising=False)
+
+    result = runner.invoke(app, ["analyze", "injection", *args])
+
+    assert result.exit_code == 1, result.output
+    named = _lines_naming(result.output, _KEY_VAR)
+    assert len(named) == 1, result.output
+    assert "analyze injection cannot run" in named[0], result.output
+    assert f'"{_SERVICE}"' in named[0], result.output
+    for absent in (
+        "[1/2]",
+        "Failed",
+        "Estimated cost",
+        "Check 2 items",
+        "Injection Check Complete",
+        "Error",
+    ):
+        assert absent not in result.output, result.output
+    assert decisions.requests == []
+    assert ["injection" in _analysis(db, cid) for cid in ids] == [False, False]
+
+
+def test_kinds_without_the_kind_key_refuses_once_before_selecting(
+    db: Path,
+    decisions: _Decisions,
+    isolated_xdg_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    C2: the kind service's key variable unset: `analyze kinds --force` exits non-zero
+    with one line naming the variable and the service, classifies no item and stores
+    no kind_confidence.
+    BREAKS: the backfill logs one failed classification per item and reports the run
+            complete
+    """
+    ids = _two_items(db)
+    _require_decisions_key(isolated_xdg_env)
+    monkeypatch.delenv(_KEY_VAR, raising=False)
+
+    result = runner.invoke(app, ["analyze", "kinds", "--force"])
+
+    assert result.exit_code == 1, result.output
+    named = _lines_naming(result.output, _KEY_VAR)
+    assert len(named) == 1, result.output
+    assert "analyze kinds cannot run" in named[0], result.output
+    assert f'"{_SERVICE}"' in named[0], result.output
+    for absent in ("[1/2]", "Failed", "Kind Classification Complete", "Error"):
+        assert absent not in result.output, result.output
+    assert decisions.requests == []
+    assert ["kind_confidence" in _analysis(db, cid) for cid in ids] == [False, False]
+
+
+def test_priority_without_a_writer_key_refuses_before_asking_any_item(
+    interest_db: Path,
+    decisions: _Decisions,
+    isolated_xdg_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    C3: the kind service's key set and the writer services' variable unset:
+    `analyze priority --since-days 1 --force` exits non-zero with one line naming the
+    variable and the service lacking it, makes no request, and leaves every item's
+    stored analysis byte-for-byte as it was.
+    BREAKS: a re-score pays an interest ask per item and replaces their answers, then
+            fails every story write on the missing writer key
+    """
+    ids = _two_items(interest_db)
+    _require_decisions_key(isolated_xdg_env)
+    monkeypatch.setenv(_KEY_VAR, "prismis-cli-test-decisions-key")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    before = [_raw_analysis(interest_db, cid) for cid in ids]
+
+    result = runner.invoke(app, ["analyze", "priority", "--since-days", "1", "--force"])
+
+    assert result.exit_code == 1, result.output
+    named = _lines_naming(result.output, "ANTHROPIC_API_KEY")
+    assert len(named) == 1, result.output
+    assert "analyze priority cannot run" in named[0], result.output
+    # The template's condense service, the first of the writer services it checks.
+    assert 'Service "claude"' in named[0], result.output
+    for absent in ("items to re-score", "Estimated cost", "Re-score Complete", "Error"):
+        assert absent not in result.output, result.output
+    assert len(decisions.requests) == 0
+    assert [_raw_analysis(interest_db, cid) for cid in ids] == before
+
+
+def test_repair_without_the_kind_key_refuses_before_selecting(
+    interest_db: Path,
+    decisions: _Decisions,
+    isolated_xdg_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    C4: the light service's key set and the kind service's variable unset:
+    `analyze repair --force` exits non-zero with one line naming the variable and the
+    kind service, before any item header, and every item stays stored with no
+    analysis.
+    BREAKS: repair stores each item with an analysis recording its failed kind,
+            injection and interest steps, and it is never selected for repair again
+    """
+    with Storage(interest_db) as storage:
+        source_id = storage.add_source("https://feeds.example.com/rss", "rss", "Feed")
+        ids = []
+        for n in range(2):
+            content_id = storage.add_content(
+                ContentItem(
+                    source_id=source_id,
+                    external_id=f"unanalysed-{n}",
+                    title=f"Unanalysed item {n}",
+                    url=f"https://example.com/unanalysed-{n}",
+                    content="How to run a language model on a laptop. " * 10,
+                )
+            )
+            assert content_id is not None
+            ids.append(content_id)
+    _require_decisions_key(isolated_xdg_env)
+    monkeypatch.delenv(_KEY_VAR, raising=False)
+
+    result = runner.invoke(app, ["analyze", "repair", "--force"])
+
+    assert result.exit_code == 1, result.output
+    named = _lines_naming(result.output, _KEY_VAR)
+    assert len(named) == 1, result.output
+    assert "analyze repair cannot run" in named[0], result.output
+    assert f'"{_SERVICE}"' in named[0], result.output
+    for absent in ("[1/2]", "Found 2 items", "Analyzed", "Repair Complete", "Error"):
+        assert absent not in result.output, result.output
+    assert decisions.requests == []
+    assert [_raw_analysis(interest_db, cid) for cid in ids] == [None, None]
+
+
+def test_priority_dry_run_checks_no_key(
+    interest_db: Path,
+    decisions: _Decisions,
+    isolated_xdg_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    C5: every service key variable unset: `analyze priority --since-days 1 --dry-run`
+    exits zero with the item count and both estimates, no refusal, and no item changed.
+    BREAKS: pricing a re-score needs keys the dry run never spends
+    """
+    ids = _two_items(interest_db)
+    _require_decisions_key(isolated_xdg_env)
+    for var in (_KEY_VAR, *_PROVIDER_KEY_VARS):
+        monkeypatch.delenv(var, raising=False)
+    before = [_raw_analysis(interest_db, cid) for cid in ids]
+
+    result = runner.invoke(
+        app, ["analyze", "priority", "--since-days", "1", "--dry-run"]
+    )
+
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert "2 items to re-score" in out, out
+    assert "Estimated cost: at most $" in out, out
+    assert "Story writes: at most $" in out, out
+    assert "cannot run" not in out, out
+    assert decisions.requests == []
+    assert [_raw_analysis(interest_db, cid) for cid in ids] == before
+
+
+def test_kinds_on_a_keyless_kind_service_needs_no_key(
+    db: Path, decisions: _Decisions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    C6: a kind service with no api_key and every key variable unset:
+    `analyze kinds --force` exits zero with no refusal, classifies the item through
+    the loopback server, and stores its kind_confidence.
+    BREAKS: a local keyless decisions server is refused for a key it never needed
+    """
+    item_id = _seed(db, "Keyless item", _ANALYSED)
+    for var in (_KEY_VAR, *_PROVIDER_KEY_VARS):
+        monkeypatch.delenv(var, raising=False)
+    decisions.answer = lambda body: (
+        200,
+        {
+            "model": "typesafe/jev-1.13",
+            "answers": {
+                "kind": {"type": "choice", "choice": "tutorial", "confidence": 0.95}
+            },
+            "usage": {"cost": 0.00004},
+        },
+    )
+
+    result = runner.invoke(app, ["analyze", "kinds", "--force"])
+
+    assert result.exit_code == 0, result.output
+    assert "cannot run" not in result.output, result.output
+    assert decisions.titles() == ["Keyless item"]
+    assert _analysis(db, item_id)["kind_confidence"] == 0.95
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["kinds"], ["injection"], ["priority", "--since-days", "1"], ["repair"]],
+    ids=["kinds", "injection", "priority", "repair"],
+)
+def test_a_missing_config_is_refused_by_name(
+    isolated_xdg_env: Path, command: list[str]
+) -> None:
+    """
+    INVARIANT: with no config.toml, each model-calling command exits 1 with one
+               message naming config.toml, before its key check
+    BREAKS: the missing file escapes as a traceback, or reaches the key check and is
+            misreported as a missing key
+    """
+    result = runner.invoke(app, ["analyze", *command, "--force"])
+
+    assert result.exit_code == 1, result.output
+    assert type(result.exception) is SystemExit, repr(result.exception)
+    out = " ".join(result.output.split())
+    assert (
+        f"'analyze {command[0]}' cannot load config.toml: Config file not found" in out
+    ), out

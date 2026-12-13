@@ -16,8 +16,8 @@ Invariants protected:
 Per constitution article tests-prove-logic only `prismis_daemon.llm_call.complete` (the shared LLM-call
 boundary) is stood in for; Storage, Config and the daemon's own per-item pipeline run
 for real against a real temp database and a real sealed config.toml, whose kind
-service names a service it does not define, so the kind, injection and interest calls
-fail at resolution and no request leaves the machine.
+service is keyless at a loopback port nothing listens on, so the kind, injection and
+interest calls are refused at connect and no request leaves the machine.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import socket
 import sys
 import uuid
 from collections.abc import Iterator
@@ -49,6 +50,9 @@ from prismis_daemon.storage import Storage
 from conftest import TEST_API_KEY
 
 _PATCH_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
+
+# The keyless kind service `local_db` defines at a loopback port nothing listens on.
+_CLOSED_KIND = "prismis-test-closed-kind"
 
 runner = CliRunner()
 
@@ -76,14 +80,24 @@ def clean_circuit_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
-def local_db(isolated_xdg_env: Path) -> Path:
+def local_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    # The light service's key is set, as a configured install has it, so repair's key
+    # check passes; its one call is patched at llm_call.complete.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "prismis-cli-test-provider-key")
+    # A port bound and released: nothing listens on it, so every call to the keyless
+    # kind service is refused at connect.
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
     isolated_xdg_env.joinpath("config.toml").write_text(
         re.sub(
             r"(?m)^kind_service = .*$",
-            'kind_service = "prismis-test-absent-kind"',
+            f'kind_service = "{_CLOSED_KIND}"',
             DEFAULT_CONFIG_TOML.format(api_key=TEST_API_KEY),
             count=1,
         )
+        + f'\n[services.{_CLOSED_KIND}]\nbase_url = "http://127.0.0.1:{closed_port}/api/v1/decisions"\n'
+        'model = "typesafe/jev-1.13"\n'
     )
     isolated_xdg_env.joinpath("context.md").write_text(DEFAULT_CONTEXT_MD)
     db_path = Path(os.environ["XDG_DATA_HOME"]) / "prismis" / "prismis.db"

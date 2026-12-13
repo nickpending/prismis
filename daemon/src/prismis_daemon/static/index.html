@@ -481,6 +481,13 @@
             margin-left: -8px;
         }
 
+        .story-count {
+            color: #00D9FF;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
         .must-reads-section {
             background: #222222;
             padding: 25px;
@@ -867,6 +874,32 @@
             color: #FF0066; font-size: 13px; padding: 12px;
             background: rgba(255, 0, 102, 0.08); border-radius: 4px;
         }
+        .detail-composite { color: #00D9FF; font-size: 12px; margin-top: 8px; }
+        .detail-back, .detail-sources-btn {
+            background: transparent; border: 1px solid #444444;
+            color: #888888; padding: 6px 12px; border-radius: 4px;
+            cursor: pointer; font-size: 13px;
+        }
+        .detail-back { display: block; margin-bottom: 12px; }
+        .detail-back:hover, .detail-sources-btn:hover { border-color: #00D9FF; color: #00D9FF; }
+        .detail-sources { margin: 8px 0 16px; }
+        .detail-sources-list { margin-top: 8px; }
+        .story-member {
+            display: flex; flex-wrap: wrap; gap: 4px 10px; width: 100%;
+            text-align: left; background: transparent; color: #CCCCCC;
+            border: none; border-bottom: 1px solid #333333;
+            padding: 8px 0; cursor: pointer; font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+        .story-member:disabled { cursor: default; }
+        .story-member:not(:disabled):hover .story-member-title { color: #00D9FF; }
+        .story-member-source { color: #EEEEEE; font-weight: 600; }
+        .story-member-date { color: #666666; }
+        .story-member-lead {
+            color: #00D9FF; border: 1px solid #00D9FF; border-radius: 4px;
+            padding: 0 6px; font-size: 11px;
+        }
+        .story-member-title { flex-basis: 100%; min-width: 0; }
 
         @media (max-width: 768px) {
             body {
@@ -1014,7 +1047,8 @@
                 <ul>
                     <li>HIGH is what matches your interests most strongly, MEDIUM is worth a look, LOW is background.</li>
                     <li>✦ on a priority badge means your votes shaped that priority.</li>
-                    <li>xN sources means the same story arrived from N sources and was grouped into one item.</li>
+                    <li>×N beside a title and "N sources: A, B +k" below it mean the same story arrived from N sources, A and B first and k more, and was grouped into one item.</li>
+                    <li>In the detail panel, the Sources button lists each source's article; click one to read it there, and ← Back to story returns.</li>
                     <li>The interests-matched badge counts how many of your interests the item matched.</li>
                 </ul>
             </div>
@@ -1104,8 +1138,12 @@
             ALLOWED_ATTR: ['href', 'title', 'align']
         };
 
-        // A link to one item: #item=<id>, the id a canonical lowercase UUID.
-        const ITEM_LINK = /^#item=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+        // An item id as storage makes it: a canonical lowercase UUID. Only an id of this
+        // form is put into a request path.
+        const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+        const ITEM_ID = new RegExp(`^${UUID}$`);
+        // A link to one item: #item=<id>.
+        const ITEM_LINK = new RegExp(`^#item=(${UUID})$`);
 
         class PrismisWebapp {
             constructor() {
@@ -1125,6 +1163,10 @@
                 this.isGeneratingAudio = false;
                 this.currentAudioFile = null;
                 this.detailOpen = false;
+                // The story a member's panel was opened from, for its back control.
+                this.fromStory = null;
+                // Counts panel opens and closes, so only the latest open's response renders.
+                this.detailSeq = 0;
 
                 // Links in rendered markdown open in a new tab, like the detail title link.
                 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -1183,10 +1225,23 @@
                     this.generateAudioBriefing();
                 });
 
-                // Retry button (delegated event listener for dynamically created button)
+                // Retry button and the detail panel's story controls (delegated event
+                // listener for dynamically created buttons)
                 document.addEventListener('click', (e) => {
                     if (e.target.classList.contains('retry-btn')) {
                         this.retryConnection();
+                    }
+                    const sources = e.target.closest('.detail-sources');
+                    if (e.target.closest('.detail-sources-btn')) {
+                        this.loadStoryMembers(sources);
+                    }
+                    const member = e.target.closest('.story-member');
+                    if (member && member.dataset.id) {
+                        this.openDetail(member.dataset.id, { fromStory: sources.dataset.storyId });
+                    }
+                    const back = e.target.closest('.detail-back');
+                    if (back && this.fromStory) {
+                        this.openDetail(this.fromStory);
                     }
                 });
 
@@ -1772,12 +1827,22 @@
                 const upVoted = item.user_feedback === 'up' ? 'voted' : '';
                 const downVoted = item.user_feedback === 'down' ? 'voted' : '';
 
-                // Calculate duplicate badge
+                // A story carried by several sources: ×N beside the title, and the count
+                // with the first two source names in the meta line, the rest as +k. The
+                // tooltip keeps every name.
+                let storyCount = '';
                 let duplicateBadge = '';
                 if (item.duplicate_count && item.duplicate_count > 1) {
+                    const count = item.duplicate_count;
                     const sources = item.duplicate_sources || [];
                     const sourcesText = sources.length > 0 ? `From: ${sources.join(', ')}` : '';
-                    duplicateBadge = `<span class="duplicate-badge" title="${this.escapeHtml(sourcesText)}">x${item.duplicate_count} sources</span>`;
+                    const named = sources.slice(0, 2);
+                    const more = count - named.length;
+                    const badgeText = `${count} sources`
+                        + (named.length > 0 ? `: ${named.join(', ')}` : '')
+                        + (named.length > 0 && more > 0 ? ` +${more}` : '');
+                    storyCount = ` <span class="story-count">×${count}</span>`;
+                    duplicateBadge = `<span class="duplicate-badge" title="${this.escapeHtml(sourcesText)}">${this.escapeHtml(badgeText)}</span>`;
                 }
 
                 // Click-target scoped to .item-summary only. The card itself is no
@@ -1793,7 +1858,7 @@
                             <div class="item-title">
                                 <a href="${this.escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
                                     ${this.escapeHtml(item.title)}
-                                </a>
+                                </a>${storyCount}
                             </div>
                             <div class="item-actions">
                                 <button class="vote-btn up ${upVoted}" data-item-id="${item.id}" data-vote="up" title="Good content">👍</button>
@@ -2125,12 +2190,19 @@
                 document.getElementById('errorContainer').innerHTML = '';
             }
 
-            async openDetail(itemId) {
+            // Opens an item in the panel. fromStory is the story whose source list the item
+            // was opened from, which gives its panel a back control; every other open
+            // passes none, so no panel inherits a story it was not opened from. A response
+            // that arrives after a later open or a close renders nothing.
+            async openDetail(itemId, { fromStory = null } = {}) {
                 const panel = document.getElementById('detailPanel');
                 const content = document.getElementById('detailContent');
+                const seq = ++this.detailSeq;
+                this.fromStory = fromStory;
                 panel.classList.remove('hidden');
                 this.detailOpen = true;
                 content.innerHTML = '<div class="detail-loading">Loading...</div>';
+                const backHtml = this.fromStory ? '<button class="detail-back">← Back to story</button>' : '';
 
                 try {
                     const response = await fetch(`/api/entries/${itemId}?include=content`, {
@@ -2138,6 +2210,7 @@
                     });
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     const data = await response.json();
+                    if (seq !== this.detailSeq) return;
                     if (!data.success) throw new Error(data.message || 'Failed to load entry');
 
                     const entry = data.data;
@@ -2171,9 +2244,7 @@
                                 </div>`;
                         }
                         // Only plain http(s) links are rendered: a composite's URLs come
-                        // from publisher text, another scheme could run in the page, and
-                        // escapeHtml leaves quotes as they are, so a URL holding a quote,
-                        // bracket or space could leave its href attribute.
+                        // from publisher text, and another scheme could run in the page.
                         const urls = (Array.isArray(composite.urls) ? composite.urls : [])
                             .filter(u => typeof u === 'string' && /^https?:\/\/[^\s"'<>`]+$/i.test(u));
                         if (urls.length > 0) {
@@ -2206,23 +2277,91 @@
                     // kept from arrival would show in its place.
                     const summary = (composite ? entry.summary : analysis.reading_summary || entry.summary) || '';
 
+                    // A written story is marked with how many articles its composite was
+                    // written from and how many sources carried the story; a clause whose
+                    // number is missing or zero is left out.
+                    const story = (analysis.story && typeof analysis.story === 'object') ? analysis.story : {};
+                    let compositeHtml = '';
+                    if (composite) {
+                        const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+                        const articles = Array.isArray(composite.members) ? composite.members.length : 0;
+                        const sourceCount = Number.isInteger(story.source_count) ? story.source_count : 0;
+                        const clauses = [];
+                        if (articles > 0) clauses.push(plural(articles, 'article'));
+                        if (sourceCount > 0) clauses.push(plural(sourceCount, 'source'));
+                        const written = clauses.length > 0 ? ` · written from ${clauses.join(', ')}` : '';
+                        compositeHtml = `<div class="detail-composite">composite${written}</div>`;
+                    }
+
+                    // A story of more than one row lists its rows on demand (loadStoryMembers).
+                    const members = Array.isArray(story.members) ? story.members : [];
+                    let sourcesHtml = '';
+                    if (members.length > 1 && ITEM_ID.test(entry.id)) {
+                        sourcesHtml = `
+                            <div class="detail-sources" data-story-id="${entry.id}">
+                                <button class="detail-sources-btn">Sources (${members.length})</button>
+                                <div class="detail-sources-list"></div>
+                            </div>`;
+                    }
+
                     content.innerHTML = `
+                        ${backHtml}
                         <span class="priority-badge badge-${entry.priority || 'none'}">
                             ${(entry.priority || 'none').toUpperCase()}
                         </span>
+                        ${compositeHtml}
                         <div class="detail-title">
                             <a href="${this.escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer">
                                 ${this.escapeHtml(entry.title)}
                             </a>
                         </div>
+                        ${sourcesHtml}
                         <div class="detail-summary md">${this.renderMarkdown(summary, { dropLeadingTitle: true })}</div>
                         ${synthesisHtml}
                         ${quotesHtml}
                         ${urlsHtml}
                     `;
                 } catch (err) {
-                    content.innerHTML = `<div class="detail-error">Failed to load: ${this.escapeHtml(err.message)}</div>`;
+                    if (seq !== this.detailSeq) return;
+                    content.innerHTML = `${backHtml}<div class="detail-error">Failed to load: ${this.escapeHtml(err.message)}</div>`;
                 }
+            }
+
+            // Lists the story's rows under its Sources button, from the members endpoint:
+            // the lead first, then by fetched_at. A failed request shows an error line in
+            // the list's place. The list element is held from the click, so a response
+            // arriving after the panel moved on writes into a detached element.
+            async loadStoryMembers(sources) {
+                const list = sources.querySelector('.detail-sources-list');
+                list.innerHTML = '<div class="detail-loading">Loading...</div>';
+                try {
+                    const response = await fetch(`/api/entries/${sources.dataset.storyId}/members`, {
+                        headers: { 'X-API-Key': this.apiKey }
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    const data = await response.json();
+                    if (!data.success) throw new Error(data.message || 'Failed to load sources');
+                    const members = (data.data && Array.isArray(data.data.items)) ? data.data.items : [];
+                    list.innerHTML = members.length > 0
+                        ? members.map(m => this.renderStoryMember(m)).join('')
+                        : '<div class="detail-loading">No sources listed.</div>';
+                } catch (err) {
+                    list.innerHTML = `<div class="detail-error">Failed to load sources: ${this.escapeHtml(err.message)}</div>`;
+                }
+            }
+
+            // One row of a story's source list. Publisher text enters only as element
+            // text; the row opens its item only when its id is one storage makes.
+            renderStoryMember(member) {
+                const id = typeof member.id === 'string' && ITEM_ID.test(member.id) ? member.id : '';
+                const fetched = member.fetched_at ? new Date(member.fetched_at).toLocaleDateString() : 'unknown date';
+                return `
+                    <button class="story-member"${id ? ` data-id="${id}"` : ' disabled'}>
+                        <span class="story-member-source">${this.escapeHtml(member.source_name || 'Unknown Source')}</span>
+                        <span class="story-member-date">${this.escapeHtml(fetched)}</span>
+                        ${member.lead ? '<span class="story-member-lead">lead</span>' : ''}
+                        <span class="story-member-title">${this.escapeHtml(member.title)}</span>
+                    </button>`;
             }
 
             // Opens the item a #item=<id> link names. The id is interpolated into
@@ -2239,6 +2378,7 @@
             }
 
             closeDetail() {
+                this.detailSeq++;
                 document.getElementById('detailPanel').classList.add('hidden');
                 document.getElementById('detailContent').innerHTML = '';
                 this.detailOpen = false;
@@ -2249,11 +2389,14 @@
                 }
             }
 
+            // Text safe as element text and inside a double-quoted attribute: the
+            // serializer escapes &, < and >, and the quotes are escaped here, since it
+            // leaves them as they are.
             escapeHtml(text) {
                 if (!text) return '';
                 const div = document.createElement('div');
                 div.textContent = text;
-                return div.innerHTML;
+                return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             }
 
             // Markdown to sanitized HTML. The summarizer opens every reading summary with

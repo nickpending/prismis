@@ -1,0 +1,115 @@
+{
+  "workOrder": "breaker-status-api",
+  "what": "The daemon exposes each configured service's circuit breaker state through an authenticated GET /api/services, `prismis-daemon verify` reports a breaker that is not closed from the running daemon, and the web status bar warns beside the drift line; the TUI header and menu bar follow in their own work orders.",
+  "why": "OpenRouter credit ran out three times in Nov-Dec 2026 and ingest stopped silently each time; the breaker already knows, and the surfaces the operator looks at should say so. See docs/work/breaker-status-api/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "a config.toml naming light_service openrouter, kind_service kind, compile_service and condense_service claude and composite_service claude-sonnet, and the `kind` service's breaker opened by recording quota errors (HTTP 402) on it until it crosses its threshold",
+      "when": "GET /api/services is requested with the API key in X-API-Key",
+      "then": "it answers 200 with success true and data.services listing exactly four services in role order: openrouter with roles [light] state closed and null opened_at and recovery_in_seconds; kind with roles [kind] state open, an ISO opened_at and a recovery_in_seconds above 0; claude with roles [compile, condense] state closed; claude-sonnet with roles [composite] state closed; and no service object carries an api_key, base_url or model field.",
+      "atBase": "At base the daemon has no /api/services route, so the request answers 404 and the test's status assertion fails; the absent production change is the endpoint.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "the same config, the `kind` breaker opened, then its recovery timeout set to 0 and one call admitted through its check so it moves to half_open",
+      "when": "GET /api/services is requested with the API key",
+      "then": "the kind service's state is half_open.",
+      "atBase": "At base the route does not exist and answers 404; the absent production change is the endpoint.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "the daemon app",
+      "when": "GET /api/services is requested with no X-API-Key header, and again with a wrong key",
+      "then": "each answers 403 and its body holds no service name.",
+      "atBase": "At base the route does not exist and answers 404, not 403; the absent production change is the authenticated endpoint.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the real daemon app served on loopback in the test's process with the `kind` breaker opened by quota errors, the daemon's API_PORT set to the served app's port, and every other verify check passing",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints a line naming circuit open, the kind service, its role and `retries in` a number of minutes, and exits 1.",
+      "atBase": "At base verify never reads breaker state, so it prints no circuit line and, every other check passing, exits 0; the absent production change is verify's breaker section.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the real daemon app served on loopback with every breaker closed, the daemon's API_PORT set to the served app's port, and every other verify check passing",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints `circuit breakers closed (4 services)` and exits 0.",
+      "atBase": "At base verify prints no circuit breaker line, so the test's look-up of that line fails; the absent production change is verify's breaker section.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "daemon/src/prismis_daemon/__main__.py",
+      "given": "the daemon's API_PORT set to a loopback port where nothing listens, and every other verify check passing",
+      "when": "`prismis-daemon verify` runs",
+      "then": "it prints a line saying the daemon is not reachable and circuit breakers were not checked, and exits 0.",
+      "atBase": "At base verify prints no such line, so the test's look-up of it fails; the absent production change is verify's breaker section with its unreachable branch.",
+      "proof": [
+        "daemon/tests/unit/test_verify_subcommand_unit.py"
+      ]
+    },
+    {
+      "id": "C7",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "given": "the real page served by the real app on loopback, driven in Chromium against a seeded database, with the `kind` breaker opened by quota errors in the app's process",
+      "when": "the page loads its content",
+      "then": "the status bar shows one breaker warning whose text names circuit open, the kind service and its role, after the item counts.",
+      "atBase": "At base the page never reads breaker state, so its status bar holds no breaker warning and the test's locator finds none; the absent production change is the page's loadServices and breaker warning.",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
+    },
+    {
+      "id": "C8",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "holds": true,
+      "given": "the real page served by the real app on loopback, driven in Chromium against a seeded database, with every breaker closed",
+      "when": "the page loads its content",
+      "then": "the status bar shows the item counts and no breaker warning.",
+      "atBase": "Base shows no breaker warning at all; the job must keep the status bar quiet when every breaker is closed.",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ]
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Breaker state lives only in the daemon's memory, so a daemon restart during an outage closes every breaker and the surfaces show nothing until quota errors reopen it on the next calls.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A restart closes the breaker, so the restarted daemon calls the service again and its first three quota errors, within the first cycle, reopen the breaker and the warning returns; the hidden window is part of that first cycle, not a usage case of its own."
+      }
+    }
+  ],
+  "stakes": [
+    "One source of truth: every surface reads the daemon's own breaker registry through one endpoint, never a copy, log replay or persisted mirror that could drift from it.",
+    "Additive API: a new authenticated endpoint; /health and every existing response keep their shape, so older TUI and CLI builds are untouched.",
+    "Behind the key: service names and their credit state are served only to a caller holding the API key, and no credential, URL or model is served at all.",
+    "verify treats an open or half-open breaker as a failure, and an unreachable daemon as unknown, never as a pass or a failure.",
+    "The web warning sits beside the drift warning in its style and disappears when every breaker is closed or the read fails, so a failed read never invents or hides the feed.",
+    "One port: the API port is a single module constant the daemon listens on and verify reads, so a test serves the real app on a free port by setting it, and the two can never disagree."
+  ]
+}

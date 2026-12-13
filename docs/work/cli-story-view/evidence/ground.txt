@@ -1,0 +1,11 @@
+$ curl -s -H "X-API-Key: <key>" "<remote>/api/entries/23422f90-e1fd-4d01-91d0-01c5a6217bcb" | jq "{duplicate_count, duplicate_sources, story: .analysis.story.source_count}"   # the GPT-6.3 Astra lead, 5 sources
+{"duplicate_count": null, "duplicate_sources": null, "story_source_count": 5}
+
+$ same lead through the list: GET /api/entries?limit=10000&view=list
+{"duplicate_count": 5, "duplicate_sources": ["Hacker News", "r/OpenAI", "r/ChatGPT", "Simon Willison", "Latent Space"]}
+
+$ grep -n -e duplicate -e '/members' -e composite cli/src/cli/list.py cli/src/cli/get.py cli/src/cli/agent.py cli/src/cli/api_client.py
+cli/src/cli/api_client.py:407:                cut to the list keys, plus has_composite and has_deep_extraction);
+cli/src/cli/api_client.py:542:        per member, then a composite call) may exceed the 30s class-level default.
+cli/src/cli/api_client.py:548:            Dict holding the story's `composite`, or an older entry's
+(matches in list.py, get.py, agent.py: 0)

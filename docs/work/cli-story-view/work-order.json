@@ -1,0 +1,182 @@
+{
+  "workOrder": "cli-story-view",
+  "what": "The CLI's story view and the API field it needs: ×N and \"N sources: A, B +k\" on `list` rows, a composite mark and sources line in `get`, a `members <id>` command, member links in the agent prompt, escaped publisher text in the touched commands, and duplicate_count/duplicate_sources on GET /api/entries/{id}.",
+  "why": "The CLI and the agent handoff show none of the story view rudy approved for every surface, and the single-entry endpoint reports a five-source story's count as null (#132, docs/explorations/story-pipeline.md \"What every surface shows\"). Design: docs/work/cli-story-view/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "given": "a real database holding a story lead with members from three sources (story record written by Storage.refresh_story) and a lead of a story of one",
+      "when": "GET /api/entries/{id} is requested for each, and GET /api/entries lists them",
+      "then": "the single-entry response for the story lead carries duplicate_count 3 and the three source names, equal to its list item's values, and the story of one carries 1 and null",
+      "atBase": "get_entry_summary never sets the fields at base, so the story lead's response carries duplicate_count null and the test fails.",
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "cli/src/cli/list.py",
+      "given": "a live daemon (the CLI suite's live_daemon) seeded with a story lead carried by sources A, B and C and a single-source item",
+      "when": "`prismis-cli list` runs",
+      "then": "the story's row shows its title ending in ×3 and a Sources cell \"3 sources: A, B +1\"; the single-source row shows no × and an empty Sources cell",
+      "atBase": "`list` has no Sources column and no × suffix at base, so the test fails on the missing text.",
+      "proof": [
+        "cli/tests/unit/test_list_kind_filter_unit.py"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "cli/src/cli/list.py",
+      "given": "a live daemon seeded with an item titled \"[PATCH] fix [bold]x[/bold] and [link=https://e.com]y[/link]\"",
+      "when": "`prismis-cli list` runs",
+      "then": "its output holds the title's text with every bracket as written (wrapped across lines as the table cell wraps it) and no terminal hyperlink sequence",
+      "atBase": "At base the title goes to Rich as markup, which prints '[PATCH] fix x and y', so the test fails on the missing '[bold]' text.",
+      "proof": [
+        "cli/tests/unit/test_list_kind_filter_unit.py"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "cli/src/cli/get.py",
+      "given": "a live daemon seeded with a story lead whose analysis holds a composite over its three members (three sources), a story of one whose composite has one member, and an item with only a reading summary",
+      "when": "`prismis-cli get <id>` runs for each",
+      "then": "the lead's output shows a Sources row \"3 sources: A, B +1\", the line \"composite · written from 3 articles, 3 sources\" and a `prismis-cli members <id>` hint; the story of one shows \"composite · written from 1 article, 1 source\" with no Sources row and no hint; the reading-summary item shows no composite line",
+      "atBase": "`get` prints no Sources row and no composite line at base, so the test fails on the missing lines.",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "cli/src/cli/get.py",
+      "given": "a live daemon seeded with an item whose title and summary hold \"[bold]x[/bold]\" and a [link=…] tag",
+      "when": "`prismis-cli get <id>` runs",
+      "then": "the output shows the title and summary with their brackets as written and no terminal hyperlink sequence",
+      "atBase": "At base the title and summary go to Rich as markup and lose their tags, so the test fails on the missing '[bold]' text.",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "cli/src/cli/members.py",
+      "given": "a live daemon seeded with a story lead and two members from different sources with distinct fetched_at, one member titled \"[bold]m[/bold]\"",
+      "when": "`prismis-cli members <lead id>`, `prismis-cli members <member id> --json` and `prismis-cli members <unknown uuid>` run",
+      "then": "the first prints the lead then both members by fetched_at, each with its source, fetched date, title (brackets as written) and full id, the lead marked, and the footer \"Open one with: prismis-cli get <id>\"; the second writes the same three members as JSON in that order; the third prints an error and exits 1",
+      "atBase": "No members command exists at base, so each invocation fails as an unknown command and the test fails.",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
+    },
+    {
+      "id": "C7",
+      "unit": "cli/src/cli/agent.py",
+      "given": "a live daemon seeded with a story lead whose summary is its composite and two members with their own source names, titles and URLs, the [agent] command a recorder of its argv",
+      "when": "`prismis-cli open <lead id>` runs, then the same for a lead of a story of one",
+      "then": "the first prompt's <article> block carries the composite summary and a Sources list naming each member's source, title and URL, and its fetch commands include `prismis-cli members <id>`; the second prompt has no Sources list",
+      "atBase": "build_prompt names no members at base, so the first prompt lacks the Sources list and the test fails.",
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ]
+    },
+    {
+      "id": "C8",
+      "unit": "cli/src/cli/agent.py",
+      "given": "a real HTTP server standing as a pre-0.5.0 daemon: it serves the entry and answers GET /api/entries/{id}/members with 404, the [agent] command a recorder",
+      "when": "`prismis-cli open <id>` runs",
+      "then": "the agent command runs with a prompt holding the entry's title, URL and summary and no Sources list, and the command exits 0",
+      "atBase": "Base never asks for members, so open already runs the agent with the entry's prompt and exits 0 against such a daemon; the test passes at base and must keep passing once open asks for members and gets the 404.",
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ],
+      "holds": true
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C2",
+      "by": "driver",
+      "when": "the merged API is served by uvicorn prismis_daemon.api:app over a sqlite3 .backup copy of the live database from <host> (temp XDG dirs and key), and the merged CLI runs `list --limit 100 --priority high` with --remote at it",
+      "then": "the output saved under docs/work/cli-story-view/evidence/ shows the GPT-6.3 Astra row (or another multi-source story) with ×N and \"N sources: A, B +k\""
+    },
+    {
+      "criterion": "C4",
+      "by": "driver",
+      "when": "against the same served copy, `get <that lead id>` runs",
+      "then": "the saved output shows the Sources row, the composite line with both numbers and the members hint"
+    },
+    {
+      "criterion": "C6",
+      "by": "driver",
+      "when": "against the same served copy, `members <that lead id>` runs",
+      "then": "the saved output lists every member lead first, matching the members endpoint for that story"
+    },
+    {
+      "criterion": "C7",
+      "by": "driver",
+      "when": "against the same served copy, `open <that lead id>` runs with XDG_CONFIG_HOME's [agent] command set to a recorder of its argv",
+      "then": "the saved prompt carries the composite and a Sources list with every member's source, title and URL"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "`list` gains a Sources column that is empty on single-source rows, so its table is wider by that column for every row.",
+      "frequency": {
+        "kind": "measured",
+        "command": "count listed rows with duplicate_count < 2 over GET /api/entries?limit=10000&view=list on the live daemon (docs/work/cli-story-view/evidence/frequencies.txt)",
+        "records": "the live daemon's listed rows, 2026-12-13",
+        "count": 9996,
+        "total": 10000
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "`search` and `report` output show no story count; the approved view names `list`, `get` and a members view for the CLI.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The approved view (docs/explorations/story-pipeline.md \"What every surface shows\") names the CLI's list, get and a members view; search and report are outside it by rudy's decision, not by a usage case this job measures."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The agent prompt grows by one line per member, so a 19-member story adds 19 lines of sources to the prompt.",
+      "frequency": {
+        "kind": "measured",
+        "command": "count story rows by len(analysis.story.members) over the live list (docs/work/cli-story-view/evidence/frequencies.txt)",
+        "records": "the live daemon's listed rows with a story record, 2026-12-13 (member counts 2, 2, 3, 3, 19)",
+        "count": 5,
+        "total": 78
+      }
+    },
+    {
+      "kind": "defect",
+      "file": "cli/src/cli/search.py",
+      "issue": 136,
+      "summary": "search's and source's table cells pass publisher text to Rich as markup, so brackets vanish and [link=…] tags become hyperlinks; this job fixes list.py and get.py, which it touches, and #136 covers search.py and source.py."
+    },
+    {
+      "kind": "defect",
+      "file": "daemon/src/prismis_daemon/storage.py",
+      "issue": 108,
+      "summary": "Stored publisher text is not stripped of control characters at ingest; escaping Rich markup does not remove control characters, and the ingest fix belongs to that issue."
+    },
+    {
+      "kind": "cost",
+      "summary": "The TUI, the web page and the menu bar's story view are the other work orders of #132; this work order leaves #132 open.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A scope split, not a usage case: each surface has its own work order over files this job does not touch, and #132 closes with the last of them."
+      }
+    }
+  ],
+  "stakes": [
+    "The single-entry endpoint and the list report the same duplicate_count and duplicate_sources, both computed by _item_story_sources.",
+    "`list`, `get` and `members` share one wording helper, so the CLI's sources text and composite mark cannot drift between commands, and they match the TUI's and the web page's words.",
+    "Every CLI cell that carries publisher text in the files this job touches is escaped, so brackets print as written and no publisher link tag reaches the terminal.",
+    "A story's members are listed lead first from the members endpoint, each with the full id `prismis-cli get` opens.",
+    "The agent prompt for a multi-member story carries the composite and each member's source, title and link as publisher data inside the <article> block, and the handoff never fails because the members call did."
+  ],
+  "issues": []
+}

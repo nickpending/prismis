@@ -1,0 +1,91 @@
+{
+  "workOrder": "breaker-status-menubar",
+  "what": "Each menu bar poll also reads the daemon's GET /api/services; while any breaker is not closed the icon takes the warning glyph with its own label and the panel shows one orange reason line per such service, worded as the web status bar words it; a failed services read is quiet and never fails the poll.",
+  "why": "OpenRouter credit ran out three times in Nov-Dec 2026 and ingest stopped silently each time; the menu bar is always in view and already has a status for something that needs looking at. See docs/work/breaker-status-menubar/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "macos/Sources/PrismisCore/Poller.swift",
+      "given": "a FakeServer answering /api/entries with two listed items (one new since the stored last-looked time) and /api/services with openrouter [light] closed, kind [kind] open with recovery_in_seconds 3540, and claude [compile, condense] closed",
+      "when": "a poll runs",
+      "then": "the snapshot's failure is nil, its rows and new count are the listed ones, its breakers hold only kind (state open, roles [kind], recoveryInSeconds 3540), IconState for it is circuitOpen, the server saw exactly one GET /api/services carrying the configured key in X-API-Key, and the poller's log holds a line naming kind.",
+      "atBase": "At base the poller makes no services request and PollSnapshot has no breakers, so the test does not compile against base and no request to /api/services is seen; the absent production change is the services read in poll and the breakers field.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PollTests.swift"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "macos/Sources/PrismisCore/PanelPresentation.swift",
+      "given": "services kind [kind] open with recoveryInSeconds 0, openrouter [light] open with recoveryInSeconds 61, claude-sonnet [composite] half_open, and claude [compile, condense] open with recoveryInSeconds 3540",
+      "when": "each is worded as a breaker line",
+      "then": "the lines are `Circuit open: kind (kind), retries on its next call`, `Circuit open: openrouter (light), retries in 2 min`, `Circuit half-open: claude-sonnet (composite), trying again` and `Circuit open: claude (compile, condense), retries in 59 min`.",
+      "atBase": "At base PanelPresentation has no breaker line, so the test does not compile against base; the absent production change is breakerLine.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "macos/Sources/PrismisCore/PanelPresentation.swift",
+      "given": "a snapshot with a breaker and a new count of 3, the same snapshot with a poll failure, and the same snapshot with a refused config",
+      "when": "IconState is computed for each",
+      "then": "it is circuitOpen for the first, and failed for the second and the third.",
+      "atBase": "At base IconState has no circuitOpen case and PollSnapshot no breakers, so the test does not compile against base; the absent production change is the circuitOpen case and its place in IconState's init.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "macos/Sources/PrismisCore/Poller.swift",
+      "given": "a FakeServer whose /api/services answers kind [kind] open on the first poll and every service closed on the second, with /api/entries listing one item new since the stored last-looked time on both",
+      "when": "two polls run",
+      "then": "IconState is circuitOpen after the first poll, and new with empty breakers after the second.",
+      "atBase": "At base no poll reads the services, so the icon is new after the first poll and the first assertion fails; the absent production change is the services read and circuitOpen.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PollTests.swift"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "macos/Sources/PrismisCore/Poller.swift",
+      "holds": true,
+      "given": "a FakeServer answering /api/entries with one item new since the stored last-looked time and /api/services, in turn, with 404, 403, 500, a body that is not a services list, and no answer before the connection closes",
+      "when": "a poll runs for each answer",
+      "then": "the snapshot's failure is nil, its rows and new count are the listed ones, and IconState is new; the test names only symbols the base already has.",
+      "atBase": "Base reads no services, so every such poll already succeeds with the listed rows and a new icon; the job must keep a failed services read from failing the poll or changing what it shows.",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/FailedPollTests.swift"
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "by": "driver",
+      "when": "the merged menu bar app is built (swift build in macos/) and run with HOME pointing at a temp dir whose .config/prismis/config.toml names a loopback stand-in daemon that answers /api/entries with an empty list and /api/services with kind [kind] open and recovery_in_seconds 3540, and its panel is opened from the menu bar and screenshotted",
+      "then": "the screenshot saved under docs/work/breaker-status-menubar/evidence/ shows the menu bar's warning glyph and, in the panel, the orange line `Circuit open: kind (kind), retries in 59 min` (or 58 min, the minute having passed) beside the new count"
+    }
+  ],
+  "issues": [
+    135
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A breaker shown in the menu bar is as old as the last poll, up to the 300-second poll interval, so a breaker that opens or closes between polls shows on the next one.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A breaker stays open for its 3600-second recovery timeout (daemon/src/prismis_daemon/circuit_breaker.py), twelve poll intervals, so every opening is on screen within one interval while it is still open; the lag is a delay inside each case, never a case the menu bar misses."
+      }
+    }
+  ],
+  "stakes": [
+    "One source of truth: the menu bar reads the daemon's own breaker registry through GET /api/services, never a copy.",
+    "Its existing status: an open breaker takes the warning glyph and an orange reason line, the shapes a failed check already uses, with an accessibility label that says what is wrong.",
+    "Same words: the reason line is the web status bar's warning without its glyph, retry text included.",
+    "A failed services read is quiet and harmless: it shows no breaker, never fails the poll, never hides the rows or count, never changes the poll schedule, and is logged.",
+    "A poll failure or a refused config still outranks a breaker, since the poll's own failure is what blocks everything else."
+  ]
+}

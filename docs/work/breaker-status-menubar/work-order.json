@@ -64,7 +64,7 @@
     {
       "criterion": "C1",
       "by": "driver",
-      "when": "the merged menu bar app is built (swift build in macos/) and run with HOME pointing at a temp dir whose .config/prismis/config.toml names a loopback stand-in daemon that answers /api/entries with an empty list and /api/services with kind [kind] open and recovery_in_seconds 3540, and its panel is opened from the menu bar and screenshotted",
+      "when": "the merged menu bar app is built (swift build in macos/) and run with CFFIXED_USER_HOME pointing at a temp dir (FileManager.homeDirectoryForCurrentUser, which PrismisConfig.load and LastLookedStore read, follows CFFIXED_USER_HOME and ignores HOME) whose .config/prismis/config.toml, mode 0600, names a loopback stand-in daemon that answers /api/entries with an empty list and /api/services with kind [kind] open and recovery_in_seconds 3540, and its panel is opened from the menu bar and screenshotted",
       "then": "the screenshot saved under docs/work/breaker-status-menubar/evidence/ shows the menu bar's warning glyph and, in the panel, the orange line `Circuit open: kind (kind), retries in 59 min` (or 58 min, the minute having passed) beside the new count"
     }
   ],

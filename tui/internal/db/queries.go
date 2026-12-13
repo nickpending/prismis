@@ -363,6 +363,106 @@ func GetAllContent(showArchived bool) ([]ContentItem, error) {
 	return scanContentRows(rows)
 }
 
+// GetContentByID reads one content row by id, whether or not it is listed: a story's
+// member the list hides is read like its lead. A database without the story columns is
+// read by queryVisible's older schemas. An unknown id is an error wrapping
+// sql.ErrNoRows.
+func GetContentByID(id string) (*ContentItem, error) {
+	db, err := GetDB()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database connection: %w", err)
+	}
+
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return contentSelect(s) + " AND c.id = ?"
+	}, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read content %s: %w", id, err)
+	}
+	defer rows.Close()
+
+	items, err := scanContentRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("content %s: %w", id, sql.ErrNoRows)
+	}
+	return &items[0], nil
+}
+
+// StoryMember is one row of a story, as the source list shows it: the row's id, title,
+// url, source, when it was fetched (nil: not stored) and whether it leads the story.
+type StoryMember struct {
+	ID         string
+	Title      string
+	URL        string
+	SourceName string
+	SourceType string
+	FetchedAt  *time.Time
+	Lead       bool
+}
+
+// storyMembersSQL is the daemon's members_of statement in
+// daemon/src/prismis_daemon/storage.py, the SQL behind GET /api/entries/{id}/members:
+// the story the row belongs to, lead first, then by fetched_at and id; the row alone,
+// as its own lead, while it is pending.
+const storyMembersSQL = `SELECT c.id, c.title, c.url, c.fetched_at, s.name, s.type,
+		c.id = COALESCE(c.story_id, c.id) AS lead
+	FROM content c LEFT JOIN sources s ON c.source_id = s.id
+	WHERE c.story_id = (SELECT story_id FROM content WHERE id = :row)
+		OR (c.id = :row AND c.story_id IS NULL)
+	ORDER BY NOT lead, datetime(c.fetched_at), c.id`
+
+// storyMembersBeforeStories is storyMembersSQL for a database without the story
+// columns, where every row is a story of its own: the row alone, as its lead.
+const storyMembersBeforeStories = `SELECT c.id, c.title, c.url, c.fetched_at, s.name, s.type, 1 AS lead
+	FROM content c LEFT JOIN sources s ON c.source_id = s.id
+	WHERE c.id = :row`
+
+// GetStoryMembers lists the story the row with this id belongs to, as the daemon's
+// members endpoint does, so local and remote mode list the same rows in the same order.
+// A database without the story columns lists the row alone, as its own lead. An unknown
+// id is an error wrapping sql.ErrNoRows.
+func GetStoryMembers(id string) ([]StoryMember, error) {
+	db, err := GetDB()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database connection: %w", err)
+	}
+
+	rows, err := queryVisible(db, func(s listSchema) string {
+		if s.cond == "" {
+			return storyMembersBeforeStories
+		}
+		return storyMembersSQL
+	}, sql.Named("row", id))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the story of %s: %w", id, err)
+	}
+	defer rows.Close()
+
+	var members []StoryMember
+	for rows.Next() {
+		var member StoryMember
+		var fetched, sourceName, sourceType sql.NullString
+		if err := rows.Scan(&member.ID, &member.Title, &member.URL, &fetched,
+			&sourceName, &sourceType, &member.Lead); err != nil {
+			return nil, fmt.Errorf("failed to scan story member: %w", err)
+		}
+		member.FetchedAt = parseStoredTime(fetched)
+		member.SourceName = sourceName.String
+		member.SourceType = sourceType.String
+		members = append(members, member)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating story members: %w", err)
+	}
+	if len(members) == 0 {
+		return nil, fmt.Errorf("content %s: %w", id, sql.ErrNoRows)
+	}
+	return members, nil
+}
+
 // dbPathFunc is a variable holding the function to get DB path (for testing)
 var dbPathFunc = getDefaultDBPath
 

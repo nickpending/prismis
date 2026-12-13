@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestHelpModal_ListsKindControls verifies the FILTERS & SORTING section documents both
@@ -40,6 +42,27 @@ func TestHelpModal_ListsOpenInAgent(t *testing.T) {
 		if !strings.Contains(output, want) {
 			t.Errorf("Expected help modal to contain %q. Got: %s", want, output)
 		}
+	}
+}
+
+// TestHelpModal_ListsStorysSources (tui-story-view C14): at a width above 70 the
+// NAVIGATION section lists the x key beside a description naming the story's sources.
+func TestHelpModal_ListsStorysSources(t *testing.T) {
+	modal := NewHelpModal()
+	modal.Show()
+	modal.SetSize(120, 40)
+
+	output := ansi.Strip(modal.View(CleanCyberTheme))
+	_, navigation, _ := strings.Cut(output, "NAVIGATION")
+	navigation, _, _ = strings.Cut(navigation, "FILTERS & SORTING")
+	found := false
+	for line := range strings.SplitSeq(navigation, "\n") {
+		if _, desc, ok := strings.Cut(line, " x "); ok && strings.Contains(desc, "Story's sources") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("NAVIGATION lists no x row naming the story's sources:\n%s", navigation)
 	}
 }
 

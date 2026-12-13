@@ -2,7 +2,9 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -11,14 +13,14 @@ import (
 )
 
 // storyRow is one content row of a story fixture: storyID "" leaves story_id NULL
-// (pending), rung 0 leaves rung NULL, a zero published is the fixture's now, and a
-// zero surfaced leaves surfaced_at NULL.
+// (pending), rung 0 leaves rung NULL, a zero published or fetched is the fixture's now,
+// a zero surfaced leaves surfaced_at NULL, and summary "" leaves summary NULL.
 type storyRow struct {
-	id, storyID, priority string
-	rung                  int
-	favorited, archived   bool
-	feedback              string
-	published, surfaced   time.Time
+	id, storyID, priority        string
+	rung                         int
+	favorited, archived          bool
+	feedback, summary            string
+	published, surfaced, fetched time.Time
 }
 
 // storySchema is how far the daemon had migrated the fixture's content table.
@@ -54,7 +56,7 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 			active BOOLEAN DEFAULT 1);
 		CREATE TABLE content (id TEXT PRIMARY KEY, source_id TEXT REFERENCES sources(id),
 			title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, summary TEXT, analysis TEXT,
-			priority TEXT, published_at TIMESTAMP, read BOOLEAN DEFAULT 0,
+			priority TEXT, published_at TIMESTAMP, fetched_at TIMESTAMP, read BOOLEAN DEFAULT 0,
 			favorited BOOLEAN DEFAULT 0, interesting_override BOOLEAN DEFAULT 0,
 			user_feedback TEXT, archived_at TIMESTAMP` + storyColumns + `);
 		INSERT INTO sources (id, name, type, url) VALUES ('s', 'Feed', 'rss', 'https://e.com/feed');`
@@ -63,7 +65,7 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 	}
 	now := time.Now().Format(time.RFC3339)
 	for _, r := range rows {
-		var priority, feedback, archived any
+		var priority, feedback, archived, summary any
 		if r.priority != "" {
 			priority = r.priority
 		}
@@ -73,14 +75,23 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 		if r.archived {
 			archived = now
 		}
+		if r.summary != "" {
+			summary = r.summary
+		}
 		published := now
 		if !r.published.IsZero() {
 			published = r.published.UTC().Format(time.RFC3339)
 		}
+		fetched := now
+		if !r.fetched.IsZero() {
+			// The daemon's column default stamps the +00:00 form with fractional seconds.
+			fetched = r.fetched.UTC().Format("2006-01-02T15:04:05.000000-07:00")
+		}
 		if _, err := raw.Exec(`INSERT INTO content (id, source_id, title, url, priority, published_at,
-				favorited, user_feedback, archived_at, analysis)
-			VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, '{"kind": "news"}')`,
-			r.id, r.id, "https://e.com/"+r.id, priority, published, r.favorited, feedback, archived); err != nil {
+				fetched_at, favorited, user_feedback, archived_at, summary, analysis)
+			VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, ?, ?, '{"kind": "news"}')`,
+			r.id, r.id, "https://e.com/"+r.id, priority, published, fetched, r.favorited, feedback,
+			archived, summary); err != nil {
 			t.Fatalf("insert %s: %v", r.id, err)
 		}
 		if !r.surfaced.IsZero() {
@@ -311,5 +322,109 @@ func TestStoryListReadsADatabaseWithoutSurfacedAt(t *testing.T) {
 
 	if got := readByDate(t, true); len(got) != 2 || got[0] != "newer" || got[1] != "older" {
 		t.Errorf("newest first listed %v, want [newer older]", got)
+	}
+}
+
+// memberRows is the members read's rows for id as "id" or "id*" for the lead, in order.
+func memberRows(t *testing.T, id string) []string {
+	t.Helper()
+	members, err := GetStoryMembers(id)
+	if err != nil {
+		t.Fatalf("GetStoryMembers(%s): %v", id, err)
+	}
+	rows := make([]string, 0, len(members))
+	for _, member := range members {
+		row := member.ID
+		if member.Lead {
+			row += "*"
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// tui-story-view C7: a lead, two members fetched after it whose ids sort against their
+// fetch order, another story whose member was fetched before its lead, and a pending
+// row: the members read lists the lead first, then its members by fetched_at, for the
+// lead and for a member alike, never another story's rows, and the pending row alone as
+// its own lead. An unknown id is no rows, not an empty story.
+// BREAKS: the source list shows a story's rows out of order, mixes in another story's,
+// or lists nothing for a row the daemon has not placed yet.
+func TestStoryMembersListTheLeadFirstThenByFetchedAt(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	storyDB(t, currentSchema, []storyRow{
+		{id: "lead", storyID: "lead", fetched: t0},
+		{id: "z-member", storyID: "lead", fetched: t0.Add(time.Hour)},
+		{id: "a-member", storyID: "lead", fetched: t0.Add(2 * time.Hour)},
+		{id: "other", storyID: "other", fetched: t0.Add(3 * time.Hour)},
+		{id: "other-early", storyID: "other", fetched: t0.Add(-time.Hour)},
+		{id: "pending", fetched: t0},
+	})
+
+	want := []string{"lead*", "z-member", "a-member"}
+	for _, id := range []string{"lead", "z-member"} {
+		if got := memberRows(t, id); !slices.Equal(got, want) {
+			t.Errorf("members of %s = %v, want %v", id, got, want)
+		}
+	}
+	if got := memberRows(t, "other"); !slices.Equal(got, []string{"other*", "other-early"}) {
+		t.Errorf("members of other = %v, want [other* other-early]", got)
+	}
+	if got := memberRows(t, "pending"); !slices.Equal(got, []string{"pending*"}) {
+		t.Errorf("members of pending = %v, want [pending*]", got)
+	}
+
+	members, _ := GetStoryMembers("lead")
+	if fetched := members[1].FetchedAt; fetched == nil || !fetched.Equal(t0.Add(time.Hour)) {
+		t.Errorf("z-member fetched_at = %v, want %v", fetched, t0.Add(time.Hour))
+	}
+	if members[0].Title != "lead" || members[0].SourceName != "Feed" || members[0].SourceType != "rss" {
+		t.Errorf("lead row = %+v, want its title, source name and type", members[0])
+	}
+	if _, err := GetStoryMembers("unknown"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("members of an unknown id: err = %v, want sql.ErrNoRows", err)
+	}
+}
+
+// tui-story-view C8: on a database whose content table predates the story columns, the
+// members read lists the row alone as its own lead and the by-id read returns the row's
+// title, summary and analysis, both with no error.
+// BREAKS: a TUI upgraded before its daemon shows an error for x on every row.
+func TestStoryReadsByIDOnADatabaseWithoutStoryColumns(t *testing.T) {
+	storyDB(t, beforeStories, []storyRow{
+		{id: "one", priority: "high", summary: "Summary of one"},
+		{id: "two", priority: "high"},
+	})
+
+	if got := memberRows(t, "one"); !slices.Equal(got, []string{"one*"}) {
+		t.Errorf("members of one = %v, want [one*]", got)
+	}
+	item, err := GetContentByID("one")
+	if err != nil {
+		t.Fatalf("GetContentByID(one): %v", err)
+	}
+	if item.Title != "one" || item.Summary != "Summary of one" || item.Analysis != `{"kind": "news"}` {
+		t.Errorf("GetContentByID(one) = %+v, want its title, summary and analysis", item)
+	}
+	if _, err := GetContentByID("unknown"); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("GetContentByID of an unknown id: err = %v, want sql.ErrNoRows", err)
+	}
+}
+
+// tui-story-view C9's local read: a story's hidden member, never listed, is read by id
+// with its own title and summary.
+// BREAKS: Enter on a member's row in the source list opens nothing in local mode.
+func TestStoryContentByIDReadsAHiddenMember(t *testing.T) {
+	storyDB(t, currentSchema, []storyRow{
+		{id: "lead", storyID: "lead", priority: "high"},
+		{id: "member", storyID: "lead", priority: "high", summary: "The member's own summary"},
+	})
+
+	item, err := GetContentByID("member")
+	if err != nil {
+		t.Fatalf("GetContentByID(member): %v", err)
+	}
+	if item.ID != "member" || item.Summary != "The member's own summary" {
+		t.Errorf("GetContentByID(member) = %+v, want the member's row", item)
 	}
 }

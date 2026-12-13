@@ -9,7 +9,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -134,33 +133,12 @@ func sourcesWarningText(attention *db.SourceAttention) string {
 	return "⚠ Sources: " + strings.Join(parts, ", ")
 }
 
-// breakerWarningTexts is the header's breaker lines, one per service whose breaker is not
-// closed, in the daemon's order, worded as the web status bar's breakerWarnings: a
-// half-open breaker is trying again, an open one retries in its remaining minutes rounded
-// up, or on its next call once none remain.
-func breakerWarningTexts(services []api.ServiceStatus) []string {
-	var texts []string
-	for _, service := range services {
-		if service.State == "closed" {
-			continue
-		}
-		halfOpen := service.State == "half_open"
-		seconds := 0
-		if service.RecoveryInSeconds != nil {
-			seconds = *service.RecoveryInSeconds
-		}
-		retry := "retries on its next call"
-		if halfOpen {
-			retry = "trying again"
-		} else if seconds > 0 {
-			retry = fmt.Sprintf("retries in %d min", (seconds+59)/60)
-		}
-		state := "open"
-		if halfOpen {
-			state = "half-open"
-		}
-		texts = append(texts, fmt.Sprintf("⚠ Circuit %s: %s (%s), %s",
-			state, service.Name, strings.Join(service.Roles, ", "), retry))
+// breakerWarningTexts is the header's breaker lines: each warning line the daemon serves,
+// in its order and as it words it, behind the glyph.
+func breakerWarningTexts(lines []string) []string {
+	texts := make([]string, 0, len(lines))
+	for _, line := range lines {
+		texts = append(texts, "⚠ "+line)
 	}
 	return texts
 }
@@ -200,12 +178,12 @@ func RenderList(m Model) string {
 	stateTimeString := fmt.Sprintf("%s  ◆ %s ", stateString, timeString) // Add space for right padding
 	availableWidth := width - len(title) - len(stateTimeString)
 
-	// While a service's breaker is not closed, while the latest drift check is flagged,
+	// While the daemon serves a breaker warning, while the latest drift check is flagged,
 	// and while a source needs attention, the warnings sit between the title and the
 	// state segment on this same line, breakers first, then drift, then sources; the
 	// gradient render truncates on the right, so the breaker warnings are cut last.
 	var warning strings.Builder
-	texts := append(breakerWarningTexts(m.services), driftWarningText(m.drift), sourcesWarningText(m.sourceAttention))
+	texts := append(breakerWarningTexts(m.breakerWarnings), driftWarningText(m.drift), sourcesWarningText(m.sourceAttention))
 	for _, text := range texts {
 		if text != "" {
 			warning.WriteString("  " + text)

@@ -764,14 +764,15 @@ def _status_classes(page: Page) -> list[str]:
 
 
 @pytest.mark.usefixtures("breakers")
-def test_an_open_circuit_breaker_adds_one_warning_after_the_counts(
+def test_an_out_of_credit_provider_adds_one_warning_after_the_counts(
     pages: PageFactory,
 ) -> None:
     """
-    C7: the kind service's breaker opened by quota errors in the app's process puts
-        exactly one .status-breaker span in #statusInfo, after the item counts, naming
-        circuit open, the service and its role
-    BREAKS: ingest stops on an out-of-credit service while the feed looks healthy
+    C5: the kind service, on openrouter.ai, with its breaker opened by quota errors in
+        the app's process puts exactly one .status-breaker span in #statusInfo, after
+        the item counts, reading the daemon's plain warning behind the glyph
+    BREAKS: ingest stops on an out-of-credit provider while the feed looks healthy, or
+            says so in words the operator cannot act on
     """
     breaker = get_circuit_breaker("kind")
     for _ in range(breaker.failure_threshold):
@@ -781,7 +782,10 @@ def test_an_open_circuit_breaker_adds_one_warning_after_the_counts(
     _loaded(page)
 
     warning = page.locator("#statusInfo .status-breaker")
-    expect(warning).to_have_text("⚠ Circuit open: kind (kind), retries in 60 min")
+    expect(warning).to_have_text(
+        "⚠ OpenRouter out of credit or rate-limited, retrying in 60 min — "
+        "grouping, interest, content-type and injection checks paused"
+    )
     assert warning.count() == 1
     classes = _status_classes(page)
     assert classes.index("status-breaker") > classes.index("status-total"), classes

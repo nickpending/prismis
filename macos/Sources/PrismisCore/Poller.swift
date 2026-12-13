@@ -30,6 +30,9 @@ public struct PollSnapshot: Sendable, Equatable {
   /// The model services whose circuit breaker is not closed, in the daemon's order. Empty when every
   /// breaker is closed and when the services read failed; a failed poll leaves them as they were.
   public var breakers: [ServiceStatus] = []
+  /// The daemon's warning lines for model providers out of credit or rate-limited, in its order and worded
+  /// to be shown as they are. Read with `breakers`, and empty with them when the services read failed.
+  public var breakerWarnings: [String] = []
   /// When the latest poll ran, on the Mac's clock, whether it succeeded or not.
   public var checkedAt: Date?
 
@@ -83,7 +86,8 @@ public actor Poller {
     let newest = (rows + fresh).compactMap(\.arrivedAt).max()
     snapshot.failure = nil
     snapshot.newestFetched = newest
-    snapshot.breakers = breakers
+    snapshot.breakers = breakers.services
+    snapshot.breakerWarnings = breakers.warnings
 
     guard let lastLooked else {
       snapshot.rows = rows.map { PollSnapshot.Row(item: $0, isNew: false) }
@@ -102,20 +106,22 @@ public actor Poller {
     return snapshot
   }
 
-  /// The breakers not closed, from the daemon's own registry. The read is not part of the check: a failed
-  /// one is no breaker, and leaves the failure, the rows and the count to the entry reads.
-  private func readBreakers() async -> [ServiceStatus] {
-    let breakers: [ServiceStatus]
+  /// The breakers not closed, from the daemon's own registry, with the daemon's warning lines. The read is
+  /// not part of the check: a failed one is no breaker and no warning, and leaves the failure, the rows and
+  /// the count to the entry reads.
+  private func readBreakers() async -> ServicesReport {
+    let report: ServicesReport
     do {
-      breakers = try await client.services().filter { $0.state != "closed" }
+      report = try await client.services()
     } catch {
       log("services read failed: \(error.description); no breaker shown")
-      return []
+      return ServicesReport(services: [])
     }
+    let breakers = report.services.filter { $0.state != "closed" }
     for breaker in breakers {
       log("circuit not closed: \(breaker.name) (\(breaker.state))")
     }
-    return breakers
+    return ServicesReport(services: breakers, warnings: report.warnings)
   }
 
   /// No last look yet: the newest arrival time listed becomes it, so nothing listed now counts as new.

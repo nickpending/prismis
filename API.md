@@ -516,6 +516,65 @@ qualifying daily windows of history) has `flagged: false`, `deviation: null`, an
 
 ---
 
+### Model Services
+
+**`GET /api/services`**
+
+Each configured model service's circuit breaker, read from the daemon's own breaker
+registry, and the plain warning lines every surface prints for a model provider out of
+credit or rate-limited. Requires the API key.
+
+`data.services` lists one entry per service name, in role order (light, kind, compile,
+condense, composite), with every role that names it. `state` is `closed`, `open` or
+`half_open`; `opened_at` and `recovery_in_seconds` are `null` for a breaker that has never
+opened. `provider` names the service's provider from its base URL's hostname alone:
+`OpenRouter`, `Anthropic` or `OpenAI` for those domains and their subdomains, `Local model
+server` for a loopback host, the hostname itself for any other host, and `Unknown provider`
+for none. `paused` says what the service's roles stop while its breaker is not closed. A
+service's API key, base URL and model are never served.
+
+`data.warnings` holds one line per provider with a breaker not closed, in order of the
+provider's first service: who is out of credit or rate-limited, when it is tried again (the
+soonest of its services, in minutes rounded up, or `retrying now`), and what is paused. It
+is an empty list while every breaker is closed. Clients print each line as it is.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "1 of 2 service(s) not closed",
+  "data": {
+    "services": [
+      {
+        "name": "openrouter",
+        "roles": ["light"],
+        "state": "closed",
+        "failure_count": 0,
+        "opened_at": null,
+        "recovery_in_seconds": null,
+        "provider": "OpenRouter",
+        "paused": "summaries"
+      },
+      {
+        "name": "kind",
+        "roles": ["kind"],
+        "state": "open",
+        "failure_count": 3,
+        "opened_at": "2026-12-13T09:00:00.123456",
+        "recovery_in_seconds": 3540,
+        "provider": "OpenRouter",
+        "paused": "grouping, interest, content-type and injection checks"
+      }
+    ],
+    "warnings": [
+      "OpenRouter out of credit or rate-limited, retrying in 59 min — grouping, interest, content-type and injection checks paused"
+    ]
+  }
+}
+```
+
+---
+
 ### Update Entry Status
 
 **`PATCH /api/entries/{content_id}`**

@@ -953,7 +953,7 @@ func TestQuietServicesReadLeavesTheHeader(t *testing.T) {
 	for name, answer := range map[string]http.HandlerFunc{
 		"all closed": func(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprint(w, `{"success":true,"message":"ok","data":{"services":[{"name":"kind","roles":["kind"],`+
-				`"state":"closed","failure_count":0,"opened_at":null,"recovery_in_seconds":null}]}}`)
+				`"state":"closed","failure_count":0,"opened_at":null,"recovery_in_seconds":null}],"warnings":[]}}`)
 		},
 		"404": status(404), "403": status(403), "500": status(500),
 		"not JSON":          func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>oops</html>") },

@@ -126,9 +126,10 @@ final class FakeServer: @unchecked Sendable {
     return (try? JSONSerialization.data(withJSONObject: envelope)) ?? Data()
   }
 
-  /// The daemon's `GET /api/services` envelope around `services`, with each breaker's other fields present
-  /// so the client is shown to ignore them. A nil recovery time is written as null.
-  static func services(_ services: [ServiceStatus]) -> Data {
+  /// The daemon's `GET /api/services` envelope around `services` and its `warnings` lines, with each
+  /// breaker's other fields present so the client is shown to ignore them. A nil recovery time is written as
+  /// null.
+  static func services(_ services: [ServiceStatus], warnings: [String] = []) -> Data {
     let rows: [[String: Any]] = services.map { service in
       [
         "name": service.name, "roles": service.roles, "state": service.state,
@@ -140,7 +141,7 @@ final class FakeServer: @unchecked Sendable {
     let notClosed = services.filter { $0.state != "closed" }.count
     let envelope: [String: Any] = [
       "success": true, "message": "\(notClosed) of \(services.count) service(s) not closed",
-      "data": ["services": rows],
+      "data": ["services": rows, "warnings": warnings],
     ]
     return (try? JSONSerialization.data(withJSONObject: envelope)) ?? Data()
   }

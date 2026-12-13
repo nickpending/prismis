@@ -130,6 +130,29 @@ public struct ServiceStatus: Sendable, Equatable, Identifiable, Decodable {
   }
 }
 
+/// What `GET /api/services` gives: every configured model service's breaker, in the daemon's order, and the
+/// daemon's warning lines, one per model provider out of credit or rate-limited, worded to be shown as they
+/// are. A daemon older than `data.warnings` serves none, so they are empty.
+public struct ServicesReport: Sendable, Equatable, Decodable {
+  public let services: [ServiceStatus]
+  public let warnings: [String]
+
+  public init(services: [ServiceStatus], warnings: [String] = []) {
+    self.services = services
+    self.warnings = warnings
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case services, warnings
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    services = try c.decode([ServiceStatus].self, forKey: .services)
+    warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+  }
+}
+
 /// Why a poll got no list. A refused key, a daemon that cannot be reached and a daemon that failed are told
 /// apart, since each has a different fix.
 public enum PollFailure: Error, Equatable, CustomStringConvertible {
@@ -186,8 +209,7 @@ public struct APIClient: Sendable {
   }
 
   private struct ServicesEnvelope: Decodable {
-    struct Payload: Decodable { let services: [ServiceStatus] }
-    let data: Payload
+    let data: ServicesReport
   }
 
   /// The request a poll makes: the four filters, at most `limit` items, only those that arrived (surfaced,
@@ -222,10 +244,10 @@ public struct APIClient: Sendable {
     try await fetch(request(since: since, limit: limit), as: Envelope.self).data.items
   }
 
-  /// Every configured model service's breaker, in the daemon's order, or a `PollFailure` saying why there
-  /// is no list.
-  public func services() async throws(PollFailure) -> [ServiceStatus] {
-    try await fetch(get("/api/services"), as: ServicesEnvelope.self).data.services
+  /// Every configured model service's breaker, in the daemon's order, with the daemon's warning lines, or a
+  /// `PollFailure` saying why there is no list.
+  public func services() async throws(PollFailure) -> ServicesReport {
+    try await fetch(get("/api/services"), as: ServicesEnvelope.self).data
   }
 
   /// The 2xx body of `request` decoded as `T`, refusing every redirect; any other answer, or none, is the

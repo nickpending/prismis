@@ -37,7 +37,7 @@ type Model struct {
 	hiddenCount       int                 // Count of hidden unprioritized items
 	drift             *db.DriftCheck      // Latest drift check from the last item reload (nil = none or unreadable)
 	sourceAttention   *db.SourceAttention // Sources needing attention from the last item reload (nil = none or unreadable)
-	services          []api.ServiceStatus // Breaker states from the last item reload (nil = none or unreadable)
+	breakerWarnings   []string            // The daemon's breaker warning lines from the last item reload (nil = none or unreadable)
 	// View state fields for header display
 	showAll         bool     // Show all items vs unread only (default false - unread only)
 	showArchived    bool     // Show archived items only (default false - exclude archived)
@@ -99,10 +99,10 @@ type itemsLoadedMsg struct {
 	hiddenCount     int      // Count of unprioritized items that were filtered out
 	availableKinds  []string // Kind values present in the data, for the kind filter cycle
 	err             error
-	driftRead       bool                // True when this load read drift, source attention and services; false leaves the held ones alone
+	driftRead       bool                // True when this load read drift, source attention and breaker warnings; false leaves the held ones alone
 	drift           *db.DriftCheck      // The check that read returned (nil = none or unreadable)
 	sourceAttention *db.SourceAttention // The attention counts that read returned (nil = unreadable)
-	services        []api.ServiceStatus // The breaker states that read returned (nil = none or unreadable)
+	breakerWarnings []string            // The daemon's breaker warning lines that read returned (nil = none or unreadable)
 	preserveCursor  bool                // If true, try to preserve cursor position
 	targetItemID    string              // Item ID to position cursor on (if preserveCursor is true)
 	isAutoRefresh   bool                // If true, this was triggered by auto-refresh timer
@@ -944,7 +944,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.driftRead {
 				m.drift = msg.drift
 				m.sourceAttention = msg.sourceAttention
-				m.services = msg.services
+				m.breakerWarnings = msg.breakerWarnings
 			}
 
 			// The saved kind is judged once, against the first data that loads: a kind the
@@ -1454,7 +1454,7 @@ func fetchItemsWithState(m Model, refreshData bool) tea.Cmd {
 			driftRead:       true,
 			drift:           localDrift(),
 			sourceAttention: localSourceAttention(),
-			services:        localServices(),
+			breakerWarnings: localBreakerWarnings(),
 			err:             nil,
 		}
 	}
@@ -1496,7 +1496,7 @@ func (m *Model) buildRefreshCmd(isAutoRefresh bool) tea.Cmd {
 					driftRead:       true,
 					drift:           localDrift(),
 					sourceAttention: localSourceAttention(),
-					services:        localServices(),
+					breakerWarnings: localBreakerWarnings(),
 					err:             nil,
 				}
 			}
@@ -1596,7 +1596,7 @@ func fetchItemsRemote(m Model) itemsLoadedMsg {
 		driftRead:       true,
 		drift:           remoteDrift(client),
 		sourceAttention: remoteSourceAttention(client),
-		services:        remoteServices(client),
+		breakerWarnings: remoteBreakerWarnings(client),
 		err:             nil,
 	}
 }

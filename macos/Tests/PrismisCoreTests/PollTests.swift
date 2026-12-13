@@ -182,7 +182,12 @@ struct LookFixture {
     name: "openrouter", roles: ["light"], state: "closed")
   static let claudeClosed = ServiceStatus(
     name: "claude", roles: ["compile", "condense"], state: "closed")
+  /// The daemon's warning line for `kindOpen`.
+  static let kindOpenLine =
+    "OpenRouter out of credit or rate-limited, retrying in 59 min — "
+    + "grouping, interest, content-type and injection checks paused"
 
+  // breaker-plain-wording C11: the snapshot carries the daemon's warning lines beside the breakers.
   @Test func aPollKeepsTheBreakersNotClosedFromOneServicesRead() async throws {
     let server = try await FakeServer()
     defer { server.stop() }
@@ -191,7 +196,9 @@ struct LookFixture {
     let seen = item(itemID(2), "Seen", fetched: t.addingTimeInterval(-600))
     server.list([fresh, seen])
     server.answerServices(
-      200, FakeServer.services([Self.openrouterClosed, Self.kindOpen, Self.claudeClosed]))
+      200,
+      FakeServer.services(
+        [Self.openrouterClosed, Self.kindOpen, Self.claudeClosed], warnings: [Self.kindOpenLine]))
     let log = RecordingLog()
 
     let snapshot = await poller(server, key: "K", store: try lastLookedFile(t), log: log).poll()
@@ -199,6 +206,7 @@ struct LookFixture {
     #expect(snapshot.failure == nil)
     #expect(snapshot.rows.map(\.item) == [fresh, seen])
     #expect(snapshot.newCount == 1)
+    #expect(snapshot.breakerWarnings == [Self.kindOpenLine])
     #expect(snapshot.breakers == [Self.kindOpen])
     #expect(IconState(snapshot: snapshot) == .circuitOpen)
     let reads = server.requests.filter { $0.path == "/api/services" }
@@ -226,8 +234,27 @@ struct LookFixture {
       200, FakeServer.services([Self.openrouterClosed, Self.kindClosed, Self.claudeClosed]))
     let closed = await p.poll()
     #expect(closed.breakers.isEmpty)
+    #expect(closed.breakerWarnings.isEmpty)
     #expect(closed.newCount == 1)
     #expect(IconState(snapshot: closed) == .new)
+  }
+
+  /// A daemon older than data.warnings serves no warning line, and its breakers still take the icon.
+  @Test func aDaemonServingNoWarningsStillTakesTheIcon() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let t = wholeSecond(Date())
+    server.list([item(itemID(1), "Fresh", fetched: t.addingTimeInterval(600))])
+    let body =
+      #"{"success": true, "message": "", "data": {"services": [{"name": "kind", "roles": ["kind"], "#
+      + #""state": "open", "recovery_in_seconds": 3540}]}}"#
+    server.answerServices(200, Data(body.utf8))
+
+    let snapshot = await poller(server, store: try lastLookedFile(t)).poll()
+
+    #expect(snapshot.breakers == [Self.kindOpen])
+    #expect(snapshot.breakerWarnings.isEmpty)
+    #expect(IconState(snapshot: snapshot) == .circuitOpen)
   }
 
   /// A failed services read shows no breaker, even one the last read found open, and says why in the log.
@@ -244,14 +271,18 @@ struct LookFixture {
       (0, "services read failed: daemon unreachable: "),
     ]
     for (status, line) in answers {
-      server.answerServices(200, FakeServer.services([Self.kindOpen]))
-      #expect(await p.poll().breakers == [Self.kindOpen])
+      server.answerServices(
+        200, FakeServer.services([Self.kindOpen], warnings: [Self.kindOpenLine]))
+      let open = await p.poll()
+      #expect(open.breakers == [Self.kindOpen])
+      #expect(open.breakerWarnings == [Self.kindOpenLine])
 
       server.answerServices(status, Data())
       let failed = await p.poll()
 
       #expect(failed.failure == nil)
       #expect(failed.breakers.isEmpty, "after \(status)")
+      #expect(failed.breakerWarnings.isEmpty, "after \(status)")
       #expect(IconState(snapshot: failed) == .new)
       #expect(log.lines.contains { $0.hasPrefix(line) }, "no line starts \"\(line)\": \(log.lines)")
     }

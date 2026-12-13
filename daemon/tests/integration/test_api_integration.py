@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from prismis_daemon import api
+from prismis_daemon import api, breaker_wording
 from prismis_daemon.api import app, get_validator
 from prismis_daemon.auth import CONFIG_UNAVAILABLE_MESSAGE
 from prismis_daemon.circuit_breaker import (
@@ -871,10 +871,7 @@ def test_single_entry_reports_the_story_count_its_list_item_reports(
 
 # --------------------------------------------------------------------------- /api/services
 
-# Four distinct services across the five roles: compile and condense share `claude`.
-# Every [services.*] table carries a base_url, model and api_key reference, so a field
-# leaking into the response would be caught by the assertions below.
-_BREAKER_CONFIG = f"""\
+_CONFIG_HEAD = """\
 [daemon]
 fetch_interval = 30
 max_items_rss = 25
@@ -883,6 +880,12 @@ max_items_youtube = 10
 max_items_file = 5
 max_days_lookback = 30
 
+"""
+
+# Four distinct services across the five roles: compile and condense share `claude`.
+# Every [services.*] table carries a base_url, model and api_key reference, so a field
+# leaking into the response would be caught by the assertions below.
+_C1_SERVICES = """\
 [llm]
 light_service = "openrouter"
 kind_service = "kind"
@@ -913,6 +916,44 @@ base_url = "https://api.anthropic.com"
 model = "claude-sonnet-5-5"
 api_key = "env:ANTHROPIC_API_KEY"
 
+"""
+
+# One service per provider shape the provider name must survive: a named provider, a
+# local server on a port, a host with userinfo, port and path, and a named provider's
+# subdomain. compile and condense share `example`.
+_C3_SERVICES = """\
+[llm]
+light_service = "openai"
+kind_service = "local"
+compile_service = "example"
+condense_service = "example"
+composite_service = "eu"
+
+[services.openai]
+base_url = "https://api.openai.com/v1"
+model = "gpt-5-mini"
+api_key = "env:OPENAI_API_KEY"
+
+[services.local]
+adapter = "decisions"
+base_url = "http://localhost:8080/v1"
+model = "local-model"
+
+[services.example]
+adapter = "anthropic"
+base_url = "https://user:secret@llm.example.net:8443/v1"
+model = "example-model"
+api_key = "env:EXAMPLE_API_KEY"
+
+[services.eu]
+adapter = "anthropic"
+base_url = "https://eu.openrouter.ai/api/v1"
+model = "anthropic/claude-sonnet-5-5"
+api_key = "env:OPENROUTER_API_KEY"
+
+"""
+
+_CONFIG_TAIL = f"""\
 [reddit]
 client_id = "env:REDDIT_CLIENT_ID"
 client_secret = "env:REDDIT_CLIENT_SECRET"
@@ -935,7 +976,12 @@ low_read = 30
 [context]
 """
 
+_BREAKER_CONFIG = _CONFIG_HEAD + _C1_SERVICES + _CONFIG_TAIL
+
 _SERVICE_NAMES = ("openrouter", "kind", "claude", "claude-sonnet")
+
+_KIND_PAUSED = "grouping, interest, content-type and injection checks"
+_CLAUDE_PAUSED = "interest-question updates; story write-ups"
 
 
 @pytest.fixture
@@ -958,12 +1004,99 @@ def _open_breaker(name: str) -> CircuitBreaker:
     return breaker
 
 
-def _services(api_client: TestClient) -> list[dict]:
+def _services_data(api_client: TestClient) -> dict:
     response = api_client.get("/api/services", headers={"X-API-Key": TEST_API_KEY})
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["success"] is True
-    return body["data"]["services"]
+    return body["data"]
+
+
+def _services(api_client: TestClient) -> list[dict]:
+    return _services_data(api_client)["services"]
+
+
+@pytest.mark.parametrize(
+    ("base_url", "provider"),
+    [
+        ("https://openrouter.ai/api/v1", "OpenRouter"),
+        ("https://eu.openrouter.ai/api/v1", "OpenRouter"),
+        ("https://API.Anthropic.com", "Anthropic"),
+        ("https://api.openai.com/v1", "OpenAI"),
+        ("http://localhost:8080/v1", "Local model server"),
+        ("http://127.0.0.1:11434/v1", "Local model server"),
+        ("http://[::1]:8080/v1", "Local model server"),
+        ("https://user:secret@llm.example.net:8443/v1", "llm.example.net"),
+        ("https://notopenrouter.ai/api/v1", "notopenrouter.ai"),
+        ("https://openrouter.ai.evil.example/v1", "openrouter.ai.evil.example"),
+        ("/v1", "Unknown provider"),
+        ("", "Unknown provider"),
+        ("http://[::1/v1", "Unknown provider"),
+    ],
+)
+def test_provider_name_comes_from_the_hostname_alone(
+    base_url: str, provider: str
+) -> None:
+    """
+    INVARIANT: a provider is named from base_url's hostname alone: a named provider's
+        domain or any subdomain of it by the company, a loopback host as the local
+        server, any other host by itself, and no hostname as unknown
+    BREAKS: a warning sends the operator to the wrong account, or carries a key, port or
+            path out of the daemon
+    """
+    assert breaker_wording.provider_name(base_url) == provider
+
+
+def test_paused_text_says_each_phrase_once_in_role_order() -> None:
+    """
+    INVARIANT: the paused phrases of the given roles, each once, in the ROLES order
+        whatever order the roles arrive in
+    BREAKS: a merged warning repeats 'story write-ups', or reorders what it says
+    """
+    assert (
+        breaker_wording.paused_text(["composite", "condense", "compile", "light"])
+        == "summaries; interest-question updates; story write-ups"
+    )
+    assert [role for role, _ in breaker_wording.ROLES] == [
+        "light",
+        "kind",
+        "compile",
+        "condense",
+        "composite",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("services", "retry"),
+    [
+        ([{"state": "open", "recovery_in_seconds": 61}], "retrying in 2 min"),
+        ([{"state": "open", "recovery_in_seconds": 60}], "retrying in 1 min"),
+        (
+            [
+                {"state": "open", "recovery_in_seconds": 3540},
+                {"state": "open", "recovery_in_seconds": 61},
+            ],
+            "retrying in 2 min",
+        ),
+        (
+            [
+                {"state": "open", "recovery_in_seconds": 3540},
+                {"state": "half_open", "recovery_in_seconds": 0},
+            ],
+            "retrying now",
+        ),
+        ([{"state": "open", "recovery_in_seconds": 0}], "retrying now"),
+        ([{"state": "open", "recovery_in_seconds": None}], "retrying now"),
+    ],
+)
+def test_retry_text_is_the_soonest_retry(services: list[dict], retry: str) -> None:
+    """
+    INVARIANT: the soonest retry among the services, in whole minutes rounded up, or
+        'retrying now' when any is half_open or has no time left
+    BREAKS: the operator waits on the latest of a provider's retries, or reads a retry
+            minute short
+    """
+    assert breaker_wording.retry_text(services) == retry
 
 
 @pytest.mark.usefixtures("breaker_config")
@@ -973,13 +1106,19 @@ def test_services_lists_each_service_with_its_roles_and_breaker_state(
     """
     C1: GET /api/services lists the four configured services in role order, the kind
         service's breaker open with its opened_at and recovery time, the rest closed
-        with null times, and no service carries an api_key, base_url or model
+        with null times, each with its provider and what it pauses, and one plain
+        warning for the open breaker; no service carries an api_key, base_url or model
     BREAKS: an out-of-credit service stops ingest with nothing on any surface saying so
+            in words the operator can act on
     """
     _open_breaker("kind")
 
-    services = _services(api_client)
+    data = _services_data(api_client)
+    services = data["services"]
 
+    assert data["warnings"] == [
+        f"OpenRouter out of credit or rate-limited, retrying in 60 min — {_KIND_PAUSED} paused"
+    ]
     assert [s["name"] for s in services] == list(_SERVICE_NAMES)
     by_name = {s["name"]: s for s in services}
     assert by_name["openrouter"]["roles"] == ["light"]
@@ -996,6 +1135,11 @@ def test_services_lists_each_service_with_its_roles_and_breaker_state(
         assert by_name[name]["opened_at"] is None, name
         assert by_name[name]["recovery_in_seconds"] is None, name
 
+    assert kind["provider"] == "OpenRouter"
+    assert kind["paused"] == _KIND_PAUSED
+    assert by_name["claude"]["provider"] == "Anthropic"
+    assert by_name["claude"]["paused"] == _CLAUDE_PAUSED
+
     for service in services:
         assert set(service) == {
             "name",
@@ -1004,7 +1148,96 @@ def test_services_lists_each_service_with_its_roles_and_breaker_state(
             "failure_count",
             "opened_at",
             "recovery_in_seconds",
+            "provider",
+            "paused",
         }, service
+
+
+@pytest.mark.usefixtures("breaker_config")
+def test_services_merges_warnings_by_provider_with_the_soonest_retry(
+    api_client: TestClient,
+) -> None:
+    """
+    C2: openrouter open with 61 s left, kind open with 3540 s left, claude half_open and
+        claude-sonnet closed give one warning per provider in role order, each with its
+        soonest retry and each paused phrase once
+    BREAKS: one out-of-credit account reads as several outages, or the warning names
+            the later retry
+    """
+    # A breaker opened just now with a timeout one second over the time left serves
+    # that time left: the served value is the remaining seconds rounded down.
+    _open_breaker("openrouter").recovery_timeout_seconds = 62
+    _open_breaker("kind").recovery_timeout_seconds = 3541
+    claude = _open_breaker("claude")
+    claude.recovery_timeout_seconds = 0
+    assert claude.check_can_proceed() is True
+
+    data = _services_data(api_client)
+
+    by_name = {s["name"]: s for s in data["services"]}
+    assert by_name["openrouter"]["recovery_in_seconds"] == 61
+    assert by_name["kind"]["recovery_in_seconds"] == 3540
+    assert by_name["claude"]["state"] == "half_open"
+    assert by_name["claude-sonnet"]["state"] == "closed"
+    assert data["warnings"] == [
+        "OpenRouter out of credit or rate-limited, retrying in 2 min — "
+        f"summaries; {_KIND_PAUSED} paused",
+        "Anthropic out of credit or rate-limited, retrying now — "
+        f"{_CLAUDE_PAUSED} paused",
+    ]
+
+
+def test_services_names_each_provider_from_its_hostname_and_leaks_no_secret(
+    api_client: TestClient, breaker_config: Path
+) -> None:
+    """
+    C3: services on api.openai.com, localhost:8080, a host with userinfo, port and path,
+        and an openrouter.ai subdomain, every breaker open, are served as OpenAI, Local
+        model server, the bare hostname and OpenRouter, each named by a warning, and no
+        service field or warning carries the userinfo, the port or the path
+    BREAKS: a config's credentials or private endpoint reach every API client
+    """
+    breaker_config.joinpath("config.toml").write_text(
+        _CONFIG_HEAD + _C3_SERVICES + _CONFIG_TAIL
+    )
+    for name in ("openai", "local", "example", "eu"):
+        _open_breaker(name)
+
+    data = _services_data(api_client)
+
+    providers = [s["provider"] for s in data["services"]]
+    assert providers == [
+        "OpenAI",
+        "Local model server",
+        "llm.example.net",
+        "OpenRouter",
+    ]
+    assert [w.split(" out of credit")[0] for w in data["warnings"]] == providers
+    served = [str(value) for s in data["services"] for value in s.values()]
+    for text in (*served, *data["warnings"]):
+        for secret in ("secret", "8443", "/v1"):
+            assert secret not in text, (secret, text)
+
+
+@pytest.mark.usefixtures("breaker_config")
+def test_services_serves_no_warning_while_every_breaker_is_closed(
+    api_client: TestClient,
+) -> None:
+    """
+    C4: with every breaker closed data.warnings is an empty list, and every service
+        still carries its provider and what it would pause
+    BREAKS: a healthy install wears a warning, or a client cannot tell no warning from
+            a daemon that serves none
+    """
+    data = _services_data(api_client)
+
+    assert data["warnings"] == []
+    assert {s["name"]: (s["provider"], s["paused"]) for s in data["services"]} == {
+        "openrouter": ("OpenRouter", "summaries"),
+        "kind": ("OpenRouter", _KIND_PAUSED),
+        "claude": ("Anthropic", _CLAUDE_PAUSED),
+        "claude-sonnet": ("Anthropic", "story write-ups"),
+    }
 
 
 @pytest.mark.usefixtures("breaker_config")

@@ -633,30 +633,33 @@ type ServiceStatus struct {
 var servicesTimeout = 5 * time.Second
 
 // GetServices retrieves each configured LLM service's circuit breaker state, in the
-// daemon's order. A daemon older than the endpoint answers 404, an error like any
-// other non-2xx; an error always comes with nil services.
-func (c *APIClient) GetServices() ([]ServiceStatus, error) {
+// daemon's order, and data.warnings: the daemon's plain warning lines, one per model
+// provider out of credit or rate-limited, to be printed as they are. A daemon older
+// than the endpoint answers 404, an error like any other non-2xx; an error always
+// comes with nil services and nil warnings.
+func (c *APIClient) GetServices() ([]ServiceStatus, []string, error) {
 	status, body, err := c.doRequest("GET", "/api/services", nil, servicesTimeout)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := authFailedIfForbidden(status); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if status >= 400 {
-		return nil, apiErrorOrStatus(status, body)
+		return nil, nil, apiErrorOrStatus(status, body)
 	}
 
 	apiResp, err := parseEnvelope[struct {
 		Services []ServiceStatus `json:"services"`
+		Warnings []string        `json:"warnings"`
 	}](body)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !apiResp.Success {
-		return nil, fmt.Errorf("API error: %s", apiResp.Message)
+		return nil, nil, fmt.Errorf("API error: %s", apiResp.Message)
 	}
-	return apiResp.Data.Services, nil
+	return apiResp.Data.Services, apiResp.Data.Warnings, nil
 }
 
 // ContentUpdateRequest represents a request to update content properties.
@@ -979,7 +982,7 @@ func (c *APIClient) ExtractEntry(contentID string) (map[string]any, error) {
 		var apiResp APIResponse
 		if err := json.Unmarshal(body, &apiResp); err == nil {
 			if reason, ok := apiResp.Data["reason"].(string); ok && reason == "circuit_open" {
-				return nil, fmt.Errorf("story writing unavailable: a writer service's circuit is open, try again shortly")
+				return nil, fmt.Errorf("story writing paused: its model provider is out of credit or rate-limited, try again later")
 			}
 		}
 		return nil, fmt.Errorf("story writing unavailable")

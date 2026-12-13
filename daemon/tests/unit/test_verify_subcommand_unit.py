@@ -9,8 +9,9 @@ Invariants protected:
   - All checks pass -> exit 0
   - Kind service reachable -> ok, not a failure (gh #82, SC-1)
   - Kind service unreachable, or answering with no kind -> FAIL rollup (exit 1)
-  - A circuit breaker not closed in the running daemon -> FAIL rollup (exit 1); every
-    breaker closed -> said so; the daemon unreachable -> warned, not a failure
+  - A model provider out of credit or rate-limited in the running daemon -> one failure
+    per warning line it serves (exit 1); none -> said so; the daemon unreachable ->
+    warned, not a failure
 
 Success criteria covered:
   SC-15: verify command
@@ -737,9 +738,10 @@ def test_verify_reports_why_the_latest_check_did_not_judge(
     assert "drift ok" not in out
 
 
-# --- Circuit breakers (breaker-status-api work order, C4-C6) ---------------------
+# --- Model providers out of credit or rate-limited (breaker-plain-wording) ---------
 
-# Four services across the five roles: compile and condense share `claude`.
+# Four services across the five roles: compile and condense share `claude`. light and
+# kind are on OpenRouter, the rest on Anthropic.
 _BREAKER_CONFIG = _SERVICES_CONFIG.replace(
     """\
 light_service = "prismis-openai"
@@ -754,8 +756,42 @@ kind_service = "kind"
 compile_service = "claude"
 condense_service = "claude"
 composite_service = "claude-sonnet"
+
+[services.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "openai/gpt-5.4-nano"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.kind]
+adapter = "decisions"
+base_url = "https://openrouter.ai/api/alpha/decisions"
+model = "typesafe/jev-1.13"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.claude]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-haiku-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+
+[services.claude-sonnet]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
 """,
 )
+
+_KIND_PAUSED = "grouping, interest, content-type and injection checks"
+
+
+def _open_breakers(*names: str) -> None:
+    """Open each named breaker in this process's registry, the running daemon's own,
+    the way production does: quota errors (HTTP 402) up to its threshold."""
+    for name in names:
+        breaker = get_circuit_breaker(name)
+        for _ in range(breaker.failure_threshold):
+            breaker.record_failure(QuotaError("out of credit", status_code=402))
 
 
 @pytest.fixture
@@ -776,37 +812,67 @@ def _serve_daemon_api(monkeypatch, live_web_app: str) -> None:
 
 
 @pytest.mark.usefixtures("breakers_reset")
-def test_verify_fails_naming_an_open_circuit_breaker(
+def test_verify_fails_naming_the_out_of_credit_provider(
     monkeypatch, test_db, capsys, live_web_app
 ) -> None:
     """
-    C4: the running daemon's kind breaker opened by quota errors -> verify prints a
-        circuit open line naming the service, its role and when it retries, counts it
-        as the one failure and exits 1
-    BREAKS: verify passes while ingest is stopped on an out-of-credit service
+    C6: the running daemon's kind breaker opened by quota errors, kind on openrouter.ai
+        -> verify prints the daemon's one plain warning as its one ✗ line, counts it as
+        the one failure and exits 1, and never says 'circuit'
+    BREAKS: verify passes while ingest is stopped on an out-of-credit provider, or
+            names it in words the operator cannot act on
     """
-    breaker = get_circuit_breaker("kind")
-    for _ in range(breaker.failure_threshold):
-        breaker.record_failure(QuotaError("out of credit", status_code=402))
+    _open_breakers("kind")
     _serve_daemon_api(monkeypatch, live_web_app)
 
     code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
 
-    circuit_lines = [line for line in out.splitlines() if "circuit open" in line]
-    assert len(circuit_lines) == 1, out
-    assert "kind (kind)" in circuit_lines[0]
-    assert "retries in" in circuit_lines[0]
+    flat = " ".join(out.split())  # Rich wraps lines
+    assert flat.count("✗") == 1, out
+    assert (
+        "✗ OpenRouter out of credit or rate-limited, retrying in 60 min — "
+        f"{_KIND_PAUSED} paused"
+    ) in flat
+    assert "circuit" not in out.lower()
     assert "1 check(s) failed" in out
     assert code == 1
 
 
 @pytest.mark.usefixtures("breakers_reset")
-def test_verify_passes_with_every_circuit_breaker_closed(
+def test_verify_counts_one_failure_per_provider_line(
     monkeypatch, test_db, capsys, live_web_app
 ) -> None:
     """
-    C5: the running daemon's breakers all closed -> verify says so with the number of
-        services and exits 0, even with a proxy in the environment that answers nothing
+    C12: light and kind, both on openrouter.ai, opened by quota errors -> verify prints
+        one ✗ line for OpenRouter saying both pause, and counts that one line as the
+        one failure
+    BREAKS: one out-of-credit account reads as two failures, and the count no longer
+            matches the ✗ lines shown
+    """
+    _open_breakers("openrouter", "kind")
+    _serve_daemon_api(monkeypatch, live_web_app)
+
+    code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
+
+    flat = " ".join(out.split())  # Rich wraps lines
+    assert flat.count("✗") == 1, out
+    assert (
+        "✗ OpenRouter out of credit or rate-limited, retrying in 60 min — "
+        f"summaries; {_KIND_PAUSED} paused"
+    ) in flat
+    assert "circuit" not in out.lower()
+    assert "1 check(s) failed" in out
+    assert code == 1
+
+
+@pytest.mark.usefixtures("breakers_reset")
+def test_verify_passes_with_no_provider_out_of_credit(
+    monkeypatch, test_db, capsys, live_web_app
+) -> None:
+    """
+    C7: the running daemon's breakers all closed -> verify says no model provider is
+        out of credit or rate-limited, with the number of services, and exits 0, even
+        with a proxy in the environment that answers nothing
     BREAKS: a healthy install reports a credit problem it does not have, or verify asks
             a proxy instead of the daemon on its own host
     """
@@ -819,7 +885,11 @@ def test_verify_passes_with_every_circuit_breaker_closed(
 
     code, out = _run_verify(monkeypatch, test_db, capsys, _BREAKER_CONFIG)
 
-    assert "circuit breakers closed (4 services)" in out
+    assert (
+        "✓ no model provider out of credit or rate-limited (4 services)"
+        in " ".join(out.split())  # Rich wraps lines
+    )
+    assert "circuit" not in out.lower()
     assert code == 0
 
 
@@ -828,10 +898,11 @@ def test_verify_reports_breakers_unchecked_when_the_daemon_is_unreachable(
     monkeypatch, test_db, capsys
 ) -> None:
     """
-    C6: nothing listening on the daemon's port -> verify says the daemon is not
-        reachable and the breakers were not checked, and that alone does not fail it
+    INVARIANT: nothing listening on the daemon's port -> verify says the daemon is not
+        reachable and the model providers were not checked, and that alone does not
+        fail it
     BREAKS: verify run before the daemon starts fails a healthy install, or reads an
-            unknown breaker state as a pass
+            unknown provider state as a pass
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -842,6 +913,7 @@ def test_verify_reports_breakers_unchecked_when_the_daemon_is_unreachable(
 
     assert (
         f"daemon not reachable at http://127.0.0.1:{closed_port}/api/services: "
-        "circuit breakers not checked"
+        "model providers not checked"
     ) in " ".join(out.split())  # Rich wraps lines
+    assert "circuit" not in out.lower()
     assert code == 0

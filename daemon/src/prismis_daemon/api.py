@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from rich.console import Console
 from rich.markup import escape
 
-from . import __version__
+from . import __version__, breaker_wording
 from .api_errors import (
     APIError,
     NotFoundError,
@@ -1211,32 +1211,30 @@ async def get_drift(storage: Storage = Depends(get_storage)) -> dict:
 @app.get("/api/services", dependencies=[Depends(verify_api_key)])
 async def get_services() -> dict:
     """Get each configured LLM service's circuit breaker state, read from the daemon's
-    own breaker registry.
+    own breaker registry, and the plain warning lines every surface prints.
 
-    Services are listed in role order (light, kind, compile, condense, composite), one
-    entry per service name with every role that names it. Only the breaker's state is
-    served: a service's api_key, base_url and model never leave the daemon.
+    Services are listed in role order (breaker_wording.ROLES), one entry per service
+    name with every role that names it. A service's api_key, base_url and model never
+    leave the daemon: its provider is named from its base_url's hostname alone.
 
     Returns:
         JSON response whose data.services lists, per service, name, roles, state
-        (closed, open or half_open), failure_count, and opened_at and
-        recovery_in_seconds, both null for a breaker that has never opened.
+        (closed, open or half_open), failure_count, opened_at and recovery_in_seconds
+        (both null for a breaker that has never opened), provider, and paused (what
+        its roles stop while its breaker is not closed); and whose data.warnings holds
+        one line per provider with a breaker not closed, empty when every one is.
     """
     try:
         config = Config.from_file()
         roles_by_service: dict[str, list[str]] = {}
-        for role, service in (
-            ("light", config.llm_light_service),
-            ("kind", config.llm_kind_service),
-            ("compile", config.llm_compile_service),
-            ("condense", config.llm_condense_service),
-            ("composite", config.llm_composite_service),
-        ):
+        for role, _ in breaker_wording.ROLES:
+            service = getattr(config, f"llm_{role}_service")
             roles_by_service.setdefault(service, []).append(role)
 
         services = []
         for name, roles in roles_by_service.items():
             status = get_circuit_breaker(name).get_status()
+            service_config = config.services.get(name)
             services.append(
                 {
                     "name": name,
@@ -1245,6 +1243,10 @@ async def get_services() -> dict:
                     "failure_count": status["failure_count"],
                     "opened_at": status.get("opened_at"),
                     "recovery_in_seconds": status.get("recovery_in_seconds"),
+                    "provider": breaker_wording.provider_name(
+                        service_config.base_url if service_config else ""
+                    ),
+                    "paused": breaker_wording.paused_text(roles),
                 }
             )
 
@@ -1252,7 +1254,10 @@ async def get_services() -> dict:
         return {
             "success": True,
             "message": f"{not_closed} of {len(services)} service(s) not closed",
-            "data": {"services": services},
+            "data": {
+                "services": services,
+                "warnings": breaker_wording.breaker_warnings(services),
+            },
         }
     except Exception as e:
         raise _server_error("Failed to get services", e) from e

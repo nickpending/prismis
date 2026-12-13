@@ -1158,7 +1158,7 @@
                 this.isLoading = false;
                 this.isOffline = false;
                 this.drift = null;
-                this.services = null;
+                this.breakerLines = null;
                 this.retryAttempts = 0;
                 this.maxRetryAttempts = 3;
                 this.isGeneratingAudio = false;
@@ -1403,40 +1403,27 @@
                 return `\u26A0 Drift: ${measured}, usual is ${usual}`;
             }
 
-            // Each configured service's circuit breaker, held for updateStatus. Any
-            // failure clears it: a breaker read never blocks, invents or hides the feed.
+            // The daemon's warning lines for model providers out of credit or
+            // rate-limited, held for updateStatus. Any failure clears them: a breaker
+            // read never blocks, invents or hides the feed.
             async loadServices() {
-                this.services = null;
+                this.breakerLines = null;
                 try {
                     const response = await fetch('/api/services', {
                         headers: { 'X-API-Key': this.apiKey }
                     });
                     if (!response.ok) return;
                     const body = await response.json();
-                    this.services = body.success ? body.data.services : null;
+                    this.breakerLines = body.success ? body.data.warnings : null;
                 } catch (error) {
                     console.error('Failed to load services:', error);
                 }
             }
 
-            // One warning per service whose breaker is not closed. recovery_in_seconds
-            // is seconds; the warning says minutes, rounded up, as verify does.
+            // Each warning line the daemon words, as it words it, behind the glyph.
             breakerWarnings() {
-                if (!Array.isArray(this.services)) return [];
-                return this.services
-                    .filter(service => service.state !== 'closed')
-                    .map(service => {
-                        const halfOpen = service.state === 'half_open';
-                        const seconds = service.recovery_in_seconds || 0;
-                        const retry = halfOpen
-                            ? 'trying again'
-                            : seconds > 0
-                                ? `retries in ${Math.ceil(seconds / 60)} min`
-                                : 'retries on its next call';
-                        const state = halfOpen ? 'half-open' : 'open';
-                        const roles = service.roles.join(', ');
-                        return `\u26A0 Circuit ${state}: ${service.name} (${roles}), ${retry}`;
-                    });
+                if (!Array.isArray(this.breakerLines)) return [];
+                return this.breakerLines.map(line => `\u26A0 ${line}`);
             }
 
             async loadContent() {

@@ -52,23 +52,23 @@ func remoteSourceAttention(client *api.APIClient) *db.SourceAttention {
 	return counts
 }
 
-// localServices reads each service's breaker state from the local daemon's GET
+// localBreakerWarnings reads the local daemon's breaker warning lines from its GET
 // /api/services, the daemon's own registry. No config key, no daemon or a failed read is
-// no services: the feed loads and renders as it does without the breaker lines.
-func localServices() []api.ServiceStatus {
+// no warnings: the feed loads and renders as it does without the breaker lines.
+func localBreakerWarnings() []string {
 	client, err := api.NewClient()
 	if err != nil {
 		return nil
 	}
-	return remoteServices(client)
+	return remoteBreakerWarnings(client)
 }
 
-// remoteServices reads each service's breaker state from GET /api/services. A read error
-// is no services, for the same reason as localServices.
-func remoteServices(client *api.APIClient) []api.ServiceStatus {
-	services, err := client.GetServices()
+// remoteBreakerWarnings reads the daemon's breaker warning lines from GET /api/services.
+// A read error is no warnings, for the same reason as localBreakerWarnings.
+func remoteBreakerWarnings(client *api.APIClient) []string {
+	_, warnings, err := client.GetServices()
 	if err != nil {
 		return nil
 	}
-	return services
+	return warnings
 }

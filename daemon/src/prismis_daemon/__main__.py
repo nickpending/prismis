@@ -780,22 +780,14 @@ def _print_drift_line(check: dict | None) -> None:
         )
 
 
-def _breaker_retry_text(service: dict) -> str:
-    """When a breaker that is not closed lets its service be called again."""
-    if service["state"] == "half_open":
-        return "trying again"
-    seconds = service["recovery_in_seconds"] or 0
-    if seconds > 0:
-        return f"retries in {-(-seconds // 60)} min"
-    return "retries on its next call"
-
-
 def _check_circuit_breakers(config: Config) -> int:
-    """Print verify's circuit breaker lines, read from the running daemon's own breaker
-    registry through GET /api/services, and return how many failures they count.
+    """Print the running daemon's warnings for model providers out of credit or
+    rate-limited, read from its own breaker registry through GET /api/services, and
+    return how many failures they count.
 
-    Each breaker not closed is one failure. A daemon that cannot be read leaves the
-    breakers unknown: warned, never counted as a failure and never as a pass.
+    Each warning line the daemon serves is printed as it is and counts one failure, so
+    the failure count matches the ✗ lines shown. A daemon that cannot be read leaves
+    the providers unknown: warned, never counted as a failure and never as a pass.
     """
     host = config.api_host if config.api_host not in ("0.0.0.0", "") else "127.0.0.1"  # nosec B104 -- compares against the bind-all host, binds nothing
     url = f"http://{host}:{API_PORT}/api/services"
@@ -806,34 +798,24 @@ def _check_circuit_breakers(config: Config) -> int:
             url, headers={"X-API-Key": config.api_key}, timeout=5, trust_env=False
         )
         response.raise_for_status()
-        services = response.json()["data"]["services"]
-        not_closed = [
-            (
-                str(s["state"]),
-                str(s["name"]),
-                ", ".join(s["roles"]),
-                _breaker_retry_text(s),
-            )
-            for s in services
-            if s["state"] != "closed"
-        ]
+        data = response.json()["data"]
+        services = data["services"]
+        warnings = [str(line) for line in data["warnings"]]
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         console.print(
             f"[yellow]⚠ daemon not reachable at {escape(url)}: "
-            "circuit breakers not checked[/yellow]"
+            "model providers not checked[/yellow]"
         )
         return 0
 
-    for state, name, roles, retry in not_closed:
+    for line in warnings:
+        console.print(f"[red]✗ {escape(line)}[/red]")
+    if not warnings:
         console.print(
-            f"[red]✗ circuit {escape(state)}: {escape(name)} ({escape(roles)}), "
-            f"{escape(retry)}[/red]"
+            "[green]✓ no model provider out of credit or rate-limited "
+            f"({escape(str(len(services)))} services)[/green]"
         )
-    if not not_closed:
-        console.print(
-            f"[green]✓ circuit breakers closed ({escape(str(len(services)))} services)[/green]"
-        )
-    return len(not_closed)
+    return len(warnings)
 
 
 @app.command()
@@ -987,8 +969,9 @@ def verify(
             f"[yellow]○ drift: could not read the latest check: {escape(str(e))}[/yellow]"
         )
 
-    # 8. Circuit breakers, read from the running daemon: each one not closed is a
-    # failure, and a daemon that cannot be read is warned about but never counted.
+    # 8. Circuit breakers, read from the running daemon: each warning line it serves,
+    # one per provider out of credit or rate-limited, is a failure, and a daemon that
+    # cannot be read is warned about but never counted.
     failures += _check_circuit_breakers(config)
 
     # Roll-up

@@ -37,7 +37,7 @@ enum MenuBarIcon {
     case .quiet: return "Prismis: nothing new"
     case .new: return "Prismis: new HIGH items"
     case .failed: return "Prismis: the last check failed"
-    case .circuitOpen: return "Prismis: a model service's circuit is open"
+    case .circuitOpen: return "Prismis: a model provider is out of credit or rate-limited"
     }
   }
 }
@@ -67,7 +67,8 @@ struct PanelView: View {
 
   private var snapshot: PollSnapshot { model.snapshot }
 
-  /// The header line, then one warning line per breaker that is not closed.
+  /// The header line, then each warning line the daemon serves for a model provider out of credit or
+  /// rate-limited.
   @ViewBuilder private var header: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -92,8 +93,8 @@ struct PanelView: View {
           }
         }
       }
-      ForEach(snapshot.breakers) { breaker in
-        reason(PanelPresentation.breakerLine(breaker))
+      ForEach(snapshot.breakerWarnings, id: \.self) { line in
+        reason(line)
       }
     }
     .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 14))

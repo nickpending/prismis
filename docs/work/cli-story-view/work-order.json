@@ -10,7 +10,9 @@
       "when": "GET /api/entries/{id} is requested for each, and GET /api/entries lists them",
       "then": "the single-entry response for the story lead carries duplicate_count 3 and the three source names, equal to its list item's values, and the story of one carries 1 and null",
       "atBase": "get_entry_summary never sets the fields at base, so the story lead's response carries duplicate_count null and the test fails.",
-      "proof": ["daemon/tests/integration/test_api_integration.py"]
+      "proof": [
+        "daemon/tests/integration/test_api_integration.py"
+      ]
     },
     {
       "id": "C2",
@@ -19,7 +21,9 @@
       "when": "`prismis-cli list` runs",
       "then": "the story's row shows its title ending in ×3 and a Sources cell \"3 sources: A, B +1\"; the single-source row shows no × and an empty Sources cell",
       "atBase": "`list` has no Sources column and no × suffix at base, so the test fails on the missing text.",
-      "proof": ["cli/tests/unit/test_list_kind_filter_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_list_kind_filter_unit.py"
+      ]
     },
     {
       "id": "C3",
@@ -28,7 +32,9 @@
       "when": "`prismis-cli list` runs",
       "then": "its output holds the title's text with every bracket as written (wrapped across lines as the table cell wraps it) and no terminal hyperlink sequence",
       "atBase": "At base the title goes to Rich as markup, which prints '[PATCH] fix x and y', so the test fails on the missing '[bold]' text.",
-      "proof": ["cli/tests/unit/test_list_kind_filter_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_list_kind_filter_unit.py"
+      ]
     },
     {
       "id": "C4",
@@ -37,7 +43,9 @@
       "when": "`prismis-cli get <id>` runs for each",
       "then": "the lead's output shows a Sources row \"3 sources: A, B +1\", the line \"composite · written from 3 articles, 3 sources\" and a `prismis-cli members <id>` hint; the story of one shows \"composite · written from 1 article, 1 source\" with no Sources row and no hint; the reading-summary item shows no composite line",
       "atBase": "`get` prints no Sources row and no composite line at base, so the test fails on the missing lines.",
-      "proof": ["cli/tests/unit/test_get_command_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
     },
     {
       "id": "C5",
@@ -46,7 +54,9 @@
       "when": "`prismis-cli get <id>` runs",
       "then": "the output shows the title and summary with their brackets as written and no terminal hyperlink sequence",
       "atBase": "At base the title and summary go to Rich as markup and lose their tags, so the test fails on the missing '[bold]' text.",
-      "proof": ["cli/tests/unit/test_get_command_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
     },
     {
       "id": "C6",
@@ -55,7 +65,9 @@
       "when": "`prismis-cli members <lead id>`, `prismis-cli members <member id> --json` and `prismis-cli members <unknown uuid>` run",
       "then": "the first prints the lead then both members by fetched_at, each with its source, fetched date, title (brackets as written) and full id, the lead marked, and the footer \"Open one with: prismis-cli get <id>\"; the second writes the same three members as JSON in that order; the third prints an error and exits 1",
       "atBase": "No members command exists at base, so each invocation fails as an unknown command and the test fails.",
-      "proof": ["cli/tests/unit/test_get_command_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
     },
     {
       "id": "C7",
@@ -64,7 +76,9 @@
       "when": "`prismis-cli open <lead id>` runs, then the same for a lead of a story of one",
       "then": "the first prompt's <article> block carries the composite summary and a Sources list naming each member's source, title and URL, and its fetch commands include `prismis-cli members <id>`; the second prompt has no Sources list",
       "atBase": "build_prompt names no members at base, so the first prompt lacks the Sources list and the test fails.",
-      "proof": ["cli/tests/unit/test_agent_open_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ]
     },
     {
       "id": "C8",
@@ -72,8 +86,11 @@
       "given": "a real HTTP server standing as a pre-0.5.0 daemon: it serves the entry and answers GET /api/entries/{id}/members with 404, the [agent] command a recorder",
       "when": "`prismis-cli open <id>` runs",
       "then": "the agent command runs with a prompt holding the entry's title, URL and summary and no Sources list, and the command exits 0",
-      "atBase": "At base open never asks for members, so it already succeeds; the test fails at base only on its assertion that a members request was made and answered 404, which the base never sends.",
-      "proof": ["cli/tests/unit/test_agent_open_unit.py"]
+      "atBase": "Base never asks for members, so open already runs the agent with the entry's prompt and exits 0 against such a daemon; the test passes at base and must keep passing once open asks for members and gets the 404.",
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ],
+      "holds": true
     }
   ],
   "walks": [

@@ -1,0 +1,6 @@
+{
+  "walls": false,
+  "testPaths": {
+    "docs/constitution.json": "daemon/tests/unit/test_constitution_articles_unit.py"
+  }
+}

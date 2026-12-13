@@ -14,5 +14,9 @@
   {
     "id": "llm-providers-only-external-boundary",
     "rule": "LLM providers are the true external boundary. They are the one collaborator tests-prove-logic permits mocking, and the only one. The database, the HTTP API, and every internal module are exercised for real."
+  },
+  {
+    "id": "invisible-characters-escaped",
+    "rule": "Source in every language writes each bidi-control and zero-width character as an escape, never as the literal character: \\uXXXX in Python, Go and JavaScript, \\u{XXXX} in Swift; the escape is the identical string at runtime. In Python the gate's bandit(.) runs Bandit with -q -ll -ii over every tracked Python file, and its B613 (trojan-source) test fails a literal bidi control: U+200F, U+202A through U+202E and U+2066 through U+2069 (measured on Bandit 1.9.4); `uvx bandit -q -ll -ii <files>` reproduces the check locally. B613 does not flag the zero-width characters U+200B, U+200C, U+200D, U+2060 and U+FEFF, and not every language's checks catch both kinds, but every one of them is invisible in review, so the escape is the rule even where nothing fails. The tests that feed hostile text to the publisher sanitizer (publisher_text) and to the audio briefing and agent handoff it cleans are where these characters appear. A `# nosec B613` waiver is not the fix for a literal character: the escape is."
   }
 ]

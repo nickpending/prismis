@@ -5,6 +5,7 @@ words every breaker warning here, once. GET /api/services serves these lines and
 surface prints them as they are, adding only its own glyph or colour.
 """
 
+import ipaddress
 from collections.abc import Iterable
 from urllib.parse import urlparse
 
@@ -26,7 +27,14 @@ _PROVIDER_DOMAINS = (
     ("openai.com", "OpenAI"),
 )
 
-_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+def _is_loopback_address(host: str) -> bool:
+    """Whether host is an IP address on the loopback network, in any spelling:
+    127.0.0.0/8, ::1, or an IPv4-mapped 127.x address."""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def provider_name(base_url: str) -> str:
@@ -38,7 +46,7 @@ def provider_name(base_url: str) -> str:
         host = None
     if not host:
         return "Unknown provider"
-    if host in _LOCAL_HOSTS:
+    if host == "localhost" or _is_loopback_address(host):
         return "Local model server"
     for domain, name in _PROVIDER_DOMAINS:
         if host == domain or host.endswith("." + domain):

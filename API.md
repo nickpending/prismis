@@ -529,7 +529,8 @@ condense, composite), with every role that names it. `state` is `closed`, `open`
 `half_open`; `opened_at` and `recovery_in_seconds` are `null` for a breaker that has never
 opened. `provider` names the service's provider from its base URL's hostname alone:
 `OpenRouter`, `Anthropic` or `OpenAI` for those domains and their subdomains, `Local model
-server` for a loopback host, the hostname itself for any other host, and `Unknown provider`
+server` for `localhost` or any loopback address (127.0.0.0/8, `::1`, or an IPv4-mapped
+127.x address), the hostname itself for any other host, and `Unknown provider`
 for none. `paused` says what the service's roles stop while its breaker is not closed. A
 service's API key, base URL and model are never served.
 

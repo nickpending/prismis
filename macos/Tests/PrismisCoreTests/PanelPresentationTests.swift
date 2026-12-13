@@ -83,6 +83,90 @@ import Testing
     #expect(chips[3] == nil)
   }
 
+  // MARK: menubar-story-view C1 — the story fields decode, leniently
+
+  /// The list view with a five-source story, a lone item whose sources are null, an item from a daemon
+  /// older than the story fields, and an odd row whose count and sources are both strings.
+  static let storyListView = """
+    {"success": true, "message": "Retrieved 4 content items", "data": {"total": 4, "query": null,
+     "items": [
+      {"id": "00000000-0000-4000-8000-000000000011", "title": "Story", "source_name": "Hacker News",
+       "duplicate_count": 5, "duplicate_sources": ["Hacker News", "r/OpenAI", "r/ChatGPT",
+       "Simon Willison", "Latent Space"]},
+      {"id": "00000000-0000-4000-8000-000000000012", "title": "Lone", "source_name": "Feed",
+       "duplicate_count": 1, "duplicate_sources": null},
+      {"id": "00000000-0000-4000-8000-000000000013", "title": "Older daemon", "source_name": "Feed"},
+      {"id": "00000000-0000-4000-8000-000000000014", "title": "Odd", "source_name": "Feed",
+       "duplicate_count": "3", "duplicate_sources": "A, B, C"}
+     ]}}
+    """
+
+  @Test func theStoryFieldsDecodeAndAnOddOneNeverFailsThePoll() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let body = Data(Self.storyListView.utf8)
+    server.reply = { _ in (200, body) }
+
+    let snapshot = await poller(server, store: try lastLookedFile(nil)).poll()
+
+    #expect(snapshot.failure == nil, "\(String(describing: snapshot.failure))")
+    let items = snapshot.rows.map(\.item)
+    #expect(items.map(\.title) == ["Story", "Lone", "Older daemon", "Odd"])
+    #expect(items.map(\.duplicateCount) == [5, 1, 1, 1])
+    #expect(
+      items.first?.duplicateSources == [
+        "Hacker News", "r/OpenAI", "r/ChatGPT", "Simon Willison", "Latent Space",
+      ])
+    #expect(items.dropFirst().map(\.duplicateSources) == [[], [], []])
+  }
+
+  // MARK: menubar-story-view C2 — a story's count and its sources
+
+  static func story(_ count: Int, _ sources: [String]) -> Item {
+    Item(
+      id: itemID(count), title: "Story", sourceName: sources.first, duplicateCount: count,
+      duplicateSources: sources)
+  }
+
+  @Test func aMultiSourceStoryShowsItsCountAndItsFirstTwoSources() {
+    let five = Self.story(
+      5, ["Hacker News", "r/OpenAI", "r/ChatGPT", "Simon Willison", "Latent Space"])
+    #expect(PanelPresentation.storyCount(of: five) == "×5")
+    #expect(PanelPresentation.storySources(of: five) == "5 sources: Hacker News, r/OpenAI +3")
+
+    let three = Self.story(3, ["A", "B", "C"])
+    #expect(PanelPresentation.storyCount(of: three) == "×3")
+    #expect(PanelPresentation.storySources(of: three) == "3 sources: A, B +1")
+
+    let two = Self.story(2, ["A", "B"])
+    #expect(PanelPresentation.storyCount(of: two) == "×2")
+    #expect(PanelPresentation.storySources(of: two) == "2 sources: A, B")
+  }
+
+  @Test func aLoneItemShowsNoStoryText() {
+    let one = Self.story(1, ["Feed"])
+    #expect(PanelPresentation.storyCount(of: one) == nil)
+    #expect(PanelPresentation.storySources(of: one) == nil)
+    let older = item(itemID(1), "Older daemon")
+    #expect(PanelPresentation.storyCount(of: older) == nil)
+    #expect(PanelPresentation.storySources(of: older) == nil)
+  }
+
+  /// The count is the daemon's and is shown whole; the names it lists are shown as far as they go, and
+  /// every source without a name is in the +k.
+  @Test func aStoryWithFewerNamesThanItsCountKeepsTheCountAndCountsTheUnnamed() {
+    let oneName = Self.story(4, ["A"])
+    #expect(PanelPresentation.storyCount(of: oneName) == "×4")
+    #expect(PanelPresentation.storySources(of: oneName) == "4 sources: A +3")
+
+    let twoNames = Self.story(5, ["A", "B"])
+    #expect(PanelPresentation.storySources(of: twoNames) == "5 sources: A, B +3")
+
+    let noNames = Self.story(3, [])
+    #expect(PanelPresentation.storyCount(of: noNames) == "×3")
+    #expect(PanelPresentation.storySources(of: noNames) == "3 sources")
+  }
+
   @Test func eachKindTheDaemonNamesHasItsOwnTint() {
     let styles = Self.daemonKinds.map { PanelPresentation.chip(for: $0)?.style }
     for (kind, style) in zip(Self.daemonKinds, styles) {

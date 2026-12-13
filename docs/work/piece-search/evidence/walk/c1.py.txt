@@ -1,0 +1,40 @@
+"""C1 walk: the 61 queries through the installed search_content and Embedder."""
+import json, sqlite3, statistics, sys, time
+from pathlib import Path
+from prismis_daemon.embeddings import Embedder
+from prismis_daemon.storage import Storage
+
+db, queries_path = Path(sys.argv[1]), sys.argv[2]
+queries = json.load(open(queries_path))
+conn = sqlite3.connect(db)
+def lead_of(cid):
+    row = conn.execute("select story_id from content where id = ?", (cid,)).fetchone()
+    return None if row is None else row[0]
+embedder = Embedder()
+embedder.generate_embedding(text="warm up", title="")
+storage = Storage(db)
+storage.search_content(query_embedding=embedder.generate_embedding(text="warm up"), query_text="warm up", limit=20)
+results = {"topic": [0, 0], "sentence": [0, 0], "phrase": [0, 0]}
+search_times, embed_times, unmapped, lines = [], [], 0, []
+for q in queries:
+    leads = {lead_of(t) for t in q["targets"]}
+    if None in leads:
+        unmapped += 1
+    leads.discard(None)
+    t0 = time.monotonic(); emb = embedder.generate_embedding(text=q["text"]); t1 = time.monotonic()
+    got = storage.search_content(query_embedding=emb, query_text=q["text"], limit=20, min_score=0.0)
+    t2 = time.monotonic()
+    embed_times.append(t1 - t0); search_times.append(t2 - t1)
+    ids = [r["id"] for r in got]
+    ranks = [ids.index(l) + 1 for l in leads if l in ids]
+    best = min(ranks) if ranks else None
+    hit = best is not None and best <= 3
+    results[q["kind"]][0] += hit; results[q["kind"]][1] += 1
+    lines.append(f"{q['kind']:8} best_rank={best if best else '-':>3} search_s={t2-t1:.3f} {q['text'][:70]!r}")
+print("\n".join(lines))
+print()
+for k, (h, n) in results.items():
+    print(f"{k}: {h} of {n} with a target in the top 3")
+print(f"queries with a target id absent from this copy: {unmapped}")
+print(f"search_content seconds: median={statistics.median(search_times):.3f} p90={sorted(search_times)[int(0.9*len(search_times))-1]:.3f} max={max(search_times):.3f}")
+print(f"query embedding seconds: median={statistics.median(embed_times):.3f}")

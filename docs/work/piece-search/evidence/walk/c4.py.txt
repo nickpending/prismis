@@ -1,0 +1,30 @@
+"""C4 walk: time the installed init_db over a copy of the production database."""
+import os, sqlite3, sys, time
+from pathlib import Path
+from prismis_daemon.database import init_db
+
+db = Path(sys.argv[1])
+def info(p):
+    c = sqlite3.connect(p)
+    v = c.execute("PRAGMA user_version").fetchone()[0]
+    tables = {r[0] for r in c.execute("select name from sqlite_master where type in ('table','index','trigger')")}
+    n = c.execute("select count(*) from content").fetchone()[0]
+    c.close()
+    return v, tables, n
+v0, t0, n0 = info(db)
+print(f"before: user_version={v0} content_rows={n0} size_bytes={os.path.getsize(db)} piece_tables={sorted(t for t in t0 if 'piece' in t)} search_text={'search_text' in t0}")
+start = time.monotonic()
+init_db(db)
+elapsed = time.monotonic() - start
+v1, t1, n1 = info(db)
+c = sqlite3.connect(db)
+st = c.execute("select count(*) from search_text").fetchone()[0]
+orph = c.execute("select count(*) from search_text where content_id not in (select id from content)").fetchone()[0]
+missing = c.execute("select count(*) from content where id not in (select content_id from search_text)").fetchone()[0]
+c.execute("INSERT INTO search_fts(search_fts) VALUES('integrity-check')")
+c.close()
+print(f"init_db seconds={elapsed:.1f}")
+print(f"after: user_version={v1} content_rows={n1} size_bytes={os.path.getsize(db)} piece_tables={sorted(t for t in t1 if 'piece' in t)}")
+print(f"search_text rows={st} content rows without search_text={missing} search_text rows without content={orph}")
+print(f"has search_fts={'search_fts' in t1} has idx_content_search={'idx_content_search' in t1} triggers={sorted(t for t in t1 if t.startswith('search_text_'))}")
+print("FTS5 integrity-check: passed (raised nothing)")

@@ -1,0 +1,248 @@
+{
+  "workOrder": "tui-story-view",
+  "what": "The TUI's story view, in remote and local mode: ×N and \"N sources: A, B +k\" on a multi-source list row, a composite mark in the reader, and an x key that lists the story's sources and opens any one of them in the reader.",
+  "why": "After 0.5.0 the TUI shows a story's lead exactly like an old single item, so rudy cannot see which rows are corroborated stories, cannot tell a composite from a one-article summary, and has no surface for the story's sources (#132, docs/explorations/story-pipeline.md \"What every surface shows\"). Design: docs/work/tui-story-view/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "a listed lead whose analysis.story has source_count 5 and sources [\"Hacker News\", \"r/OpenAI\", \"r/ChatGPT\", \"Simon Willison\", \"Latent Space\"]",
+      "when": "renderContentList draws the list",
+      "then": "the row's first line shows the title followed by ×5, and its second line shows \"5 sources: Hacker News, r/OpenAI +3\"; with source_count 2 and two names the second line shows \"2 sources: A, B\" with no +k",
+      "atBase": "renderContentList reads no story record, so at base the row has no ×5 and no \"5 sources\" text and the test fails on the missing strings.",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "tui/internal/ui/feed.go",
+      "holds": true,
+      "given": "listed rows whose analysis has no story key, a story with source_count 1, and a story whose sources is not a list",
+      "when": "renderContentList draws the list",
+      "then": "each row renders exactly as the same row with no story key renders, with no × suffix and no \"sources:\" text",
+      "atBase": "Base never reads analysis.story, so every such row already renders as a row without a story key; the test passes at base and must keep passing.",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "tui/internal/ui/model.go",
+      "given": "remote mode against a real HTTP server (httptest) whose GET /api/entries?view=list serves a lead with analysis {\"story\":{\"members\":[...],\"sources\":[\"A\",\"B\",\"C\"],\"source_count\":3}}",
+      "when": "the model loads its items through its remote fetch and the list view renders",
+      "then": "the rendered list shows the lead's title with ×3 and \"3 sources: A, B +1\"",
+      "atBase": "The remote fetch keeps analysis but nothing renders analysis.story, so at base the rendered list lacks ×3 and \"3 sources\" and the test fails.",
+      "proof": [
+        "tui/internal/ui/hydrate_test.go"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "tui/internal/ui/model.go",
+      "given": "local mode on a real SQLite file holding a lead (story_id = id, rung 1) whose analysis column holds a story record with source_count 2 and sources [\"A\", \"B\"], and its member row (story_id = the lead's id)",
+      "when": "the model loads its items from the database and the list view renders",
+      "then": "the list shows one row, the lead, with ×2 and \"2 sources: A, B\", and the member's title does not appear in it",
+      "atBase": "Local reads already list only the lead, but nothing renders its story record, so at base the row lacks ×2 and \"2 sources: A, B\" and the test fails.",
+      "proof": [
+        "tui/internal/ui/model_test.go"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "tui/internal/ui/feed.go",
+      "given": "an open item whose analysis holds a composite with 19 member ids and a story with source_count 5, and a second item whose analysis holds only a reading_summary",
+      "when": "the reader renders each",
+      "then": "the first reader's header shows \"composite · written from 19 articles, 5 sources\" and its text is the item's summary; the second reader's header shows no \"composite\" mark",
+      "atBase": "renderReaderContent writes no composite mark, so at base the first header lacks \"composite · written from 19 articles, 5 sources\" and the test fails.",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "tui/internal/ui/model.go",
+      "given": "remote mode against a real HTTP server whose GET /api/entries/{lead}/members serves the lead and two members, each with source_name, fetched_at and title",
+      "when": "x is pressed in the list view, and again from the reader view on the same lead",
+      "then": "each time the rendered view shows a source list naming every member's source, fetched date (Jan 02 15:04, local time) and title in the endpoint's order, the lead marked, and the server recorded one members request per press",
+      "atBase": "x is unbound at base, so no members request is made and no source list renders; the test fails on the missing rows and the zero request count.",
+      "proof": [
+        "tui/internal/ui/hydrate_test.go"
+      ]
+    },
+    {
+      "id": "C7",
+      "unit": "tui/internal/db/queries.go",
+      "given": "a SQLite file holding a lead L, two members of L fetched after it in reverse id order, a row of another story, and a pending row P (story_id NULL)",
+      "when": "the local members read runs for L, for one of L's members, and for P",
+      "then": "for L and for its member it returns L first marked lead, then the two members by fetched_at, and never the other story's row; for P it returns P alone, marked lead",
+      "atBase": "No local members read exists at base, so the test does not compile against base and fails.",
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ]
+    },
+    {
+      "id": "C8",
+      "unit": "tui/internal/db/queries.go",
+      "given": "a SQLite file whose content table predates the story columns (no story_id, rung or surfaced_at)",
+      "when": "the local members read runs for one of its rows, and the local by-id read runs for the same row",
+      "then": "the members read returns that row alone, marked lead, with no error, and the by-id read returns that row's title, summary and analysis with no error",
+      "atBase": "Neither read exists at base, so the test does not compile against base and fails.",
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ]
+    },
+    {
+      "id": "C9",
+      "unit": "tui/internal/ui/model.go",
+      "given": "local mode on a real SQLite file holding a listed lead and a hidden member of its story with its own title and reading_summary",
+      "when": "x is pressed on the lead, then Enter on the member's row",
+      "then": "the source list shows both rows, and Enter opens the reader on the member: its header shows the member's title and its text shows the member's reading summary, though the member is not in the list",
+      "atBase": "x is unbound and no local by-id read exists at base, so no source list or member reader appears and the test fails.",
+      "proof": [
+        "tui/internal/ui/model_test.go"
+      ]
+    },
+    {
+      "id": "C10",
+      "unit": "tui/internal/ui/model.go",
+      "given": "remote mode with the source list open over a lead and two members, the server serving GET /api/entries/{member}?include=content for the second row",
+      "when": "Enter is pressed on the second row, then q",
+      "then": "after Enter the reader shows the member's title and reading summary with the position line \"SOURCE 2 of 3\"; after q the source list is shown again and the model's selected listed item is still the lead",
+      "atBase": "No source list exists at base, so Enter on it cannot open a member and the test fails on the missing member title and position line.",
+      "proof": [
+        "tui/internal/ui/hydrate_test.go"
+      ]
+    },
+    {
+      "id": "C11",
+      "unit": "tui/internal/ui/model.go",
+      "given": "remote mode with a member of a three-row story open in the reader from the source list, and clipboard and HTTP requests recorded",
+      "when": ":yank is run, then l, then :mark",
+      "then": ":yank copies the shown member's URL, not the lead's; l opens the third row in the reader (\"SOURCE 3 of 3\"); :mark sends its read update for the lead's id, not the member's",
+      "atBase": "At base no member can be shown, so :yank copies the lead's URL and no SOURCE position appears; the test fails on the clipboard value and the missing position line.",
+      "proof": [
+        "tui/internal/ui/hydrate_test.go"
+      ]
+    },
+    {
+      "id": "C12",
+      "unit": "tui/internal/ui/model.go",
+      "given": "remote mode against a real HTTP server that answers GET /api/entries/{id}/members with 404, as a daemon older than 0.5.0 does",
+      "when": "x is pressed in the list view",
+      "then": "the source list shows an error line naming the failure, the model keeps running, and esc returns to the unchanged list",
+      "atBase": "x is unbound at base, so no members request is made and no error line renders; the test fails on the missing error line.",
+      "proof": [
+        "tui/internal/ui/hydrate_test.go"
+      ]
+    },
+    {
+      "id": "C13",
+      "unit": "tui/internal/api/client.go",
+      "given": "a real HTTP server serving GET /api/entries/{id}/members with the documented envelope (items with id, title, url, source_name, source_type, fetched_at, lead), and one that answers 403",
+      "when": "the client's members call runs against each",
+      "then": "against the first it returns every member in order with its fetched_at parsed and lead set; against the second it returns the client's authentication error",
+      "atBase": "The client has no members call at base, so the test does not compile against base and fails.",
+      "proof": [
+        "tui/internal/api/client_test.go"
+      ]
+    },
+    {
+      "id": "C14",
+      "unit": "tui/internal/ui/help_modal.go",
+      "given": "the help modal shown at a width above 70",
+      "when": "it renders",
+      "then": "its NAVIGATION section lists x with a description naming the story's sources",
+      "atBase": "The help modal lists no x at base, so the test fails on the missing row.",
+      "proof": [
+        "tui/internal/ui/modal_test.go"
+      ]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C3",
+      "by": "driver",
+      "when": "the merged TUI is built and run in remote mode against the live daemon (the [remote] url in ~/.config/prismis/config.toml) in a tmux pane, and the pane is captured with tmux capture-pane -e",
+      "then": "the capture saved under docs/work/tui-story-view/evidence/ shows the GPT-6.3 Astra row (or another live story with more than one source) with ×N on line 1 and \"N sources: A, B +k\" on line 2, beside single-source rows that look as before"
+    },
+    {
+      "criterion": "C5",
+      "by": "driver",
+      "when": "in the same remote session, Enter opens that multi-source story, and the pane is captured",
+      "then": "the saved capture shows the composite as the text and the \"composite · written from K articles, N sources\" mark under the title"
+    },
+    {
+      "criterion": "C6",
+      "by": "driver",
+      "when": "in the same remote session, x is pressed on that story, and the pane is captured",
+      "then": "the saved capture shows the source list with every member's source, date and title, lead first, matching GET /api/entries/{id}/members for that story"
+    },
+    {
+      "criterion": "C10",
+      "by": "driver",
+      "when": "in the same remote session, Enter is pressed on a non-lead row of the source list, the pane is captured, then q is pressed and the pane captured again",
+      "then": "the first saved capture shows that member's own title and text with \"SOURCE i of n\", and the second shows the source list again"
+    },
+    {
+      "criterion": "C9",
+      "by": "driver",
+      "when": "the merged TUI runs in local mode with XDG_DATA_HOME pointed at a temp directory holding a sqlite3 .backup copy of the live database from <host>, x is pressed on a multi-source story, Enter on a member, and the pane is captured at each step",
+      "then": "the saved captures show the row's ×N and sources text, the source list in the same order the live members endpoint gives for that story, and the member's own text in the reader"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The source list lists every member row, so several copies from one source each get a row, rather than one row per counted source; this follows the members endpoint's contract.",
+      "frequency": {
+        "kind": "measured",
+        "command": "curl GET /api/entries?limit=10000&view=list on the live daemon, then compare len(analysis.story.members) with analysis.story.source_count per item with duplicate_count > 1 (docs/work/tui-story-view/evidence/frequencies.txt)",
+        "records": "the live daemon's listed stories with more than one source, 2026-12-13",
+        "count": 2,
+        "total": 4
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "An open source list is not refreshed by auto-refresh; a member that joins the story while it is open appears on the next x.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Members join a story only in the daemon's end-of-cycle grouping pass, and every press of x rereads the members, so a stale list lasts only while the list is held open across a cycle's end and is cured by pressing x again."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "Against a daemon older than 0.5.0, which has no members endpoint, x shows an error line rather than the row alone.",
+      "frequency": {
+        "kind": "measured",
+        "command": "curl -s -o /dev/null -w %{http_code} GET /api/entries/23422f90-e1fd-4d01-91d0-01c5a6217bcb/members on the configured remote (docs/work/tui-story-view/evidence/frequencies.txt)",
+        "records": "the one [remote] url in ~/.config/prismis/config.toml",
+        "count": 0,
+        "total": 1
+      }
+    },
+    {
+      "kind": "defect",
+      "file": "daemon/src/prismis_daemon/storage.py",
+      "issue": 108,
+      "summary": "Stored publisher titles and URLs are not stripped of control characters at ingest, so the source list prints member titles and source names as raw as list rows already do; the fix belongs at ingest in the daemon, which this job does not touch."
+    },
+    {
+      "kind": "cost",
+      "summary": "The web page, the CLI, the menu bar and the agent handoff's story view are the other work orders of #132, not this one; this work order leaves #132 open.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A scope split, not a usage case: each surface has its own work order over files this job does not touch, and #132 closes with the last of them."
+      }
+    }
+  ],
+  "stakes": [
+    "Both modes read the story count from one parse of analysis.story with the daemon's own (count ≥ 2 and sources a list) rule, so remote and local rows cannot disagree, and a single-source row's rendering is unchanged.",
+    "The source list's members come from the members endpoint in remote mode and from that endpoint's own SQL in local mode, lead first then by fetched_at, so the two modes list the same rows in the same order.",
+    "A member opens in the same reader as a listed item, through FetchEntry or a local by-id read; actions that read the shown article follow it, and state actions stay on the story's lead.",
+    "Schema lag degrades: a local database without story_id lists the selected row alone, and a members endpoint that answers 404 shows an error line in the modal instead of crashing.",
+    "No daemon change: every field used is already served (analysis.story in list analysis, analysis.composite in the full entry, the members endpoint, hidden members by id)."
+  ],
+  "issues": []
+}

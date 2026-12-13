@@ -1,0 +1,87 @@
+{
+  "workOrder": "analyze-key-preflight",
+  "what": "Each model-calling analyze command (injection, kinds, priority, repair) checks every service key it needs once, before item selection, the cost estimate and the first item, and refuses with the missing variable named.",
+  "why": "A shell without the key turns a whole backfill into N failed items logged as failed checks, which happened on the first post-deploy injection runs (0 of 27, 0 of 122); one refusal naming the variable tells the operator the fix at once and spends nothing. See docs/work/analyze-key-preflight/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "cli/src/cli/analyze.py",
+      "reproduces": true,
+      "given": "a sealed database holding two analysed items with no injection judgement and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset in the environment",
+      "when": "`prismis-cli analyze injection` runs through the real CLI entry, once with --force and once without it and with no input",
+      "then": "each run exits non-zero and its output names <VAR> and the kind service exactly once, in one refusal line; it prints no per-item header ([1/2]), no 'Failed' line, no 'Estimated cost' line, no confirmation prompt and no 'Injection Check Complete'; and both items are still without an injection judgement in the database.",
+      "atBase": "At base the command selects both items, prints the estimate (or the prompt without --force) and then, with --force, calls the checker per item; each call raises ConfigError inside the per-item boundary, so the output carries a [1/2] and a [2/2] header and names <VAR> twice in two 'Failed' lines. The absent production change is the up-front key check.",
+      "proof": [
+        "cli/tests/unit/test_analyze_injection_unit.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "unit": "cli/src/cli/analyze.py",
+      "given": "a sealed database holding two analysed items with no kind_confidence and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset",
+      "when": "`prismis-cli analyze kinds --force` runs through the real CLI entry",
+      "then": "it exits non-zero, its output names <VAR> and the kind service exactly once in one refusal line, it prints no per-item header, no 'Failed' line and no 'Kind Classification Complete', and both items still have no kind_confidence in their stored analysis.",
+      "atBase": "At base the command classifies per item; each call raises ConfigError inside the per-item boundary, so the output carries two per-item headers and names <VAR> in two 'Failed' lines, then prints 'Kind Classification Complete'. The absent production change is the up-front key check.",
+      "proof": [
+        "cli/tests/unit/test_analyze_kinds_unit.py"
+      ]
+    },
+    {
+      "id": "C3",
+      "unit": "cli/src/cli/analyze.py",
+      "given": "a sealed database holding analysed items fetched in the last day, a config.toml whose kind service's key variable is set and points at a loopback decisions server that counts requests, and whose condense and composite services have api_key = \"env:<WVAR>\" with <WVAR> unset",
+      "when": "`prismis-cli analyze priority --since-days 1 --force` runs through the real CLI entry",
+      "then": "it exits non-zero, its output names <WVAR> exactly once in one refusal line, the loopback server receives zero requests, and every item's stored analysis is byte-for-byte what it was before the run.",
+      "atBase": "At base priority checks no key, so it asks each item the interest questions through the loopback server (one request or more per item) and stores the new answers before its write phase fails per story on the missing key; the test sees a non-zero request count and changed analysis. The absent production change is the up-front check of every service priority can call.",
+      "proof": [
+        "cli/tests/unit/test_analyze_injection_unit.py"
+      ]
+    },
+    {
+      "id": "C4",
+      "unit": "cli/src/cli/analyze.py",
+      "given": "a sealed database holding items stored with no analysis and a config.toml whose kind service has api_key = \"env:<VAR>\" with <VAR> unset, the light service's key set",
+      "when": "`prismis-cli analyze repair --force` runs through the real CLI entry",
+      "then": "it exits non-zero, its output names <VAR> exactly once in one refusal line, it prints no per-item header, no 'Analyzed' line and no 'Repair Complete', and every item is still stored with no analysis.",
+      "atBase": "At base repair analyses each item through the orchestrator, whose kind, injection and interest steps catch the ConfigError and store the item anyway, so the test sees per-item headers, 'Analyzed' lines and items that now hold an analysis recording failed steps. The absent production change is the up-front key check.",
+      "proof": [
+        "cli/tests/unit/test_analyze_injection_unit.py"
+      ]
+    },
+    {
+      "id": "C5",
+      "unit": "cli/src/cli/analyze.py",
+      "holds": true,
+      "given": "a sealed database holding analysed items fetched in the last day and a config.toml whose every service key variable is unset",
+      "when": "`prismis-cli analyze priority --since-days 1 --dry-run` runs through the real CLI entry",
+      "then": "it exits zero and prints the item count and both cost estimates, with no refusal line, and changes no item.",
+      "atBase": "Base already returns on --dry-run after the estimates and before any service call, so it needs no key; the job must keep that when it adds the check.",
+      "proof": [
+        "cli/tests/unit/test_analyze_injection_unit.py"
+      ]
+    },
+    {
+      "id": "C6",
+      "unit": "cli/src/cli/analyze.py",
+      "holds": true,
+      "given": "a sealed database holding an analysed item with no kind_confidence and a config.toml whose kind service has no api_key, pointing at a loopback decisions server that answers",
+      "when": "`prismis-cli analyze kinds --force` runs through the real CLI entry",
+      "then": "it exits zero with no refusal line, classifies the item through the loopback server, and stores its kind_confidence.",
+      "atBase": "Base already calls a keyless service with no key (load_api_key returns None for a service with no api_key); the job must keep that when it adds the check.",
+      "proof": [
+        "cli/tests/unit/test_analyze_kinds_unit.py"
+      ]
+    }
+  ],
+  "issues": [
+    134
+  ],
+  "outOfScope": [],
+  "stakes": [
+    "One key mechanism: the check is resolve_service then load_api_key, the resolver every provider call already uses, so the check and the call can never disagree about whether a key is present, and no network call is made.",
+    "Each command checks every service it can call, fixed per command: kinds and injection the kind service; priority, unless --dry-run, the kind, condense and composite services; repair the light and kind services.",
+    "The refusal precedes item selection, the cost estimate and the confirmation prompt, makes zero service calls, and names the variable and the service, never a key value.",
+    "Every refusal exits non-zero and is printed once: the check runs outside every command's broad except, so typer.Exit is never reported a second time.",
+    "`analyze priority --dry-run`, which calls no service, checks no key."
+  ]
+}

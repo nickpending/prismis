@@ -1,15 +1,19 @@
 import Foundation
 
-/// The menu-bar icon: quiet with nothing new, a dot when something is new, dimmed with an amber mark when
-/// the last check failed or the config was refused.
+/// The menu-bar icon: quiet with nothing new, a dot when something is new, the warning mark when the last
+/// check failed or the config was refused, and the warning mark too while a model service's breaker is not
+/// closed. A failed check outranks an open breaker, and an open breaker outranks what is new.
 public enum IconState: Sendable, Equatable {
   case quiet
   case new
   case failed
+  case circuitOpen
 
   public init(snapshot: PollSnapshot, configRefused: Bool = false) {
     if configRefused || snapshot.failure != nil {
       self = .failed
+    } else if !snapshot.breakers.isEmpty {
+      self = .circuitOpen
     } else {
       self = snapshot.newCount > 0 ? .new : .quiet
     }
@@ -95,5 +99,19 @@ public enum PanelPresentation {
     guard !named.isEmpty else { return "\(count) sources" }
     let text = "\(count) sources: " + named.joined(separator: ", ")
     return rest > 0 ? "\(text) +\(rest)" : text
+  }
+
+  /// A breaker's warning, worded as the web status bar words it without its glyph: "Circuit open: claude
+  /// (compile, condense), retries in 59 min", the minutes rounded up; "retries on its next call" once its
+  /// recovery time is up; "trying again" while it is half-open.
+  public static func breakerLine(_ service: ServiceStatus) -> String {
+    let halfOpen = service.state == "half_open"
+    let seconds = service.recoveryInSeconds ?? 0
+    let retry =
+      halfOpen
+      ? "trying again"
+      : seconds > 0 ? "retries in \((seconds + 59) / 60) min" : "retries on its next call"
+    let roles = service.roles.joined(separator: ", ")
+    return "Circuit \(halfOpen ? "half-open" : "open"): \(service.name) (\(roles)), \(retry)"
   }
 }

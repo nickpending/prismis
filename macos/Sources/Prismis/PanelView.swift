@@ -4,11 +4,13 @@ import SwiftUI
 
 /// The menu-bar glyph for each `IconState`: always a template image, so the menu bar paints it in the same
 /// colour as every other menu-bar icon in light and dark bars alike. A template carries no colour of its own,
-/// so new is the glyph with a dot cut beside it and failed is the warning variant of the symbol.
+/// so new is the glyph with a dot cut beside it, and failed and an open circuit are the warning variant of
+/// the symbol, told apart by their label.
 enum MenuBarIcon {
   static func image(_ state: IconState) -> NSImage {
     let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-    let name = state == .failed ? "exclamationmark.triangle" : "triangle"
+    let warning = state == .failed || state == .circuitOpen
+    let name = warning ? "exclamationmark.triangle" : "triangle"
     let glyph = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
       .withSymbolConfiguration(config)
     let image = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { rect in
@@ -35,6 +37,7 @@ enum MenuBarIcon {
     case .quiet: return "Prismis: nothing new"
     case .new: return "Prismis: new HIGH items"
     case .failed: return "Prismis: the last check failed"
+    case .circuitOpen: return "Prismis: a model service's circuit is open"
     }
   }
 }
@@ -64,27 +67,33 @@ struct PanelView: View {
 
   private var snapshot: PollSnapshot { model.snapshot }
 
+  /// The header line, then one warning line per breaker that is not closed.
   @ViewBuilder private var header: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 4) {
-      if let problem = model.configProblem {
-        reason("Config: \(problem)")
-      } else if let failure = snapshot.failure {
-        reason(failure.description)
-      } else {
-        Text("\(PanelPresentation.countLabel(snapshot.newCount)) new")
-          .font(.headline)
-          .foregroundStyle(snapshot.newCount > 0 ? Color.accentColor : Color.secondary)
-        Text("since you last looked")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-      }
-      Spacer(minLength: 8)
-      if let checked = snapshot.checkedAt {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-          Text(PanelPresentation.checkedLabel(checked, now: context.date))
-            .font(.caption)
-            .foregroundStyle(.tertiary)
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if let problem = model.configProblem {
+          reason("Config: \(problem)")
+        } else if let failure = snapshot.failure {
+          reason(failure.description)
+        } else {
+          Text("\(PanelPresentation.countLabel(snapshot.newCount)) new")
+            .font(.headline)
+            .foregroundStyle(snapshot.newCount > 0 ? Color.accentColor : Color.secondary)
+          Text("since you last looked")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
+        Spacer(minLength: 8)
+        if let checked = snapshot.checkedAt {
+          TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(PanelPresentation.checkedLabel(checked, now: context.date))
+              .font(.caption)
+              .foregroundStyle(.tertiary)
+          }
+        }
+      }
+      ForEach(snapshot.breakers) { breaker in
+        reason(PanelPresentation.breakerLine(breaker))
       }
     }
     .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 14))

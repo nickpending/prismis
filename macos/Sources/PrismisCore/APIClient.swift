@@ -103,6 +103,33 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
   }
 }
 
+/// One configured model service's circuit breaker, as `GET /api/services` gives it from the daemon's own
+/// breaker registry.
+public struct ServiceStatus: Sendable, Equatable, Identifiable, Decodable {
+  public let name: String
+  /// Every role the daemon's config gives this service, in the daemon's role order.
+  public let roles: [String]
+  /// The daemon's breaker state: `closed`, `open` or `half_open`.
+  public let state: String
+  /// Seconds until an open breaker lets a call through again; nil for one that has never opened.
+  public let recoveryInSeconds: Int?
+
+  /// The daemon lists one entry per service name.
+  public var id: String { name }
+
+  public init(name: String, roles: [String], state: String, recoveryInSeconds: Int? = nil) {
+    self.name = name
+    self.roles = roles
+    self.state = state
+    self.recoveryInSeconds = recoveryInSeconds
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case name, roles, state
+    case recoveryInSeconds = "recovery_in_seconds"
+  }
+}
+
 /// Why a poll got no list. A refused key, a daemon that cannot be reached and a daemon that failed are told
 /// apart, since each has a different fix.
 public enum PollFailure: Error, Equatable, CustomStringConvertible {
@@ -140,7 +167,8 @@ final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
   }
 }
 
-/// `GET /api/entries` for the unread HIGH items, newest first, in the list view.
+/// `GET /api/entries` for the unread HIGH items, newest first, in the list view, and `GET /api/services`
+/// for the model services' circuit breakers.
 public struct APIClient: Sendable {
   public static let timeout: TimeInterval = 30
 
@@ -157,12 +185,14 @@ public struct APIClient: Sendable {
     let data: Payload
   }
 
+  private struct ServicesEnvelope: Decodable {
+    struct Payload: Decodable { let services: [ServiceStatus] }
+    let data: Payload
+  }
+
   /// The request a poll makes: the four filters, at most `limit` items, only those that arrived (surfaced,
   /// else fetched) after `since` when it is set, and the key in `X-API-Key`.
   public func request(since: Date? = nil, limit: Int) -> URLRequest {
-    var root = config.baseURL.absoluteString
-    while root.hasSuffix("/") { root.removeLast() }
-    var components = URLComponents(string: "\(root)/api/entries")
     var query = [
       URLQueryItem(name: "priority", value: "high"),
       URLQueryItem(name: "unread_only", value: "true"),
@@ -171,6 +201,14 @@ public struct APIClient: Sendable {
       URLQueryItem(name: "limit", value: String(limit)),
     ]
     if let since { query.append(URLQueryItem(name: "since", value: DaemonTime.format(since))) }
+    return get("/api/entries", query: query)
+  }
+
+  /// A GET of `path` on the configured daemon, with `query` when it is set and the key in `X-API-Key`.
+  private func get(_ path: String, query: [URLQueryItem]? = nil) -> URLRequest {
+    var root = config.baseURL.absoluteString
+    while root.hasSuffix("/") { root.removeLast() }
+    var components = URLComponents(string: "\(root)\(path)")
     components?.queryItems = query
     var request = URLRequest(url: components?.url ?? config.baseURL, timeoutInterval: Self.timeout)
     request.httpMethod = "GET"
@@ -181,11 +219,24 @@ public struct APIClient: Sendable {
 
   /// The listed items, or a `PollFailure` saying why there are none to show.
   public func highUnread(since: Date? = nil, limit: Int) async throws(PollFailure) -> [Item] {
+    try await fetch(request(since: since, limit: limit), as: Envelope.self).data.items
+  }
+
+  /// Every configured model service's breaker, in the daemon's order, or a `PollFailure` saying why there
+  /// is no list.
+  public func services() async throws(PollFailure) -> [ServiceStatus] {
+    try await fetch(get("/api/services"), as: ServicesEnvelope.self).data.services
+  }
+
+  /// The 2xx body of `request` decoded as `T`, refusing every redirect; any other answer, or none, is the
+  /// `PollFailure` that says why.
+  private func fetch<T: Decodable>(
+    _ request: URLRequest, as: T.Type
+  ) async throws(PollFailure) -> T {
     let data: Data
     let response: URLResponse
     do {
-      (data, response) = try await session.data(
-        for: request(since: since, limit: limit), delegate: RefuseRedirects())
+      (data, response) = try await session.data(for: request, delegate: RefuseRedirects())
     } catch {
       throw .unreachable(error.localizedDescription)
     }
@@ -197,7 +248,7 @@ public struct APIClient: Sendable {
     default: throw .unexpectedStatus(http.statusCode)
     }
     do {
-      return try JSONDecoder().decode(Envelope.self, from: data).data.items
+      return try JSONDecoder().decode(T.self, from: data)
     } catch {
       throw .badResponse(String(describing: error))
     }

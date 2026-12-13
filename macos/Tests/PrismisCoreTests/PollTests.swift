@@ -68,7 +68,8 @@ struct LookFixture {
     #expect(
       sameInstant(storedTime(file), f), "the file holds \(String(describing: storedTime(file)))")
     // With no last look there is nothing to ask `since` about.
-    #expect(server.requests.map { $0.query["since"] } == [nil])
+    let entries = server.requests.filter { $0.path == "/api/entries" }
+    #expect(entries.map { $0.query["since"] } == [nil])
   }
 
   @Test func aFirstPollThatListsNothingLeavesTheFileAbsent() async throws {
@@ -96,14 +97,15 @@ struct LookFixture {
 
     let snapshot = await poller(server, key: "K", store: file).poll()
 
-    #expect(server.requests.count == 2)
+    // Two entry listings, then the one services read.
+    #expect(server.requests.map(\.path) == ["/api/entries", "/api/entries", "/api/services"])
     for request in server.requests {
       #expect(request.method == "GET")
-      #expect(request.path == "/api/entries")
       #expect(request.headers["x-api-key"] == "K")
     }
-    let newest = server.requests.filter { $0.query["since"] == nil }
-    let since = server.requests.filter { $0.query["since"] != nil }
+    let entries = server.requests.filter { $0.path == "/api/entries" }
+    let newest = entries.filter { $0.query["since"] == nil }
+    let since = entries.filter { $0.query["since"] != nil }
     #expect(newest.map(\.query) == [Self.filters.merging(["limit": "5"]) { $1 }])
     #expect(since.count == 1)
     var sinceQuery = try #require(since.first).query
@@ -169,5 +171,89 @@ struct LookFixture {
       sameInstant(stored, raised.surfacedAt),
       "stored \(String(describing: stored)), the surfaced time is \(String(describing: raised.surfacedAt))"
     )
+  }
+
+  // MARK: breaker-status-menubar C1 — a poll reads the breakers from the daemon's GET /api/services
+
+  static let kindOpen = ServiceStatus(
+    name: "kind", roles: ["kind"], state: "open", recoveryInSeconds: 3540)
+  static let kindClosed = ServiceStatus(name: "kind", roles: ["kind"], state: "closed")
+  static let openrouterClosed = ServiceStatus(
+    name: "openrouter", roles: ["light"], state: "closed")
+  static let claudeClosed = ServiceStatus(
+    name: "claude", roles: ["compile", "condense"], state: "closed")
+
+  @Test func aPollKeepsTheBreakersNotClosedFromOneServicesRead() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let t = wholeSecond(Date())
+    let fresh = item(itemID(1), "Fresh", fetched: t.addingTimeInterval(600))
+    let seen = item(itemID(2), "Seen", fetched: t.addingTimeInterval(-600))
+    server.list([fresh, seen])
+    server.answerServices(
+      200, FakeServer.services([Self.openrouterClosed, Self.kindOpen, Self.claudeClosed]))
+    let log = RecordingLog()
+
+    let snapshot = await poller(server, key: "K", store: try lastLookedFile(t), log: log).poll()
+
+    #expect(snapshot.failure == nil)
+    #expect(snapshot.rows.map(\.item) == [fresh, seen])
+    #expect(snapshot.newCount == 1)
+    #expect(snapshot.breakers == [Self.kindOpen])
+    #expect(IconState(snapshot: snapshot) == .circuitOpen)
+    let reads = server.requests.filter { $0.path == "/api/services" }
+    #expect(reads.count == 1)
+    #expect(reads.first?.method == "GET")
+    #expect(reads.first?.headers["x-api-key"] == "K")
+    #expect(log.lines.contains("circuit not closed: kind (open)"), "\(log.lines)")
+  }
+
+  // MARK: breaker-status-menubar C4 — the icon leaves circuitOpen once every breaker is closed
+
+  @Test func theIconLeavesCircuitOpenOnceEveryBreakerIsClosed() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let t = wholeSecond(Date())
+    server.list([item(itemID(1), "Fresh", fetched: t.addingTimeInterval(600))])
+    server.answerServices(200, FakeServer.services([Self.kindOpen]))
+    let p = poller(server, store: try lastLookedFile(t))
+
+    let open = await p.poll()
+    #expect(open.breakers == [Self.kindOpen])
+    #expect(IconState(snapshot: open) == .circuitOpen)
+
+    server.answerServices(
+      200, FakeServer.services([Self.openrouterClosed, Self.kindClosed, Self.claudeClosed]))
+    let closed = await p.poll()
+    #expect(closed.breakers.isEmpty)
+    #expect(closed.newCount == 1)
+    #expect(IconState(snapshot: closed) == .new)
+  }
+
+  /// A failed services read shows no breaker, even one the last read found open, and says why in the log.
+  @Test func aFailedServicesReadShowsNoBreakerAndIsLogged() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let t = wholeSecond(Date())
+    server.list([item(itemID(1), "Fresh", fetched: t.addingTimeInterval(600))])
+    let log = RecordingLog()
+    let p = poller(server, store: try lastLookedFile(t), log: log)
+
+    let answers: [(Int, String)] = [
+      (500, "services read failed: the daemon failed (HTTP 500); no breaker shown"),
+      (0, "services read failed: daemon unreachable: "),
+    ]
+    for (status, line) in answers {
+      server.answerServices(200, FakeServer.services([Self.kindOpen]))
+      #expect(await p.poll().breakers == [Self.kindOpen])
+
+      server.answerServices(status, Data())
+      let failed = await p.poll()
+
+      #expect(failed.failure == nil)
+      #expect(failed.breakers.isEmpty, "after \(status)")
+      #expect(IconState(snapshot: failed) == .new)
+      #expect(log.lines.contains { $0.hasPrefix(line) }, "no line starts \"\(line)\": \(log.lines)")
+    }
   }
 }

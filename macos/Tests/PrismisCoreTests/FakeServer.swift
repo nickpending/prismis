@@ -3,9 +3,10 @@ import Network
 
 @testable import PrismisCore
 
-/// A local stand-in for the daemon's `GET /api/entries`, over real loopback HTTP. It records every request
-/// and answers with whatever `reply` returns: by default 200 and an empty list. Tests set `reply` to a list
-/// of items, an error status, or anything else.
+/// A local stand-in for the daemon's `GET /api/entries` and `GET /api/services`, over real loopback HTTP. It
+/// records every request and answers with whatever `reply` returns: by default 200 and an empty list. Tests
+/// set `reply` to a list of items, an error status, or anything else. A status of 0 is no answer at all: the
+/// connection closes with nothing sent.
 final class FakeServer: @unchecked Sendable {
   struct Received: Sendable {
     let method: String
@@ -82,6 +83,12 @@ final class FakeServer: @unchecked Sendable {
     }
   }
 
+  /// Answers `GET /api/services` with `status` and `body`, and every other request as before.
+  func answerServices(_ status: Int, _ body: Data) {
+    let rest = reply
+    reply = { request in request.path == "/api/services" ? (status, body) : rest(request) }
+  }
+
   /// The daemon's own reading of an ISO 8601 query parameter.
   private static func daemonTime(_ text: String) -> Date? {
     let formatter = ISO8601DateFormatter()
@@ -119,6 +126,25 @@ final class FakeServer: @unchecked Sendable {
     return (try? JSONSerialization.data(withJSONObject: envelope)) ?? Data()
   }
 
+  /// The daemon's `GET /api/services` envelope around `services`, with each breaker's other fields present
+  /// so the client is shown to ignore them. A nil recovery time is written as null.
+  static func services(_ services: [ServiceStatus]) -> Data {
+    let rows: [[String: Any]] = services.map { service in
+      [
+        "name": service.name, "roles": service.roles, "state": service.state,
+        "failure_count": service.state == "closed" ? 0 : 5,
+        "opened_at": service.recoveryInSeconds.map { _ in pythonTime(Date()) } as Any,
+        "recovery_in_seconds": service.recoveryInSeconds as Any,
+      ]
+    }
+    let notClosed = services.filter { $0.state != "closed" }.count
+    let envelope: [String: Any] = [
+      "success": true, "message": "\(notClosed) of \(services.count) service(s) not closed",
+      "data": ["services": rows],
+    ]
+    return (try? JSONSerialization.data(withJSONObject: envelope)) ?? Data()
+  }
+
   // MARK: HTTP
 
   private func serve(_ conn: NWConnection) {
@@ -134,6 +160,10 @@ final class FakeServer: @unchecked Sendable {
       if let request = parse(buf) {
         lock.withLock { received.append(request) }
         let (status, body) = reply(request)
+        guard status != 0 else {
+          conn.cancel()
+          return
+        }
         let head =
           "HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
         conn.send(

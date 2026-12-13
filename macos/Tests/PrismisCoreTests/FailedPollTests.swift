@@ -73,4 +73,34 @@ import Testing
     #expect(failed.newCount == 2)
     #expect(IconState(snapshot: failed) == .failed)
   }
+
+  // MARK: breaker-status-menubar C5 — a failed services read never fails the poll
+
+  /// The services read is not part of the check: whatever `/api/services` answers, or if it never answers,
+  /// the poll succeeds with the listed rows and count. A status of 0 is the fake's no answer at all.
+  @Test func aFailedServicesReadNeverFailsThePollOrHidesTheRows() async throws {
+    let t = wholeSecond(Date())
+    let fresh = item(itemID(1), "Fresh", fetched: t.addingTimeInterval(600))
+    let rows = FakeServer.entries([fresh])
+    let notAList = Data(#"{"success": true, "message": "", "data": {"services": null}}"#.utf8)
+    let answers: [(String, Int, Data)] = [
+      ("404", 404, Data()), ("403", 403, Data()), ("500", 500, Data()),
+      ("not a services list", 200, notAList), ("no answer", 0, Data()),
+    ]
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let p = poller(server, store: try lastLookedFile(t))
+
+    for (name, status, body) in answers {
+      server.reply = { request in
+        request.path == "/api/services" ? (status, body) : (200, rows)
+      }
+      let snapshot = await p.poll()
+
+      #expect(snapshot.failure == nil, "after \(name): \(String(describing: snapshot.failure))")
+      #expect(snapshot.rows.map(\.item) == [fresh], "after \(name)")
+      #expect(snapshot.newCount == 1, "after \(name)")
+      #expect(IconState(snapshot: snapshot) == .new, "after \(name)")
+    }
+  }
 }

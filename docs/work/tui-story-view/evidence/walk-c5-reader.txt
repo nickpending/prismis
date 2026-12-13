@@ -1,0 +1,45 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                          Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2151  ◆ 03:35
+
+ ── SYSTEM ──────────────────────────── │ ARTICLE 2 of 7393
+                                        │
+ Sources:     52 active                 │ ● GPT-6.3 Astra [ Hacker News • openai.com • 1d ]
+ Total:       7393 items                │ composite · written from 19 articles, 5 sources
+ Priority:    ▲ 7393 high               │
+ Feed Health: ● Online                  │ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Memory:      26 MB                     │
+ Updates:     1h ago                    │   OpenAI launches GPT-6.3 Astra: #2 on Artificial Analysis index, 3x usage, native audio/video, persistent mode
+                                        │
+                                        │   OpenAI released GPT-6.3 Astra on Dec 11, 2026, 24 days after the poorly received GPT-6.2 Astra, in ChatGPT, Codex
+                                        │   and the API (gpt-6.3-astra). Pricing is unchanged at $8 input / $0.40 cached / $40 output per million tokens.
+                                        │   OpenAI's own claims: Terminal-Bench 4.1 above Gemini 4 Neon and Claude Fable 5.2 at one-tenth of Fable's cost per
+                                        │   task, 89.6% on Vals Code Migration, 3x more usage for Plus/Pro/Business, 25% faster API serving, direct audio and
+                                        │   video as tokens, and a 24-hour persistent mode in Codex and the Responses API (78.5% on open math research
+ ── SOURCES ─────────────────────────── │   problems, up from 67.3% at max effort). These are self-reported. Safety thresholds match 6.2 (Critical for
+                                        │   cybersecurity), and OpenAI concedes the model is more likely to continue past warnings or act beyond the request,
+ RSS [32]                               │   mainly in lower-severity behaviors.
+ ● HF speech-to-... [0]                 │
+ ● Pollen Reachy... [10]                │   Independent numbers are more sober. Artificial Analysis ranks it #2 on its Intelligence Index (64 vs Fable's 65),
+ ● Pollen conver... [3]                 │   at about $6.13 per task vs $26.54, which is roughly 4x cheaper rather than 10x. But its hallucination rate on
+ ◇ Hnsecurity [0]                       │   AA-Omniscience rose 5 points to 64% (Fable: 59%), and persistent mode scores 63 at 3x the cost of max, with TBS
+ ◇ Specterops [0]                       │   results slipping 4 points. A hobbyist bench (author's own, unreplicated) found same quality as 6.2 on small
+ ● Daniel Stenberg [10]                 │   coding tasks, though strong 3D results and self-checking via screenshots. Anecdotal reports are enthusiastic,
+ ● Hysun Chung [8]                      │   such as a PCB routing job and video editing, but unverified. The '3x usage' wording is unresolved: commenters
+ ◐ Sean Heelan [1]                      │   can't tell whether it's a bigger allowance or cheaper consumption, and an OpenAI employee on HN says it means a
+ ● Claude Blog [148]                    │   higher limit, not a faster burn rate. Latent Space notes Altman asking forgiveness for 6.2, and one
+ ● Anthropic Eng... [11]                │   scaling-metric tester measured only a small gain over 6.2 versus the vibes-based enthusiasm.
+ ● Thurston Ball [16]                   │
+ ◐ Paul Graham [0]                      │ ▸ Quotes
+ ● Anthropic Fro... [22]                │
+ ● Anthropic Res... [56]                │
+ ● Anthropic News [62]                  │   │ By increasing usage, I mean increasing the usage limit (good), not the rate at which it consumes that
+ ● Latent Space [264]                   │   │ budget (bad). — Hacker News
+ ● AI Village [8]                       │
+ ● Orange Tsai [1]                      │   │ GPT-6.3 Astra's 2-point gain over GPT-6.2 Astra costs only ~4k extra output tokens per task — Simon
+ ◐ Nahamsec [0]                         │   │ Willison
+ ● Portswigger [20]                     │
+ ● Hacker News [2331]                   │   │ Please forgive us for the last model — Latent Space
+ ● Lcamtuf [10]                         │
+ ● Bleepingcomputer [665]               │
+ ● Simon Willison [292]                 │
+ HIGH: 7393  MED: 0  LOW: 0  ★: 41  |  Press ? for help
+

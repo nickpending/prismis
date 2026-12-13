@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1235,5 +1236,65 @@ func TestUpdateContentRequest_UserFeedbackEncoding(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestFetchMembers (tui-story-view C13): GET /api/entries/{id}/members's envelope
+// decodes into every member in order, fetched_at parsed (null left unknown) and lead
+// set; a 403 is the client's authentication error, and a 404 is ErrStoryMembersNotFound.
+func TestFetchMembers(t *testing.T) {
+	var gotPath, gotKey string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotKey = r.URL.RequestURI(), r.Header.Get("X-API-Key")
+		_, _ = w.Write([]byte(`{"success":true,"message":"Retrieved 3 story members","data":{"items":[
+			{"id":"lead","title":"Lead title","url":"https://a.example/1","source_name":"Hacker News","source_type":"rss","fetched_at":"2026-12-01T09:00:00+00:00","lead":true},
+			{"id":"m1","title":"Member one","url":"https://b.example/2","source_name":"r/OpenAI","source_type":"reddit","fetched_at":"2026-12-01T10:30:00.123456+00:00","lead":false},
+			{"id":"m2","title":"Member two","url":"https://c.example/3","source_name":null,"source_type":null,"fetched_at":null,"lead":false}]}}`))
+	}))
+	defer server.Close()
+
+	client := &APIClient{baseURL: server.URL, apiKey: "test", httpClient: &http.Client{Timeout: 5 * time.Second}}
+	members, err := client.FetchMembers("lead")
+	if err != nil {
+		t.Fatalf("FetchMembers failed: %v", err)
+	}
+	if gotPath != "/api/entries/lead/members" || gotKey != "test" {
+		t.Errorf("request = %s with key %q, want /api/entries/lead/members with the API key", gotPath, gotKey)
+	}
+	if len(members) != 3 || members[0].ID != "lead" || members[1].ID != "m1" || members[2].ID != "m2" {
+		t.Fatalf("members = %+v, want lead, m1, m2 in order", members)
+	}
+	if !members[0].Lead || members[1].Lead || members[2].Lead {
+		t.Errorf("lead flags = %v %v %v, want only the first", members[0].Lead, members[1].Lead, members[2].Lead)
+	}
+	want := time.Date(2026, 12, 1, 10, 30, 0, 123456000, time.UTC)
+	if got := members[1].FetchedAt; got == nil || !got.Equal(want) {
+		t.Errorf("m1 fetched_at = %v, want %v", got, want)
+	}
+	if members[2].FetchedAt != nil {
+		t.Errorf("a null fetched_at decoded as %v, want unknown", members[2].FetchedAt)
+	}
+	if members[1].SourceName != "r/OpenAI" || members[1].Title != "Member one" || members[1].URL != "https://b.example/2" {
+		t.Errorf("m1 = %+v, want its source name, title and url", members[1])
+	}
+
+	for _, tc := range []struct {
+		status int
+		check  func(error) bool
+		want   string
+	}{
+		{http.StatusForbidden, func(err error) bool { return err.Error() == authFailedIfForbidden(403).Error() }, "the authentication error"},
+		{http.StatusNotFound, func(err error) bool { return errors.Is(err, ErrStoryMembersNotFound) }, "ErrStoryMembersNotFound"},
+	} {
+		refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = w.Write([]byte(`{"detail":"Not Found"}`))
+		}))
+		client := &APIClient{baseURL: refusing.URL, apiKey: "test", httpClient: &http.Client{Timeout: 5 * time.Second}}
+		members, err := client.FetchMembers("lead")
+		refusing.Close()
+		if err == nil || members != nil || !tc.check(err) {
+			t.Errorf("status %d: got %v, %v, want no members and %s", tc.status, members, err, tc.want)
+		}
 	}
 }

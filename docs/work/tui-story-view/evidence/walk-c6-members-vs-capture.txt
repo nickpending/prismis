@@ -1,0 +1,21 @@
+$ GET /api/entries/23422f90-…/members (live) against the rows of walk-c6-sources.txt
+ 1 lead Hacker News      GPT-6.3 Astra                            match
+ 2      r/OpenAI         Introducing GPT-6.3 Astra                match
+ 3      r/OpenAI         Introducing GPT‑6.3 Astra                match
+ 4      r/OpenAI         Introducing GPT-6.3 Astra                match
+ 5      r/OpenAI         OpenAI officially launches GPT-6.3       match
+ 6      r/ChatGPT        Astra 6.3 rolling out                    match
+ 7      Hacker News      OpenAI's GPT-6.3 Astra is 1 point behind match
+ 8      r/OpenAI         GPT-6.3 Astra is a <host> at 3D and costs match
+ 9      Simon Willison   GPT-6.3 Astra                            match
+10      Latent Space     [AINews] GPT-6.3 Astra: OpenAI's 11th Bi match
+11      r/ChatGPT        They cooked with Astra 6.3               match
+12      r/OpenAI         Today Astra 6.3 did my job I couldn’t do match
+13      r/ChatGPT        Today Astra 6.3 did my job I couldn’t do match
+14      r/OpenAI         GPT-6.3 Astra is Phenomenal              match
+15      r/OpenAI         Is the 3x usage of Astra 6.3 temporary o match
+16      r/ChatGPT        6.3 is new and has restored my faith in  match
+17      r/ChatGPT        Astra 6.3 made a John Wick side scrollin match
+18      r/OpenAI         Why is 6.2 and 6.3 soooo different?      match
+19      r/OpenAI         The threat to video editors is here with match
+rows 19 members 19 all match in order: True

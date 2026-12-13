@@ -9,6 +9,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from .api_client import APIClient
+from .format import composite_mark, format_published, story_sources_text
 
 console = Console()
 
@@ -56,17 +57,21 @@ def get(
             table.add_column("Field", style="bold cyan")
             table.add_column("Value")
 
-            # Add entry fields
-            table.add_row("ID", entry.get("id", "N/A"))
-            table.add_row("Title", entry.get("title", "N/A"))
-            table.add_row("URL", entry.get("url", "N/A"))
-            table.add_row("Priority", entry.get("priority", "N/A").upper())
-            table.add_row("Source", entry.get("source_name", "N/A"))
+            # Add entry fields; title, URL and source names are the publisher's,
+            # so each is escaped and prints as written
+            item_id = entry.get("id", "N/A")
+            count = entry.get("duplicate_count")
+            sources = story_sources_text(count, entry.get("duplicate_sources"))
+            table.add_row("ID", item_id)
+            table.add_row("Title", escape(entry.get("title") or "N/A"))
+            table.add_row("URL", escape(entry.get("url") or "N/A"))
+            table.add_row("Priority", (entry.get("priority") or "N/A").upper())
+            table.add_row("Source", escape(entry.get("source_name") or "N/A"))
+            if sources:
+                table.add_row("Sources", escape(sources))
 
-            # Format published date
-            published = entry.get("published")
-            if published:
-                table.add_row("Published", published)
+            if entry.get("published_at"):
+                table.add_row("Published", format_published(entry["published_at"]))
 
             # Display table
             console.print("\n")
@@ -85,13 +90,25 @@ def get(
             ):
                 console.print(DISCUSSION_BASIS_NOTICE)
 
+            # A composite says what it was written from; a story of more than one
+            # member points at the command that lists them
+            mark = composite_mark(analysis, count)
+            if mark:
+                console.print(mark)
+                story = analysis.get("story") if isinstance(analysis, dict) else None
+                members = story.get("members") if isinstance(story, dict) else None
+                if isinstance(members, list) and len(members) > 1:
+                    console.print(
+                        f"List its sources with: prismis-cli members {escape(item_id)}"
+                    )
+
             # Display summary in panel if available
             summary = entry.get("summary")
             if summary:
                 console.print("\n")
                 console.print(
                     Panel(
-                        summary,
+                        escape(summary),
                         title="Summary",
                         border_style="cyan",
                     )

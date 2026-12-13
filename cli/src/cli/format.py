@@ -50,3 +50,58 @@ def format_published(published_at: str | None) -> str:
         return datetime.fromisoformat(published_at).strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return published_at
+
+
+def story_sources_text(count: int | None, names: list[str] | None) -> str:
+    """Name the sources a multi-source story came from, for `list` and `get`.
+
+    Args:
+        count: The entry's `duplicate_count`: how many sources carried its story.
+            None from a daemon that does not report it.
+        names: The entry's `duplicate_sources`, in story order.
+
+    Returns:
+        "N sources: A, B +k" (the first two names, then how many more), or "" when
+        count is missing or below 2. Plain text: a caller printing through Rich
+        escapes it, since the names are the publishers'.
+    """
+    if not isinstance(count, int) or count < 2:
+        return ""
+    shown = (names or [])[:2]
+    if not shown:
+        return f"{count} sources"
+    rest = count - len(shown)
+    more = f" +{rest}" if rest > 0 else ""
+    return f"{count} sources: {', '.join(shown)}{more}"
+
+
+def _counted(number: int, noun: str) -> str:
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+
+
+def composite_mark(analysis: object, count: int | None) -> str:
+    """Mark an entry whose summary is its story's written composite.
+
+    Args:
+        analysis: The entry's `analysis`; the composite is `analysis["composite"]`,
+            and the articles it was written from are its `members`.
+        count: The entry's `duplicate_count`, or None when the daemon does not
+            report it.
+
+    Returns:
+        "composite · written from K articles, N sources", singular for one, with
+        a clause left out when its number is missing; "" when the analysis holds no
+        composite.
+    """
+    composite = analysis.get("composite") if isinstance(analysis, dict) else None
+    if not isinstance(composite, dict):
+        return ""
+    members = composite.get("members")
+    clauses = []
+    if isinstance(members, list):
+        clauses.append(_counted(len(members), "article"))
+    if isinstance(count, int):
+        clauses.append(_counted(count, "source"))
+    if not clauses:
+        return "composite"
+    return f"composite · written from {', '.join(clauses)}"

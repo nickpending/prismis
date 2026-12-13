@@ -145,8 +145,8 @@ def test_source_type_validation_blocks_invalid(
     INVARIANT: Sources with invalid type-URL combinations never enter database.
     BREAKS: Fetchers crash on sources that don't match their declared type.
 
-    These cases are rejected by source-type validators in api.py (the
-    _validate_source_url() logic at api.py:217+), NOT by
+    These cases are rejected by the SourceValidator that add_source runs
+    through the `_validate_source_with_timeout` helper in api.py, NOT by
     SourceRequest.validate_url. If SourceRequest.validate_url were deleted
     entirely, all five cases below would still return 422 for type-mismatch
     reasons.
@@ -792,3 +792,69 @@ def test_version_endpoint_requires_key_and_health_carries_no_version(
     assert health.status_code == 200
     assert set(health.json()["data"]) == {"service", "database", "sources"}
     assert __version__ not in health.text
+
+
+def test_single_entry_reports_the_story_count_its_list_item_reports(
+    api_client: TestClient, test_db: Path
+) -> None:
+    """
+    INVARIANT: GET /api/entries/{id} carries the duplicate_count and duplicate_sources
+               GET /api/entries carries for the same lead: 3 and the three names for a
+               story carried by three sources, 1 and null for a story of one
+    BREAKS: `prismis-cli get` and every other single-entry reader report a five-source
+            story's count as null while the list shows 5
+
+    The story record is the one storage's join_story writes through its refresh, as
+    the grouping pass places rows.
+    """
+    storage = Storage(test_db)
+    names = ("Alpha", "Beta", "Gamma")
+    sources = [
+        storage.add_source(f"https://{n.lower()}.example.com/feed", "rss", n)
+        for n in names
+    ]
+
+    def add(source_id: str, title: str) -> str:
+        content_id = storage.add_content(
+            ContentItem(
+                source_id=source_id,
+                external_id=f"{title}-{source_id}",
+                title=title,
+                url=f"https://example.invalid/{source_id}/{title}",
+                content="Body.",
+                priority="high",
+            )
+        )
+        assert content_id is not None
+        return content_id
+
+    lead = add(sources[0], "story")
+    members = [add(sources[1], "story"), add(sources[2], "story")]
+    alone = add(sources[0], "alone")
+    assert storage.start_story(lead)
+    for member in members:
+        assert storage.join_story(member, lead) == lead
+    assert storage.start_story(alone)
+    headers = {"X-API-Key": TEST_API_KEY}
+
+    listed = api_client.get("/api/entries", params={"limit": 50}, headers=headers)
+    assert listed.status_code == 200, listed.text
+    items = {item["id"]: item for item in listed.json()["data"]["items"]}
+    singles = {}
+    for content_id in (lead, alone):
+        response = api_client.get(f"/api/entries/{content_id}", headers=headers)
+        assert response.status_code == 200, response.text
+        singles[content_id] = response.json()["data"]
+
+    def story_fields(item: dict) -> tuple[object, object]:
+        return item["duplicate_count"], item["duplicate_sources"]
+
+    # The members share a fetched_at second, so storage orders them by id: the names
+    # are compared as a set, and to the list item exactly.
+    count, sources_named = story_fields(singles[lead])
+    assert count == 3, singles[lead]
+    assert isinstance(sources_named, list)
+    assert sorted(sources_named) == sorted(names)
+    assert story_fields(singles[alone]) == (1, None)
+    assert story_fields(singles[lead]) == story_fields(items[lead])
+    assert story_fields(singles[alone]) == story_fields(items[alone])

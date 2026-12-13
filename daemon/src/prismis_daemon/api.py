@@ -63,7 +63,8 @@ console = Console()
 logger = logging.getLogger(__name__)
 
 # Per-content_id lock registry for POST /api/entries/{id}/extract.
-# Follows the module-level keyed-registry pattern from circuit_breaker.py:175-182.
+# Follows the module-level keyed-registry pattern of the `_breakers` registry and
+# the `get_circuit_breaker` helper in circuit_breaker.py.
 # INV-EXTRACT-RACE-1: at most one in-flight story write per content_id.
 _extract_locks: dict[str, asyncio.Lock] = {}
 
@@ -1387,12 +1388,10 @@ async def get_entry_summary(
         if not entry:
             raise NotFoundError("Entry", content_id)
 
-        # SC-5: same top-level kind convenience as the /api/entries list -- without
-        # this, ContentItemModel's kind field (which defaults to None) would report
-        # every entry as unclassified, including ones the classifier actually kinded.
-        entry["kind"] = _item_kind(entry)
-        entry["title_only"] = _item_title_only(entry)
-        entry["title_only_reason"] = _item_title_only_reason(entry)
+        # The same top-level fields the /api/entries list mirrors out of the analysis
+        # JSON -- without this, ContentItemModel's defaults would report every entry
+        # as unclassified and every story as uncounted.
+        _mirror_entry_fields(entry)
         entry["has_deep_extraction"] = _item_has_deep_extraction(entry)
         entry["has_composite"] = _item_has_composite(entry)
 

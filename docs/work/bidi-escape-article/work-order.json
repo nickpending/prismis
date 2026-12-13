@@ -1,0 +1,48 @@
+{
+  "workOrder": "bidi-escape-article",
+  "what": "One new article in docs/constitution.json: Python source writes bidi-control and zero-width characters as \\uXXXX escapes, citing bandit B613 for the bidi controls and the gate's bandit flags.",
+  "why": "Every builder writing injection or sanitizing tests currently discovers the rule by failing the gate; the constitution is the one place mason and badger read project law from, so the rule belongs there. See docs/work/bidi-escape-article/design.md.",
+  "criteria": [
+    {
+      "id": "C1",
+      "unit": "docs/constitution.json",
+      "given": "docs/constitution.json as the lane loads it: a JSON array of {id, rule} articles joined after ember's universal articles",
+      "when": "it is parsed and its articles are read",
+      "then": "it is an array of objects each holding a kebab-case `id` and a non-empty `rule`, with no id repeated within the file or shared with ember's universal ids (tests-prove-logic, failures-distinguishable, unattended-leaves-record, verified-where-it-runs, dependencies-point-one-way, destructive-is-recoverable, simplest-first, one-recovery-path, additive-change, security, found-means-fixed); it holds an article with id `invisible-characters-escaped` whose rule says Python source writes bidi-control and zero-width characters as \\uXXXX escapes and never literally, names B613, names the flags -q -ll -ii and the command `uvx bandit -q -ll -ii <files>`, names each of U+200F, U+202A, U+202B, U+202C, U+202D, U+202E, U+2066, U+2067, U+2068 and U+2069 as what B613 fails (U+202A through U+202E and U+2066 through U+2069 may be written as ranges), names U+200B, U+200C, U+200D, U+2060 and U+FEFF as zero-width characters B613 does not flag, and says a `# nosec B613` waiver is not the fix; and its first four articles keep the ids local-first-zero-ops, three-components-one-contract, pipeline-runs-unattended and llm-providers-only-external-boundary with their rules unchanged from base.",
+      "atBase": "At base docs/constitution.json holds four articles and none with id `invisible-characters-escaped`, so the test's lookup of that article finds nothing and fails; the absent production change is the new article.",
+      "proof": [
+        "daemon/tests/unit/test_constitution_articles_unit.py"
+      ]
+    }
+  ],
+  "issues": [
+    133
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The article cites the code points measured on Bandit 1.9.4; if a later Bandit widens B613 the list in the rule is stale until someone updates it, though the rule itself (escape them all) still holds.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A future Bandit release is not a usage case of this repository; the measurement in docs/work/bidi-escape-article/evidence/b613-codepoints.txt is on the Bandit the gate runs today (1.9.4)."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "No test or gate check refuses a literal zero-width character in Python source; the article is the only rule for them, since B613 catches the bidi controls alone.",
+      "frequency": {
+        "kind": "measured",
+        "command": "git ls-files '*.py' scanned for a literal U+200B-200F, U+202A-202E, U+2060, U+2066-2069, U+FEFF or U+061C (docs/work/bidi-escape-article/evidence/sweep.txt)",
+        "records": "every tracked Python file at 45b0452",
+        "count": 0,
+        "total": 279
+      }
+    }
+  ],
+  "stakes": [
+    "The rule is one new article in the project's own constitution, not CLAUDE.md, because the lane renders docs/constitution.json into the builder's and reviewer's briefs and CLAUDE.md holds none of the articles.",
+    "The article states only what was measured: B613 fails the listed bidi controls and does not flag zero-width characters; zero-width characters are escaped for reviewability, a reason the article gives in its own words.",
+    "The article names the gate's flags and the local reproduction command, so a builder can check a file before the gate does.",
+    "The article directs the escape, not a `# nosec B613` waiver, because a waiver is for a finding that is wrong about the code and the escape costs nothing at runtime."
+  ]
+}

@@ -359,6 +359,23 @@ class APIClient:
         data = self._send_json("GET", f"/api/entries/{entry_id}", params=params)
         return data.get("data", {})
 
+    def get_members(self, entry_id: str) -> list[dict[str, Any]]:
+        """Get the story a content entry belongs to.
+
+        Args:
+            entry_id: UUID of any entry in the story, lead or member
+
+        Returns:
+            The story's rows, lead first, then by fetched_at: each with id, title,
+            url, source_name, source_type, fetched_at and lead
+
+        Raises:
+            RuntimeError: If API request fails, the entry is not found, or the
+                daemon predates the members endpoint (its 404)
+        """
+        data = self._send_json("GET", f"/api/entries/{entry_id}/members")
+        return data.get("data", {}).get("items", [])
+
     def get_entry_raw(self, entry_id: str) -> str:
         """Get raw content of a single entry as plain text.
 

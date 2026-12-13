@@ -223,4 +223,37 @@ import Testing
     #expect(IconState(snapshot: snapshot, configRefused: true) == .failed)
     #expect(IconState(snapshot: PollSnapshot(), configRefused: true) == .failed)
   }
+
+  // MARK: breaker-status-menubar C2 — a breaker's line, in the web status bar's words
+
+  @Test func eachBreakerIsWordedAsTheWebStatusBarWordsIt() {
+    let services = [
+      ServiceStatus(name: "kind", roles: ["kind"], state: "open", recoveryInSeconds: 0),
+      ServiceStatus(name: "openrouter", roles: ["light"], state: "open", recoveryInSeconds: 61),
+      ServiceStatus(name: "claude-sonnet", roles: ["composite"], state: "half_open"),
+      ServiceStatus(
+        name: "claude", roles: ["compile", "condense"], state: "open", recoveryInSeconds: 3540),
+    ]
+    #expect(
+      services.map(PanelPresentation.breakerLine) == [
+        "Circuit open: kind (kind), retries on its next call",
+        "Circuit open: openrouter (light), retries in 2 min",
+        "Circuit half-open: claude-sonnet (composite), trying again",
+        "Circuit open: claude (compile, condense), retries in 59 min",
+      ])
+  }
+
+  // MARK: breaker-status-menubar C3 — a failed poll or a refused config outranks a breaker
+
+  @Test func anOpenBreakerTakesTheIconUnlessThePollFailedOrTheConfigWasRefused() {
+    var snapshot = PollSnapshot()
+    snapshot.newCount = 3
+    snapshot.breakers = [
+      ServiceStatus(name: "kind", roles: ["kind"], state: "open", recoveryInSeconds: 3540)
+    ]
+    #expect(IconState(snapshot: snapshot) == .circuitOpen)
+    #expect(IconState(snapshot: snapshot, configRefused: true) == .failed)
+    snapshot.failure = .serverError(500)
+    #expect(IconState(snapshot: snapshot) == .failed)
+  }
 }

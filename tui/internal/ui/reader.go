@@ -3,6 +3,8 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,16 +21,40 @@ type ContentMetadata struct {
 	ContentBasis   string   `json:"content_basis"`
 	DeepExtraction *DeepExtraction
 	Composite      *Composite
+	Story          *Story
 }
 
 // Composite is a written story's entry (analysis.composite): its headline, the quotes
-// and URLs the writer kept because a member's own text holds them, and the tools named.
-// The story's prose is the item's summary.
+// and URLs the writer kept because a member's own text holds them, the tools named, and
+// the ids of the articles it was written from. The story's prose is the item's summary.
 type Composite struct {
 	Headline string           `json:"headline"`
 	Quotes   []CompositeQuote `json:"quotes"`
 	URLs     []string         `json:"urls"`
 	Tools    []string         `json:"tools"`
+	Members  []string         `json:"members"`
+}
+
+// Story is a lead's story record (analysis.story, written by the daemon's refresh_story):
+// the ids of the story's rows, lead first, the names of the sources counted, and their
+// count. SourceCount is 0 when source_count is not an integer, and Sources is nil when
+// sources is not a list, so storySources can apply the daemon's rule to what was stored.
+type Story struct {
+	SourceCount int
+	Sources     []string
+	Members     []string
+}
+
+// storySources is a row's source count and, when more than one source carried its
+// story, their names: the daemon's _item_story_sources rule in
+// daemon/src/prismis_daemon/api.py, so the list's count agrees with the daemon's
+// duplicate_count. A row with no story record, a count below 2 or sources that are not a
+// list is (1, nil).
+func storySources(md ContentMetadata) (int, []string) {
+	if md.Story == nil || md.Story.SourceCount < 2 || md.Story.Sources == nil {
+		return 1, nil
+	}
+	return md.Story.SourceCount, md.Story.Sources
 }
 
 // CompositeQuote is one quote of a written story and the source it came from.
@@ -59,8 +85,16 @@ func parseMetadata(analysisJSON string) ContentMetadata {
 		return ContentMetadata{}
 	}
 
+	// Numbers decode as json.Number, so the story's source_count can be told apart as an
+	// integer literal (5) from a float (5.0), as the daemon's rule does.
 	var analysis map[string]any
-	if err := json.Unmarshal([]byte(analysisJSON), &analysis); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(analysisJSON))
+	decoder.UseNumber()
+	if err := decoder.Decode(&analysis); err != nil {
+		return ContentMetadata{}
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		// Text after the object is not JSON, as json.Unmarshal would refuse it
 		return ContentMetadata{}
 	}
 
@@ -136,7 +170,38 @@ func parseMetadata(analysisJSON string) ContentMetadata {
 		}
 	}
 
+	// Extract story (a lead's story record)
+	if record, ok := analysis["story"].(map[string]any); ok {
+		metadata.Story = parseStory(record)
+	}
+
 	return metadata
+}
+
+// parseStory reads a story record as stored: source_count only when it is an integer,
+// every source name as text (the daemon's str of each), and the member ids that are
+// strings.
+func parseStory(record map[string]any) *Story {
+	story := &Story{}
+	if count, ok := record["source_count"].(json.Number); ok {
+		if n, err := strconv.Atoi(count.String()); err == nil {
+			story.SourceCount = n
+		}
+	}
+	if sources, ok := record["sources"].([]any); ok {
+		story.Sources = make([]string, 0, len(sources))
+		for _, name := range sources {
+			story.Sources = append(story.Sources, fmt.Sprint(name))
+		}
+	}
+	if members, ok := record["members"].([]any); ok {
+		for _, id := range members {
+			if s, ok := id.(string); ok {
+				story.Members = append(story.Members, s)
+			}
+		}
+	}
+	return story
 }
 
 // compositeQuotes is a written story's quotes as the reader shows them, each followed
@@ -249,22 +314,24 @@ func renderMetadata(metadata ContentMetadata, width int) string {
 	return strings.Join(sections, "\n")
 }
 
-// updateReaderContent updates the viewport with article content (called from model.go).
-// In remote mode it first hydrates the item (one detail request the first time), so the
-// reader shows the reading summary and full content; when that fetch fails it returns a
-// command that clears the status line and the reader falls back to the item's summary.
+// updateReaderContent updates the viewport with the shown article's content (called
+// from model.go): a story member opened from the source list, else the listed item. In
+// remote mode it first hydrates a listed item (one detail request the first time), so
+// the reader shows the reading summary and full content; when that fetch fails it
+// returns a command that clears the status line and the reader falls back to the item's
+// summary. A member's row arrived full and is shown as it is.
 func (m *Model) updateReaderContent() tea.Cmd {
-	if m.cursor >= len(m.items) || len(m.items) == 0 {
+	if m.shownItem() == nil {
 		m.readerMarkdown = "No content selected"
 		m.viewport.SetContent(renderSimpleMarkdown(m.readerMarkdown, m.viewport.Width, m.theme))
 		return nil
 	}
 
 	var statusCmd tea.Cmd
-	if err := m.hydrateItem(m.items[m.cursor].ID); err != nil {
+	if err := m.hydrateShown(); err != nil {
 		statusCmd = clearStatusAfterDelay(3 * time.Second)
 	}
-	item := m.items[m.cursor]
+	item := *m.shownItem()
 
 	// Calculate content pane dimensions (same as in RenderList)
 	contentHeight := m.height - 5

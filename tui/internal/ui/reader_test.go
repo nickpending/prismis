@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/viewport"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -271,6 +273,55 @@ func TestReaderShowsAWrittenStorysSummaryQuotesAndLinksNotItsContent(t *testing.
 	}
 	if s, q, u := at("Every survey site counted earlier arrivals."), at(quote), at(link); !(s < q && q < u) {
 		t.Fatalf("want summary, then quote, then link; got offsets %d, %d, %d:\n%s", s, q, u, shown)
+	}
+}
+
+// TestReaderMarksAComposite (C5): the reader of a written story of 19 articles and 5
+// sources says so under its title and shows the story's summary as its text; the reader
+// of an item with only a reading summary shows no composite mark.
+func TestReaderMarksAComposite(t *testing.T) {
+	openLocalDB(t)
+	members := make([]string, 19)
+	for i := range members {
+		members[i] = fmt.Sprintf("%q", fmt.Sprintf("m%d", i))
+	}
+	composite := `{"composite":{"headline":"Astra ships","quotes":[],"urls":[],"tools":[],"members":[` +
+		strings.Join(members, ",") + `]},"story":{"members":["m0"],"source_count":5,` +
+		`"sources":["Hacker News","r/OpenAI","r/ChatGPT","Simon Willison","Latent Space"]}}`
+	reader := func(item db.ContentItem) (string, string) {
+		m := Model{items: []db.ContentItem{item}, view: "reader", width: 100, height: 30,
+			showArchived: true, viewport: viewport.New(100, 30)}
+		m.updateReaderContent()
+		return ansi.Strip(m.View()), m.readerMarkdown
+	}
+
+	view, text := reader(db.ContentItem{ID: "1", Title: "Astra ships", Summary: "THE STORY'S SUMMARY",
+		Content: "RAW-CONTENT", Analysis: composite})
+	if !strings.Contains(view, "composite · written from 19 articles, 5 sources") {
+		t.Errorf("the reader of a written story lacks its composite mark:\n%s", view)
+	}
+	if !strings.HasPrefix(text, "THE STORY'S SUMMARY") {
+		t.Errorf("the reader's text = %q, want the story's summary", text)
+	}
+
+	// A story of one keeps both clauses in singular, as the web page and the CLI print it.
+	view, _ = reader(db.ContentItem{ID: "3", Title: "Lone story", Summary: "LONE SUMMARY",
+		Analysis: `{"composite":{"headline":"Lone story","quotes":[],"urls":[],"tools":[],"members":["m0"]},` +
+			`"story":{"members":["m0"],"source_count":1,"sources":["Hacker News"]}}`})
+	var mark string
+	for line := range strings.SplitSeq(view, "\n") {
+		if i := strings.Index(line, "composite"); i >= 0 {
+			mark = strings.TrimSpace(strings.TrimRight(line[i:], "│ "))
+		}
+	}
+	if mark != "composite · written from 1 article, 1 source" {
+		t.Errorf("the mark of a story of one = %q, want %q", mark, "composite · written from 1 article, 1 source")
+	}
+
+	view, _ = reader(db.ContentItem{ID: "2", Title: "One Article", Summary: "short",
+		Analysis: `{"reading_summary":"A reading summary."}`})
+	if strings.Contains(view, "composite") {
+		t.Errorf("the reader of an item with no composite shows a composite mark:\n%s", view)
 	}
 }
 

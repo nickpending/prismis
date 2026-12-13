@@ -1,0 +1,45 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                          Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2151  ◆ 03:35
+
+ ── SYSTEM ──────────────────────────── │ ▸ ●  1. Interactive 3D Android 14–16 Security Research Atlas + 6-Case Bug-Hunt CTF (ARMv9 MTE, StrongBox...
+                                        │         r/netsec | 2h | release
+ Sources:     52 active                 │   ●  2. GPT-6.3 Astra ×5
+ Total:       7393 items                │         Hacker News | openai.com | 1d | 5 sources: Hacker News, r/OpenAI +3 | 12.1k chars
+ Priority:    ▲ 7393 high               │   ●  3. Claude Developer Platform Updated
+ Feed Health: ● Online                  │         Claude Developer Platform | 1d | release
+ Memory:      23 MB                     │   ●  4. Claude Code Changelog Updated
+ Updates:     1h ago                    │         Claude Code Changelog | 1d | release
+                                        │   ●  5. A Unified Theory of the Harness vs. Models Debate
+                                        │         @unsupervised-learning | 1d | 20 views | 2m | analysis
+                                        │   ●  6. Loop, an autonomous, Kubernetes-native offensive security framework
+                                        │         r/hacking | 2d | ↑3 | release
+                                        │   ●  7. DOM Invader v3
+                                        │         Portswigger | portswigger.net | 2d | 15.3k chars | release
+ ── SOURCES ─────────────────────────── │   ●  8. Binary Ninja - Breaking HDCP 2.x -- Part 1: Keys in the Firmware
+                                        │         r/netsec | 2d | ↑7
+ RSS [32]                               │   ●  9. The problem with pausing AI development. Plus, who owns your AI's memory?
+ ● HF speech-to-... [0]                 │         @IBMTechnology | 2d | 261 views | 36m | analysis
+ ● Pollen Reachy... [10]                │   ● 10. Anthropic claims that their internal model can improve itself
+ ● Pollen conver... [3]                 │         Hacker News | anthropic.com | 2d | 6.9k chars
+ ◇ Hnsecurity [0]                       │   ● 11. Eight separate operations exploited the same IIS/ASP.NET bug (NemesIIS, CVE-2026-142748) within ...
+ ◇ Specterops [0]                       │         r/cybersecurity | 2d | ↑263 | 21c
+ ● Daniel Stenberg [10]                 │   ● 12. Pretraining Data Can Play a Large Role in Misalignment
+ ● Hysun Chung [8]                      │         Hacker News | alignment.anthropic.com | 2d | 55.5k chars | research
+ ◐ Sean Heelan [1]                      │   ● 13. Artex: AI autonomous penetration testing system
+ ● Claude Blog [148]                    │         Hacker News | github.com | 2d | 59.4k chars | release
+ ● Anthropic Eng... [11]                │   ● 14. Breaking HDCP 2.x – Part 1: Keys in the Firmware
+ ● Thurston Ball [16]                   │         Hacker News | binary.ninja | 2d | 20.2k chars | vulnerability
+ ◐ Paul Graham [0]                      │   ● 15. One operator, a free AI hacking framework and about 200 prompts hit 290 organizations, CrowdStri...
+ ● Anthropic Fro... [22]                │         r/hacking | 2d | ↑15 | 1c
+ ● Anthropic Res... [56]                │   ● 16. Claude Developer Platform Updated
+ ● Anthropic News [62]                  │         Claude Developer Platform | 2d | release
+ ● Latent Space [264]                   │   ● 17. Claude Code Changelog Updated
+ ● AI Village [8]                       │         Claude Code Changelog | 2d | release
+ ● Orange Tsai [1]                      │   ● 18. Inside Lovable: Engineering the $13B Vibe Coding Machine
+ ◐ Nahamsec [0]                         │         @LatentSpacePod | 2d | 24 views | 36m | analysis
+ ● Portswigger [20]                     │   ● 19. Multifactor (YC F25) is hiring an agent infrastructure engineer in San Francisco
+ ● Hacker News [2331]                   │         Hacker News | ycombinator.com | 2d | 2.5k chars
+ ● Lcamtuf [10]                         │   ● 20. Claude Developer Platform Updated
+ ● Bleepingcomputer [665]               │         Claude Developer Platform | 2d | release
+ ● Simon Willison [292]                 │
+ HIGH: 7393  MED: 0  LOW: 0  ★: 41  |  Press ? for help
+

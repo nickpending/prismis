@@ -1,0 +1,45 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                          Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2151  ◆ 03:36
+
+ ── SYSTEM ──────────────────────────── │ SOURCE 9 of 19
+                                        │
+ Sources:     52 active                 │ ● GPT-6.3 Astra [ Simon Willison • simonwillison.net • 1d • analysis ]
+ Total:       7393 items                │
+ Priority:    ▲ 7393 high               │ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Feed Health: ● Online                  │
+ Memory:      28 MB                     │ ▸ Overview
+ Updates:     1h ago                    │ ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+                                        │ │ Simon Willison discusses OpenAI’s GPT-6.3 Astra and frames it as a top flagship model for 2026. He focuses      │
+                                        │ │ on reported benchmark gains, cost/performance tradeoffs, and practical API capabilities that expand             │
+                                        │ │ multimodal and longer-horizon reasoning.                                                                        │
+                                        │ ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                        │
+                                        │ ▸ Key Points
+ ── SOURCES ─────────────────────────── │
+                                        │   ◆ GPT-6.3 Astra is presented as outperforming Gemini 4 Neon and Claude Fable 5.2 on Terminal-Bench 4.1,
+ RSS [32]                               │     with much lower cost per task.
+ ● HF speech-to-... [0]                 │   ◆ Astra’s 2-point gain over GPT-6.2 Astra is described as costing only about ~4k extra output tokens per
+ ● Pollen Reachy... [10]                │     task.
+ ● Pollen conver... [3]                 │   ◆ OpenAI is increasing usage 3x for ChatGPT Plus/Pro/Business and boosting API serving speeds (standard and
+ ◇ Hnsecurity [0]                       │     fast modes) by 25%.
+ ◇ Specterops [0]                       │   ◆ The Responses API supports multimodal input beyond images, including direct audio and tool-based video
+ ● Daniel Stenberg [10]                 │     understanding.
+ ● Hysun Chung [8]                      │   ◆ Video understanding can be handled by uploading video to OpenAI or by implementing a client-side flow
+ ◐ Sean Heelan [1]                      │     using a `video_read_call`-style tool.
+ ● Claude Blog [148]                    │   ◆ “Persistent reasoning” allows the model to work toward a goal across multiple tool calls, with a
+ ● Anthropic Eng... [11]                │     provided JSON example setting a 24h deadline.
+ ● Thurston Ball [16]                   │
+ ◐ Paul Graham [0]                      │ ▸ Summary
+ ● Anthropic Fro... [22]                │
+ ● Anthropic Res... [56]                │   The post begins by positioning GPT-6.3 Astra as what might be OpenAI’s last “flagship” model of 2026, and
+ ● Anthropic News [62]                  │   notes that OpenAI’s own benchmark claims look compelling. Willison highlights OpenAI’s Terminal-Bench 4.1
+ ● Latent Space [264]                   │   results: GPT-6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, while achieving this at a
+ ● AI Village [8]                       │   fraction of the cost. He emphasizes cost effectiveness in particular, citing that Claude’s model holds a narrow
+ ● Orange Tsai [1]                      │   point advantage in some comparison, but requires substantially more output tokens—implying a much higher cost
+ ◐ Nahamsec [0]                         │   for a marginal lead.
+ ● Portswigger [20]                     │
+ ● Hacker News [2331]                   │
+ ● Lcamtuf [10]                         │
+ ● Bleepingcomputer [665]               │
+ ● Simon Willison [292]                 │
+ HIGH: 7393  MED: 0  LOW: 0  ★: 41  |  Press ? for help
+

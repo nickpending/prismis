@@ -1,0 +1,9 @@
+$ curl -s -H "X-API-Key: <key>" "<remote>/api/entries?limit=10000&view=list"  # then, per item with duplicate_count > 1:
+23422f90-e1fd-4d01-91d0-01c5a6217bcb sources=5 member_rows=19 GPT-6.3 Astra
+d248947f-038b-4f81-a1e9-847d34280d7e sources=2 member_rows=2 Ryanair data breach at payment provider impacts 50
+e592cc21-9d98-44d1-a7f2-c07d92f82cb0 sources=2 member_rows=3 The passport data of world leaders was exposed by 
+bba7d8ea-3172-4fbc-a703-7b42e3eb0c35 sources=3 member_rows=3 Unpatched critical vulnerabilities in orjson
+stories with more member rows than counted sources: 2 of 4
+
+$ curl -s -o /dev/null -w "%{http_code}" -H "X-API-Key: <key>" "<remote>/api/entries/23422f90-e1fd-4d01-91d0-01c5a6217bcb/members"  # the one [remote] url in ~/.config/prismis/config.toml
+200

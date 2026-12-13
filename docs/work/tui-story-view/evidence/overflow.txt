@@ -1,0 +1,4 @@
+$ python3 docs/work/tui-story-view/evidence/overflow.py list.json <cols>   # list.json: GET /api/entries?limit=10000&view=list on the live daemon, 2026-12-13
+cols=100 text_width=67 listed_rows=10000 meta_line_over_width=1525
+cols=120 text_width=87 listed_rows=10000 meta_line_over_width=4
+cols=160 text_width=117 listed_rows=10000 meta_line_over_width=1

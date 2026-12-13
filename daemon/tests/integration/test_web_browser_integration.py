@@ -1558,3 +1558,82 @@ def test_a_late_panel_response_never_replaces_a_later_open(
     page.evaluate("() => window.__firstOpen")
 
     _expect_detail_title(page, TITLES["h3"])
+
+
+# ------------------------------------------------------------------------- control font
+
+# Every form control the page can hold; a later control of any of these kinds is swept too.
+CONTROLS = "button, input, select, textarea"
+
+
+def _computed(page: Page, selector: str, prop: str) -> list[str]:
+    """The computed value of a CSS property for each element the selector matches."""
+    return page.locator(selector).evaluate_all(
+        "(els, prop) => els.map(el => getComputedStyle(el).getPropertyValue(prop))",
+        prop,
+    )
+
+
+def _assert_family(page: Page, selector: str, body: str) -> None:
+    families = _computed(page, selector, "font-family")
+    assert families, f"no element matches {selector}"
+    assert set(families) == {body}, f"{selector} computes {families}, body {body!r}"
+
+
+def test_every_button_and_input_computes_the_body_font_family(
+    pages: PageFactory, stories: Stories
+) -> None:
+    """
+    web-button-font C1: with a story lead's Sources list loaded, then a member opened so
+    the Back to story button shows, every Sources row, the Sources, Back to story, Close,
+    Mark Read, vote and API key Save buttons, the API key input and every other button,
+    input and select in the document compute the body's font-family.
+    BREAKS: the story's Sources list and the page's buttons draw in the browser's
+            proportional control font beside the monospace page
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    body = page.evaluate("getComputedStyle(document.body).fontFamily")
+    assert "JetBrains Mono" in body
+    _open_sources(page, stories.ids["lead"], 3)
+
+    for selector in (
+        "#detailContent .story-member",
+        "#detailContent .detail-sources-btn",
+        "#detailClose",
+        ".mark-read-btn",
+        ".vote-btn",
+        "#saveApiKey",
+        "#apiKeyInput",
+        CONTROLS,
+    ):
+        _assert_family(page, selector, body)
+
+    page.locator("#detailContent .story-member").nth(1).click()
+    _expect_detail_title(page, STORY_TITLES["early"])
+    expect(page.locator("#detailContent .detail-back")).to_have_text("← Back to story")
+    _assert_family(page, "#detailContent .detail-back", body)
+    _assert_family(page, CONTROLS, body)
+
+
+def test_each_control_keeps_its_own_font_size(
+    pages: PageFactory, stories: Stories
+) -> None:
+    """
+    web-button-font C2: with the story's Sources list loaded, a Sources row and the
+    Sources button compute 13px and a Mark Read button 11px, the sizes their own rules set.
+    BREAKS: giving controls the page's family also drags in the body's size, and the
+            Sources list and the row buttons change size with it
+    """
+    page = pages.open()
+    _stories_loaded(page)
+    _open_sources(page, stories.ids["lead"], 3)
+
+    for selector, size in (
+        ("#detailContent .story-member", "13px"),
+        ("#detailContent .detail-sources-btn", "13px"),
+        (".mark-read-btn", "11px"),
+    ):
+        sizes = _computed(page, selector, "font-size")
+        assert sizes, f"no element matches {selector}"
+        assert set(sizes) == {size}, f"{selector} computes {sizes}, not {size}"

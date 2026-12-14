@@ -9,7 +9,9 @@
       "when": "write_stories writes it",
       "then": "the composite request's schema requires headline, summary, key_points, deep_synthesis, confirmed_vs_reported, quotes, links and tools, with status an enum of confirmed, reported, disputed and unconfirmed. The stored analysis.composite holds each of those fields plus members, model and written_at, and the lead's summary column equals the composite's summary.",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the request's schema requires headline, composite, quotes, urls and tools, and the summary column holds the headline and the prose."
     },
     {
@@ -18,7 +20,9 @@
       "when": "write_stories writes each",
       "then": "neither request's schema nor system prompt holds deep_synthesis, and neither stored composite has a deep_synthesis key, while both hold key_points and confirmed_vs_reported",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base no request asks for key_points or confirmed_vs_reported, so the stored composite lacks them."
     },
     {
@@ -27,7 +31,9 @@
       "when": "stories_to_write runs without story_ids",
       "then": "it returns that lead, and still returns no unwritten rung-4 lead",
       "unit": "daemon/src/prismis_daemon/storage.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the unscoped selection keeps rungs 1-2 only, so the rung-3 lead is not returned."
     },
     {
@@ -36,7 +42,9 @@
       "when": "the story is written",
       "then": "the stored links are the members' own URLs, lead first and that pair once, followed by the grounded URL alone",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the composite stores urls with no member's own URL, and has no links field."
     },
     {
@@ -45,7 +53,9 @@
       "when": "the story is written",
       "then": "the retry request carries a note naming Sky News, and the stored confirmed_vs_reported has no entry with that `by`",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the name check reads only the headline and the prose, so no retry fires; the field does not exist to store."
     },
     {
@@ -54,7 +64,9 @@
       "when": "the story is written",
       "then": "the retry request asks for a headline under 110 characters, and the stored headline is under 110 characters, ends with \"…\", and is a prefix of the reply's headline cut at a space",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base a 130-character headline triggers no retry and is stored whole."
     },
     {
@@ -63,17 +75,21 @@
       "when": "its composite request is sent",
       "then": "the system prompt defines confirmed as the acting party's own statement about its own action and says a source describing another party's action is reported",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the composite prompt has no confirmed-vs-reported section."
     },
     {
       "id": "C8",
-      "given": "a written rung-2 story whose layout has no deep_synthesis, whose lead is now on rung 1, and which has one newcomer that adds_facts answers adds nothing",
-      "when": "write_stories runs",
-      "then": "the story is rewritten and its stored composite has a deep_synthesis",
+      "given": "a written story whose layout has no deep_synthesis and whose lead is now on rung 1, once with no newcomer and once with one newcomer that adds_facts answers adds nothing",
+      "when": "write_stories runs without story_ids",
+      "then": "stories_to_write selects the story and it is rewritten, its stored composite now having a deep_synthesis, in both cases",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
-      "atBase": "At base a newcomer that adds nothing only joins the members list, and the story is not rewritten."
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the unscoped selection skips a written story with no newcomer, and a newcomer that adds nothing only joins the members list, so neither is rewritten."
     },
     {
       "id": "C9",
@@ -81,7 +97,9 @@
       "when": "adds_facts asks whether the newcomer adds facts",
       "then": "the request's `a` lead holds the layout's key points, and after a rewrite the kind classifier and the embedder receive text holding them too",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base `a`, the kind text and the embedded text are the summary column alone, which holds no key points."
     },
     {
@@ -90,7 +108,9 @@
       "when": "its composite request is sent",
       "then": "the request's output cap is 8,000 tokens",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the composite cap is 4,000 tokens."
     },
     {
@@ -99,7 +119,9 @@
       "when": "its composite_service is resolved",
       "then": "it names an openrouter.ai service on deepseek/deepseek-v4.1-flash-1214 with hosts [crusoe/fp8, inference-net/fp8, parasail/fp8] and fallback_model z-ai/glm-5.3-flash, and no [services.claude-sonnet] table is written",
       "unit": "daemon/src/prismis_daemon/defaults.py",
-      "proof": ["daemon/tests/unit/test_config_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_config_unit.py"
+      ],
       "atBase": "At base composite_service names [services.claude-sonnet], claude-sonnet-5-5 on the anthropic adapter."
     }
   ],

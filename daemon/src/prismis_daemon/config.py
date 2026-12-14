@@ -28,6 +28,10 @@ class ServiceConfig:
 
     `api_key` is the raw `env:NAME` reference as written, never a resolved secret; the
     client reads the variable at call time. None means the service is keyless.
+    `hosts` (OpenRouter provider slugs the call is pinned to, in order) and
+    `fallback_model` (the model OpenRouter answers with when `model` cannot) belong
+    only to an openrouter.ai chat-completions service; None means the table names
+    neither.
     """
 
     name: str
@@ -37,6 +41,38 @@ class ServiceConfig:
     model: str | None
     app_title: str | None
     app_url: str | None
+    hosts: tuple[str, ...] | None = None
+    fallback_model: str | None = None
+
+
+# The adapter of a service that speaks the chat-completions API; a table without an
+# `adapter` key is one.
+CHAT_ADAPTER = "openai"
+
+# Keys only an openrouter.ai chat-completions service reads: llm_client sends them in
+# the OpenRouter request body, and no other service has a place to send them.
+OPENROUTER_ONLY_KEYS = ("hosts", "fallback_model")
+
+
+def is_openrouter(base_url: str) -> bool:
+    """Whether a service's base_url is OpenRouter's, whose request body takes
+    OpenRouter's extensions (usage.include, provider, models, reasoning)."""
+    return "openrouter.ai" in base_url
+
+
+def _parse_hosts(name: str, value: object) -> tuple[str, ...]:
+    """A table's `hosts` as a tuple; ValueError naming the service unless it is a
+    non-empty list of non-empty strings."""
+    if (
+        not isinstance(value, list)
+        or not value
+        or not all(isinstance(slug, str) and slug for slug in value)
+    ):
+        raise ValueError(
+            f'service "{name}" field "hosts" must be a non-empty list of provider '
+            f'slugs, e.g. hosts = ["deepinfra"]'
+        )
+    return tuple(value)
 
 
 def default_config_path() -> Path:
@@ -49,9 +85,12 @@ def parse_services(config_dict: dict[str, Any]) -> dict[str, ServiceConfig]:
     """Parse the [services.*] tables of a loaded config.toml.
 
     Raises ValueError for a table that is not a table, lacks a string base_url, or
-    carries a non-string field. Whether api_key is an `env:NAME` reference is checked
-    when a call resolves the key, not here, so an unrelated config check never fails
-    on a service it does not use.
+    carries a non-string field; for `hosts` that is not a non-empty list of non-empty
+    strings, or a `fallback_model` that is not a non-empty string; and for either key on
+    a service that is not an openrouter.ai chat-completions service, where nothing
+    would send it. Whether api_key is an `env:NAME` reference is checked when a call
+    resolves the key, not here, so an unrelated config check never fails on a service
+    it does not use.
     """
     raw = config_dict.get("services", {})
     if not isinstance(raw, dict):
@@ -63,14 +102,34 @@ def parse_services(config_dict: dict[str, Any]) -> dict[str, ServiceConfig]:
         for key in ("adapter", "api_key", "model", "app_title", "app_url"):
             if key in entry and not isinstance(entry[key], str):
                 raise ValueError(f'service "{name}" field "{key}" must be a string')
+        adapter = entry.get("adapter", CHAT_ADAPTER)
+        base_url = entry["base_url"]
+        for key in OPENROUTER_ONLY_KEYS:
+            if key in entry and (
+                adapter != CHAT_ADAPTER or not is_openrouter(base_url)
+            ):
+                raise ValueError(
+                    f'service "{name}" field "{key}" is sent only to an openrouter.ai '
+                    f'chat-completions service, not to adapter "{adapter}" at '
+                    f"{base_url}"
+                )
+        fallback_model = entry.get("fallback_model")
+        if "fallback_model" in entry and (
+            not isinstance(fallback_model, str) or not fallback_model
+        ):
+            raise ValueError(
+                f'service "{name}" field "fallback_model" must be a non-empty string'
+            )
         services[name] = ServiceConfig(
             name=name,
-            adapter=entry.get("adapter", "openai"),
-            base_url=entry["base_url"],
+            adapter=adapter,
+            base_url=base_url,
             api_key=entry.get("api_key"),
             model=entry.get("model"),
             app_title=entry.get("app_title"),
             app_url=entry.get("app_url"),
+            hosts=_parse_hosts(name, entry["hosts"]) if "hosts" in entry else None,
+            fallback_model=fallback_model,
         )
     return services
 

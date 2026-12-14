@@ -119,9 +119,10 @@ whose sources is demoted is folded away. `prismis-cli analyze priority` re-asks 
 re-ranks their stories, and writes the ones it places on rung 1 or 2.
 
 **`condense_service` and `composite_service` are required.** The daemon refuses to load a config
-without either and names the missing key in the error. Name `adapter = "anthropic"` services:
-the writer's thinking, effort and JSON-schema settings are sent only through that adapter, and
-any other service is called without them. After ranking, each cycle writes every story on rung 1 or 2 that has no entry yet, or
+without either and names the missing key in the error. Every writer call sends a JSON schema
+and effort "low". An `adapter = "anthropic"` service gets both, with thinking. A chat-completions
+service gets the schema as a strict `json_schema` response format, and an openrouter.ai one also
+gets the effort as its reasoning effort; thinking goes only to an anthropic service. After ranking, each cycle writes every story on rung 1 or 2 that has no entry yet, or
 has a source its entry has not read. The condense service reads each source once and keeps what
 it adds: its claims with who asserts them, and the quotes, links and tools its own text holds.
 The composite service writes the story's one entry from those: a headline and a summary, and the
@@ -140,6 +141,33 @@ records no cost.
 Optional `app_title` and `app_url` set the attribution headers OpenRouter shows. An item the
 kind service isn't confident about stays unclassified, and
 `prismis-cli analyze kinds` classifies items analysed before a kind service existed.
+
+An openrouter.ai service can pin the hosts its model runs on and name a backup model:
+
+```toml
+[services.writer]
+base_url       = "https://openrouter.ai/api/v1"
+model          = "deepseek/deepseek-v4"
+api_key        = "env:OPENROUTER_API_KEY"
+hosts          = ["deepinfra", "novita"]   # OpenRouter provider slugs, tried in order
+fallback_model = "qwen/qwen3.7"            # answers when the model cannot
+```
+
+`hosts` sends the call only to the listed hosts, in order, and only to a host that supports
+every parameter the call sends; no other host is tried. `fallback_model` lets OpenRouter answer
+with that model when the service's model is down, rate-limited or refuses. A service naming
+neither runs wherever OpenRouter routes it, with no backup model. The daemon refuses to load a
+`hosts` that is not a non-empty list of slugs, and either key on any service that is not an
+openrouter.ai chat-completions service, naming the service. The reasoning effort is not a key:
+it is the effort the caller asks for (the writer's "low"), sent to an openrouter.ai service only.
+
+Every anthropic call asks Anthropic for its default server-side fallback, so a model that has one
+answers a refusal on it; the logged model is the one that answered. A reply the provider still
+refuses fails the call and is logged as `refused` with the provider's stop reason; it never
+counts toward the service's circuit breaker. A chat-completions call answered HTTP 429 is retried
+up to 8 times, waiting 5 s times the attempt number between tries, before the failure counts.
+Every other error, an out-of-credit 402 included, fails at once. A chat-completions call may run
+600 s before it times out.
 
 ## Fetching
 

@@ -496,6 +496,7 @@ def _fake_complete_result(cost: float) -> CompleteResult:
         tokens=TokenUsage(input=10, output=10),
         duration_ms=5,
         cost=cost,
+        stop_reason="stop",
     )
 
 

@@ -16,7 +16,7 @@ from typing import Any
 import anthropic
 
 from .circuit_breaker import QUOTA_STATUS_CODES, QuotaError, get_circuit_breaker
-from .llm_client import CompleteResult, Effort, ReplyCut, Thinking, complete
+from .llm_client import CompleteResult, Effort, Refused, ReplyCut, Thinking, complete
 from .observability import log as obs_log
 
 # The most UTF-8 bytes of article text any prompt carries. Sized for the 400,000-token
@@ -91,8 +91,8 @@ def _token_counts(result: CompleteResult) -> dict[str, int]:
 
 
 def log_call_success(action: str, result: CompleteResult) -> None:
-    """Write the llm.call event of a completed call: its model, tokens, cost and
-    duration, status "success".
+    """Write the llm.call event of a completed call: the model that answered, its
+    tokens, cost, duration and the provider's stop reason, status "success".
 
     The cost is the real billed cost for OpenRouter services and None for
     api.openai.com services, which return no cost (see llm_client.py's complete()).
@@ -104,6 +104,7 @@ def log_call_success(action: str, result: CompleteResult) -> None:
         tokens=_token_counts(result),
         cost_usd=result.cost,
         duration_ms=result.duration_ms,
+        stop_reason=result.stop_reason,
         status="success",
     )
 
@@ -112,9 +113,25 @@ def log_call_failure(action: str, service_name: str, error: Exception) -> None:
     """Write the llm.call event of a call that raised `error`.
 
     A ReplyCut is status "cut" with what the cut call spent -- its model, tokens,
-    cost, duration and the max_tokens cap it hit; anything else is status "error"
-    under the service's name. Both carry the error's text.
+    cost, duration, the provider's stop reason and the max_tokens cap it hit; a
+    Refused is status "refused" with what the refused call spent and the provider's
+    stop reason; anything else is status "error" under the service's name, no reply
+    having come back. All carry the error's text.
     """
+    if isinstance(error, Refused):
+        refused = error.result
+        obs_log(
+            "llm.call",
+            action=action,
+            model=refused.model,
+            tokens=_token_counts(refused),
+            cost_usd=refused.cost,
+            duration_ms=refused.duration_ms,
+            stop_reason=error.stop_reason,
+            status="refused",
+            error=str(error),
+        )
+        return
     if isinstance(error, ReplyCut):
         cut = error.result
         obs_log(
@@ -124,6 +141,7 @@ def log_call_failure(action: str, service_name: str, error: Exception) -> None:
             tokens=_token_counts(cut),
             cost_usd=cut.cost,
             duration_ms=cut.duration_ms,
+            stop_reason=cut.stop_reason,
             max_tokens=error.cap,
             status="cut",
             error=str(error),
@@ -163,10 +181,12 @@ def call_llm_with_circuit_breaker(
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
         max_tokens: complete()'s required output cap, the caller's own constant
-        effort: complete()'s effort, sent to an anthropic-adapter service
+        effort: complete()'s effort, sent to an anthropic-adapter service and, as
+            its reasoning effort, to an openrouter.ai service
         thinking: complete()'s thinking, sent to an anthropic-adapter service
         schema: complete()'s JSON schema, sent to an anthropic-adapter service as
-            its output format
+            its output format and to a chat-completions service as a strict
+            json_schema response format
 
     Returns:
         The CompleteResult from llm_client.complete() on success.
@@ -180,6 +200,8 @@ def call_llm_with_circuit_breaker(
             maps the decisions call's.
         ReplyCut: the reply stopped at max_tokens; logged as status "cut", and never
             counted toward opening the circuit.
+        Refused: the provider refused the reply; logged as status "refused" with its
+            stop reason, and never counted toward opening the circuit.
         Exception: whatever complete() itself raised, re-raised after being recorded
             as a circuit-breaker failure and logged.
     """

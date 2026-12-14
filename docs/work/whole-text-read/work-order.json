@@ -1,0 +1,163 @@
+{
+  "workOrder": "whole-text-read",
+  "what": "The interest ask reads every item's whole de-chromed text in 80,000-character pieces (max across pieces), the YouTube arrival summary and the summarizer are removed, the 32,000-byte request bound is dropped, and the compile prompt splits bundled conditions, recompiling the stored set when the prompt changes.",
+  "why": "Whole-text reading raised agreement with a full-text reference from 0.785 to 0.848 on YouTube and 0.753 to 0.820 on articles with flat false flags at about $0.035/day, and it removes a second per-item flow and display format (docs/explorations/story-pipeline.md, Revision after 0.6.0; #139).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an article item whose de-chromed text is 5,000 characters, with a stored question set",
+      "when": "interest_fields asks it",
+      "then": "the decisions request's state lead holds all 5,000 characters of the de-chromed text, not its first 1,500",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
+      "atBase": "At base interest_fields asks over lead(), so the request's lead is the first 1,500 characters (LEAD_CHARS) of the text."
+    },
+    {
+      "id": "C2",
+      "given": "an item whose de-chromed text is 170,000 characters, and a decisions provider that scores a question differently per piece",
+      "when": "interest_fields asks it",
+      "then": "it sends 3 requests whose leads are consecutive pieces of at most 80,000 characters, each cut at a space, together holding the whole text, each request carrying every question of the set and the substantive question, and each key's stored score is its highest across the 3 answers",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
+      "atBase": "At base the ask reads the first 1,500 characters, so it sends no piece past them and stores one answer per key."
+    },
+    {
+      "id": "C3",
+      "given": "a youtube item with a transcript as its content and no summary",
+      "when": "interest_fields asks it",
+      "then": "the request's lead is the transcript's de-chromed text, and interest_fields takes no summary argument",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
+      "atBase": "At base lead() reads a youtube item's summary, so with no summary the request's lead is empty."
+    },
+    {
+      "id": "C4",
+      "given": "a question set whose questions with one 80,000-character piece serialize to more than 32,000 bytes",
+      "when": "interest_fields asks the item",
+      "then": "every question goes out in the one request for that piece, and no ValueError or size refusal is raised or recorded",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
+      "atBase": "At base pack splits the questions across requests under MAX_REQUEST_BYTES, and raises when one question with the state alone is over it."
+    },
+    {
+      "id": "C5",
+      "given": "a youtube item with content, fetched by the daemon",
+      "when": "analyze_and_store_item stores it",
+      "then": "the item is stored with no summary and no call is made on the light service",
+      "unit": "daemon/src/prismis_daemon/orchestrator.py",
+      "proof": [
+        "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+      ],
+      "atBase": "At base a youtube item is summarized through the summarizer on the light service before it is stored."
+    },
+    {
+      "id": "C6",
+      "given": "one context.md, and a set stored under the identity the previous compile prompt gave it",
+      "when": "the orchestrator's compile check runs with the new compile prompt",
+      "then": "it compiles and stores a new set, the compile request's system prompt carrying the rule that two topics are never joined with \"or\" or \"and\" in one question",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base a set's identity is the hash of the bullets alone, so the check finds the stored set current and compiles nothing, and the prompt has no such rule."
+    },
+    {
+      "id": "C7",
+      "given": "two rows, one a youtube row with a stored summary",
+      "when": "the same_story question is built for them",
+      "then": "each row's state is its title, source name and lead() exactly as lead() reads it today",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/story.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "Base builds same_story's state from lead(), a youtube row's summary included; the job keeps it."
+    },
+    {
+      "id": "C8",
+      "given": "a written story and a newcomer whose claims serialize to more than 32,000 bytes",
+      "when": "adds_facts builds its request",
+      "then": "the request carries every one of the newcomer's claims and no size failure is raised",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base adds_facts_state keeps only the longest prefix of claims within MAX_REQUEST_BYTES."
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Text past the injection check's 350,000-byte bound reaches Jev, a classifier answering scores only, without an injection judgement of its own.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select count(*), sum(length(cast(content as blob))>350000) from content where fetched_at > datetime(\\\"now\\\",\\\"-30 days\\\")\"'",
+        "records": "every item fetched in the last 30 days on the production database",
+        "count": 1,
+        "total": 2789
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A new YouTube item's same_story text is its title and source alone, its lead reading the summary that is no longer written.",
+      "frequency": {
+        "kind": "measured",
+        "command": "the query saved in docs/work/whole-text-read/evidence/youtube-stories.txt",
+        "records": "every story with a youtube member on the production database",
+        "count": 0,
+        "total": 1353
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A YouTube item off rungs 1 and 2 is shown and kind-classified without the summary it had on arrival.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select count(*), sum(c.rung in (1,2)) from content c join sources s on s.id=c.source_id where s.type=\\\"youtube\\\" and c.fetched_at > datetime(\\\"now\\\",\\\"-30 days\\\")\"'",
+        "records": "the 158 youtube items fetched in the last 30 days on the production database, 12 of them on rung 1 or 2",
+        "count": 146,
+        "total": 158
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A larger compiled set and whole-text pieces raise the interest ask's cost from about $0.027 to about $0.04 a day.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A price paid on every ask rather than a case that sometimes occurs: the experiment priced whole-text reading at about $0.035/day for 120 items/day, and the tested compile's 67 questions against 48 add question tokens to each request."
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C6",
+      "when": "the orchestrator has deployed this change and the next fetch cycle has run",
+      "then": "the newest interest_questions set on the production database was compiled after the deploy, and no question in it joins a frontier model release with an evaluation",
+      "by": "driver"
+    },
+    {
+      "criterion": "C2",
+      "when": "the next fetch cycle after deploy has asked new items",
+      "then": "its interest.ask events succeed with a request count of at least 1 per item, and no item's ask failed for its size",
+      "by": "driver"
+    }
+  ],
+  "stakes": [
+    "One reading for every source: the whole de-chromed text in pieces of at most 80,000 characters, every question with each piece, max across pieces.",
+    "No size bound of prismis's own on a decisions request: the measured route answered about 120k tokens, and an over-limit request would surface as a recorded failed ask, never a cut.",
+    "No item is summarized on arrival; the summarizer and every path only it used are deleted, while the light service stays for audio and the context analyzer.",
+    "story.py's same_story text is lead() exactly as it is today.",
+    "The compile's one-condition rule is the tested prompt rule, not a code refusal, which would refuse the tested compile's three near-synonym questions and leave no new set.",
+    "A set's identity covers the compile prompt as well as the bullets, so a prompt change recompiles the stored set once without an edit to context.md."
+  ]
+}

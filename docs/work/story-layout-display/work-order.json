@@ -1,0 +1,231 @@
+{
+  "workOrder": "story-layout-display",
+  "what": "The daemon maps every item to the one approved layout and serves it with a display title. The TUI in both modes, the web page, the CLI, the agent handoff and the menu bar render that layout in the approved order, marking a composite only when it was written from several members.",
+  "why": "rudy rejected four coexisting display formats and approved one layout, identical on every surface, which legacy and single-source items fill from their old fields (docs/explorations/story-pipeline.md, Revision after 0.6.0; #139). Design: docs/work/story-layout-display/shape/design.json.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a lead with a layout composite of three members (headline, summary, key_points, deep_synthesis, confirmed_vs_reported, quotes, links, tools)",
+      "when": "GET /api/entries/{id} serves it",
+      "then": "its `layout` holds the headline as title, composite true, and each section's stored values, and its display_title is the headline",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base the entry has no layout or display_title field."
+    },
+    {
+      "id": "C2",
+      "given": "a pre-story item with a summary, alpha_insights, a reading_summary that opens with a '# ' title heading, string quotes, urls and tools, and no deep_extraction",
+      "when": "GET /api/entries/{id} serves it",
+      "then": "layout.title is the row's title, summary the summary column, key_points the insights, deep_synthesis the reading_summary without its heading, quotes the quotes with the row's source name, links the row's URL then its urls, tools its tools, confirmed_vs_reported empty and composite false",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base no layout is served."
+    },
+    {
+      "id": "C3",
+      "given": "a pre-story item with both a deep_extraction synthesis and quotables and a reading_summary",
+      "when": "GET /api/entries/{id} serves it",
+      "then": "layout.deep_synthesis is the deep_extraction synthesis, and the quotables follow the quotes once each",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base no layout is served."
+    },
+    {
+      "id": "C4",
+      "given": "a written story whose composite lists one member, and one that lists two",
+      "when": "GET /api/entries/{id} serves each",
+      "then": "the first's layout.composite is false and the second's is true",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base no composite flag is served; every surface marks both as composites."
+    },
+    {
+      "id": "C5",
+      "given": "a written lead with a headline and an unwritten lead",
+      "when": "GET /api/entries serves them with view=list, with the default full view and with compact=true, and GET /api/search returns them",
+      "then": "each row's display_title is the headline for the written lead and the title for the other, in every one of those responses",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_api_entries_view_list_integration.py"
+      ],
+      "atBase": "At base list rows carry no display_title, and view=list rows carry no composite."
+    },
+    {
+      "id": "C6",
+      "given": "a layout story opened in the TUI reader, in local mode against a test daemon",
+      "when": "the reader renders it",
+      "then": "the view shows the headline, then SUMMARY, KEY POINTS, DEEP SYNTHESIS, CONFIRMED vs REPORTED, QUOTES and LINKS in that order, the links ending with a Tools line, and a request for GET /api/entries/{id} reached the test daemon",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base local mode makes no request on open and renders the summary column with Quotes, Tools and Links blocks and no section headers."
+    },
+    {
+      "id": "C7",
+      "given": "a layout with no key points, no deep synthesis and no confirmed-vs-reported entries",
+      "when": "the TUI reader renders it",
+      "then": "none of those three section headers appears, and the others keep their order",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base the reader has no section headers."
+    },
+    {
+      "id": "C8",
+      "given": "a single-member written story and a three-member one",
+      "when": "the TUI reader header shows each",
+      "then": "only the three-member story carries the \"composite · written from\" mark",
+      "unit": "tui/internal/ui/feed.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base every item with a composite is marked, a single member included."
+    },
+    {
+      "id": "C9",
+      "given": "a written lead in local mode's database",
+      "when": "the TUI's local list read returns it",
+      "then": "its row's display title is the composite's headline",
+      "unit": "tui/internal/db/queries.go",
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ],
+      "atBase": "At base the local list read has no display title, and the list shows the article title."
+    },
+    {
+      "id": "C10",
+      "given": "a three-member layout story and a single-member one served by the test daemon",
+      "when": "the web page lists it and opens its detail",
+      "then": "each card's title link reads its headline, each detail shows the sections in the approved order with a Tools line, and only the three-member story's detail carries the composite mark",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "atBase": "At base the card shows the article title and the detail shows the summary with quotes and links but no tools or sections."
+    },
+    {
+      "id": "C11",
+      "given": "an entry whose layout holds every section and is a composite, and a single-member written entry",
+      "when": "`prismis-cli get <id>` prints it",
+      "then": "the output carries the headline as Title and the sections in the approved order ending with the Tools line, and only the composite entry prints the composite mark",
+      "unit": "cli/src/cli/get.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "atBase": "At base `get` prints the article title and the summary column alone."
+    },
+    {
+      "id": "C12",
+      "given": "a list response holding a written lead",
+      "when": "`prismis-cli list` prints it",
+      "then": "its row shows the headline",
+      "unit": "cli/src/cli/list.py",
+      "proof": [
+        "cli/tests/unit/test_list_kind_filter_unit.py"
+      ],
+      "atBase": "At base the row shows the article title."
+    },
+    {
+      "id": "C13",
+      "given": "an entry whose layout holds key points and confirmed-vs-reported entries",
+      "when": "the agent handoff prompt is built for it",
+      "then": "the article block's Title is the headline and it carries the key points and the confirmed-vs-reported lines in the approved order, with the member Sources list as before",
+      "unit": "cli/src/cli/agent.py",
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ],
+      "atBase": "At base the article block carries the article title and the summary column alone."
+    },
+    {
+      "id": "C14",
+      "given": "a list response from the fake server holding a row with display_title and one without it",
+      "when": "the menu bar decodes and presents them",
+      "then": "the first row's title is its display_title and the second's is its title",
+      "unit": "macos/Sources/PrismisCore/APIClient.swift",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
+      ],
+      "atBase": "At base the row title is always the title."
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The TUI's local-mode reader needs the daemon running to show an item's text; with the daemon down it shows the title and the load error.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Local mode already needs the running daemon: its reads of the header counts and every write (read, favorite, vote) go through the daemon's API (header_reads.go, service/content.go), so this adds no new condition under which the TUI works."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "An item not yet written, which today shows its raw text in the TUI reader, shows its title, source line and links until it is written.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select rung, count(*) from content where story_id=id and archived_at is null and (not json_valid(analysis) or json_type(analysis, \\\"$.composite\\\") is null) group by rung\"'",
+        "records": "unarchived, unwritten story leads on the production database",
+        "count": 34,
+        "total": 32421
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The display-title expression lives in the daemon's SQL and in the TUI's local SQL, kept in step by hand as STORY_VISIBLE_SQL is.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: a maintenance cost carried by the code, with C5 and C9 each proving one copy against the same rule."
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C6",
+      "when": "the orchestrator has deployed this change with story-layout-writer and a cycle has written stories",
+      "then": "captures of the TUI reader, in local mode on the Mac and remote mode against <host>, show a multi-source story, a single-source story, a legacy item and a YouTube item each in the approved section order, and only the multi-source one marked a composite",
+      "by": "driver"
+    },
+    {
+      "criterion": "C10",
+      "when": "the same deploy",
+      "then": "captures of the web page's card and detail for the same four items show the headline as title and the sections in order",
+      "by": "driver"
+    },
+    {
+      "criterion": "C11",
+      "when": "the same deploy",
+      "then": "`prismis-cli get` and `prismis-cli list` output for the same four items shows the headline and the sections in order",
+      "by": "driver"
+    },
+    {
+      "criterion": "C14",
+      "when": "the same deploy",
+      "then": "an offscreen render of the menu bar panel against the live daemon shows the written stories' headlines as row titles",
+      "by": "driver"
+    },
+    {
+      "criterion": "C1",
+      "when": "the driver has sent rudy the captures of the four items on every surface",
+      "then": "rudy says the layout reads as the mockup he approved on each surface",
+      "by": "operator",
+      "operatorOnly": "Whether the rendered layout matches the mockup rudy approved is his judgment of his own screen; no command can observe what he approved."
+    }
+  ],
+  "stakes": [
+    "One daemon function maps every stored shape to the layout; every surface renders what it returns and reads no stored shape itself.",
+    "Every surface shows the sections in the approved order and omits a section an item has nothing for.",
+    "A written story's headline is its displayed title on every surface that lists or opens it.",
+    "Only a story written from several members is marked a composite.",
+    "The TUI reader loads the layout from the daemon in local mode as in remote mode."
+  ]
+}

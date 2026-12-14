@@ -1,0 +1,17 @@
+Compile prompt test, 2026-12-14, on <host>'s live context.md, claude-haiku-5-5, adaptive thinking, effort medium
+(the production compile settings), called directly through the anthropic SDK so nothing was logged or stored.
+"revised" appends one rule to interest._COMPILE_SYSTEM_PROMPT's bullet list:
+
+- Never join two topics, activities or alternatives with "or" (or "and") in one question: "Is the item's main subject A or B?" is two questions, "Is the item's main subject A?" and "Is the item's main subject B?". A bullet's examples go in the criteria, never in the question.
+
+current 48 questions, 23 with ' or ' | tokens 1447 5581
+    Is the item's main subject a new frontier AI model release or an evaluation of how such models perform on real engineering work?
+    (22 more, listed in the session transcript; among them "LLM-driven security tools, such as HTTP honeypots or LLM-based vulnerability analysis", "human-in-the-loop workflows or human-AI capability arbitrage", "personal finance, investing or retirement planning")
+revised 67 questions, 3 with ' or ' | tokens 1539 7788
+    Is the item's main subject WSDL or API endpoint reconnaissance?
+    Is the item's main subject democratization of security data or tools?
+    Is the item's main subject an emerging security tool or platform?
+  frontier: Is the item's main subject a new frontier AI model release?
+
+The live stored set (context_hash of the newest interest_questions rows) has 46 questions, 20 of them joining
+conditions with " or " (sqlite3 read-only query: select key, question from interest_questions where context_hash = the newest).

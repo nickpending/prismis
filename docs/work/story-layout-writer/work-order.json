@@ -1,0 +1,194 @@
+{
+  "workOrder": "story-layout-writer",
+  "what": "The writer produces the approved story layout through deepseek/deepseek-v4.1-flash-1214 on OpenRouter. It has the confirmed rule, a name check over every field including `by`, a code-bound headline and every source URL in links. Rung-3 stories are written, without a deep synthesis. An ADR records the story-writing models.",
+  "why": "rudy rejected the unsectioned composite and approved the layout, and DeepSeek beat Sonnet on faithfulness 8-1-2 with half the unsupported statements (docs/explorations/story-pipeline.md, Revision after 0.6.0; #139). Design: docs/work/story-layout-writer/shape/design.json.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a two-member story whose lead is on rung 1",
+      "when": "write_stories writes it",
+      "then": "the composite request's schema requires headline, summary, key_points, deep_synthesis, confirmed_vs_reported, quotes, links and tools, with status an enum of confirmed, reported, disputed and unconfirmed. The stored analysis.composite holds each of those fields plus members, model and written_at, and the lead's summary column equals the composite's summary.",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the request's schema requires headline, composite, quotes, urls and tools, and the summary column holds the headline and the prose."
+    },
+    {
+      "id": "C2",
+      "given": "a story whose lead is on rung 2, and one on rung 3",
+      "when": "write_stories writes each",
+      "then": "neither request's schema nor system prompt holds deep_synthesis, and neither stored composite has a deep_synthesis key, while both hold key_points and confirmed_vs_reported",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base no request asks for key_points or confirmed_vs_reported, so the stored composite lacks them."
+    },
+    {
+      "id": "C3",
+      "given": "an unarchived, unwritten story lead on rung 3",
+      "when": "stories_to_write runs without story_ids",
+      "then": "it returns that lead, and still returns no unwritten rung-4 lead",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the unscoped selection keeps rungs 1-2 only, so the rung-3 lead is not returned."
+    },
+    {
+      "id": "C4",
+      "given": "a story of three members, two of whose URLs differ only by a trailing slash, and a reply whose links hold one URL an extract and a member's text both hold, plus one URL neither holds",
+      "when": "the story is written",
+      "then": "the stored links are the members' own URLs, lead first and that pair once, followed by the grounded URL alone",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the composite stores urls with no member's own URL, and has no links field."
+    },
+    {
+      "id": "C5",
+      "given": "a reply, first and retried, whose one confirmed-vs-reported entry has `by` \"Sky News\", a name no member's text holds",
+      "when": "the story is written",
+      "then": "the retry request carries a note naming Sky News, and the stored confirmed_vs_reported has no entry with that `by`",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the name check reads only the headline and the prose, so no retry fires; the field does not exist to store."
+    },
+    {
+      "id": "C6",
+      "given": "a reply, first and retried, whose headline is 130 characters",
+      "when": "the story is written",
+      "then": "the retry request asks for a headline under 110 characters, and the stored headline is under 110 characters, ends with \"…\", and is a prefix of the reply's headline cut at a space",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base a 130-character headline triggers no retry and is stored whole."
+    },
+    {
+      "id": "C7",
+      "given": "any story",
+      "when": "its composite request is sent",
+      "then": "the system prompt defines confirmed as the acting party's own statement about its own action and says a source describing another party's action is reported",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the composite prompt has no confirmed-vs-reported section."
+    },
+    {
+      "id": "C8",
+      "given": "a written story whose layout has no deep_synthesis and whose lead is now on rung 1, once with no newcomer and once with one newcomer that adds_facts answers adds nothing",
+      "when": "write_stories runs without story_ids",
+      "then": "stories_to_write selects the story and it is rewritten, its stored composite now having a deep_synthesis, in both cases",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the unscoped selection skips a written story with no newcomer, and a newcomer that adds nothing only joins the members list, so neither is rewritten."
+    },
+    {
+      "id": "C9",
+      "given": "a written story in the layout and a newcomer",
+      "when": "adds_facts asks whether the newcomer adds facts",
+      "then": "the request's `a` lead holds the layout's key points, and after a rewrite the kind classifier and the embedder receive text holding them too",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base `a`, the kind text and the embedded text are the summary column alone, which holds no key points."
+    },
+    {
+      "id": "C10",
+      "given": "any story",
+      "when": "its composite request is sent",
+      "then": "the request's output cap is 8,000 tokens",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the composite cap is 4,000 tokens."
+    },
+    {
+      "id": "C11",
+      "given": "a fresh install's config.toml, written from DEFAULT_CONFIG_TOML",
+      "when": "its composite_service is resolved",
+      "then": "it names an openrouter.ai service on deepseek/deepseek-v4.1-flash-1214 with hosts [crusoe/fp8, inference-net/fp8, parasail/fp8] and fallback_model z-ai/glm-5.3-flash, and no [services.claude-sonnet] table is written",
+      "unit": "daemon/src/prismis_daemon/defaults.py",
+      "proof": [
+        "daemon/tests/unit/test_config_unit.py"
+      ],
+      "atBase": "At base composite_service names [services.claude-sonnet], claude-sonnet-5-5 on the anthropic adapter."
+    },
+    {
+      "id": "C12",
+      "given": "a written story whose composite has no `summary` key (headline, composite prose, quotes, urls, tools, members), on rung 2, with no newcomer, and whose members each hold a stored extract",
+      "when": "write_stories runs without story_ids",
+      "then": "stories_to_write selects it, every member gets a condense request though it held an extract, and the stored composite is in the layout (it has summary, key_points and confirmed_vs_reported)",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base a written story with no newcomer is not selected, so it keeps its v1 composite and no condense request is sent."
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The first cycle after deploy writes every unwritten rung-3 lead at once.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select rung, count(*) from content where story_id=id and archived_at is null and (not json_valid(analysis) or json_type(analysis, \\\"$.composite\\\") is null) group by rung\"'",
+        "records": "unarchived, unwritten story leads on the production database",
+        "count": 28,
+        "total": 32421
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A headline cut by code at 108 characters may end mid-thought, marked with \"…\".",
+      "frequency": {
+        "kind": "measured",
+        "command": "grep -n \"headlines within 110\" docs/work/story-writing/evidence/experiment-story-writer-latency.md",
+        "records": "DeepSeek's written stories on Crusoe, 6 stories at each of 3 reasoning settings",
+        "count": 0,
+        "total": 18
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the orchestrator has deployed this change with <host>'s composite service on deepseek/deepseek-v4.1-flash-1214 and a fetch cycle has written a rung-1 story",
+      "then": "that lead's analysis.composite on the production database holds headline, summary, key_points, deep_synthesis, confirmed_vs_reported, quotes and links, its model is deepseek/deepseek-v4.1-flash-1214, and its headline is under 110 characters",
+      "by": "driver"
+    },
+    {
+      "criterion": "C3",
+      "when": "the first fetch cycle after that deploy has run",
+      "then": "the production database has no unarchived rung-3 lead without a composite, apart from those the cycle's story.write events report failed",
+      "by": "driver"
+    },
+    {
+      "criterion": "C12",
+      "when": "the first fetch cycle after the deploy has run",
+      "then": "the production database has no composite without a summary key, apart from stories whose story.write events that cycle report failed",
+      "by": "driver"
+    }
+  ],
+  "stakes": [
+    "Every written story stores the approved layout, with a deep synthesis exactly when its lead is on rung 1, and rung-3 stories are written.",
+    "links holds every member's own URL once, then the model's grounded links, then the story's tools as their own field.",
+    "Every name in a written field, a confirmed-vs-reported `by` included, is grounded in a member's text, or its sentence or entry is cut.",
+    "A stored headline is under 110 characters: one retry asks, then code cuts.",
+    "The confirmed rule is the report's: only the acting party's own statement is confirmed.",
+    "A fresh install writes through deepseek/deepseek-v4.1-flash-1214 pinned to Crusoe fp8, with inference-net/fp8 as backup and z-ai/glm-5.3-flash as fallback model.",
+    "One ADR records the story-writing models and the layout and supersedes condense-qwen's.",
+    "A composite written before this change is rewritten once in the layout from fresh extracts, so no v1 composite remains after the first cycle."
+  ]
+}

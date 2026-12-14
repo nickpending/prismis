@@ -123,21 +123,21 @@
         "daemon/tests/unit/test_config_unit.py"
       ],
       "atBase": "At base composite_service names [services.claude-sonnet], claude-sonnet-5-5 on the anthropic adapter."
+    },
+    {
+      "id": "C12",
+      "given": "a written story whose composite has no `summary` key (headline, composite prose, quotes, urls, tools, members), on rung 2, with no newcomer, and whose members each hold a stored extract",
+      "when": "write_stories runs without story_ids",
+      "then": "stories_to_write selects it, every member gets a condense request though it held an extract, and the stored composite is in the layout (it has summary, key_points and confirmed_vs_reported)",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base a written story with no newcomer is not selected, so it keeps its v1 composite and no condense request is sent."
     }
   ],
   "issues": [],
   "outOfScope": [
-    {
-      "kind": "cost",
-      "summary": "Stories written before this change keep their unsectioned composite until a newcomer rewrites them; display fills the layout from their old fields.",
-      "frequency": {
-        "kind": "measured",
-        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select count(*) from content where json_valid(analysis) and json_type(analysis, \\\"$.composite\\\") is not null\"'",
-        "records": "every row of the production database",
-        "count": 71,
-        "total": 46199
-      }
-    },
     {
       "kind": "cost",
       "summary": "The first cycle after deploy writes every unwritten rung-3 lead at once.",
@@ -173,6 +173,12 @@
       "when": "the first fetch cycle after that deploy has run",
       "then": "the production database has no unarchived rung-3 lead without a composite, apart from those the cycle's story.write events report failed",
       "by": "driver"
+    },
+    {
+      "criterion": "C12",
+      "when": "the first fetch cycle after the deploy has run",
+      "then": "the production database has no composite without a summary key, apart from stories whose story.write events that cycle report failed",
+      "by": "driver"
     }
   ],
   "stakes": [
@@ -182,6 +188,7 @@
     "A stored headline is under 110 characters: one retry asks, then code cuts.",
     "The confirmed rule is the report's: only the acting party's own statement is confirmed.",
     "A fresh install writes through deepseek/deepseek-v4.1-flash-1214 pinned to Crusoe fp8, with inference-net/fp8 as backup and z-ai/glm-5.3-flash as fallback model.",
-    "One ADR records the story-writing models and the layout and supersedes condense-qwen's."
+    "One ADR records the story-writing models and the layout and supersedes condense-qwen's.",
+    "A composite written before this change is rewritten once in the layout from fresh extracts, so no v1 composite remains after the first cycle."
   ]
 }

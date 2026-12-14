@@ -10,7 +10,9 @@
       "then": "the decisions request's state lead holds all 5,000 characters of the de-chromed text, not its first 1,500",
       "reproduces": true,
       "unit": "daemon/src/prismis_daemon/interest.py",
-      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
       "atBase": "At base interest_fields asks over lead(), so the request's lead is the first 1,500 characters (LEAD_CHARS) of the text."
     },
     {
@@ -19,7 +21,9 @@
       "when": "interest_fields asks it",
       "then": "it sends 3 requests whose leads are consecutive pieces of at most 80,000 characters, each cut at a space, together holding the whole text, each request carrying every question of the set and the substantive question, and each key's stored score is its highest across the 3 answers",
       "unit": "daemon/src/prismis_daemon/interest.py",
-      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
       "atBase": "At base the ask reads the first 1,500 characters, so it sends no piece past them and stores one answer per key."
     },
     {
@@ -28,7 +32,9 @@
       "when": "interest_fields asks it",
       "then": "the request's lead is the transcript's de-chromed text, and interest_fields takes no summary argument",
       "unit": "daemon/src/prismis_daemon/interest.py",
-      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
       "atBase": "At base lead() reads a youtube item's summary, so with no summary the request's lead is empty."
     },
     {
@@ -37,7 +43,9 @@
       "when": "interest_fields asks the item",
       "then": "every question goes out in the one request for that piece, and no ValueError or size refusal is raised or recorded",
       "unit": "daemon/src/prismis_daemon/interest.py",
-      "proof": ["daemon/tests/unit/test_injection_check_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_injection_check_unit.py"
+      ],
       "atBase": "At base pack splits the questions across requests under MAX_REQUEST_BYTES, and raises when one question with the state alone is over it."
     },
     {
@@ -46,7 +54,9 @@
       "when": "analyze_and_store_item stores it",
       "then": "the item is stored with no summary and no call is made on the light service",
       "unit": "daemon/src/prismis_daemon/orchestrator.py",
-      "proof": ["daemon/tests/unit/test_orchestrator_analyze_item_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+      ],
       "atBase": "At base a youtube item is summarized through the summarizer on the light service before it is stored."
     },
     {
@@ -55,7 +65,9 @@
       "when": "the orchestrator's compile check runs with the new compile prompt",
       "then": "it compiles and stores a new set, the compile request's system prompt carrying the rule that two topics are never joined with \"or\" or \"and\" in one question",
       "unit": "daemon/src/prismis_daemon/interest.py",
-      "proof": ["daemon/tests/unit/test_validate_context_md_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
       "atBase": "At base a set's identity is the hash of the bullets alone, so the check finds the stored set current and compiles nothing, and the prompt has no such rule."
     },
     {
@@ -65,7 +77,9 @@
       "then": "each row's state is its title, source name and lead() exactly as lead() reads it today",
       "holds": true,
       "unit": "daemon/src/prismis_daemon/story.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "Base builds same_story's state from lead(), a youtube row's summary included; the job keeps it."
     },
     {
@@ -74,7 +88,9 @@
       "when": "adds_facts builds its request",
       "then": "the request carries every one of the newcomer's claims and no size failure is raised",
       "unit": "daemon/src/prismis_daemon/writer.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base adds_facts_state keeps only the longest prefix of claims within MAX_REQUEST_BYTES."
     }
   ],
@@ -141,6 +157,7 @@
     "No size bound of prismis's own on a decisions request: the measured route answered about 120k tokens, and an over-limit request would surface as a recorded failed ask, never a cut.",
     "No item is summarized on arrival; the summarizer and every path only it used are deleted, while the light service stays for audio and the context analyzer.",
     "story.py's same_story text is lead() exactly as it is today.",
-    "The compile's one-condition rule is the tested prompt rule, not a code refusal, which would refuse the tested compile's three near-synonym questions and leave no new set."
+    "The compile's one-condition rule is the tested prompt rule, not a code refusal, which would refuse the tested compile's three near-synonym questions and leave no new set.",
+    "A set's identity covers the compile prompt as well as the bullets, so a prompt change recompiles the stored set once without an edit to context.md."
   ]
 }

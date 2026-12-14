@@ -1,0 +1,137 @@
+{
+  "workOrder": "provider-controls",
+  "what": "llm_client and llm_call gain refusal handling with a fallback on every provider (stop reason logged) and, for OpenRouter services, a strict JSON schema, a pinned host with a named backup, a reasoning effort, a 600 s timeout and a 429 backoff.",
+  "why": "Security stories never get written because a Sonnet refusal reads as a malformed reply (#138), and the condense and writer models #139 moves to cannot run on OpenRouter as they were measured until the adapter sends a schema, a host pin and a reasoning effort and survives upstream 429s.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an anthropic-adapter service whose provider answers a call with stop_reason \"refusal\" and no text block",
+      "when": "complete() is called on it inside a metered_spend block",
+      "then": "it raises Refused carrying stop_reason \"refusal\" and the spent call's result, with that call's cost already on the meter, and returns no CompleteResult",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base _complete_anthropic checks only stop_reason max_tokens, so the refused reply returns as a CompleteResult with empty text and the test's expected Refused is never raised (Refused does not exist)."
+    },
+    {
+      "id": "C2",
+      "given": "an anthropic-adapter service",
+      "when": "complete() sends a call",
+      "then": "the request carries the server-side-fallback beta and fallbacks \"default\", and the CompleteResult's model is the model the provider says answered",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base the call goes to the non-beta Messages endpoint with no fallbacks field, so the captured request lacks both."
+    },
+    {
+      "id": "C3",
+      "given": "an OpenRouter service whose provider answers finish_reason \"content_filter\" with message.refusal set",
+      "when": "complete() is called on it",
+      "then": "it raises Refused carrying the provider's native_finish_reason (finish_reason when none is sent) after metering the call's cost",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base the chat-completions path checks only finish_reason length, so the refusal returns as a CompleteResult with empty text."
+    },
+    {
+      "id": "C4",
+      "given": "a call through call_llm_with_circuit_breaker that the provider refuses, and one it answers",
+      "when": "each completes",
+      "then": "the refused call's llm.call event has status \"refused\" with the answering model, tokens, cost and stop_reason, and the answered call's success event carries its stop_reason",
+      "unit": "daemon/src/prismis_daemon/llm_call.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base a refused reply logs status \"success\" with no stop_reason, because nothing raises and log_call_success writes no stop reason."
+    },
+    {
+      "id": "C5",
+      "given": "an OpenAI-wire service",
+      "when": "complete() is called with a schema",
+      "then": "the request's response_format is {type: json_schema, json_schema: {name: \"reply\", strict: true, schema: <the schema>}}",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base the chat-completions path sends response_format json_object and drops the schema."
+    },
+    {
+      "id": "C6",
+      "given": "an openrouter.ai service whose table names hosts [h1, h2] and a fallback_model",
+      "when": "complete() is called with effort \"low\"",
+      "then": "the request body carries provider {order: [h1, h2], allow_fallbacks: false, require_parameters: true}, models [the service model, the fallback model] and reasoning {effort: \"low\"}, and a non-openrouter OpenAI service called with effort carries none of the three",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base extra_body carries only usage.include and the service has no hosts or fallback_model, so none of the three fields is sent."
+    },
+    {
+      "id": "C7",
+      "given": "config.toml [services.<name>] tables",
+      "when": "parse_services reads them",
+      "then": "an openrouter.ai table's hosts list and fallback_model are parsed onto ServiceConfig, and a table is refused with ValueError naming the service when hosts is empty or not a list of non-empty strings, or when hosts or fallback_model appears on an anthropic-adapter or non-openrouter.ai service",
+      "unit": "daemon/src/prismis_daemon/config.py",
+      "proof": ["daemon/tests/unit/test_config_unit.py"],
+      "atBase": "At base parse_services ignores hosts and fallback_model, so ServiceConfig has neither and no table is refused for them."
+    },
+    {
+      "id": "C8",
+      "given": "an OpenRouter service whose provider answers 429 for some attempts, with RATE_LIMIT_WAIT_SECONDS set to 0",
+      "when": "complete() is called",
+      "then": "it returns the reply after fewer than RATE_LIMIT_ATTEMPTS 429s, raises openai.RateLimitError once RATE_LIMIT_ATTEMPTS attempts have all been rate-limited, and raises a 402 after its first attempt",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base complete() makes one SDK call whose own 3 retries end in RateLimitError, so a provider that answers 429 four times then 200 fails the call instead of returning the reply."
+    },
+    {
+      "id": "C9",
+      "given": "an OpenAI-wire service",
+      "when": "complete() builds the client it sends the call on",
+      "then": "that client carries a 600-second request timeout, the Anthropic client's",
+      "unit": "daemon/src/prismis_daemon/llm_client.py",
+      "proof": ["daemon/tests/unit/test_llm_client_unit.py"],
+      "atBase": "At base _shared_client builds the OpenAI client with timeout=60.0."
+    },
+    {
+      "id": "C10",
+      "given": "a Refused error whose message contains \"429\" and \"rate limit\"",
+      "when": "the circuit breaker records it as a failure",
+      "then": "it is not a quota error and the failure count does not rise",
+      "unit": "daemon/src/prismis_daemon/circuit_breaker.py",
+      "proof": ["daemon/tests/unit/test_circuit_breaker_unit.py"],
+      "atBase": "At base is_quota_error has no Refused type to decide by (it does not exist), so the substring fallback counts the message's \"429\" as a quota failure."
+    }
+  ],
+  "issues": [138],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A model that refuses in its own words (an apology inside a normal reply) is not recognised as a refusal; only the provider's stop reason is read.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "No such reply was seen: every refusal in the 2026-12-13/14 experiments (7 of 308 Jev-reference items, the writer and judge runs) came back with stop_reason refusal, and DeepSeek and Qwen refused nothing in the writer and condense runs."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A 429 on an anthropic-adapter service gets only the SDK's own retries.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'cd ~/.local/share/prismis/observability && cat *_events.jsonl | grep \"\\\"llm.call\\\"\" | grep -E \"\\\"action\\\": ?\\\"(interest_compile|condense|composite)\\\"\" | grep -E \"\\\"status\\\": ?\\\"error\\\"\" | wc -l'",
+        "records": "the last 30 days of <host>'s observability logs: 315 llm.call events on the anthropic-adapter actions (interest_compile, condense, composite)",
+        "count": 0,
+        "total": 315
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the orchestrator has deployed this change to <host> and the next fetch cycle has run",
+      "then": "<host>'s observability log has a story.write for 40519823 that is either a success or a failure naming the refusal, and its composite llm.call events carry a stop_reason, never \"composite reply is not a JSON object\"",
+      "by": "driver"
+    }
+  ],
+  "stakes": [
+    "A refusal is a typed failure on both provider paths, raised after its cost is metered, and never a CompleteResult with empty text.",
+    "Every llm.call event names the model that answered and the provider's stop reason.",
+    "Every Anthropic call asks for the server-side default fallback; an OpenRouter service gets a fallback only when its table names a fallback_model.",
+    "A schema-bound OpenAI-wire call is strict json_schema; a call without a schema keeps json_object.",
+    "Host pinning, the fallback model and the reasoning effort are sent only to openrouter.ai, and a service table naming hosts or a fallback model anywhere else is refused at config load.",
+    "The reasoning setting is the existing `effort` argument, not a new table key.",
+    "The 429 backoff lives in complete(), so the breaker sees a rate limit only once the backoff is spent."
+  ]
+}

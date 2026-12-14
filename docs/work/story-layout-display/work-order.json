@@ -50,8 +50,8 @@
     {
       "id": "C5",
       "given": "a written lead with a headline and an unwritten lead",
-      "when": "GET /api/entries serves them with view=list, with the default full view, and with compact=true",
-      "then": "each row's display_title is the headline for the written lead and the title for the other",
+      "when": "GET /api/entries serves them with view=list, with the default full view and with compact=true, and GET /api/search returns them",
+      "then": "each row's display_title is the headline for the written lead and the title for the other, in every one of those responses",
       "unit": "daemon/src/prismis_daemon/storage.py",
       "proof": [
         "daemon/tests/integration/test_api_entries_view_list_integration.py"
@@ -83,8 +83,8 @@
     {
       "id": "C8",
       "given": "a single-member written story and a three-member one",
-      "when": "the TUI reader header, the web detail and `prismis-cli get` show each",
-      "then": "only the three-member story carries the \"composite · written from\" mark on each surface",
+      "when": "the TUI reader header shows each",
+      "then": "only the three-member story carries the \"composite · written from\" mark",
       "unit": "tui/internal/ui/feed.go",
       "proof": [
         "tui/internal/ui/reader_test.go"
@@ -104,9 +104,9 @@
     },
     {
       "id": "C10",
-      "given": "a layout story served by the test daemon",
+      "given": "a three-member layout story and a single-member one served by the test daemon",
       "when": "the web page lists it and opens its detail",
-      "then": "the card's title link reads the headline, and the detail shows the sections in the approved order with a Tools line",
+      "then": "each card's title link reads its headline, each detail shows the sections in the approved order with a Tools line, and only the three-member story's detail carries the composite mark",
       "unit": "daemon/src/prismis_daemon/static/index.html",
       "proof": [
         "daemon/tests/integration/test_web_browser_integration.py"
@@ -115,9 +115,9 @@
     },
     {
       "id": "C11",
-      "given": "an entry whose layout holds every section",
+      "given": "an entry whose layout holds every section and is a composite, and a single-member written entry",
       "when": "`prismis-cli get <id>` prints it",
-      "then": "the output carries the headline as Title and the sections in the approved order, ending with the Tools line",
+      "then": "the output carries the headline as Title and the sections in the approved order ending with the Tools line, and only the composite entry prints the composite mark",
       "unit": "cli/src/cli/get.py",
       "proof": [
         "cli/tests/unit/test_get_command_unit.py"

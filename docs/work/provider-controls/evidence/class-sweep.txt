@@ -1,0 +1,5 @@
+$ grep -nE "stop_reason|finish_reason|chat.completions.create|messages.create" daemon/src/prismis_daemon/*.py
+daemon/src/prismis_daemon/llm_client.py:322:    response = client.messages.create(
+daemon/src/prismis_daemon/llm_client.py:346:    if response.stop_reason == "max_tokens":
+daemon/src/prismis_daemon/llm_client.py:477:    response = client.chat.completions.create(
+daemon/src/prismis_daemon/llm_client.py:507:    if choice.finish_reason == "length":

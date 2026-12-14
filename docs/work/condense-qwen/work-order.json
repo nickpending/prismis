@@ -1,0 +1,91 @@
+{
+  "workOrder": "condense-qwen",
+  "what": "Condense moves to qwen/qwen4-35b-a3b through OpenRouter on the whole article. An unverified number is marked and its claim kept, a retry merges with the first reply, and the cap is the experiment's. An ADR superseding adr-002 records the story-writing models.",
+  "why": "The writer can only use facts the condense step keeps. Qwen keeps 94.8% against Haiku's 66.3%, with 0 unsupported or off-story claims across 1,543, and the grounding cut and the retry were throwing true claims away (docs/explorations/story-pipeline.md, Revision after 0.6.0; #139).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a member whose condense reply, after the retry, still holds a claim writing a number the member's text never writes (\"H.R.11301\" where the source writes \"H.R.11301full\")",
+      "when": "condense runs",
+      "then": "the extract keeps that claim with the number written as \"[unverified number]\" and the rest of its text unchanged",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "atBase": "At base condense drops every claim still carrying an ungrounded number, so the extract has no such claim."
+    },
+    {
+      "id": "C2",
+      "given": "a first condense reply with grounded claims A and B plus one invented name, and a retry reply holding claim A alone",
+      "when": "condense runs",
+      "then": "the extract holds both A and B, A once",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "atBase": "At base _checked_call returns the retry's reply alone, so B is lost."
+    },
+    {
+      "id": "C3",
+      "given": "a first condense reply whose claim carries a name the member's text never names, and a retry reply that drops it",
+      "when": "condense merges the two",
+      "then": "no claim in the extract carries that name",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "atBase": "Base discards the first reply whole, so no first-reply name reaches the extract; the job keeps that after merging."
+    },
+    {
+      "id": "C4",
+      "given": "a story member to condense",
+      "when": "condense calls the condense service",
+      "then": "the request's output cap is 32,000 tokens",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "atBase": "At base the condense call is sent with max_tokens 8,000 (CONDENSE_MAX_TOKENS)."
+    },
+    {
+      "id": "C5",
+      "given": "a fresh install's config.toml, written from DEFAULT_CONFIG_TOML",
+      "when": "its condense_service is resolved",
+      "then": "it names an openrouter.ai service on model qwen/qwen4-35b-a3b with hosts [modal/fp8, primeintellect/fp8, crusoe/fp8] and fallback_model deepseek/deepseek-v4.1-flash-1214, and compile_service still names claude-haiku-5-5 on the anthropic adapter",
+      "unit": "daemon/src/prismis_daemon/defaults.py",
+      "proof": ["daemon/tests/unit/test_config_unit.py"],
+      "atBase": "At base condense_service names [services.claude], claude-haiku-5-5 on the anthropic adapter."
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Extracts already stored by Haiku 5.5 are reused, not condensed again; only members condensed after the deploy get Qwen extracts.",
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> 'sqlite3 \"file:$HOME/.local/share/prismis/prismis.db?mode=ro\" \"select count(*), sum(json_type(analysis, \\\"$.extract\\\") is not null) from content where json_valid(analysis)\"'",
+        "records": "every row of the production database",
+        "count": 116,
+        "total": 46199
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The composite's grounding retry still replaces its first reply; the writer work order rewrites compose.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a lasting cost: the writer work order under #139 replaces compose's reply and its checks, and this one only leaves compose as it is until then."
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C5",
+      "when": "the orchestrator has deployed this change with <host>'s condense service on qwen/qwen4-35b-a3b and the next fetch cycle has written a story",
+      "then": "the production observability log has condense llm.call events from qwen/qwen4-35b-a3b with status success, and the stored extract of a member condensed after the deploy names that model",
+      "by": "driver"
+    }
+  ],
+  "stakes": [
+    "An unverified number costs its claim that number, written as \"[unverified number]\", never the whole claim.",
+    "A retried condense keeps the first reply's content that the retry lacks, and that content is grounded exactly as the retry's is.",
+    "The condense cap is the experiment's 32,000 tokens.",
+    "The model choice lives in the service table, not in writer code: a fresh install names qwen/qwen4-35b-a3b pinned to Modal fp8 with PrimeIntellect fp8 as backup.",
+    "One ADR records the story-writing models and supersedes adr-002 whole."
+  ]
+}

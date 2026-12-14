@@ -1,0 +1,156 @@
+### analyze.py output (stored extracts, all 20)
+== per article (bucket, type, chars, extract claims)
+                         facts  kept%  dist%  miss%
+e4c384a8 long  rss      62538 22c   43   41.9   16.3   41.9  [AINews] GPT-6.3 Astra: OpenAI's 11th Birthda
+0326a5c7 long  youtube  50500 14c   33   51.5   21.2   27.3  Agentic Code Review with Omnigent — Elise Gon
+2a1934d3 long  reddit   42431 15c   20   80.0   10.0   10.0  Astra 6.3 rolling out
+11a87fe1 long  rss      38743 14c   77   27.3   28.6   44.2  Compromising Global Passport, Visa and Immigr
+6e1ee7b8 long  youtube  32685 13c   27   37.0   37.0   25.9  Engineers... Don't Get EXPLOITED: My Post Qua
+8ac9d3e9 long  rss      26499 15c   36   50.0    8.3   41.7  Google Antigravity CLI: 287 GB written in ~3.
+b9474e58 mid   rss      20450 19c   65   60.0   23.1   16.9  Pwned as intended: weaponizing documentation 
+40519823 mid   reddit   17942 25c   55   81.8   12.7    5.5  Binary Ninja - Breaking HDCP 2.x -- Part 1: K
+5ba0d206 mid   rss      17856 11c   30   66.7   20.0   13.3  LakeFS Outperformed Mountpoint for Amazon S3 
+f448a342 mid   rss      15942 17c   29   65.5   17.2   17.2  Crush v1.0.0
+814eb417 mid   rss      12106 24c   37   54.1   35.1   10.8  PostHog got attacked and what we're doing abo
+6d304383 mid   rss      10965 15c   20   90.0    5.0    5.0  DeepSeek-v4.1-Flash-1214
+d26fcf06 mid   rss       9976 18c   19  100.0    0.0    0.0  A patching playbook built from 500 merged fix
+24009dfd short rss       6280 14c   18   61.1   22.2   16.7  Notes on the TRACE Act
+3a25ce57 short rss       5632 18c   23   91.3    8.7    0.0  Engineered fabric cools skin by up to 12°C in
+13ff8b25 short rss       4170 12c   11   90.9    9.1    0.0  What insurance claims say about Waymo safety
+d248947f short rss       3710 11c   17   76.5    5.9   17.6  Ryanair data breach at payment provider impac
+7015728c short rss       3691 11c   16   93.8    0.0    6.2  AI agent cracks HDMI's HDCP 2.x encryption wi
+1e3c97b1 short rss       3266 13c   15  100.0    0.0    0.0  GitHub says hackers breached 4,300 internal r
+cefc50e1 short rss       1555  5c   13   76.9    7.7   15.4  S-Transistors Reports 99.86% Pilot-Line Wafer
+
+== overall
+                         facts  kept%  dist%  miss%
+all                       604   62.1   17.7   20.2
+
+== by importance
+                         facts  kept%  dist%  miss%
+importance 1              145   81.4   13.8    4.8
+importance 2              339   60.5   20.9   18.6
+importance 3              120   43.3   13.3   43.3
+
+== by tag (a fact can carry several)
+                         facts  kept%  dist%  miss%
+number                    181   64.6   17.1   18.2
+date                       56   48.2   32.1   19.6
+name                      258   62.4   18.2   19.4
+technical                 274   62.0   20.1   17.9
+caveat_denial             100   66.0   17.0   17.0
+attribution               110   77.3   17.3    5.5
+(no tag)                   12   41.7   25.0   33.3
+
+== by length bucket
+                         facts  kept%  dist%  miss%
+short                     113   84.1    8.0    8.0
+mid                       255   70.6   18.4   11.0
+long                      236   42.4   21.6   36.0
+
+== by source type
+                         facts  kept%  dist%  miss%
+rss                       469   61.2   17.3   21.5
+reddit                     75   81.3   12.0    6.7
+youtube                    60   45.0   28.3   26.7
+
+== distorted, by issue: [('specific_dropped', 99), ('misattributed', 4), ('specific_changed', 2), ('caveat_lost', 1), ('other', 1)]
+
+== position of the fact in the text (thirds), by bucket
+                         facts  kept%  dist%  miss%
+short first third          48   87.5    4.2    8.3
+short middle third         42   83.3    9.5    7.1
+short last third           23   78.3   13.0    8.7
+mid first third           125   80.8   10.4    8.8
+mid middle third           66   63.6   24.2   12.1
+mid last third             64   57.8   28.1   14.1
+long first third          124   46.8   16.1   37.1
+long middle third          52   34.6   19.2   46.2
+long last third            59   39.0   35.6   25.4
+anchors not located: 1 of 604
+
+== long items, importance 1-2 only, by third
+                         facts  kept%  dist%  miss%
+long first                102   53.9   19.6   26.5
+long middle                36   41.7   19.4   38.9
+long last                  44   36.4   43.2   20.5
+
+== importance-1 misses
+- e4c384a8 #18 pos=0.06 ['technical'] | Audio is ingested directly as tokens and video encodes consecutive frames jointly, using fewer tokens than per-frame processing; model can revisit moments at higher frame rate or resolution.
+- 11a87fe1 #8 pos=0.06 ['name'] | Nigeria's Border Management Information System was described as the master key to Nigeria's borders
+- 6e1ee7b8 #12 pos=0.2 ['date'] | The timeline has moved up to 2027 at the latest.
+- 8ac9d3e9 #10 pos=0.1 ['number', 'name'] | On agy 1.5.23 macOS arm64, an ordinary command streaming ~9.6 MB over ~70 s caused ~446 MB physical writes (~46×), not only orphaned tasks.
+- 8ac9d3e9 #12 pos=0.12 ['number'] | Total writes grow quadratically with run time: a dev server printing ~1 KB/s writes ~6.5 GB in its first hour and ~400 GB over 8 hours.
+- 24009dfd #1 pos=0.0 ['name', 'number'] | The TRACE Act, H.R.11301, is a proposed bill requiring those who host model weights developed by a 'foreign entity of concern' to record who uploaded and downloaded the model.
+- 7015728c #8 pos=0.51 ['number', 'name'] | All 12 keys passed authentication and the board decrypted protected HDMI video, including Blender's Sintel in Chrome and 4K Netflix in Safari.
+
+== importance-1 distortions other than a dropped specific
+- 11a87fe1 #1 specific_changed | A security researcher known as Eaton discovered API vulnerabilities giving control over the borders of multiple countries, in a project taking more than a year || Key says more than a year; extract says months.
+
+### compare.py output (single-call vs chunked, long items)
+== same judge (Opus 5.5) on both arms
+8ac9d3e9 claims  15 ->  41 | single   36  kept  50.0  dist   8.3  miss  41.7 | chunked   36  kept  61.1  dist  25.0  miss  13.9  Google Antigravity CLI: 287 GB written i
+6e1ee7b8 claims  13 ->  27 | single   27  kept  37.0  dist  37.0  miss  25.9 | chunked   27  kept  70.4  dist  25.9  miss   3.7  Engineers... Don't Get EXPLOITED: My Pos
+2a1934d3 claims  15 ->  28 | single   20  kept  80.0  dist  10.0  miss  10.0 | chunked   20  kept  90.0  dist   5.0  miss   5.0  Astra 6.3 rolling out
+0326a5c7 claims  14 ->  48 | single   33  kept  51.5  dist  21.2  miss  27.3 | chunked   33  kept  72.7  dist  24.2  miss   3.0  Agentic Code Review with Omnigent — Elis
+e4c384a8 claims  22 -> 147 | single   43  kept  41.9  dist  16.3  miss  41.9 | chunked   43  kept  74.4  dist   7.0  miss  18.6  [AINews] GPT-6.3 Astra: OpenAI's 11th Bi
+total                     | single  159  kept  49.7  dist  18.2  miss  32.1 | chunked  159  kept  72.3  dist  17.6  miss  10.1
+importance 1             | single   42  kept  71.4  dist  19.0  miss   9.5 | chunked   42  kept  88.1  dist  11.9  miss   0.0
+importance 2             | single   79  kept  49.4  dist  24.1  miss  26.6 | chunked   79  kept  68.4  dist  24.1  miss   7.6
+importance 3             | single   38  kept  26.3  dist   5.3  miss  68.4 | chunked   38  kept  63.2  dist  10.5  miss  26.3
+first  third            | single   95  kept  52.6  dist  15.8  miss  31.6 | chunked   95  kept  75.8  dist  12.6  miss  11.6
+middle third            | single   31  kept  41.9  dist  19.4  miss  38.7 | chunked   31  kept  51.6  dist  38.7  miss   9.7
+last   third            | single   33  kept  48.5  dist  24.2  miss  27.3 | chunked   33  kept  81.8  dist  12.1  miss   6.1
+
+== all 6 (11a87fe1 chunked arm judged by Opus 4.8)
+11a87fe1 claims  14 ->  51 | single   77  kept  27.3  dist  28.6  miss  44.2 | chunked   77  kept  81.8  dist   7.8  miss  10.4  Compromising Global Passport, Visa and I
+8ac9d3e9 claims  15 ->  41 | single   36  kept  50.0  dist   8.3  miss  41.7 | chunked   36  kept  61.1  dist  25.0  miss  13.9  Google Antigravity CLI: 287 GB written i
+6e1ee7b8 claims  13 ->  27 | single   27  kept  37.0  dist  37.0  miss  25.9 | chunked   27  kept  70.4  dist  25.9  miss   3.7  Engineers... Don't Get EXPLOITED: My Pos
+2a1934d3 claims  15 ->  28 | single   20  kept  80.0  dist  10.0  miss  10.0 | chunked   20  kept  90.0  dist   5.0  miss   5.0  Astra 6.3 rolling out
+0326a5c7 claims  14 ->  48 | single   33  kept  51.5  dist  21.2  miss  27.3 | chunked   33  kept  72.7  dist  24.2  miss   3.0  Agentic Code Review with Omnigent — Elis
+e4c384a8 claims  22 -> 147 | single   43  kept  41.9  dist  16.3  miss  41.9 | chunked   43  kept  74.4  dist   7.0  miss  18.6  [AINews] GPT-6.3 Astra: OpenAI's 11th Bi
+total                     | single  236  kept  42.4  dist  21.6  miss  36.0 | chunked  236  kept  75.4  dist  14.4  miss  10.2
+importance 1             | single   53  kept  69.8  dist  20.8  miss   9.4 | chunked   53  kept  90.6  dist   9.4  miss   0.0
+importance 2             | single  130  kept  38.5  dist  26.9  miss  34.6 | chunked  130  kept  73.1  dist  19.2  miss   7.7
+importance 3             | single   53  kept  24.5  dist   9.4  miss  66.0 | chunked   53  kept  66.0  dist   7.5  miss  26.4
+first  third            | single  124  kept  46.8  dist  16.1  miss  37.1 | chunked  124  kept  74.2  dist  13.7  miss  12.1
+middle third            | single   52  kept  34.6  dist  19.2  miss  46.2 | chunked   52  kept  65.4  dist  23.1  miss  11.5
+last   third            | single   59  kept  39.0  dist  35.6  miss  25.4 | chunked   59  kept  86.4  dist   8.5  miss   5.1
+
+
+### rerun.py output (deployed condense rerun on whole items; raw claims per call -> final)
+e4c384a8 62538 stored 22 | rerun raw [25, 23] final 22 out_tokens [3615, 2909]
+0326a5c7 50500 stored 14 | rerun raw [15, 16] final 16 out_tokens [2211, 2097]
+2a1934d3 42431 stored 15 | rerun raw [15, 18] final 18 out_tokens [2025, 2090]
+11a87fe1 38743 stored 14 | rerun raw [13, 16] final 13 out_tokens [2743, 2258]
+6e1ee7b8 32685 stored 13 | rerun raw [13, 12] final 11 out_tokens [1728, 1505]
+8ac9d3e9 26499 stored 15 | rerun raw [16, 22] final 20 out_tokens [2652, 3494]
+b9474e58 20450 stored 19 | rerun raw [21] final 21 out_tokens [3014]
+40519823 17942 stored 25 | rerun raw [25, 31] final 31 out_tokens [3857, 3735]
+5ba0d206 17856 stored 11 | rerun raw [13, 12] final 12 out_tokens [1905, 1732]
+f448a342 15942 stored 17 | rerun raw [19, 17] final 17 out_tokens [2409, 2299]
+814eb417 12106 stored 24 | rerun raw [18] final 18 out_tokens [2090]
+d26fcf06 9976 stored 18 | rerun raw [17] final 17 out_tokens [2181]
+6d304383 10965 stored 15 | rerun raw [25, 15] final 14 out_tokens [4089, 2542]
+24009dfd 6280 stored 14 | rerun raw [13, 14] final 13 out_tokens [1824, 1768]
+3a25ce57 5632 stored 18 | rerun raw [13] final 13 out_tokens [1702]
+13ff8b25 4170 stored 12 | rerun raw [11] final 11 out_tokens [1330]
+1e3c97b1 3266 stored 13 | rerun raw [12] final 12 out_tokens [1607]
+d248947f 3710 stored 11 | rerun raw [12, 13] final 13 out_tokens [1431, 1482]
+7015728c 3691 stored 11 | rerun raw [12, 13] final 12 out_tokens [1495, 1417]
+cefc50e1 1555 stored 5 | rerun raw [6] final 6 out_tokens [968]
+haiku spend 0.0709
+
+### drops.py output (claims the number-grounding step removed in the rerun)
+6e1ee7b8 ['3', '6'] | On the author's own machine the sweep flagged 11 classical algorithms to update, 3 it could not address (including GitHub, which refuses the hybrid al
+8ac9d3e9 ['8.6', '9.1'] | In a controlled test on agy 1.5.30 (Linux x86_64), after the log reached 4,080,036 bytes it grew by +6 B per ~2.2 s, but write_bytes rose by ~8.6–9.1
+8ac9d3e9 ['10.5', '156.5'] | On Ubuntu 6.8 with ext4 on NVMe and agy 1.5.30, a 10.5 MB task log was rewritten about once per second during a 3 B/s trickle, with language_server wr
+24009dfd ['11301'] | The TRACE Act (H.R.11301, full text) is a proposed bill requiring individuals and companies that host model weights developed by a 'foreign entity of concern' to record who uploaded and downloaded the model.
+claims removed by number grounding: 4 of 320
+
+### extract size by length, all 97 stored rung 1-2 extracts
+a <4K|36|9.7|4|17
+b 4-8K|24|13.8|10|27
+c 8-15K|16|18.7|13|25
+d 15-25K|10|18.5|11|25
+e 25K+|11|17.7|13|28

@@ -1,0 +1,124 @@
+### analyze3.py output: 17 common items (11a87fe1, 40519823, b9474e58 left out: judge refusals in some arms)
+== fact coverage: n kept% dist% miss%
+arm                          all                   imp1                   imp2                   imp3                  short                    mid                   long
+stored     407  66.3  15.5  18.2  111  79.3  15.3   5.4  206  68.4  18.0  13.6   90  45.6  10.0  44.4  113  84.1   8.0   8.0  135  71.1  18.5  10.4  159  49.7  18.2  32.1   items judged 20
+mix        407  79.9  13.8   6.4  111  85.6  12.6   1.8  206  81.6  15.0   3.4   90  68.9  12.2  18.9  113  83.2   9.7   7.1  135  85.2  12.6   2.2  159  73.0  17.6   9.4   items judged 18
+sonnet     407  85.3   8.8   5.9  111  91.0   8.1   0.9  206  85.0   9.2   5.8   90  78.9   8.9  12.2  113  91.2   5.3   3.5  135  88.1   4.4   7.4  159  78.6  15.1   6.3   items judged 18
+gemini     407  53.1  22.4  24.6  111  71.2  20.7   8.1  206  51.5  27.7  20.9   90  34.4  12.2  53.3  113  83.2   9.7   7.1  135  53.3  23.7  23.0  159  31.4  30.2  38.4   items judged 19
+deepseek   407  90.7   4.7   4.7  111  92.8   4.5   2.7  206  89.3   5.8   4.9   90  91.1   2.2   6.7  113  96.5   0.9   2.7  135  91.9   3.0   5.2  159  85.5   8.8   5.7   items judged 18
+qwen       407  94.8   2.9   2.2  111  95.5   3.6   0.9  206  95.6   2.9   1.5   90  92.2   2.2   5.6  113  96.5   2.7   0.9  135  99.3   0.7   0.0  159  89.9   5.0   5.0   items judged 17
+glm        407  78.1   9.8  12.0  111  83.8   6.3   9.9  206  75.7  12.6  11.7   90  76.7   7.8  15.6  113  92.0   4.4   3.5  135  77.0  13.3   9.6  159  69.2  10.7  20.1   items judged 18
+
+== long items by third: n kept% dist% miss%
+stored      95  52.6  15.8  31.6   31  41.9  19.4  38.7   33  48.5  24.2  27.3
+mix         95  65.3  21.1  13.7   31  77.4  16.1   6.5   33  90.9   9.1   0.0
+sonnet      95  78.9  11.6   9.5   31  77.4  19.4   3.2   33  78.8  21.2   0.0
+gemini      95  35.8  25.3  38.9   31  25.8  35.5  38.7   33  24.2  39.4  36.4
+deepseek    95  92.6   4.2   3.2   31  77.4  12.9   9.7   33  72.7  18.2   9.1
+qwen        95  92.6   4.2   3.2   31  80.6   9.7   9.7   33  90.9   3.0   6.1
+glm         95  76.8  10.5  12.6   31  61.3  12.9  25.8   33  54.5   9.1  36.4
+
+== claims per item (mean, by bucket), off-story and unsupported claims (claim check), cost, latency
+arm       claims(all/short/mid/long)  offstory  unsupported partly  errors  $/item(sample)  $/item(live mix)  $/day@40-60   sec/item(mean,max)
+stored     14.6/12.0/17.0/ 15.8     0/0      0    0   -        nan  nan  nan-nan      nan,   nan
+mix        26.6/11.6/23.2/ 51.0     0/0      0    0   -        0.0089  nan  nan-nan     37.3,  80.5
+sonnet     13.4/11.3/14.0/ 15.8     0/0      0    0   -        0.0337  0.0249  0.997-1.495      nan,   nan
+gemini     10.7/10.1/12.4/  9.8     0/0      0    0   -        0.0435  0.0357  1.430-2.145     31.4,  58.2
+deepseek   23.5/13.7/26.6/ 34.2     0/0      0    0   -        0.0082  0.0055  0.219-0.329    122.1, 356.1
+qwen       31.2/15.0/33.0/ 52.0     0/0      0    0   -        0.0038  0.0025  0.100-0.151     47.8, 193.3
+glm        15.2/11.3/13.2/ 22.6     0/0      0    0   -        0.0025  0.0018  0.071-0.107     14.1,  52.8
+
+### condense logs per arm (item, chars, claims, calls, $, seconds, provider)
+== deepseek
+deepseek e4c384a8 62538 claims 42  | calls 2 | $ 0.0283 | s 326.7 | {'Parasail'}
+deepseek 0326a5c7 50500 claims 26  | calls 2 | $ 0.0152 | s 356.1 | {'Parasail'}
+deepseek 2a1934d3 42431 claims 16  | calls 2 | $ 0.0137 | s 299.1 | {'Parasail'}
+deepseek 11a87fe1 38743 claims 50  | calls 2 | $ 0.0187 | s 177.7 | {'Parasail'}
+deepseek 6e1ee7b8 32685 claims 22  | calls 2 | $ 0.0099 | s 116.3 | {'Parasail'}
+deepseek 8ac9d3e9 26499 claims 65  | calls 2 | $ 0.0197 | s 252.0 | {'Parasail'}
+deepseek b9474e58 20450 claims 40  | calls 2 | $ 0.011 | s 150.3 | {'Parasail'}
+deepseek 40519823 17942 claims 31  | calls 2 | $ 0.0169 | s 217.9 | {'Parasail'}
+deepseek 5ba0d206 17856 claims 34  | calls 1 | $ 0.008 | s 90.6 | {'Parasail'}
+deepseek f448a342 15942 claims 17  | calls 2 | $ 0.0109 | s 169.1 | {'Parasail'}
+deepseek 814eb417 12106 claims 35  | calls 1 | $ 0.0038 | s 65.4 | {'Parasail'}
+deepseek d26fcf06 9976 claims 35  | calls 1 | $ 0.0056 | s 93.6 | {'Parasail'}
+deepseek 6d304383 10965 claims 12  | calls 2 | $ 0.0057 | s 48.3 | {'Parasail'}
+deepseek 24009dfd 6280 claims 14  | calls 2 | $ 0.0041 | s 39.5 | {'Parasail'}
+deepseek 3a25ce57 5632 claims 25  | calls 1 | $ 0.0042 | s 58.7 | {'Parasail'}
+deepseek 13ff8b25 4170 claims 11  | calls 1 | $ 0.0012 | s 43.7 | {'Parasail'}
+deepseek 1e3c97b1 3266 claims 13  | calls 2 | $ 0.0031 | s 32.6 | {'Parasail'}
+deepseek d248947f 3710 claims 12  | calls 2 | $ 0.002 | s 20.6 | {'Parasail'}
+deepseek 7015728c 3691 claims 13  | calls 2 | $ 0.0029 | s 40.9 | {'Parasail'}
+deepseek cefc50e1 1555 claims 8  | calls 2 | $ 0.0017 | s 21.8 | {'Parasail'}
+== qwen
+qwen e4c384a8 62538 claims 95  | calls 2 | $ 0.0122 | s 110.3 | {'Modal'}
+qwen 0326a5c7 50500 claims 46  | calls 2 | $ 0.0067 | s 57.9 | {'Modal'}
+qwen 2a1934d3 42431 claims 22  | calls 2 | $ 0.0047 | s 39.6 | {'Modal'}
+qwen 11a87fe1 38743 claims 83  | calls 2 | $ 0.0102 | s 195.8 | {'Modal'}
+qwen 6e1ee7b8 32685 claims 41  | calls 2 | $ 0.005 | s 88.4 | {'Modal'}
+qwen 8ac9d3e9 26499 claims 56  | calls 2 | $ 0.0128 | s 193.3 | {'Modal'}
+qwen b9474e58 20450 claims 48  | calls 1 | $ 0.0016 | s 20.0 | {'Modal'}
+qwen 40519823 17942 claims 43  | calls 2 | $ 0.0058 | s 73.2 | {'Modal'}
+qwen 5ba0d206 17856 claims 33  | calls 1 | $ 0.002 | s 37.8 | {'Modal'}
+qwen f448a342 15942 claims 39  | calls 2 | $ 0.0032 | s 35.4 | {'Modal'}
+qwen 814eb417 12106 claims 42  | calls 1 | $ 0.0018 | s 24.6 | {'Modal'}
+qwen d26fcf06 9976 claims 33  | calls 1 | $ 0.0011 | s 11.7 | {'Modal'}
+qwen 6d304383 10965 claims 18  | calls 2 | $ 0.0054 | s 82.7 | {'Modal'}
+qwen 3a25ce57 5632 claims 22  | calls 1 | $ 0.0011 | s 14.2 | {'Modal'}
+qwen 13ff8b25 4170 claims 15  | calls 1 | $ 0.0007 | s 10.0 | {'Modal'}
+qwen 1e3c97b1 3266 claims 13  | calls 1 | $ 0.0006 | s 7.8 | {'Modal'}
+qwen d248947f 3710 claims 15  | calls 2 | $ 0.0013 | s 21.3 | {'Modal'}
+qwen 7015728c 3691 claims 17  | calls 2 | $ 0.0014 | s 18.0 | {'Modal'}
+qwen cefc50e1 1555 claims 7  | calls 2 | $ 0.0014 | s 18.9 | {'Modal'}
+== glm
+glm e4c384a8 62538 claims 39  | calls 2 | $ 0.0082 | s 52.8 | {'Parasail'}
+glm 0326a5c7 50500 claims 23  | calls 1 | $ 0.003 | s 11.2 | {'Parasail'}
+glm 2a1934d3 42431 claims 9  | calls 2 | $ 0.004 | s 18.9 | {'Parasail'}
+glm 11a87fe1 38743 claims 19  | calls 2 | $ 0.0046 | s 38.2 | {'Parasail'}
+glm 6e1ee7b8 32685 claims 15  | calls 2 | $ 0.003 | s 15.8 | {'Parasail'}
+glm 8ac9d3e9 26499 claims 27  | calls 2 | $ 0.0066 | s 35.2 | {'Parasail'}
+glm b9474e58 20450 claims 26  | calls 2 | $ 0.0037 | s 21.9 | {'Parasail'}
+glm 40519823 17942 claims 31  | calls 2 | $ 0.0037 | s 28.5 | {'Parasail'}
+glm 5ba0d206 17856 claims 12  | calls 1 | $ 0.0013 | s 5.3 | {'Parasail'}
+glm f448a342 15942 claims 14  | calls 2 | $ 0.0028 | s 17.8 | {'Parasail'}
+glm 814eb417 12106 claims 16  | calls 1 | $ 0.0014 | s 8.6 | {'Parasail'}
+glm d26fcf06 9976 claims 13  | calls 1 | $ 0.0011 | s 5.2 | {'Parasail'}
+glm 6d304383 10965 claims 11  | calls 2 | $ 0.003 | s 15.9 | {'Parasail'}
+glm 3a25ce57 5632 claims 15  | calls 1 | $ 0.0009 | s 6.4 | {'Parasail'}
+glm 13ff8b25 4170 claims 10  | calls 1 | $ 0.0006 | s 3.9 | {'Parasail'}
+glm 1e3c97b1 3266 claims 11  | calls 1 | $ 0.0007 | s 3.3 | {'Parasail'}
+glm d248947f 3710 claims 12  | calls 2 | $ 0.0011 | s 6.3 | {'Parasail'}
+glm 7015728c 3691 claims 12  | calls 2 | $ 0.0014 | s 8.8 | {'Parasail'}
+glm cefc50e1 1555 claims 6  | calls 2 | $ 0.001 | s 8.4 | {'Parasail'}
+== gemini
+gemini e4c384a8 62538 claims 8  | calls 2 | $ 0.095 | s 53.4 | {'Google'}
+gemini 0326a5c7 50500 claims 7  | calls 2 | $ 0.0659 | s 30.9 | {'Google'}
+gemini 2a1934d3 42431 claims 10  | calls 2 | $ 0.0806 | s 33.7 | {'Google'}
+gemini 11a87fe1 38743 claims 12  | calls 2 | $ 0.067 | s 38.7 | {'Google'}
+gemini 6e1ee7b8 32685 claims 10  | calls 1 | $ 0.0285 | s 23.7 | {'Google'}
+gemini 8ac9d3e9 26499 claims 14  | calls 2 | $ 0.0812 | s 58.2 | {'Google'}
+gemini b9474e58 20450 claims 11  | calls 2 | $ 0.0625 | s 64.2 | {'Google'}
+gemini 40519823 17942 claims 12  | calls 2 | $ 0.0574 | s 40.9 | {'Google'}
+gemini 5ba0d206 17856 claims 11  | calls 1 | $ 0.0266 | s 19.1 | {'Google'}
+gemini f448a342 15942 claims 12  | calls 2 | $ 0.0518 | s 36.9 | {'Google'}
+gemini 814eb417 12106 claims 15  | calls 1 | $ 0.0293 | s 21.1 | {'Google'}
+gemini d26fcf06 9976 claims 15  | calls 1 | $ 0.027 | s 19.4 | {'Google'}
+gemini 6d304383 10965 claims 9  | calls 2 | $ 0.054 | s 45.5 | {'Google'}
+gemini 3a25ce57 5632 claims 12  | calls 1 | $ 0.0194 | s 14.7 | {'Google'}
+gemini 13ff8b25 4170 claims 8  | calls 1 | $ 0.0167 | s 36.6 | {'Google'}
+gemini 1e3c97b1 3266 claims 13  | calls 1 | $ 0.0215 | s 15.8 | {'Google'}
+gemini d248947f 3710 claims 10  | calls 2 | $ 0.0376 | s 27.7 | {'Google'}
+gemini 7015728c 3691 claims 9  | calls 2 | $ 0.0371 | s 43.5 | {'Google'}
+gemini cefc50e1 1555 claims 6  | calls 1 | $ 0.0152 | s 11.0 | {'Google'}
+== parts
+parts e4c384a8 62538 roundup True parts 6 claims 85 | $ 0.0184 | s 80.5
+parts 0326a5c7 50500 roundup False parts 5 claims 53 | $ 0.0093 | s 40.2
+parts 2a1934d3 42431 roundup False parts 4 claims 31 | $ 0.013 | s 36.4
+parts 11a87fe1 38743 roundup False parts 4 claims 51 | $ 0.0127 | s 60.9
+parts 6e1ee7b8 32685 roundup False parts 3 claims 28 | $ 0.0059 | s 25.1
+parts 8ac9d3e9 26499 roundup False parts 3 claims 58 | $ 0.0129 | s 61.5
+parts b9474e58 20450 roundup False parts 2 claims 27 | $ 0.0037 | s 15.5
+parts 40519823 17942 roundup False parts 2 claims 41 | $ 0.0059 | s 27.3
+parts 5ba0d206 17856 roundup False parts 2 claims 31 | $ 0.0038 | s 17.8
+parts f448a342 15942 roundup False parts 2 claims 20 | $ 0.0046 | s 21.3
+parts 814eb417 12106 roundup False parts 2 claims 34 | $ 0.0031 | s 15.6

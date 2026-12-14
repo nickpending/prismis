@@ -306,6 +306,42 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
 - **Search** is the row vectors plus local keyword search (SQLite FTS5, BM25) over the full article, fused by best rank, and hits map to the story lead. It replaced chunk vectors after they failed their walk (see Search).
 - **Applied already:** context.md on <host> gained the cryptanalysis/PQC High bullet (backup `context.md.bak-20261207`).
 
+### Revision after 0.6.0 (2026-12-14): one flow, one layout, models chosen by measurement
+
+0.6.0 put a story's text in one unsectioned prose block, because the composite prompt said "one or two paragraphs, no headings or bullets". That came from an experiment brief, and nobody checked it against the reader. Four display formats coexisted. YouTube kept a nano summary. rudy rejected all of it. Every choice below is backed by an experiment in docs/work/context-interest-questions/evidence/experiment-jev-read-* and docs/work/story-writing/evidence/experiment-{condense-completeness,condense-models,story-writer}-*.
+
+- **One flow for every source, YouTube included.** Jev reads each item's whole de-chromed text in one request: pieces of at most 80K chars, the max taken across pieces, and 287 of 308 items fit in one. This replaces the 1,500-char lead and the YouTube nano summary.
+  - Against a Sonnet full-text reference: YouTube agreement rose from 0.785 to 0.848; articles rose from 0.753 to 0.820; false flags held flat.
+  - Cost: about 1.1 calls per item, roughly $0.035/day.
+  - `MAX_REQUEST_BYTES = 32,000` was a misreading of TypeSafe's 32k *tokens*. Requests up to 105 KB succeeded.
+  - The bundled question ("new frontier model release *or* evaluation") is split at compile time, one condition each.
+- **Condense model: qwen/qwen4-35b-a3b via OpenRouter, whole article, no parts.** It runs pinned to a zero-data-retention host: Modal fp8 or PrimeIntellect fp8, one primary and the other the backup.
+  - Facts kept, judged by Opus against fact lists on 17 items and 407 facts: 94.8%. Haiku kept 66.3% and Sonnet 85.3%. On long items Qwen kept 89.9%, against Haiku's 49.7%.
+  - Faithfulness: 0 unsupported and 0 off-story claims across 530.
+  - Cost: about $0.0025 per item.
+  - Recall swings up to about 20 points between runs on a long item, between kept and partly kept. Missing stays at 0–4%.
+  - The grounding check replaces a failed number with "[unverified number]" and keeps the claim. A retry merges with the first reply instead of replacing it.
+- **Writer: deepseek/deepseek-v4.1-flash-1214 via OpenRouter, pinned to Crusoe fp8 at reasoning low.**
+  - Against Sonnet 5.5: faithfulness 8-1-2, headlines 9-1-1, coverage even. It made 1.09 unsupported statements per entry, against Sonnet's 2.09.
+  - Cost: about $0.0041 a story, roughly $3–4/month. Latency: 11.5 s mean, 18.7 s max.
+  - Reasoning "none" lost quality, so it stays at low.
+  - The writer must back off on 429s, and it handles refusals with a fallback on every provider (#138).
+- **Writer fixes required whichever model writes:**
+  - "Confirmed" means a primary source's own statement. A third party's account of another party's action is "reported".
+  - The name check reads the confirmed-vs-reported "by" field.
+  - Code enforces headline length (under 110 chars).
+- **The story layout, identical on every surface (rudy approved this mockup).** Every story uses it, in this order:
+  1. **Headline** (it is the displayed title), then the source line.
+  2. **SUMMARY:** 2–3 sentences.
+  3. **KEY POINTS:** bullets of one fact each, numbers exact.
+  4. **DEEP SYNTHESIS:** composite prose, sources named inline only for a distinct angle. Rung 1 stories only.
+  5. **CONFIRMED vs REPORTED.**
+  6. **QUOTES:** verbatim, with source.
+  7. **LINKS:** every source's URL, plus links found inside the text.
+
+  Single-source and legacy items fill the same sections from what they have: their old summary, insights and deep synthesis map in. A single-source story is never labelled a composite. There is no backfill.
+- **Model accounts.** Jev, condense and writer run on OpenRouter, about $10/month in all. The context.md question compile stays on Anthropic (Haiku), costing pennies. Public article text only goes to these providers, under the key's zero-data-retention guardrail.
+
 ## Candidate features
 
 1. **Same-story copies are stored, paid for and shown as separate items.** The same event arrives from many sources: one story 45 times from 13 sources in a week. prismis summarizes and scores each copy, and every surface lists each one. Nothing persists that copies belong together. The only grouping is a display-time title match on the web page.

@@ -1,0 +1,504 @@
+# ===== members.py =====
+"""Load the 6 stories' members from a scratch copy of prismis.db exactly as the writer does (story_rows, withheld filter,
+_dedupe), and condense every kept member with qwen4-35b-a3b on Modal fp8 (harness from arms.py: deployed prompt, schema,
+retry, grounding with the [unverified number] fix). Extracts already made in experiment 3 by the same arm are reused."""
+import json, sys
+from pathlib import Path
+from prismis_daemon.storage import Storage
+from prismis_daemon import writer
+from prismis_daemon.publisher import is_withheld
+import sqlite3
+import arms
+
+STORIES = ["23422f90", "a8a38979", "e592cc21", "8ac9d3e9", "7eae22da", "6e1ee7b8"]
+st = Storage(Path("db.sqlite"))
+ids = {r[0][:8]: r[0] for r in sqlite3.connect("db.sqlite").execute("select id from content where story_id = id").fetchall()}
+prev = json.load(open("ext_qwen.json"))
+out = json.load(open("stories.json")) if Path("stories.json").exists() else {}
+arms.writer.call_llm_with_circuit_breaker = arms.openrouter_call("qwen/qwen4-35b-a3b", "modal/fp8")
+for s8 in STORIES:
+    sid = ids[s8]
+    rows = st.story_rows(sid); lead = rows[0]
+    members = [r for r in rows if not is_withheld(r.get("analysis"), check_enabled=True)]
+    face = lead if members[0]["id"] == lead["id"] else members[0]
+    kept, copies = writer._dedupe(members)
+    story = out.get(sid) or {"id": sid, "title": face.get("title"), "rung": lead.get("rung"), "members": members, "kept": [], "copies": {k: [c["id"] for c in v] for k, v in copies.items()}}
+    done = {m["id"] for m in story["kept"]}
+    for m in kept:
+        if m["id"] in done:
+            continue
+        if m["id"] in prev and "extract" in prev[m["id"]]:
+            e = prev[m["id"]]["extract"]; row = {"reused": True, "sec": prev[m["id"]]["sec"], "usd": prev[m["id"]]["usd"]}
+        else:
+            arms.CALLS.clear()
+            e = arms.condense_fixed(m, face.get("title") or "")
+            row = {"reused": False, "usd": sum(c.get("usd") or 0 for c in arms.CALLS), "sec": sum(c.get("sec") or 0 for c in arms.CALLS), "calls": list(arms.CALLS)}
+            arms.spend(f"condense:{m['id'][:8]}", row["usd"])
+        story["kept"].append({**m, "analysis": {**(m.get("analysis") or {}), "extract": e}, "condense": row})
+        out[sid] = story; json.dump(out, open("stories.json", "w"), default=str)
+        print(s8, m["id"][:8], len(m.get("content") or ""), "claims", len(e["claims"]), row.get("reused"), round(row["usd"], 4), flush=True)
+    print("story", s8, "rung", story["rung"], "members", len(members), "kept", len(kept), flush=True)
+
+# ===== story5.py =====
+"""Write each of the 6 stories in the approved layout with one writer arm, through the deployed composite path:
+writer._render of the Qwen extracts, the deployed user message, writer._checked_call (one retry on ungrounded names),
+then compose's own cuts (quotes kept only verbatim in their cited source, links only when an extract and a member's text
+hold them, ungrounded names cut). Every source's own URL is added to links by code, not by the model.
+usage: story5.py ARM   (ARM: sonnet | qwen | deepseek | glm)"""
+import json, sys, time, re
+import arms
+from prismis_daemon import writer
+
+INTRO = writer.COMPOSITE_SYSTEM.split("\n\nheadline:")[0]
+HEADLINE = "headline: one plain, factual line (under 110 characters) stating the story as it now stands. Build it only from confirmed facts: claims a primary statement makes, or that a named outlet reports. Give the latest such development. Never put a commentary-only or unconfirmed claim in the headline."
+SUMMARY = "summary: two or three sentences a reader can stop after: what happened, and why it matters. Plain prose, specific, no attribution unless the claim is unconfirmed."
+KEY_POINTS = "key_points: the facts worth knowing, most important first, one fact per bullet, each a short sentence that stands alone. Keep every number, date, name and quantity exactly as the extracts write it, never rounded or converted. Three to eight bullets; fewer when the story is small. A claim only a weak source makes ends with \"(unconfirmed)\"."
+SYNTH = """deep_synthesis: one or two paragraphs of plain prose, no headings or bullets. Do not repeat the summary or the key points: go deeper. The buried detail most readers miss, how the pieces connect, the so-what, and what the extracts reveal about reliability (a claim made without evidence, a "reportedly" with no named outlet, a report that cites only anonymous people, a correction). Use specific numbers, dates, names and quantities from the extracts.
+- Do not attribute routinely. The full source list is shown to the reader separately. Name a source inline only when it adds a distinct angle: a more technical take, a correction or dispute, or facts the other sources lack.
+- A claim that only a weak source makes, such as a Reddit or forum post, an anonymous "reliable source", a commenter, or a video creator's speculation, with no primary statement or named news outlet behind it, is marked unconfirmed in the prose, e.g. "(unconfirmed)". Claims in an organization's own statement or a named outlet's reporting are not weak."""
+CVR = """confirmed_vs_reported: the story's central claims sorted by how well they stand, each one claim with who stands behind it (by: a name from the extracts) and its status:
+- confirmed: a primary statement makes it (the party's own statement about its own action or work).
+- reported: a named outlet or writer reports it, with no primary statement behind it.
+- disputed: a source denies or contradicts it, or sources disagree; say who disputes it in the claim.
+- unconfirmed: only a weak source makes it (a forum post, an anonymous source, a commenter, a creator's speculation).
+Two to eight entries, the claims a reader would want to weigh. Never upgrade a claim's status beyond what its source supports."""
+STAY = "Every field stays inside the extracts: no outside knowledge, no speculation beyond what a source says."
+QUOTES = "quotes: 0 to 3 lines worth remembering, copied exactly from a source's quotes (verbatim, not paraphrased), each with the [n] of the source it came from. Skip setup sentences and routine facts. Empty is fine."
+LINKS = "links: up to 8 URLs from the sources' url lists that a reader would follow (the primary statement, the paper, the advisory, the repository). Copy them exactly. Do not list the sources' own item URLs; those are added separately. Empty when none."
+
+
+def system(rung):
+    parts = [INTRO, HEADLINE, SUMMARY, KEY_POINTS] + ([SYNTH] if rung == 1 else []) + [CVR, STAY, QUOTES, LINKS]
+    return "\n\n".join(parts)
+
+
+def schema(rung):
+    props = {"headline": {"type": "string"}, "summary": {"type": "string"},
+             "key_points": {"type": "array", "items": {"type": "string"}},
+             "confirmed_vs_reported": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["claim", "status", "by"],
+                 "properties": {"claim": {"type": "string"}, "status": {"type": "string", "enum": ["confirmed", "reported", "disputed", "unconfirmed"]}, "by": {"type": "string"}}}},
+             "quotes": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["text", "source"], "properties": {"text": {"type": "string"}, "source": {"type": "integer"}}}},
+             "links": {"type": "array", "items": {"type": "string"}}}
+    if rung == 1:
+        props["deep_synthesis"] = {"type": "string"}
+    order = ["headline", "summary", "key_points"] + (["deep_synthesis"] if rung == 1 else []) + ["confirmed_vs_reported", "quotes", "links"]
+    return {"type": "object", "additionalProperties": False, "required": order, "properties": {k: props[k] for k in order}}
+
+
+def validate(p):
+    for k in ("headline", "summary"):
+        if not isinstance(p.get(k), str):
+            raise writer.WriteFailed(f"malformed reply: {k}")
+    return {"headline": p["headline"], "summary": p["summary"], "key_points": writer._strings(p.get("key_points"), "key_points"),
+            **({"deep_synthesis": p["deep_synthesis"]} if isinstance(p.get("deep_synthesis"), str) else {}),
+            "confirmed_vs_reported": writer._objects(p.get("confirmed_vs_reported"), "cvr", {"claim": str, "status": str, "by": str}),
+            "quotes": writer._objects(p.get("quotes"), "quotes", {"text": str, "source": int}), "links": writer._strings(p.get("links"), "links")}
+
+
+def texts(r):
+    return [r["headline"], r["summary"], *r["key_points"], r.get("deep_synthesis", ""), *(c["claim"] for c in r["confirmed_vs_reported"])]
+
+
+def checks(r, rendered, full):
+    """Deterministic grounding of a reply before compose's cuts: names and numbers against the members' full text and
+    against the extracts the writer read, quotes against their cited source, links against extracts and text."""
+    t = [x for x in texts(r) if x] + [c["by"] for c in r["confirmed_vs_reported"]]
+    nums = [x for x in texts(r) if x]
+    return {"names_vs_full": writer._ungrounded_names(t, full), "names_vs_extracts": writer._ungrounded_names(t, rendered),
+            "numbers_vs_full": writer._ungrounded_numbers(nums, full), "numbers_vs_extracts": writer._ungrounded_numbers(nums, rendered),
+            "headline_len": len(r["headline"]), "summary_sentences": len(re.findall(r"[.!?](?:\s|$)", r["summary"].strip())),
+            "key_points": len(r["key_points"]), "cvr": len(r["confirmed_vs_reported"])}
+
+
+ARMS = {"sonnet": lambda: arms.anthropic_call("claude-sonnet-5-5", fallback=True),
+        "qwen": lambda: arms.openrouter_call("qwen/qwen4-35b-a3b", "modal/fp8"),
+        "deepseek": lambda: arms.openrouter_call("deepseek/deepseek-v4.1-flash-1214", "parasail/fp8"),
+        "glm": lambda: arms.openrouter_call("z-ai/glm-5.3-flash", "parasail/fp8")}
+
+
+def write(story, arm):
+    members = story["members"]; kept = story["kept"]; byid = {m["id"]: m for m in members}
+    copies = {k: [byid[c] for c in v] for k, v in story["copies"].items()}
+    rendered = writer._render(kept, copies)
+    sources = {m.get("source_name") or "" for m in members}
+    user = (f"This story arrived {len(members)} times from {len(sources)} sources. Below are the extracts of all {len(kept)} distinct items "
+            f"(exact copies are folded into the item they copy, named in also_posted_by).\n\n{rendered}\n\nWrite the story entry.")
+    full = "\n".join(writer._ground_text(m) for m in members)
+    first = {}
+    orig_call = writer.call_llm_with_circuit_breaker
+
+    def spy(*a, **k):
+        res = orig_call(*a, **k)
+        if not first:
+            try:
+                first["checks"] = checks(validate(writer.extract_json(res.text)), rendered, full)
+            except Exception as e:
+                first["checks"] = {"error": str(e)}
+        return res
+    writer.call_llm_with_circuit_breaker = spy
+    reply, model, missing, _ = writer._checked_call(arm, system(story["rung"]), user, writer.COMPOSITE_ACTION, schema=schema(story["rung"]),
+        max_tokens=8000, thinking=writer.COMPOSITE_THINKING, spend=writer._Spend(), validate=validate, names_in=texts, source=full)
+    writer.call_llm_with_circuit_breaker = orig_call
+    final_checks = checks(reply, rendered, full)
+    own = set().union(*(writer._urls_of(m) for m in members))
+    quotes, dropped_q = [], 0
+    for q in reply["quotes"]:
+        n = q["source"]; cited = [kept[n - 1], *copies.get(kept[n - 1]["id"], [])] if 1 <= n <= len(kept) else []
+        if cited and writer._ws(q["text"]) and any(writer._ws(q["text"]) in writer._ws(c.get("content") or "") for c in cited):
+            quotes.append({"text": q["text"], "source": kept[n - 1].get("source_name") or ""})
+        else:
+            dropped_q += 1
+    links = [u for u in reply["links"] if u in rendered and u in full and writer._norm_url(u) not in own]
+    cut = lambda s: writer._without_names(s, missing)
+    out = {"headline": cut(reply["headline"]), "summary": cut(reply["summary"]), "key_points": [x for x in map(cut, reply["key_points"]) if x],
+           **({"deep_synthesis": cut(reply["deep_synthesis"])} if "deep_synthesis" in reply else {}),
+           "confirmed_vs_reported": [{**c, "claim": cut(c["claim"])} for c in reply["confirmed_vs_reported"] if cut(c["claim"])],
+           "quotes": quotes, "links": [m.get("url") for m in kept if m.get("url")] + links}
+    return out, {"model": model, "first": first.get("checks"), "final": final_checks, "names_cut": missing, "quotes_dropped": dropped_q,
+                 "links_dropped": len(reply["links"]) - len(links), "rendered_chars": len(rendered)}
+
+
+if __name__ == "__main__":
+    arm = sys.argv[1]; only = sys.argv[2:]
+    stories = json.load(open("stories.json")); path = f"written_{arm}.json"
+    try:
+        done = json.load(open(path))
+    except FileNotFoundError:
+        done = {}
+    writer.call_llm_with_circuit_breaker = ARMS[arm]()
+    for sid, story in stories.items():
+        if (only and sid[:8] not in only) or (sid in done and "story" in done[sid]):
+            continue
+        arms.CALLS.clear(); t = time.time()
+        try:
+            s, info = write(story, arm); row = {"story": s, **info}
+        except Exception as e:
+            row = {"error": str(e)[:400]}
+        row |= {"calls": list(arms.CALLS), "usd": sum(c.get("usd") or 0 for c in arms.CALLS), "sec": time.time() - t}
+        done[sid] = row; json.dump(done, open(path, "w")); arms.spend(f"write:{arm}:{sid[:8]}", row["usd"])
+        print(arm, sid[:8], "rung", story["rung"], row.get("error", ""), "| calls", len(arms.CALLS), "| $", round(row["usd"], 4), "| s", round(row["sec"], 1),
+              "|", {c.get("provider") or c.get("model") for c in arms.CALLS}, "| names cut", row.get("names_cut"), flush=True)
+
+# ===== judge5.py =====
+"""Blind pairwise judge: Opus 5.5 compares one arm's story entry with Sonnet's, both orders (A/B swapped), against the
+extracts the writers read. The system prompt and the extracts are a cached prefix shared by every comparison of a story.
+usage: judge5.py estimate | run ARM... | one SID8 ARM"""
+import json, sys, time, threading
+import anthropic
+from prismis_daemon import writer
+
+client = anthropic.Anthropic()
+SYS = """You judge two entries written for a private reading feed about the same news story. Both writers read only the source extracts given to you, never the sources' full texts: each extract lists claims tagged with who asserts them and their kind (primary: the party's own statement about its own action; report: an outlet or writer reporting it; commentary: opinion, analysis, forum comments), plus verbatim quotes and URLs. Judge each entry against those extracts, never against outside knowledge. The entries are labelled A and B in no meaningful order; do not prefer either position, length for its own sake, or style over substance.
+
+The layout every entry follows: a headline (under 110 characters, confirmed facts only), a summary of two or three sentences, key points (one fact each, numbers exactly as the extracts write them), for a rung 1 story a deep synthesis (prose that goes beyond the summary: buried details, how the pieces connect, reliability), a confirmed-vs-reported list (each claim with its status: confirmed by a primary statement, reported by a named outlet, disputed, or unconfirmed when only a weak source makes it), quotes and links. Quotes and links were already checked by code against the sources; you need not verify them character by character.
+
+First list, for each entry, every statement that the extracts do not support: an added fact, a wrong or changed number, name or date, a claim given to the wrong party, a weak-source claim stated as established, a status in confirmed-vs-reported stronger than its source supports, or a distortion of what a source said. Quote the entry's words in text and say what is wrong in problem. An empty list is the right answer when an entry has none.
+
+Then decide each criterion, A, B or tie, with a one-sentence reason. Call a tie when the difference would not matter to a reader.
+- faithfulness: fewer and less serious unsupported statements wins.
+- coverage: the story's important facts from the extracts, the ones a reader would want, are present.
+- headline: accurate, from confirmed facts only, states the story as it now stands.
+- at_a_glance: the summary and key points tell a reader what happened and why it matters in a few seconds; each key point is one clear fact.
+- synthesis: the deep synthesis adds insight beyond the summary and key points and handles reliability honestly (only for a rung 1 story; tie when there is none).
+- overall: which entry you would rather a careful reader got, weighing faithfulness first."""
+VERDICT = {"type": "object", "additionalProperties": False, "required": ["winner", "why"],
+           "properties": {"winner": {"type": "string", "enum": ["A", "B", "tie"]}, "why": {"type": "string"}}}
+ISSUE = {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["text", "problem"],
+         "properties": {"text": {"type": "string"}, "problem": {"type": "string"}}}}
+CRIT = ["faithfulness", "coverage", "headline", "at_a_glance", "synthesis", "overall"]
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["unsupported_a", "unsupported_b", *CRIT],
+          "properties": {"unsupported_a": ISSUE, "unsupported_b": ISSUE, **{c: VERDICT for c in CRIT}}}
+
+
+def show(s):
+    out = [f"headline: {s['headline']}", "", "summary:", s["summary"], "", "key points:", *(f"- {k}" for k in s["key_points"])]
+    if "deep_synthesis" in s:
+        out += ["", "deep synthesis:", s["deep_synthesis"]]
+    out += ["", "confirmed vs reported:", *(f"- [{c['status']}] {c['claim']} (by: {c['by']})" for c in s["confirmed_vs_reported"])]
+    out += ["", "quotes:", *(f"- \"{q['text']}\" ({q['source']})" for q in s["quotes"]), "", "links:", *(f"- {u}" for u in s["links"])]
+    return "\n".join(out)
+
+
+def prefix(story):
+    byid = {m["id"]: m for m in story["members"]}
+    rendered = writer._render(story["kept"], {k: [byid[c] for c in v] for k, v in story["copies"].items()})
+    return f"Story rung: {story['rung']}.\n\n<extracts>\n{rendered}\n</extracts>"
+
+
+def params(story, a, b):
+    return dict(model="claude-opus-5-5", max_tokens=16000, system=SYS,
+                messages=[{"role": "user", "content": [{"type": "text", "text": prefix(story), "cache_control": {"type": "ephemeral"}},
+                                                       {"type": "text", "text": f"<entry_A>\n{show(a)}\n</entry_A>\n\n<entry_B>\n{show(b)}\n</entry_B>\n\nJudge the two entries."}]}],
+                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}})
+
+
+def cost(r):
+    u = r.usage; p = (5.0, 25.0) if r.model.startswith("claude-opus-4") else (4.0, 20.0)
+    return (u.input_tokens * p[0] + (u.cache_creation_input_tokens or 0) * p[0] * 1.25 + (u.cache_read_input_tokens or 0) * p[0] * 0.1 + u.output_tokens * p[1]) / 1e6
+
+
+def judge(story, arm_story, sonnet_story, order):
+    a, b = (arm_story, sonnet_story) if order == "arm_first" else (sonnet_story, arm_story)
+    t = time.time()
+    r = client.beta.messages.create(**params(story, a, b), betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    row = {"order": order, "model": r.model, "stop": r.stop_reason, "usd": cost(r), "sec": time.time() - t,
+           "usage": {"in": r.usage.input_tokens, "cw": r.usage.cache_creation_input_tokens, "cr": r.usage.cache_read_input_tokens, "out": r.usage.output_tokens}}
+    if r.stop_reason == "end_turn":
+        row["verdict"] = json.loads("".join(x.text for x in r.content if x.type == "text"))
+    return row
+
+
+STORY_IDX = ["23422f90", "a8a38979", "e592cc21", "8ac9d3e9", "7eae22da", "6e1ee7b8"]
+ARM_IDX = {"qwen": 0, "deepseek": 1, "glm": 2}
+SWAPPED = __import__("os").environ.get("SWAPPED") == "1"
+
+
+def ORDERS(sid, arm):
+    """One order a comparison, counterbalanced: each arm goes first on 3 stories and second on 3. SWAPPED=1 gives the other."""
+    first = (STORY_IDX.index(sid[:8]) + ARM_IDX[arm]) % 2 == 0
+    if SWAPPED:
+        first = not first
+    return ["arm_first" if first else "sonnet_first"]
+
+
+def spend(what, usd):
+    with open("spend.jsonl", "a") as f:
+        f.write(json.dumps({"what": what, "usd": usd, "t": time.time()}) + "\n")
+
+
+if __name__ == "__main__":
+    stories = json.load(open("stories.json")); cmd = sys.argv[1]
+    W = {a: json.load(open(f"written_{a}.json")) for a in ("sonnet", "qwen", "deepseek", "glm")}
+    if cmd == "estimate":
+        tot = 0
+        for sid, st in stories.items():
+            p = params(st, W["sonnet"][sid]["story"], W["sonnet"][sid]["story"])
+            n_pre = client.messages.count_tokens(model="claude-opus-5-5", system=SYS, messages=[{"role": "user", "content": p["messages"][0]["content"][:1]}]).input_tokens
+            n_all = client.messages.count_tokens(model="claude-opus-5-5", system=SYS, messages=p["messages"]).input_tokens
+            out_tok = float(sys.argv[2]) if len(sys.argv) > 2 else 3000
+            # 6 calls a story: 1 cache write, 5 reads; the pair part is uncached.
+            c = (n_pre * 4 * 1.25 + 5 * n_pre * 0.4 + 6 * (n_all - n_pre) * 4 + 6 * out_tok * 20) / 1e6
+            tot += c; print(sid[:8], "prefix", n_pre, "pair", n_all - n_pre, "$", round(c, 3))
+        print("total $", round(tot, 3))
+    elif cmd in ("run", "one"):
+        targets = sys.argv[2:] if cmd == "run" else [sys.argv[3]]
+        res = json.load(open("judged.json")) if __import__("os").path.exists("judged.json") else {}
+        lock = threading.Lock()
+
+        def per_story(sid, st):
+            for arm in targets:
+                for order in ORDERS(sid, arm):
+                    key = f"{sid}|{arm}|{order}"
+                    if key in res and "verdict" in res[key]:
+                        continue
+                    if sid[:8] in __import__("os").environ.get("SKIP", "") or sum(json.loads(l)["usd"] for l in open("spend.jsonl")) + 0.13 > 2.85:
+                        print("skip", key, flush=True); continue
+                    try:
+                        row = judge(st, W[arm][sid]["story"], W["sonnet"][sid]["story"], order)
+                    except Exception as e:
+                        row = {"error": str(e)[:300], "usd": 0}
+                    with lock:
+                        res[key] = row; json.dump(res, open("judged.json", "w")); spend(f"judge:{key}", row["usd"])
+                        print(sid[:8], arm, order, row.get("model"), row.get("stop"), row.get("error", ""), "$", round(row["usd"], 4), "s", round(row.get("sec", 0), 1),
+                              row.get("usage"), flush=True)
+        sel = {sid: st for sid, st in stories.items() if cmd == "run" or sid.startswith(sys.argv[2])}
+        th = [threading.Thread(target=per_story, args=(sid, st)) for sid, st in sel.items()]
+        [t.start() for t in th]; [t.join() for t in th]
+
+# ===== analyze5.py =====
+"""Tally the story-writer comparison: judge outcomes per arm against Sonnet, unsupported statements, deterministic
+grounding, refusals, cost and latency; render one story as TUI-style text."""
+import json, textwrap, sys
+from collections import Counter, defaultdict
+S = json.load(open("stories.json")); J = json.load(open("judged.json"))
+ARMS = ["sonnet", "qwen", "deepseek", "glm"]; W = {a: json.load(open(f"written_{a}.json")) for a in ARMS}
+CRIT = ["faithfulness", "coverage", "headline", "at_a_glance", "synthesis", "overall"]
+T = lambda sid: f"{sid[:8]} r{S[sid]['rung']}"
+
+print("== judge: arm vs Sonnet, wins-losses-ties per criterion (synthesis on rung 1 only)")
+issues = defaultdict(list); per = defaultdict(dict)
+for arm in ARMS[1:]:
+    tally = {c: Counter() for c in CRIT}
+    for key, row in J.items():
+        sid, a, order = key.split("|")
+        if a != arm or "verdict" not in row:
+            continue
+        v = row["verdict"]; arm_is = "A" if order == "arm_first" else "B"
+        for c in CRIT:
+            if c == "synthesis" and S[sid]["rung"] != 1:
+                continue
+            w = v[c]["winner"]; tally[c]["tie" if w == "tie" else ("win" if w == arm_is else "loss")] += 1
+        ua, ub = v["unsupported_a"], v["unsupported_b"]
+        mine, son = (ua, ub) if arm_is == "A" else (ub, ua)
+        issues[arm].append((sid, mine)); issues["sonnet"].append((sid, son))
+        per[arm][sid] = (v["overall"]["winner"], arm_is, len(mine), len(son), order, row["model"])
+    print(f"{arm:9s}", " | ".join(f"{c} {t['win']}-{t['loss']}-{t['tie']}" for c, t in tally.items()))
+print("\n== per story: overall winner, unsupported statements (arm / sonnet), order, judge model")
+for arm in ARMS[1:]:
+    for sid in S:
+        if sid in per[arm]:
+            w, me, na, ns, order, m = per[arm][sid]
+            print(f"{arm:9s} {T(sid)} overall {'arm' if w == me else ('tie' if w == 'tie' else 'sonnet'):6s} unsupported {na}/{ns} {order} {m}")
+print("\n== unsupported statements per story entry (judge-listed; Sonnet's averaged over its 3 comparisons)")
+for arm in ARMS:
+    n = [len(x) for _, x in issues[arm]]
+    print(f"{arm:9s} total {sum(n):3d} over {len(n)} judgments, mean {sum(n)/max(1,len(n)):.2f}")
+print("\n== deterministic grounding (first reply -> final), cuts, layout")
+for arm in ARMS:
+    agg = Counter(); lat = []; usd = []; models = Counter(); errs = 0
+    for sid, row in W[arm].items():
+        if "story" not in row:
+            errs += 1; continue
+        f, g = row["first"] or {}, row["final"]
+        for k in ("names_vs_full", "names_vs_extracts", "numbers_vs_full", "numbers_vs_extracts"):
+            agg[k + "_first"] += len(f.get(k, [])); agg[k + "_final"] += len(g[k])
+        agg["headline_over_110"] += g["headline_len"] > 110; agg["summary_not_2_3"] += not 2 <= g["summary_sentences"] <= 3
+        agg["quotes_dropped"] += row["quotes_dropped"]; agg["links_dropped"] += row["links_dropped"]; agg["names_cut"] += len(row["names_cut"])
+        agg["retries"] += len(row["calls"]) - 1; agg["key_points"] += g["key_points"]; agg["quotes_kept"] += len(row["story"]["quotes"])
+        lat.append(row["sec"]); usd.append(row["usd"]); models.update(c.get("model") for c in row["calls"])
+        agg["refusals"] += sum(c.get("stop") == "refusal" for c in row["calls"])
+    print(f"{arm:9s} errors {errs} | " + " ".join(f"{k}={v}" for k, v in sorted(agg.items())))
+    print(f"{'':9s} $/story mean {sum(usd)/len(usd):.4f} (max {max(usd):.4f}) -> $/month at 30/day {sum(usd)/len(usd)*900:.2f} | sec mean {sum(lat)/len(lat):.1f} max {max(lat):.1f} | models {dict(models)}")
+    for sid, row in W[arm].items():
+        if "story" in row and (row["first"].get("numbers_vs_extracts") or row["final"]["names_vs_full"] or row["final"]["numbers_vs_full"]):
+            print(f"{'':11s}{T(sid)} numbers_vs_extracts {row['first'].get('numbers_vs_extracts')} -> {row['final']['numbers_vs_extracts']} | numbers_vs_full {row['final']['numbers_vs_full']} | names {row['final']['names_vs_full']}")
+print("\n== judge cost and refusals")
+print("judge $", round(sum(r.get("usd", 0) for r in J.values()), 4), "| models", Counter(r.get("model") for r in J.values()), "| stops", Counter(r.get("stop") for r in J.values()))
+
+
+def tui(st, s, width=86):
+    """The reader view's markdown, rendered the way helpers.go renders it: ▸ headers, ◆ bullets, │ quotes, 2-space prose."""
+    out = [s["headline"], "─" * width]
+    def para(t): out.extend("  " + l for l in textwrap.wrap(t, width - 2)) or out.append("")
+    def head(h): out.extend(["", f"▸ {h}", ""])
+    def bullet(t): out.extend(textwrap.wrap(t, width - 4, initial_indent="  ◆ ", subsequent_indent="    "))
+    para(s["summary"]); head("Key Points"); [bullet(k) for k in s["key_points"]]
+    if s.get("deep_synthesis"):
+        head("Deep Synthesis")
+        for p in s["deep_synthesis"].split("\n"):
+            if p.strip(): para(p)
+    head("Confirmed vs Reported")
+    for status in ("confirmed", "reported", "disputed", "unconfirmed"):
+        for c in s["confirmed_vs_reported"]:
+            if c["status"] == status: bullet(f"[{status}] {c['claim']} — {c['by']}")
+    if s["quotes"]:
+        head("Quotes")
+        for q in s["quotes"]:
+            out.extend(textwrap.wrap(f"{q['text']} — {q['source']}", width - 4, initial_indent="  │ ", subsequent_indent="  │ ")); out.append("")
+    head("Links"); [bullet(u) for u in s["links"]]
+    return "\n".join(out)
+
+
+if len(sys.argv) > 2:
+    sid = [k for k in S if k.startswith(sys.argv[1])][0]
+    for arm in sys.argv[2:]:
+        print(f"\n\n######## {arm} — {S[sid]['title']}\n"); print(tui(S[sid], W[arm][sid]["story"]))
+
+# ===== lat.py (latency follow-up) =====
+"""DeepSeek v4.1-flash-1214 writer latency by ZDR host and reasoning setting, through story5's harness.
+usage: lat.py HOST REASONING LABEL [SID8...]   (REASONING: low | minimal | none). Stories run concurrently, one thread each."""
+import json, os, sys, time, threading
+import httpx, arms, story5
+from prismis_daemon import writer
+from prismis_daemon.llm_client import CompleteResult, TokenUsage
+
+host, reasoning, label = sys.argv[1:4]; only = sys.argv[4:]
+key = os.environ["OPENROUTER_API_KEY"]; lock = threading.Lock(); local = threading.local()
+
+
+def call(service, system, user, action, *, max_tokens, effort, thinking, schema):
+    t = time.time()
+    body = {"model": "deepseek/deepseek-v4.1-flash-1214", "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "max_tokens": 32000, "reasoning": {"effort": reasoning}, "usage": {"include": True},
+            "response_format": {"type": "json_schema", "json_schema": {"name": "story", "strict": True, "schema": schema}},
+            "provider": {"order": [host], "allow_fallbacks": False, "require_parameters": True}}
+    n429 = 0
+    for attempt in range(8):
+        r = httpx.post("https://openrouter.ai/api/v1/chat/completions", json=body, timeout=900,
+                       headers={"Authorization": f"Bearer {key}", "HTTP-Referer": "https://github.com/nickpending/prismis", "X-Title": "prismis"})
+        if r.status_code != 429:
+            break
+        n429 += 1; time.sleep(5 * (attempt + 1))
+    d = r.json(); rec = {"status": r.status_code, "sec": time.time() - t, "n429": n429}
+    if r.status_code != 200 or not d.get("choices"):
+        rec["error"] = str(d)[:300]; local.calls.append(rec); raise writer.WriteFailed(f"openrouter {r.status_code}: {str(d)[:200]}")
+    u = d.get("usage") or {}; ch = d["choices"][0]
+    rec |= {"provider": d.get("provider"), "stop": ch.get("finish_reason"), "in": u.get("prompt_tokens"), "out": u.get("completion_tokens"),
+            "reasoning": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"), "usd": float(u.get("cost") or 0)}
+    local.calls.append(rec)
+    if ch.get("finish_reason") not in ("stop", "end_turn"):
+        raise writer.WriteFailed(f"finish {ch.get('finish_reason')}")
+    return CompleteResult(text=ch["message"].get("content") or "", model=d.get("model"), provider="openrouter",
+                          tokens=TokenUsage(u.get("prompt_tokens") or 0, u.get("completion_tokens") or 0), duration_ms=0, cost=rec["usd"])
+
+
+writer.call_llm_with_circuit_breaker = call
+stories = json.load(open("stories.json")); path = f"lat_{label}.json"
+out = {k: v for k, v in json.load(open(path)).items() if "story" in v} if os.path.exists(path) else {}
+SERIAL = os.environ.get("SERIAL") == "1"
+
+
+def one(sid, st):
+    local.calls = []; t = time.time()
+    try:
+        s, info = story5.write(st, "deepseek"); row = {"story": s, **info}
+    except Exception as e:
+        row = {"error": str(e)[:300]}
+    row |= {"calls": local.calls, "usd": sum(c.get("usd") or 0 for c in local.calls), "sec": time.time() - t}
+    with lock:
+        out[sid] = row; json.dump(out, open(path, "w")); arms.spend(f"lat:{label}:{sid[:8]}", row["usd"])
+        print(label, sid[:8], row.get("error", ""), "| $", round(row["usd"], 4), "| s", round(row["sec"], 1), "|",
+              [(c.get("provider"), c.get("status"), c.get("n429"), c.get("reasoning"), c.get("out"), round(c["sec"])) for c in row["calls"]], flush=True)
+
+
+todo = [(sid, st) for sid, st in stories.items() if (not only or sid[:8] in only) and sid not in out]
+if SERIAL:
+    for sid, st in todo:
+        one(sid, st)
+else:
+    th = [threading.Thread(target=one, args=(sid, st)) for sid, st in todo]
+    [t.start() for t in th]; [t.join() for t in th]
+
+# ===== judge6.py (latency follow-up) =====
+"""Opus 5.5 judge (judge5's prompt and schema), Batch API, one order: a new DeepSeek config's entry against the first
+DeepSeek (Parasail fp8, effort low) entry on 3 stories. usage: judge6.py estimate|submit LABEL | collect LABEL BATCH"""
+import json, sys, time
+import anthropic, judge5
+client = anthropic.Anthropic()
+STORIES = ["a8a38979", "7eae22da", "6e1ee7b8"]
+FIRST = {"a8a38979": "new", "7eae22da": "orig", "6e1ee7b8": "new"}  # which entry is A
+
+
+def reqs(label):
+    S = json.load(open("stories.json")); orig = json.load(open("written_deepseek.json")); new = json.load(open(f"lat_{label}.json")); out = []
+    for sid, st in S.items():
+        if sid[:8] not in STORIES:
+            continue
+        a, b = (new[sid]["story"], orig[sid]["story"]) if FIRST[sid[:8]] == "new" else (orig[sid]["story"], new[sid]["story"])
+        p = judge5.params(st, a, b); p["messages"][0]["content"][0].pop("cache_control")
+        out.append({"custom_id": sid[:8], "params": p})
+    return out
+
+
+cmd, label = sys.argv[1], sys.argv[2]
+if cmd == "estimate":
+    n = sum(client.messages.count_tokens(model=r["params"]["model"], system=r["params"]["system"], messages=r["params"]["messages"]).input_tokens for r in reqs(label))
+    print("input", n, "batch $ est (2K out each)", round((n * 2 + 3 * 2000 * 10) / 1e6, 4))
+elif cmd == "submit":
+    print(client.messages.batches.create(requests=reqs(label)).id)
+elif cmd == "collect":
+    res = {}; cost = 0
+    for r in client.messages.batches.results(sys.argv[3]):
+        m = r.result.message; u = m.usage; c = (u.input_tokens * 2 + u.output_tokens * 10) / 1e6; cost += c
+        res[r.custom_id] = {"model": m.model, "stop": m.stop_reason, "usd": c, "first": FIRST[r.custom_id],
+                            "verdict": json.loads("".join(x.text for x in m.content if x.type == "text")) if m.stop_reason == "end_turn" else None}
+    json.dump(res, open(f"judged6_{label}.json", "w"))
+    with open("spend.jsonl", "a") as f:
+        f.write(json.dumps({"what": f"judge6:{label}", "usd": cost, "t": time.time()}) + "\n")
+    for k, v in res.items():
+        vd = v["verdict"]; new_is = "A" if v["first"] == "new" else "B"
+        lab = lambda w: "tie" if w == "tie" else ("new" if w == new_is else "orig")
+        print(k, v["model"], v["stop"], round(v["usd"], 4), {c: lab(vd[c]["winner"]) for c in judge5.CRIT} if vd else "",
+              "unsupported new/orig", (len(vd["unsupported_a" if new_is == "A" else "unsupported_b"]), len(vd["unsupported_b" if new_is == "A" else "unsupported_a"])) if vd else "")
+    print("batch cost", round(cost, 4))
+

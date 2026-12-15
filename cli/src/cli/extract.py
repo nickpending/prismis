@@ -94,8 +94,9 @@ def extract(
     succeeded = 0
     failed = 0
     for idx, item in enumerate(pending, 1):
+        # The title is the publisher's, so it is escaped and prints as written
         title = item.get("title", "")[:60]
-        console.print(f"[{idx}/{len(pending)}] {title}")
+        console.print(f"[{idx}/{len(pending)}] {escape(title)}")
         try:
             client.extract_entry(item.get("id", ""))
             succeeded += 1

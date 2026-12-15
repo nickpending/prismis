@@ -7,6 +7,8 @@ Protects:
 - INV: before its first endpoint call it states how many rows it will write and the
   cost bound of writing them
 - INV: per-item RuntimeError caught without stopping the batch
+- INV: each item's progress line prints the publisher's title as written, brackets
+  and all
 - INV: extract command registered in __main__.py (command discoverable)
 
 Tests invoke the real `extract()` Typer command, wrapped in a local app for
@@ -319,6 +321,28 @@ def test_per_item_failure_does_not_abort_batch(live_daemon_writer: LiveDaemon) -
     assert "Done: 2 written, 1 failed" in result.output, (
         f"Expected '2 written, 1 failed', got: {result.output!r}"
     )
+
+
+def test_a_bracketed_title_prints_as_written_and_the_batch_runs(
+    live_daemon_writer: LiveDaemon,
+) -> None:
+    """
+    INVARIANT: an item whose title holds Rich markup and a stray closing tag prints
+    its progress line with every bracket as written, and its story is still written.
+    BREAKS: a publisher's '[/x]' aborts the batch with a MarkupError before the item
+    is written, or its [b] tag styles the operator's terminal.
+    """
+    title = "[b]Bracketed[/b] title [/x]"
+    storage = Storage(live_daemon_writer.db_path)
+    source_id = storage.add_source("http://example.com/feed", "rss", "Example")
+    seed_content(storage, source_id, title=title, analysis=_CLEAN)
+    storage.close()
+
+    result = runner.invoke(_app, ["--limit", "10"])
+
+    assert result.exit_code == 0, result.output
+    assert f"[1/1] {title}" in result.output, result.output
+    assert "Done: 1 written, 0 failed" in result.output, result.output
 
 
 def test_get_content_failure_exits_one_not_silent_noop(

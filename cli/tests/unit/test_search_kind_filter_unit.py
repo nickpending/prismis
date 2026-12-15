@@ -10,7 +10,7 @@ Protects:
 - INV: the rendered table shows each returned item's `kind` field, and shows a dash
   for an item that carries no kind (unclassified), never crashing on the missing key.
 - INV: a written lead's row shows its display title (its story's headline), not its
-  article title.
+  article title, with every bracket in it printed as written.
 
 Per the constitution's tests-prove-logic article ("Internal code ... never faked ... a test against a mock proves
 the mock, not the system"), every test here drives the real APIClient / the real
@@ -157,11 +157,17 @@ _app.command()(search_command)
 runner = CliRunner()
 
 
+# A headline Rich would read as markup: a style tag that would vanish and a stray
+# closing tag that raises a MarkupError. Short enough that the Title cell keeps it whole.
+_BRACKETED_HEADLINE = "[b]The Written Story's Headline[/b] [/x]"
+
+
 class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
     """Serves /api/search: records the received query, returns fixed items.
 
     One item carries a `kind`; one carries none (the unclassified case); one is a
-    written lead, whose display title is its story's headline. Class
+    written lead, whose display title is its story's headline, holding Rich markup
+    and a stray closing tag as a hostile publisher might write it. Class
     attribute `received_query` is read by the test after invoking the command —
     there is only ever one request in flight per test here.
     """
@@ -197,7 +203,7 @@ class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
                     {
                         "id": "33333333-aaaa-bbbb-cccc-000000000003",
                         "title": "One member's article title",
-                        "display_title": "The Written Story's Headline",
+                        "display_title": _BRACKETED_HEADLINE,
                         "priority": "medium",
                         "kind": "news",
                         "relevance_score": 0.3,
@@ -354,3 +360,18 @@ def test_search_command_titles_a_written_lead_by_its_headline(
     assert "The Written Story's Headline" in result.output, result.output
     assert "article title" not in result.output, result.output
     assert "A Release Item" in result.output, result.output
+
+
+def test_search_command_prints_a_bracketed_headline_as_written(
+    search_results_probe: str,
+) -> None:
+    """
+    INVARIANT: a display title holding Rich markup and a stray closing tag prints
+    every bracket as written, and the table still prints.
+    BREAKS: a publisher's '[/x]' aborts the search output with a MarkupError, or its
+    [b]/[link=…] tags style the operator's terminal as the publisher chose.
+    """
+    result = runner.invoke(_app, ["prompt injection"])
+
+    assert result.exit_code == 0, result.output
+    assert _BRACKETED_HEADLINE in result.output, result.output

@@ -375,7 +375,7 @@
   ],
   "stakes": [
     "On the TUI reader the headline is on its own line and the source line on the next; the web detail panel shows a source line under its title; the CLI keeps its separate Title and Source rows.",
-    "The TUI reader's body is sized from the header it draws, on open and after a resize alike, so a wrapped headline and the added source line never push the body past the pane.",
+    "The TUI reader's body is sized from the header it draws, so a wrapped headline and the added source line never push the body past the pane.",
     "Every surface shows tools as a TOOLS section after LINKS and never inside LINKS.",
     "No written story's links and no layout's LINKS hold a member's or row's own URL; LINKS holds only links found in the items' text.",
     "On the TUI and the CLI each quote's attribution is on its own line and a blank line separates quotes; the web's separate blockquotes stay.",

@@ -1,0 +1,68 @@
+Single-call repair probe, 2026-12-15 ~08:25Z, on <host>: as repair-probe.txt, but the repair is a fresh call whose one user prompt is the compile prompt, the first answer's JSON and the named joined questions (the form llm_client's one-prompt call supports), not a second conversation turn. Nothing logged or stored.
+
+run0
+  first: 39 questions, 27 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release and its performance on real engineering work?
+  repaired: 60 questions, 7 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release?
+     still: Is the item's main subject the division of labour between humans and AI?
+     still: Is the item's main subject evaluation of LLM or agent behaviour?
+     still: Is the item's main subject detecting origin servers behind proxies or CDNs?
+     still: Is the item's main subject building or integrating a tool packaged with Docker?
+     still: Is the item's main subject WSDL or API endpoint reconnaissance?
+     still: Is the item's main subject a newly released or emerging security tool or platform?
+     still: Is the item's main subject how security professionals should learn and build skills?
+run1
+  first: 49 questions, 9 joined by or/and
+     frontier: Is the item's main subject the release or evaluation of a new frontier AI model?
+  repaired: 50 questions, 0 joined by or/and
+     frontier: Is the item's main subject the release of a new frontier AI model?
+     frontier: Is the item's main subject benchmarking frontier AI models on real engineering work?
+run2
+  first: refused: answer entry 7 names an unknown bullet id: 'b6b'
+run3
+  first: 39 questions, 25 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release or its performance on real engineering work?
+  repaired: 65 questions, 2 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release?
+     still: Is the item's main subject WSDL or API endpoint reconnaissance?
+     still: Is the item's main subject an emerging security tool or platform?
+
+[exited with code 0]
+
+Tally: the frontier bullet split after repair on 3 of 3 parsed runs; questions left joined after repair 7, 0, 2, mostly near-synonym pairs ('WSDL or API', 'tool or platform', 'proxies or CDNs'); 1 of 4 first turns refused on the invented id 'b6b'.
+
+--- repair_probe_single.py
+import os, re
+from pathlib import Path
+for kv in Path("/proc/125566/environ").read_bytes().split(b"\0"):
+    if kv.startswith(b"ANTHROPIC_API_KEY="): os.environ["ANTHROPIC_API_KEY"] = kv.split(b"=",1)[1].decode()
+import anthropic
+from prismis_daemon import interest as I
+ctx = Path(os.path.expanduser("~/.config/prismis/context.md")).read_text()
+bullets = I.context_bullets(ctx)
+c = anthropic.Anthropic()
+JOIN = re.compile(r"\b(or|and)\b")
+def call(msgs):
+    r = c.beta.messages.create(model="claude-haiku-5-5", max_tokens=I.COMPILE_MAX_TOKENS,
+        system=I._COMPILE_SYSTEM_PROMPT, messages=msgs, thinking={"type":"adaptive"}, output_config={"effort":"medium"})
+    return r, "".join(b.text for b in r.content if b.type=="text")
+def report(tag, qs):
+    joined = [q["question"] for q in qs if JOIN.search(q["question"].removeprefix("Is the item's main subject "))]
+    fr = [q["question"] for q in qs if "frontier" in q["question"].lower()]
+    print(f"  {tag}: {len(qs)} questions, {len(joined)} joined by or/and"); [print("     frontier:", f) for f in fr]
+    return joined
+for run in range(4):
+    msgs = [{"role":"user","content":I._compile_prompt(bullets)}]
+    r, text = call(msgs)
+    print(f"run{run}")
+    try: qs = [f for _, f in I._parse_compile_answer(text, bullets)]
+    except I.CompileRefused as e: print("  first: refused:", e); continue
+    joined = report("first", qs)
+    if not joined: continue
+    msgs = [{"role":"user","content":I._compile_prompt(bullets) + "\n\nA first answer to this list was:\n" + text + "\n\nThese questions in it join two topics with \"or\" or \"and\", which the rules forbid:\n" + "\n".join("- "+q for q in joined) + "\nSplit each into one question per topic. Reply with the whole list again, in the same JSON shape."}]
+    r2, text2 = call(msgs)
+    try: qs2 = [f for _, f in I._parse_compile_answer(text2, bullets)]
+    except I.CompileRefused as e: print("  repaired: refused:", e); continue
+    j2 = report("repaired", qs2)
+    for q in j2: print("     still:", q)

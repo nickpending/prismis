@@ -214,9 +214,10 @@ class DaemonOrchestrator:
 
         # Interest questions, first because every item's title-only verdict is the
         # substantive answer: the latest stored set asked over the item's title and
-        # whole text in pieces. The one producer of matched_interests. A failed ask
-        # stores the item with `interest` recording the failure and no
-        # matched_interests, and is returned for the caller to count (INV-002).
+        # whole text in pieces, at most PIECE_LIMIT of them. The one producer of
+        # matched_interests. A failed ask stores the item with `interest` recording
+        # the failure and no matched_interests, and is returned for the caller to
+        # count (INV-002).
         interest: dict[str, Any] = {}
         interest_failure: str | None = None
         stored_set: dict[str, Any] | None = None

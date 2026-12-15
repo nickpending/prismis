@@ -15,7 +15,8 @@ Invariants protected:
     most 80,000 characters cut at a space, every question with each piece and none
     held back for size, each key scored at its highest across the pieces, logged as
     one interest.ask event with its summed cost, and failed whole by one malformed
-    answer
+    answer; an item past PIECE_LIMIT pieces is asked over its first 16 and logs an
+    interest.ask_capped event
 
 Real submit_decision over a real socket to `decisions_server`; nothing of prismis's is
 stood in for.
@@ -44,10 +45,12 @@ from prismis_daemon import injection_check
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.injection_check import InjectionChecker
 from prismis_daemon.interest import (
+    PIECE_LIMIT,
     SUBSTANTIVE_KEY,
     Question,
     ask,
     interest_fields,
+    pieces,
     question_map,
 )
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES
@@ -473,6 +476,48 @@ def test_a_long_item_is_asked_every_question_per_piece_and_scored_at_its_highest
         "q2": 0.8,
         SUBSTANTIVE_KEY: 0.75,
     }
+
+
+def test_an_item_past_the_piece_limit_is_asked_over_its_first_16_pieces_and_says_so(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: an item whose de-chromed text cuts into more than PIECE_LIMIT (16)
+               pieces is asked over its first 16 pieces only, 16 requests, and leaves
+               one interest.ask_capped event naming the item and its uncapped piece
+               count beside the successful interest.ask
+    BREAKS: one oversized or hostile item becomes one paid request per 80,000
+            characters (about 250 for a 20 MB page), inflating spend and stalling the
+            fetch cycle; or a capped read is silent and reads as a whole one
+    """
+    run_id = str(uuid.uuid4())
+    set_run_id(run_id)
+    text = _prose(18 * 80_000)
+    uncapped = len(pieces(text, "rss"))
+    assert uncapped > PIECE_LIMIT == 16
+    interest_service.answer = interest_answers({}, default=0.5)
+
+    fields, reason = interest_fields(
+        _stored(_large_set(2)),
+        title="A very long page",
+        content=text,
+        source_type="rss",
+        service=LOCAL_DECISIONS_SERVICE,
+    )
+
+    assert reason is None
+    assert "failed" not in fields["interest"]
+    leads = [request["state"]["lead"] for request in interest_service.requests]
+    assert len(leads) == 16
+    # The 16 requests are the text's opening 16 pieces, in order.
+    assert text.startswith(" ".join(leads) + " ")
+    events = read_run_events(get_logger().base_dir, run_id)
+    capped = [e for e in events if e.get("event") == "interest.ask_capped"]
+    assert [(e["title"], e["pieces"], e["read"]) for e in capped] == [
+        ("A very long page", uncapped, 16)
+    ]
+    asked = [e for e in events if e.get("event") == "interest.ask"]
+    assert [(e["status"], e["requests"]) for e in asked] == [("success", 16)]
 
 
 def test_a_youtube_item_is_asked_over_its_transcript_and_no_summary_is_taken(

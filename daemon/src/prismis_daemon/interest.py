@@ -14,8 +14,9 @@ Three steps, each its own function:
   code assigns each its key, its tier and its verbatim source bullet, and refuses the
   whole compile (CompileRefused) when the answer breaks any of those.
 - `ask` asks a set, plus the fixed substantive question, of one item through Jev, one
-  decisions request per piece carrying every question, each key scored at its highest
-  across the pieces; `matched` reads the matched bullets off the answers.
+  decisions request per piece carrying every question, at most PIECE_LIMIT pieces, each
+  key scored at its highest across the pieces; `matched` reads the matched bullets off
+  the answers.
 
 `interest_fields` joins the last two for the callers that store an item -- the daemon
 pipeline, `analyze repair` and `analyze priority` -- so a failed ask is recorded the
@@ -48,6 +49,12 @@ LEAD_CHARS = 1_500
 # reading in pieces of this size, max across pieces, is the reading the experiment
 # measured (docs/explorations/story-pipeline.md, Revision after 0.6.0).
 PIECE_CHARS = 80_000
+
+# The most pieces one item is asked over. Over 90 days of production fetches the
+# largest item cut into 10 pieces, so every observed item is still read whole; an
+# item past the limit is asked over its first PIECE_LIMIT pieces and the cap is
+# logged, so one oversized or hostile item costs at most this many requests.
+PIECE_LIMIT = 16
 
 # Each counted context.md heading's tier, in the order the sections are read.
 TIERS: dict[str, str] = dict(
@@ -471,18 +478,35 @@ def ask(
 
     One kind_classifier.decide call per piece, each carrying every question with the
     state {title, lead: piece}. prismis keeps no size bound of its own on a request: a
-    request the route refuses fails the ask like any failed call. A completed ask logs
-    one `interest.ask` event with the summed cost of its calls (None when none was
-    priced) and its request count, one per piece, as the injection check logs
-    `injection.check`.
+    request the route refuses fails the ask like any failed call. It does bound the
+    request count: an item of more than PIECE_LIMIT pieces is asked over its first
+    PIECE_LIMIT, and logs one `interest.ask_capped` event naming the item's title, its
+    uncapped piece count and the pieces read, so a capped read is never silent. A
+    completed ask logs one `interest.ask` event with the summed cost of its calls (None
+    when none was priced) and its request count, one per piece read, as the injection
+    check logs `injection.check`.
 
     Raises when any call fails or any answer is not a noul score in [0, 1]: an ask
     missing an answer is no answer set.
     """
+    read = text_pieces[:PIECE_LIMIT]
+    if len(text_pieces) > PIECE_LIMIT:
+        logger.warning(
+            "Interest ask for %r reads %d of its %d pieces",
+            title,
+            PIECE_LIMIT,
+            len(text_pieces),
+        )
+        obs_log(
+            "interest.ask_capped",
+            title=title,
+            pieces=len(text_pieces),
+            read=PIECE_LIMIT,
+        )
     rendered = question_map(questions)
     answers: dict[str, float] = {}
     costs: list[float] = []
-    for piece in text_pieces:
+    for piece in read:
         result = kind_classifier.decide(
             {"title": title, "lead": piece},
             service=service,
@@ -497,7 +521,7 @@ def ask(
     obs_log(
         "interest.ask",
         status="success",
-        requests=len(text_pieces),
+        requests=len(read),
         questions=len(answers),
         cost_usd=sum(costs) if costs else None,
     )
@@ -541,7 +565,7 @@ def interest_fields(
     """The analysis keys the interest step writes for one item, and why it failed.
 
     The set is asked over the item's title and its whole de-chromed text in pieces
-    (`pieces`). `stored_set` is `Storage.latest_interest_set()`'s answer. On success the
+    (`pieces`), up to `ask`'s PIECE_LIMIT. `stored_set` is `Storage.latest_interest_set()`'s answer. On success the
     keys are `interest` {set, answers} and `matched_interests`, and the reason is None.
     On a failure -- no stored set, a stored set whose rows do not fit, a failed call, a
     malformed answer -- the one key is

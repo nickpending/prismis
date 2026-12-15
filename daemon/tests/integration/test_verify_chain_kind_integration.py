@@ -5,8 +5,8 @@ SC-9: given a real source and the classifier configured, when `prismis-daemon ve
 observability events like the other LLM-backed links.
 
 Real collaborators throughout: the real RSSFetcher over HTTP against
-`local_pipeline_stub`, the real Summarizer driving `complete()`
-against that same stub, real Storage, real Embedder, the real DaemonOrchestrator built
+`local_pipeline_stub`, the light service pointed at that same stub, real Storage, real
+Embedder, the real DaemonOrchestrator built
 by the chain's own `build_orchestrator`. Only `submit_decision` -- kind_classifier's
 own provider boundary, since the decisions endpoint isn't chat-completions shaped and
 never goes through llm_client.complete() -- is stood in for, per tests-prove-logic.

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from rich.console import Console
 from rich.markup import escape
 
-from .analysis import build_item_analysis, build_llm_analysis, content_basis
+from .analysis import build_item_analysis
 from .config import Config, read_context_text
 from .drift import run_drift_check
 from .injection_check import InjectionChecker
@@ -29,7 +29,6 @@ from .readability import is_readable
 from .source_health import is_due
 from .storage import Storage
 from .story import group_pending
-from .summarizer import ContentSummarizer, ContentSummary
 from .writer import WriterServices, write_stories
 
 if TYPE_CHECKING:
@@ -37,11 +36,6 @@ if TYPE_CHECKING:
 
 console = Console()
 logger = logging.getLogger(__name__)
-
-# The source types whose items the light service summarizes: a transcript has no
-# opening a reader can skim. Every other item is read from its own text until its
-# story is written.
-SUMMARIZED_SOURCE_TYPES = ("youtube",)
 
 
 def _utc_now() -> datetime:
@@ -59,7 +53,6 @@ class DaemonOrchestrator:
         reddit_fetcher,
         youtube_fetcher,
         file_fetcher,
-        summarizer: ContentSummarizer,
         config: Config,
         console: Console | None = None,
         embedder: "Embedder | None" = None,
@@ -77,8 +70,6 @@ class DaemonOrchestrator:
             reddit_fetcher: Reddit fetcher instance
             file_fetcher: File fetcher instance
             youtube_fetcher: YouTube fetcher instance
-            summarizer: Summarizer of a YouTube item, the one item summarized on
-                arrival
             config: Configuration object with all daemon settings
             console: Optional Rich console for output
             embedder: Optional Embedder instance for semantic search (created if not provided)
@@ -100,7 +91,6 @@ class DaemonOrchestrator:
         self.reddit_fetcher = reddit_fetcher
         self.youtube_fetcher = youtube_fetcher
         self.file_fetcher = file_fetcher
-        self.summarizer = summarizer
         self.config = config
         self.console = console or Console()
         if embedder is None:
@@ -192,11 +182,11 @@ class DaemonOrchestrator:
         """Analyse and store one item; return what was stored.
 
         The per-item pipeline shared by the fetch loop, refetch and `analyze repair`:
-        a YouTube item's light summary, the interest ask, the title-only keys
-        (build_item_analysis) read from its substantive answer, merge with fetcher
-        metrics, kind classification, the injection check, create_or_update_content,
-        embedding. No other item is summarized: the writer (writer.py) writes a story
-        once the ladder places it on rung 1 or 2.
+        the interest ask, the title-only keys (build_item_analysis) read from its
+        substantive answer, merge with fetcher metrics, kind classification, the
+        injection check, create_or_update_content, embedding. No item is summarized on
+        arrival: the writer (writer.py) writes a story once the ladder places it on
+        rung 1 or 2.
 
         A new item is stored with no priority -- the ladder (ladder.py) ranks its
         story at the end of the cycle -- except a file item, which keeps the 'high'
@@ -212,8 +202,8 @@ class DaemonOrchestrator:
             source: Source dict with at least "type" and "name".
 
         Returns:
-            None if the item has no content, or its YouTube summary returned nothing
-            (nothing was stored, mirroring the fetch loop's own skip). Otherwise a
+            None if the item has no content (nothing was stored, mirroring the fetch
+            loop's own skip). Otherwise a
             dict with content_id, is_new, item_dict, priority, interest_level,
             merged_analysis, kind_classify_failure, injection_check_failure and
             interest_failure (the last three None when nothing failed).
@@ -222,33 +212,12 @@ class DaemonOrchestrator:
         if not item.content or not item.content.strip():
             return None
 
-        summary_result: ContentSummary | None = None
-        if source_type in SUMMARIZED_SOURCE_TYPES:
-            metadata = item.analysis.get("metrics", {}) if item.analysis else {}
-            summary_result = self.summarizer.summarize_with_analysis(
-                content=item.content,
-                title=item.title,
-                url=item.url,
-                source_type=source_type,
-                source_name=source.get("name", ""),
-                metadata=metadata,
-                content_basis=content_basis(item.content),
-            )
-            if not summary_result:
-                return None
-            mode = summary_result.metadata.get("summarization_mode", "standard")
-            word_count = summary_result.metadata.get("word_count", 0)
-            self.console.print(
-                f"       📝 Summarized with [cyan]{escape(str(mode))}[/cyan] mode ({escape(f'{word_count:,}')} words)"
-            )
-        summary = summary_result.summary if summary_result else None
-
-        # Interest questions, first because a youtube item's lead is its fresh summary
-        # and every item's title-only verdict is the substantive answer: the latest
-        # stored set asked over the item's title and lead. The one producer of
-        # matched_interests. A failed ask stores the item with `interest` recording the
-        # failure and no matched_interests, and is returned for the caller to count
-        # (INV-002).
+        # Interest questions, first because every item's title-only verdict is the
+        # substantive answer: the latest stored set asked over the item's title and
+        # whole text in pieces, at most PIECE_LIMIT of them. The one producer of
+        # matched_interests. A failed ask stores the item with `interest` recording
+        # the failure and no matched_interests, and is returned for the caller to
+        # count (INV-002).
         interest: dict[str, Any] = {}
         interest_failure: str | None = None
         stored_set: dict[str, Any] | None = None
@@ -259,7 +228,6 @@ class DaemonOrchestrator:
                 title=item.title,
                 content=item.content,
                 source_type=source_type,
-                summary=summary,
                 service=self.interest.ask_service,
             )
             if reason is not None:
@@ -275,8 +243,6 @@ class DaemonOrchestrator:
             (item.analysis or {}).get("fetch_outcome"),
             substantive_verdict(answers),
         )
-        if summary_result is not None:
-            llm_analysis.update(build_llm_analysis(summary_result))
 
         existing_analysis = item.analysis or {}
         merged_analysis = self._merge_analysis(existing_analysis, llm_analysis)
@@ -285,8 +251,8 @@ class DaemonOrchestrator:
         # Kind classification (gh #77). Failure must NEVER raise into the pipeline
         # (INV-002): caught below and returned for the caller to record, while the
         # item still stores, just with no kind key in its analysis. No classifier
-        # configured means no call at all (SC-4). Only a YouTube item has a summary;
-        # every other item's kind is read from its title, source and opening.
+        # configured means no call at all (SC-4). No item has a summary on arrival, so
+        # every item's kind is read from its title, source and opening.
         kind_classify_failure: str | None = None
         if self.kind_classifier:
             try:
@@ -294,10 +260,8 @@ class DaemonOrchestrator:
                     title=item.title,
                     source_type=source_type,
                     source_name=source.get("name", ""),
-                    summary=summary or "",
-                    reading_summary=(
-                        summary_result.reading_summary or "" if summary_result else ""
-                    ),
+                    summary="",
+                    reading_summary="",
                     raw_content=item.content,
                 )
                 merged_analysis["kind"] = kind_result.kind
@@ -350,7 +314,7 @@ class DaemonOrchestrator:
         )
         item_dict.update(
             {
-                "summary": summary,
+                "summary": None,
                 "analysis": merged_analysis,
                 "priority": priority,
             }
@@ -358,12 +322,11 @@ class DaemonOrchestrator:
 
         content_id, is_new = self.storage.create_or_update_content(item_dict)
 
-        # Generate and store embedding for semantic search, over a YouTube item's
-        # summary and every other item's content; the writer rebuilds a written lead's
-        # from its composite.
+        # Generate and store embedding for semantic search, over the item's content;
+        # the writer rebuilds a written lead's from its composite.
         try:
             embedding = self.embedder.generate_embedding(
-                text=summary or item.content,
+                text=item.content,
                 title=item.title,
             )
             self.storage.add_embedding(content_id, embedding)
@@ -563,7 +526,7 @@ class DaemonOrchestrator:
                                 f"       ⏭️  Skipping LLM analysis (baseline file: {content_size:,} bytes)"
                             )
 
-                    # Step 3b: Summarize and extract insights (unless skipped)
+                    # Step 3b: a baseline file is stored without analysis
                     if skip_llm_analysis:
                         # Store without LLM analysis - just baseline content
                         # Default file sources to HIGH priority (user explicitly added, wants updates)
@@ -602,13 +565,12 @@ class DaemonOrchestrator:
                             stats["items_new"] += 1
                         continue
 
-                    # Steps 3b-3f: a YouTube item's summary, the interest ask,
-                    # the analysis build, merge with fetcher metrics, kind
-                    # classification, storage and embedding all live in one
-                    # method shared with refetch (SC-1).
+                    # Steps 3b-3f: the interest ask, the analysis build, merge
+                    # with fetcher metrics, kind classification, storage and
+                    # embedding all live in one method shared with refetch (SC-1).
                     result = self.analyze_and_store_item(item, source)
                     if result is None:
-                        # Skip an item with no content, or a failed summary
+                        # Skip an item with no content
                         continue
 
                     if result["kind_classify_failure"]:

@@ -238,7 +238,6 @@ def group_pending(
                 title=row.get("title") or "",
                 content=row.get("content"),
                 source_type=row.get("source_type") or "",
-                summary=row.get("summary"),
                 service=service,
             )
             if reason is not None:

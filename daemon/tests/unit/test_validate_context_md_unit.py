@@ -6,9 +6,11 @@ topic lists equal what the regex parser it replaced returned, check_context_md's
 and counts equal what the earlier line walk returned), and C4-C6 of
 context-interest-questions (the interest compile reads the counted bullets through the
 same walk, assigns keys, tiers and source bullets by code, and refuses a set that
-leaves a bullet uncovered or names a bullet id).
+leaves a bullet uncovered or names a bullet id), and C6 of whole-text-read (a set's
+identity covers the compile prompt, so a prompt change recompiles the stored set once).
 """
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -21,6 +23,7 @@ from typing import Any
 import pytest
 
 from prismis_daemon import llm_client
+from prismis_daemon.config import Config
 from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.context_parser import (
     CONTEXT_COUNTED_SECTIONS,
@@ -30,10 +33,13 @@ from prismis_daemon.context_parser import (
 )
 from prismis_daemon.interest import (
     CompileRefused,
+    InterestServices,
     compile_questions,
     context_bullets,
     context_hash,
 )
+from prismis_daemon.orchestrator import DaemonOrchestrator
+from prismis_daemon.storage import Storage
 from conftest import (
     LOCAL_COMPILE_SERVICE,
     LOCAL_LIGHT_SERVICE,
@@ -449,6 +455,77 @@ def test_a_compile_keys_tiers_and_sources_every_question_by_code(
     )
     edited = _INTEREST_CONTEXT.replace("- Crypto and web3", "- Crypto")
     assert context_hash(context_bullets(edited)) != compiled.context_hash
+
+
+class _NoItems:
+    def fetch_content(self, source: dict, **kw: object) -> list:
+        return []
+
+
+def test_a_set_stored_under_the_previous_prompts_identity_is_recompiled_once(
+    test_db: Path, isolated_xdg_env: Path, compile_service: MessagesServer
+) -> None:
+    """
+    whole-text-read C6: one context.md, and a set stored under the identity the
+    previous compile prompt gave it (the hash of the bullets alone): the orchestrator's
+    compile check compiles and stores a new set, whose compile request's system prompt
+    carries the rule that two topics are never joined with "or" or "and" in one
+    question; a second check finds that set current and compiles nothing.
+    BREAKS: a changed compile prompt never reaches the stored set until context.md is
+    edited, so the bundled questions it was written to split keep being asked.
+    """
+    (isolated_xdg_env / "context.md").write_text(_INTEREST_CONTEXT)
+    config = Config.from_file()
+    storage = Storage(test_db)
+    bullets = context_bullets(_INTEREST_CONTEXT)
+    bullets_only = hashlib.sha256(
+        json.dumps([list(pair) for pair in bullets], ensure_ascii=False).encode()
+    ).hexdigest()
+    storage.store_interest_set(
+        bullets_only,
+        [
+            {
+                "key": f"q{n}",
+                "tier": tier,
+                "bullet": bullet,
+                "question": f"Is the item's main subject {bullet}?",
+                "true": f"The item is about {bullet}.",
+                "false": "The item's main subject is a different topic.",
+            }
+            for n, (tier, bullet) in enumerate(bullets, 1)
+        ],
+    )
+    _answering(compile_service, _FULL_ANSWER)
+    orchestrator = DaemonOrchestrator(
+        storage=storage,
+        rss_fetcher=_NoItems(),
+        reddit_fetcher=_NoItems(),
+        youtube_fetcher=_NoItems(),
+        file_fetcher=_NoItems(),
+        config=config,
+        interest=InterestServices(
+            compile_service=LOCAL_COMPILE_SERVICE, ask_service="unused"
+        ),
+    )
+
+    assert orchestrator.refresh_interest_set() is None
+
+    latest = storage.latest_interest_set()
+    assert latest is not None
+    assert latest["context_hash"] != bullets_only
+    assert latest["context_hash"] == context_hash(bullets)
+    assert [q["question"] for q in latest["questions"]][:2] == [
+        "Is the item's main subject running models locally?",
+        "Is the item's main subject quantization?",
+    ]
+    [request] = compile_service.requests
+    assert (
+        'Never join two topics, activities or alternatives with "or" (or "and") in '
+        "one question" in request["system"]
+    )
+
+    assert orchestrator.refresh_interest_set() is None
+    assert len(compile_service.requests) == 1, "a current set is not recompiled"
 
 
 def test_a_compile_that_leaves_a_bullet_uncovered_is_refused(

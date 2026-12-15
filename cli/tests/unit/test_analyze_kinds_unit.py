@@ -3,8 +3,8 @@ work order job 1 (SC-1..SC-5, gh #83) and dedup work order job 10's cluster-13 f
 (SC-10).
 
 Protects:
-- SC-1: selection is bounded to items carrying an analysis (summarized or not: only a
-  YouTube video is summarized on arrival) that has no kind_confidence key at all -- not merely a null value, since an unclassified item
+- SC-1: selection is bounded to items carrying an analysis (whatever its summary: no
+  item is summarized on arrival) that has no kind_confidence key at all -- not merely a null value, since an unclassified item
   stores kind_confidence=null too and must never be reselected -- newest fetched_at
   first, at most --limit, and narrowed further by --since-days when given.
 - SC-2: each selected item's stored analysis gains kind and kind_confidence, every
@@ -20,7 +20,7 @@ Protects:
   (naming local mode the way `analyze repair`'s own `_check_local_mode` does).
 - SC-10: `analyze repair` analyses an item through the daemon's own per-item
   pipeline (analyze_and_store_item), the one the fetch loop uses, so its analysis is
-  built by the same build_llm_analysis helper.
+  built by the same build_item_analysis helper.
 - vote-carveouts C3: neither `analyze repair` nor `analyze priority` sends a
   learned-preferences block to the provider or stores a preference_influenced key,
   with cerebro's vote pattern in the database and learn_from_votes on or off.
@@ -28,9 +28,9 @@ Protects:
 Per constitution article tests-prove-logic (daemon/tests/unit/test_no_internal_mocks_unit.py),
 submit_decision (kind_classifier's decisions-endpoint boundary, which the interest
 ask goes through too) and prismis_daemon.llm_call.complete (the shared LLM-call
-boundary the summarizer goes through, cluster 11) are the only things stood in for.
-Storage, Config, ContentSummarizer, the interest ask and KindClassifier all run for
-real against a real temp database and a real sealed config.toml.
+boundary, cluster 11) are the only things stood in for. Storage, Config, the interest
+ask and KindClassifier all run for real against a real temp database and a real
+sealed config.toml.
 """
 
 from __future__ import annotations
@@ -65,9 +65,8 @@ _PATCH_SUBMIT = (
     "prismis_daemon.kind_classifier.submit_decision"  # claudex-guard: allow-mock
 )
 
-# The shared LLM-call boundary summarizer.py goes through since cluster 11's
-# call_llm_with_circuit_breaker extraction -- same patch target
-# daemon/tests/unit/test_summarizer_unit.py uses.
+# The shared LLM-call boundary of cluster 11's call_llm_with_circuit_breaker
+# extraction: a test records any light-model call repair would make here.
 _PATCH_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
 
 runner = CliRunner()
@@ -615,14 +614,14 @@ def test_kinds_declining_confirmation_skips_classification(local_env: Path) -> N
 
 # ---------------------------------------------------------------------------
 # SC-10 (dedup work order, job 10, cluster 13): `analyze repair` builds its
-# analysis dict through build_llm_analysis, the same daemon-side helper the
+# analysis dict through build_item_analysis, the same daemon-side helper the
 # fetch pipeline uses.
 # ---------------------------------------------------------------------------
 
 
 def _fake_complete_result(payload: dict[str, Any]) -> MagicMock:
     """Stand in for llm_call.complete()'s CompleteResult, JSON-encoding payload
-    into .text the way summarizer.py's extract_json() expects."""
+    into .text the way extract_json() reads it."""
     fake = MagicMock()  # claudex-guard: allow-mock
     fake.text = json.dumps(payload)
     fake.tokens.input = 10
@@ -642,12 +641,6 @@ _SUMMARY_PAYLOAD: dict[str, Any] = {
     "tools": [],
     "urls": [],
 }
-
-
-def _repair_llm_side_effect() -> list[MagicMock]:
-    """One repair pass over a single item calls complete() once, from
-    summarizer.summarize_with_analysis."""
-    return [_fake_complete_result(_SUMMARY_PAYLOAD)]
 
 
 _LEARNED_MARKERS = ("LEARNED USER PREFERENCES", "User dislikes", "User prefers")
@@ -675,16 +668,6 @@ def _seed_cerebro_votes(storage: Storage, source_id: str) -> None:
         storage.update_content_status(voted_id, user_feedback="up" if i < 5 else "down")
 
 
-def _answer_by_prompt(calls: list[dict[str, Any]]):
-    """A complete() stand-in that records each call and answers it with a summary."""
-
-    def _fake(**kwargs: str) -> MagicMock:
-        calls.append(kwargs)
-        return _fake_complete_result(_SUMMARY_PAYLOAD)
-
-    return _fake
-
-
 @pytest.mark.parametrize(
     "learn_from_votes", [True, False], ids=["learning-on", "learning-off-by-default"]
 )
@@ -692,10 +675,10 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     local_env: Path, learn_from_votes: bool
 ) -> None:
     """
-    C3: with cerebro's vote pattern in the database, repair's summarize prompt for a
-    YouTube item (the one source type summarized) carries no learned-preferences block
-    and the stored analysis has no preference_influenced key, with learn_from_votes on
-    or off. Entered through the `repair` command; read
+    C3: with cerebro's vote pattern in the database, repair of a YouTube item sends
+    the light model no request, so no learned-preferences block reaches a system
+    prompt, and the stored analysis has no preference_influenced key, with
+    learn_from_votes on or off. Entered through the `repair` command; read
     from what reached the provider boundary and the stored row.
     BREAKS: repair fetching learned preferences when the switch is on sends "User
     dislikes: a high bullet" to the model and stores preference_influenced.
@@ -712,15 +695,12 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     calls: list[dict[str, Any]] = []
 
     with patch(
-        _PATCH_COMPLETE, side_effect=_answer_by_prompt(calls)
+        _PATCH_COMPLETE, side_effect=_record_complete(calls)
     ):  # claudex-guard: allow-mock
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
 
     assert result.exit_code == 0, result.output
-    assert calls, "the light model was reached"
-    for call in calls:
-        for marker in _LEARNED_MARKERS:
-            assert marker not in call["system_prompt"]
+    assert calls == [], "no item is summarized on arrival"
     reread = Storage(local_env)
     stored = reread.get_content_by_id(target_id)
     reread.close()
@@ -729,7 +709,7 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
 
 
 # ---------------------------------------------------------------------------
-# SC-3: `analyze repair` sets title_only through the shared build_llm_analysis
+# SC-3: `analyze repair` sets title_only through the shared build_item_analysis
 # helper too -- not just the daemon pipeline.
 # ---------------------------------------------------------------------------
 
@@ -737,10 +717,9 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
 def test_repair_sets_title_only_true_for_unreadable_content(local_env: Path) -> None:
     """
     SC-3: repairing an item whose stored content fails the shared readability
-    check stores title_only: true, even though it is still fully summarised and
-    stored.
+    check stores title_only: true, even though it is still stored.
     BREAKS: repair building its analysis dict without threading the item's
-    content into build_llm_analysis leaves title_only unset or always False,
+    content into build_item_analysis leaves title_only unset or always False,
     regardless of what was actually stored.
     """
     storage = Storage(local_env)
@@ -756,7 +735,7 @@ def test_repair_sets_title_only_true_for_unreadable_content(local_env: Path) -> 
     storage.close()
 
     with patch(
-        _PATCH_COMPLETE, side_effect=_repair_llm_side_effect()
+        _PATCH_COMPLETE, side_effect=_record_complete([])
     ):  # claudex-guard: allow-mock
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
 
@@ -790,7 +769,7 @@ def test_repair_sets_title_only_false_for_readable_content(local_env: Path) -> N
     storage.close()
 
     with patch(
-        _PATCH_COMPLETE, side_effect=_repair_llm_side_effect()
+        _PATCH_COMPLETE, side_effect=_record_complete([])
     ):  # claudex-guard: allow-mock
         result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
 

@@ -24,7 +24,7 @@ import openai
 import pytest
 
 from prismis_daemon import llm_client, observability
-from prismis_daemon.summarizer import ContentSummarizer
+from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 
 # Real, un-sealed HOME -- captured at import time, before conftest's autouse
 # isolated_xdg_env fixture monkeypatches HOME/XDG_CONFIG_HOME to a sealed temp dir for
@@ -117,20 +117,20 @@ def test_llm_call_observability_event_records_the_real_cost(
     """SC-3: the llm.call observability event records the real OpenRouter cost.
 
     Routes observability writes at a scratch XDG_DATA_HOME so this test reads only its
-    own event, then drives the real ContentSummarizer -> llm_client.complete() ->
-    prismis-pt-luna path and reads the JSONL event straight off disk -- no mock of
-    prismis_daemon.observability, which is not on the constitution's allowed-fake list.
+    own event, then drives the real call_llm_with_circuit_breaker ->
+    llm_client.complete() -> prismis-pt-luna path and reads the JSONL event straight off
+    disk -- no mock of prismis_daemon.observability, which is not on the constitution's
+    allowed-fake list.
     """
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     observability.reset_logger()
 
-    ContentSummarizer("prismis-pt-luna").summarize_with_analysis(
-        content=(
-            "OpenRouter aggregates access to hundreds of language models behind one "
-            "API. This short article covers how usage-based billing works and why "
-            "per-call cost visibility matters for anyone running it in production."
-        ),
-        title="Understanding OpenRouter billing",
+    call_llm_with_circuit_breaker(
+        "prismis-pt-luna",
+        "You answer in one word.",
+        "Reply with exactly the word: ok",
+        "live_cost_check",
+        max_tokens=LIVE_CAP,
     )
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -142,10 +142,10 @@ def test_llm_call_observability_event_records_the_real_cost(
         e
         for e in events
         if e.get("event") == "llm.call"
-        and e.get("action") == "summarize"
+        and e.get("action") == "live_cost_check"
         and e.get("status") == "success"
     ]
-    assert llm_calls, f"expected a successful llm.call summarize event, got: {events}"
+    assert llm_calls, f"expected a successful llm.call live_cost_check event: {events}"
 
     cost_usd = llm_calls[-1].get("cost_usd")
     assert isinstance(cost_usd, float), (

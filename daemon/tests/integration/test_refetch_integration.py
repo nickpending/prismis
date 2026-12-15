@@ -6,10 +6,11 @@ never through the CLI wrapper) -- over a real Storage, a real
 DaemonOrchestrator and real fetcher code. Per tests-prove-logic: the RSS recovery
 path's outbound article fetch goes through a real local HTTP server; the
 YouTube recovery path runs a real subprocess stand-in for yt-dlp (mirrors
-test_youtube_fetcher_unit.py's own pattern); only the LLM is faked, via the
-same `local_pipeline_stub` every other real-orchestrator integration test in
-this suite uses, a priced chat-completions server where a test needs billed
-answers, and the decisions endpoint via conftest's `decisions_server`.
+test_youtube_fetcher_unit.py's own pattern); the HN tests replay their HTTP from
+cassettes; only the LLM is faked, via the same `local_pipeline_stub` every other
+real-orchestrator integration test in this suite uses, a priced chat-completions
+server where a test needs billed answers, and the decisions endpoint via conftest's
+`decisions_server`.
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch  # claudex-guard: allow-mock
 
 import pytest
 
@@ -33,7 +33,7 @@ from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.fetchers.youtube import YouTubeFetcher
 from prismis_daemon.injection_check import InjectionChecker
 from prismis_daemon.kind_classifier import KindClassifier
-from prismis_daemon.llm_client import CompleteResult, TokenUsage, complete
+from prismis_daemon.llm_client import complete
 from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
@@ -43,7 +43,6 @@ from prismis_daemon.readability import (
 )
 from prismis_daemon.refetch import run_refetch
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     DECISION_COST,
@@ -56,27 +55,6 @@ from conftest import (
 
 # The usage.cost the priced chat stub reports on every answer.
 _CHAT_COST = 0.0004
-
-# The JSON reply prismis's summarize step parses: the fields it requires, with nothing
-# worth deep-extracting (priority low).
-_CANNED_ANALYSIS: dict[str, Any] = {
-    "summary": "A stubbed summary.",
-    "reading_summary": "A stubbed reading summary.",
-    "alpha_insights": [],
-    "patterns": [],
-    "entities": [],
-    "quotes": [],
-    "tools": [],
-    "urls": [],
-    "priority": "low",
-    "matched_interests": [],
-    "reasoning": "stubbed",
-}
-
-# complete() -- the LLM provider boundary tests-prove-logic permits faking (it backs
-# every "complete" attribute the internal-mock guard allowlists), patched at
-# the name llm_call.py actually calls.
-_PATCH_COMPLETE = "prismis_daemon.llm_call.complete"  # claudex-guard: allow-mock
 
 _ARTICLE_HTML = (
     b"<!doctype html><html><body><article>"
@@ -138,13 +116,11 @@ def article_server() -> Iterator[_ArticleServer]:
 
 class _PricedChatServer:
     """A chat-completions endpoint that bills every answer the way OpenRouter does:
-    each reply carries usage.cost _CHAT_COST. Every answer's text is `reply`, the
-    canned analysis JSON until a test replaces it; `requests` lists each request body
-    in arrival order, so a test computes what the provider billed."""
+    each reply carries usage.cost _CHAT_COST; `requests` lists each request body in
+    arrival order, so a test computes what the provider billed."""
 
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
-        self.reply = jsonlib.dumps(_CANNED_ANALYSIS)
         outer = self
 
         class _Handler(http.server.BaseHTTPRequestHandler):
@@ -157,7 +133,7 @@ class _PricedChatServer:
                     return
                 length = int(self.headers.get("Content-Length", "0"))
                 outer.requests.append(jsonlib.loads(self.rfile.read(length)))
-                payload = _completion_payload(outer.reply, "stub-model")
+                payload = _completion_payload("A stubbed answer.", "stub-model")
                 payload["usage"]["cost"] = _CHAT_COST
                 raw = jsonlib.dumps(payload).encode()
                 self.send_response(200)
@@ -228,7 +204,6 @@ def _build_orchestrator(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=youtube_fetcher or _NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         kind_classifier=KindClassifier(kind_service) if kind_service else None,
         injection_checker=InjectionChecker(kind_service) if kind_service else None,
@@ -272,9 +247,7 @@ def _seed_recoverable_video(
     storage: Storage, config: Config, tmp_path: Path
 ) -> YouTubeFetcher:
     """One stored YouTube item with no transcript whose video now has one, and the
-    YouTubeFetcher (a real subprocess standing in for yt-dlp) that refetches it. The
-    light service summarizes only YouTube items, so this is the refetch that pays for
-    a summarize call."""
+    YouTubeFetcher (a real subprocess standing in for yt-dlp) that refetches it."""
     fetcher = YouTubeFetcher(config=config)
     fetcher.yt_dlp_cmd = _youtube_fake_yt_dlp_cmd(
         tmp_path, "recoverable", "a fresh real transcript is now available"
@@ -485,21 +458,6 @@ def test_refetch_dry_run_against_real_storage_makes_no_write(
     assert stored["analysis"] is None
 
 
-def _fake_complete_result(cost: float) -> CompleteResult:
-    """A CompleteResult carrying a known cost -- stands in for complete()
-    itself (the LLM provider boundary), not for prismis's own summarize
-    logic, which still runs for real against this canned JSON."""
-    return CompleteResult(
-        text=jsonlib.dumps(_CANNED_ANALYSIS),
-        model="stub-model",
-        provider="stub",
-        tokens=TokenUsage(input=10, output=10),
-        duration_ms=5,
-        cost=cost,
-        stop_reason="stop",
-    )
-
-
 def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     test_db: Path,
     isolated_xdg_env: Path,
@@ -509,10 +467,10 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
 ) -> None:
     """
     SC-3 / refetch-cost-from-calls C2: a real run's reported cost is the sum of the
-    costs its own calls returned -- every chat completion the priced server answered
-    during the run at _CHAT_COST, and every decisions call (kind and injection check)
-    at DECISION_COST -- and excludes a priced call the same process made before the
-    run started, whose answer carries a cost like every other.
+    costs its own calls returned -- every decisions call (kind and injection check) at
+    DECISION_COST, and no chat completion, since no item is summarized -- and excludes
+    a priced chat call the same process made before the run started, whose answer
+    carries a cost like every other.
     BREAKS: a meter that outlives the run, or one fed by every call the process makes,
     counts the earlier call too and reports _CHAT_COST more than the run spent.
     """
@@ -536,7 +494,7 @@ def test_refetch_real_run_sums_the_real_cost_of_its_own_llm_calls(
     assert report.recovered == 1
     chat_in_run = len(priced_chat_server.requests) - chat_before
     decisions_in_run = len(decisions_server.requests) - decisions_before
-    assert chat_in_run >= 1
+    assert chat_in_run == 0, "no item is summarized on arrival"
     assert decisions_in_run >= 1
     assert report.real_cost == pytest.approx(
         _CHAT_COST * chat_in_run + DECISION_COST * decisions_in_run
@@ -553,7 +511,7 @@ def test_refetch_real_cost_needs_no_observability_file(
     """
     refetch-cost-from-calls C1: with the observability directory read-only, so no
     event the run logs reaches any file, the run still recovers its item and reports
-    the sum of the costs its chat and decisions calls returned.
+    the sum of the costs its decisions calls returned.
     BREAKS: a cost read back from the events file reports 0.0 for a run whose events
     were not written -- the same under-report a run crossing midnight gets.
     """
@@ -585,46 +543,9 @@ def test_refetch_real_cost_needs_no_observability_file(
     chat_requests = len(priced_chat_server.requests)
     decision_requests = len(decisions_server.requests)
     assert report.recovered == 1
-    assert chat_requests >= 1
+    assert chat_requests == 0, "no item is summarized on arrival"
     assert decision_requests >= 1
-    assert report.real_cost == pytest.approx(
-        _CHAT_COST * chat_requests + DECISION_COST * decision_requests
-    )
-
-
-def test_refetch_counts_a_paid_summarize_whose_reply_fails_to_parse(
-    test_db: Path,
-    isolated_xdg_env: Path,
-    priced_chat_server: _PricedChatServer,
-    tmp_path: Path,
-) -> None:
-    """
-    refetch-cost-from-calls C4: the priced server answers the summarize request with
-    text that is not JSON, so the summarizer returns nothing after a call that was
-    billed; the item fails and the run still reports what that call cost.
-    BREAKS: a cost taken from the parsed result, not the call, reports 0.0 for spend
-    the provider already charged.
-    """
-    priced_chat_server.reply = (
-        "This reply is prose, not the JSON the summarizer asked for."
-    )
-    config = _real_config(priced_chat_server.base_url)
-    storage = Storage(test_db)
-    orchestrator = _build_orchestrator(
-        config,
-        storage,
-        youtube_fetcher=_seed_recoverable_video(storage, config, tmp_path),
-    )
-
-    report = run_refetch(orchestrator, "youtube", limit=10)
-
-    assert [(o.status, o.detail) for o in report.outcomes] == [
-        ("failed", "summarization returned nothing")
-    ]
-    assert len(priced_chat_server.requests) >= 1
-    assert report.real_cost == pytest.approx(
-        _CHAT_COST * len(priced_chat_server.requests)
-    )
+    assert report.real_cost == pytest.approx(DECISION_COST * decision_requests)
 
 
 def _seed_upvote_with_topic(
@@ -656,10 +577,11 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     learn_from_votes: bool,
 ) -> None:
     """
-    SC-2 / vote-carveouts C3: a recovered item is analyzed with no learned-preferences
-    block in any system prompt and stored with no preference_influenced key, with
-    cerebro's vote pattern in the database and learn_from_votes on or off. Entered
-    through run_refetch; read from the requests the stub received and the stored row.
+    SC-2 / vote-carveouts C3: a recovered item is analyzed with no request to the light
+    model, so no learned-preferences block reaches a system prompt, and is stored with
+    no preference_influenced key, with cerebro's vote pattern in the database and
+    learn_from_votes on or off. Entered through run_refetch; read from the requests the
+    stub received and the stored row.
     BREAKS: refetch fetching learned preferences when the switch is on sends "User
     dislikes: <the downvoted item's topics>" in the model's system prompt.
     """
@@ -704,24 +626,15 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     recovered = storage.get_content_by_id(recovered_row["id"])
     assert recovered is not None
     assert "preference_influenced" not in recovered["analysis"]
-    systems = [
-        next(m["content"] for m in r["messages"] if m["role"] == "system")
-        for r in stub_requests
-    ]
-    assert systems, "the light model was reached"
-    for system in systems:
-        for marker in ("LEARNED USER PREFERENCES", "User dislikes", "User prefers"):
-            assert marker not in system
+    assert stub_requests == [], "no item is summarized on arrival"
 
 
 # ---------------------------------------------------------------------------
 # refetch-hn-discussion: a Hacker News story stored title-only is recovered the way
 # the live fetch would have built it. Every HTTP exchange (the article, HN's API) is
 # replayed from a cassette (`http_cassette`, conftest.py); the cassettes are
-# hand-written in the API's shape, so a re-record would replace them. The LLM is the
-# one faked collaborator, patched at complete() (a loopback stub is not reachable
-# while a cassette is active); the patch replaces the call that feeds the spend
-# meter, so these tests assert nothing about cost.
+# hand-written in the API's shape, so a re-record would replace them. These tests
+# assert nothing about cost.
 # ---------------------------------------------------------------------------
 
 
@@ -767,8 +680,7 @@ def _stored(storage: Storage, content_id: str) -> dict:
 
 
 def _run_hn_refetch(orchestrator: DaemonOrchestrator):
-    with patch(_PATCH_COMPLETE, return_value=_fake_complete_result(0.0)):
-        return run_refetch(orchestrator, "rss", limit=10)
+    return run_refetch(orchestrator, "rss", limit=10)
 
 
 @pytest.mark.usefixtures("http_cassette", "embedder_offline")
@@ -781,7 +693,7 @@ def test_a_blocked_story_is_recovered_from_its_discussion(
     its content, and counted recovered.
     BREAKS: a refetch that never reads the discussion leaves the row title-only and
     counts it still_title_only; one that stores the comments without the basis
-    summarizes them as if they were the article.
+    presents them as if they were the article.
     """
     storage = Storage(test_db)
     source_id = storage.add_source("https://news.ycombinator.com/rss", "rss", "HN")

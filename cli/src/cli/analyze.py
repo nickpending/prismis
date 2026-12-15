@@ -128,11 +128,10 @@ def repair(
     """Repair content items stored with no analysis.
 
     Each item stored with no analysis at all is analysed again through the daemon's
-    own per-item pipeline (analyze_and_store_item): a YouTube item's light summary,
-    the interest ask, kind classification, the injection check and its embedding. No
-    other item is summarized; its story is written once the ladder places it on rung
-    1 or 2. The item's priority is left alone: the ladder sets it from its story's
-    rung.
+    own per-item pipeline (analyze_and_store_item): the interest ask over its whole
+    text, kind classification, the injection check and its embedding. No item is
+    summarized; its story is written once the ladder places it on rung 1 or 2. The
+    item's priority is left alone: the ladder sets it from its story's rung.
     """
     _check_local_mode("analyze repair")
 
@@ -146,11 +145,8 @@ def repair(
         )
         raise typer.Exit(1) from e
 
-    # A YouTube item is summarized on the light service; every item is asked,
-    # classified and checked on the kind service.
-    _refuse_without_keys(
-        "analyze repair", [config.llm_light_service, config.llm_kind_service]
-    )
+    # Every item is asked, classified and checked on the kind service.
+    _refuse_without_keys("analyze repair", [config.llm_kind_service])
 
     try:
         from prismis_daemon.storage import Storage
@@ -232,10 +228,7 @@ def repair(
                     }
                     result = orchestrator.analyze_and_store_item(content_item, source)
                     if result is None:
-                        console.print(
-                            "  [red]✗ Not analysed: no content, or its summary "
-                            "failed[/red]"
-                        )
+                        console.print("  [red]✗ Not analysed: no content[/red]")
                         failed += 1
                         continue
                     if result["interest_failure"]:
@@ -290,7 +283,7 @@ def kinds(
 ) -> None:
     """Backfill the content kind for already-analysed items that have none yet.
 
-    Selects items with a summary and no kind_confidence in their stored analysis
+    Selects analysed items with no kind_confidence in their stored analysis
     (newest first, at most --limit, optionally narrowed to the last --since-days
     days), and classifies each through KindClassifier (~$0.00004/item, gh #83). An
     item that already carries kind_confidence -- classified or unclassified -- is
@@ -427,7 +420,7 @@ def injection(
 ) -> None:
     """Check already-analysed items with no injection judgement for text aimed at AI.
 
-    Selects unarchived items with a summary and no injection judgement in their
+    Selects unarchived analysed items with no injection judgement in their
     analysis -- never checked, or their check failed -- newest first, at most --limit,
     optionally narrowed to the last --since-days days and to upvoted items. Each is
     checked through the same InjectionChecker the daemon runs at ingest, and its
@@ -662,7 +655,6 @@ def priority(
                     title=item["title"],
                     content=item.get("content"),
                     source_type=item.get("source_type") or "rss",
-                    summary=item.get("summary"),
                     service=interest.ask_service,
                 )
                 if interest_failure:

@@ -45,7 +45,6 @@ from prismis_daemon.context_analyzer import ContextAnalyzer
 from prismis_daemon.llm_call import call_llm_with_circuit_breaker
 from prismis_daemon.llm_client import CompleteResult
 from prismis_daemon.observability import get_logger
-from prismis_daemon.summarizer import ContentSummarizer
 
 # ---------------------------------------------------------------------------
 # config.toml service plumbing -- every test points its own named service at its own
@@ -487,12 +486,11 @@ def test_quota_error_raises_and_opens_circuit_after_third_call(
 
     with _running(_rate_limited_handler()) as base_url:
         _write_service(service, base_url)
-        summarizer = ContentSummarizer(service)
 
         for _ in range(3):
             with pytest.raises(openai.APIStatusError) as exc_info:
-                summarizer.summarize_with_analysis(
-                    content="An article long enough to summarize.", title="T"
+                call_llm_with_circuit_breaker(
+                    service, "system", "user", "quota_check", max_tokens=100
                 )
             raised.append(exc_info.value)
 
@@ -598,7 +596,7 @@ def test_complete_works_inside_running_event_loop_and_plain_thread() -> None:
 # ---------------------------------------------------------------------------
 # F-1-4: response_format actually reaches the outgoing request when json=True, and is
 # absent when it's not -- the SDK-level mechanism behind SC-6's call
-# sites: the summarizer and context_analyzer modules. Same
+# site: the context_analyzer module. Same
 # wire-level technique as the extra_body tests above: patch httpx2.Client.send and
 # assert on the real serialized request body. Every _content_handler-backed test below
 # reads and discards the request body without inspecting it, so on its own the SC-6
@@ -666,8 +664,8 @@ def test_complete_omits_response_format_when_json_false() -> None:
 
 # ---------------------------------------------------------------------------
 # SC-6: JSON extraction tolerates a ```json fence, and a no-JSON reply is logged at
-# ERROR with its first 200 chars before each of the four former json=True sites
-# returns None or raises.
+# ERROR with its first 200 chars before the context analyzer, a former json=True
+# site, raises.
 # ---------------------------------------------------------------------------
 
 
@@ -676,43 +674,6 @@ def test_json_extraction_extract_json_strips_fence() -> None:
     assert llm_client.extract_json(fenced) == {"a": 1, "b": [2, 3]}
     assert llm_client.extract_json('{"a": 1}') == {"a": 1}
     assert llm_client.extract_json("not json at all") is None
-
-
-_SUMMARIZER_PAYLOAD = {
-    "summary": "Brief summary.",
-    "reading_summary": "Longer reading summary.",
-    "alpha_insights": ["insight one"],
-    "patterns": ["pattern one"],
-    "entities": ["entity"],
-    "quotes": [],
-}
-
-
-def test_json_extraction_summarizer_parses_fenced_reply() -> None:
-    fenced = "Here you go:\n```json\n" + json.dumps(_SUMMARIZER_PAYLOAD) + "\n```\n"
-    with _running(_content_handler(fenced)) as base_url:
-        _write_service("json-summarizer-ok", base_url)
-        summary = ContentSummarizer("json-summarizer-ok").summarize_with_analysis(
-            content="Article body long enough to summarize.", title="T"
-        )
-
-    assert summary is not None
-    assert summary.summary == "Brief summary."
-    assert summary.alpha_insights == ["insight one"]
-
-
-def test_json_extraction_summarizer_no_json_logs_and_returns_none(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    with _running(_content_handler("Sorry, I can't help with that.")) as base_url:
-        _write_service("json-summarizer-fail", base_url)
-        with caplog.at_level(logging.ERROR):
-            summary = ContentSummarizer("json-summarizer-fail").summarize_with_analysis(
-                content="Article body long enough to summarize.", title="T"
-            )
-
-    assert summary is None
-    assert "Sorry, I can't help with that" in caplog.text
 
 
 def test_json_extraction_context_analyzer_parses_fenced_reply() -> None:

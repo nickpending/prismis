@@ -361,11 +361,7 @@ def test_db(monkeypatch) -> Iterator[Path]:
 
 @pytest.fixture
 def llm_config() -> str:
-    """The light-summarization service name, for tests that construct LLM clients.
-
-    ContentSummarizer takes a service name (the `build_orchestrator` helper in
-    __main__.py), not a settings dict.
-    """
+    """The light service name, for tests that construct LLM clients."""
     return load_config().llm_light_service
 
 
@@ -766,7 +762,7 @@ def stub_requests() -> list[dict[str, Any]]:
 @pytest.fixture
 def stub_overrides() -> dict[str, Any]:
     """Keys `local_pipeline_stub` sets over its canned completion payload, for a test
-    whose summarizer must answer something else (say, a non-empty
+    whose light service must answer something else (say, a non-empty
     matched_interests). Empty unless the test fills it; both resolve to one dict."""
     return {}
 
@@ -800,7 +796,7 @@ def local_pipeline_stub(
     the constitution permits standing in for; nothing else here is faked — real
     fetchers, real Storage, real Embedder, real orchestrator.
 
-    The completion payload carries the light-summarizer schema. A caller that needs
+    The completion payload is a canned light-model analysis. A caller that needs
     the response delayed — to drive a real LLM-backed call through a slow scenario
     without a stand-in's own `time.sleep()` — embeds `f"{STUB_DELAY_PREFIX}<seconds>"`
     in the content or title it passes in; the marker rides along in the request body

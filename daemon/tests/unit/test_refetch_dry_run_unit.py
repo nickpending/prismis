@@ -1,14 +1,14 @@
 """Unit tests for refetch.py's --dry-run cost estimate (SC-3, refetch-unreadable).
 
-SC-3: the dry-run cost estimate is an upper bound: the summed 99th-percentile
-real summarize and classify_kind cost per item in the observability
+SC-3: the dry-run cost estimate is an upper bound: the 99th-percentile
+real classify_kind cost per item in the observability
 log -- not a hard-coded constant, not a median or mean, not a sum of every cost
 ever logged. These tests seed the observability log directly (real
 ObservabilityLogger, real JSONL files) and drive
 `upper_bound_cost_estimate`/`run_refetch` against it, rather than reading
 the arithmetic off the source. The injection check and the interest ask
 (context-interest-questions C20) add a whole step's p99 cost when they run. The
-retired evaluator's calls no longer count (story-ladder C31).
+retired evaluator's and summarizer's calls no longer count (story-ladder C31).
 
 Real Storage and a real DaemonOrchestrator throughout (tests-prove-logic); the
 youtube/reddit fetchers are poisoned to raise if ever invoked, which is how
@@ -43,7 +43,6 @@ from prismis_daemon.refetch import (
     upper_bound_cost_estimate,
 )
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 
 class _PoisonFetcher:
@@ -81,7 +80,6 @@ def _build_orchestrator(
         reddit_fetcher=poison,
         youtube_fetcher=poison,
         file_fetcher=poison,
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 
@@ -135,10 +133,10 @@ def test_dry_run_reports_the_selection_and_makes_no_extraction_or_write(
 def test_dry_run_cost_estimate_is_the_summed_p99_real_cost_per_action(
     test_db: Path, isolated_xdg_env: Path
 ) -> None:
-    """SC-3: the estimate sums, per action, the 99th percentile of that action's
-    successful real cost_usd entries, so an expensive call counts (it is a bound,
-    not a typical cost); a failed call's cost and an unrelated action
-    (deep_extract) do not.
+    """SC-3: the estimate is the 99th percentile of classify_kind's successful real
+    cost_usd entries, so an expensive call counts (it is a bound, not a typical
+    cost); a failed call's cost and an unrelated action (deep_extract, or a
+    summarize a release before this one logged) do not.
     BREAKS: A median or mean per action (the 2026-09-30 youtube backfill cost
     $0.0077 per item against a $0.0030 median estimate), summing every logged
     cost, or a flat constant all give a different number here.
@@ -148,24 +146,23 @@ def test_dry_run_cost_estimate_is_the_summed_p99_real_cost_per_action(
     orchestrator = _build_orchestrator(config, storage, _PoisonFetcher())
 
     logger = get_obs_logger()
-    # summarize: p99 of [0.01, 0.01, 0.10] = 0.10 -- a median (0.01) or mean
+    # classify_kind: p99 of [0.01, 0.01, 0.10] = 0.10 -- a median (0.01) or mean
     # (0.04) would produce a visibly different estimate below.
     for cost in (0.01, 0.10, 0.01):
-        logger.log("llm.call", action="summarize", status="success", cost_usd=cost)
-    # classify_kind: p99 of [0.001] = 0.001
-    logger.log("llm.call", action="classify_kind", status="success", cost_usd=0.001)
-    # noise that must not count toward the estimate: a failed call, an
-    # unrelated action, and a non-numeric cost (api.openai.com-shaped).
-    logger.log("llm.call", action="summarize", status="error", cost_usd=99.0)
+        logger.log("llm.call", action="classify_kind", status="success", cost_usd=cost)
+    # noise that must not count toward the estimate: a failed call, unrelated
+    # actions, and a non-numeric cost (api.openai.com-shaped).
+    logger.log("llm.call", action="classify_kind", status="error", cost_usd=99.0)
     logger.log("llm.call", action="deep_extract", status="success", cost_usd=5.0)
-    logger.log("llm.call", action="summarize", status="success", cost_usd=None)
+    logger.log("llm.call", action="summarize", status="success", cost_usd=0.5)
+    logger.log("llm.call", action="classify_kind", status="success", cost_usd=None)
     logger.log("fetcher.complete", status="success")
 
     _seed_unreadable_youtube_item(storage, "one")
     _seed_unreadable_youtube_item(storage, "two")
     _seed_unreadable_youtube_item(storage, "three")
 
-    expected_per_item = 0.10 + 0.001
+    expected_per_item = 0.10
     assert upper_bound_cost_estimate(get_obs_logger().base_dir) == pytest.approx(
         expected_per_item
     )
@@ -181,9 +178,10 @@ def test_dry_run_cost_estimate_holds_no_evaluate_cost(
 ) -> None:
     """
     story-ladder C31: an observability log holding priced summarize, evaluate and
-    classify_kind calls of $0.002, $0.003 and $0.001: the per-item estimate is $0.003,
-    from the summarize and classify_kind calls alone.
-    BREAKS: a refetch is quoted for an evaluate call that no item makes any more.
+    classify_kind calls of $0.002, $0.003 and $0.001: the per-item estimate is $0.001,
+    from the classify_kind call alone.
+    BREAKS: a refetch is quoted for an evaluate or summarize call that no item makes
+    any more.
     """
     config = Config.from_file()
     storage = Storage(test_db)
@@ -199,7 +197,7 @@ def test_dry_run_cost_estimate_holds_no_evaluate_cost(
 
     report = run_refetch(orchestrator, "youtube", limit=50, dry_run=True)
 
-    assert report.estimated_cost == pytest.approx(0.003)
+    assert report.estimated_cost == pytest.approx(0.001)
 
 
 def test_dry_run_cost_estimate_with_no_history_is_zero(
@@ -221,9 +219,10 @@ def test_dry_run_cost_estimate_with_no_history_is_zero(
 
 
 def _log_check_history() -> None:
-    """A summarize call, single chunk calls, and three whole checks whose p99 is 0.004."""
+    """A classify_kind call, single chunk calls, and three whole checks whose p99 is
+    0.004."""
     logger = get_obs_logger()
-    logger.log("llm.call", action="summarize", status="success", cost_usd=0.01)
+    logger.log("llm.call", action="classify_kind", status="success", cost_usd=0.01)
     for _ in range(3):
         logger.log(
             "llm.call", action="check_injection", status="success", cost_usd=0.00005
@@ -284,12 +283,12 @@ def test_dry_run_cost_estimate_adds_a_whole_interest_ask_when_it_runs(
     99th-percentile summed cost of a whole successful ask (interest.ask events) to the
     per-call costs; with it off, no ask cost is estimated.
     BREAKS: a refetch is quoted without the ask it pays for on every item, or by one
-    request when a large set is asked in several.
+    request when a long item is asked in several pieces.
     """
     config = Config.from_file()
     storage = Storage(test_db)
     logger = get_obs_logger()
-    logger.log("llm.call", action="summarize", status="success", cost_usd=0.01)
+    logger.log("llm.call", action="classify_kind", status="success", cost_usd=0.01)
     for cost in (0.0003, 0.002, 0.0005):
         logger.log("interest.ask", status="success", cost_usd=cost, requests=2)
     # A failed ask must not set the bound.
@@ -385,7 +384,7 @@ def test_cli_title_only_dry_run_reports_the_flagged_count_and_cost_and_writes_no
             )
         )
     get_obs_logger().log(
-        "llm.call", action="summarize", status="success", cost_usd=0.01
+        "llm.call", action="classify_kind", status="success", cost_usd=0.01
     )
     before = storage.conn.execute(
         "SELECT id, content, analysis, updated_at FROM content ORDER BY id"

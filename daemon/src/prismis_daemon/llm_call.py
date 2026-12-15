@@ -1,8 +1,8 @@
 """Shared LLM-call mechanics behind a service's circuit breaker.
 
-context_analyzer.py and summarizer.py each hand-wrote the same call shape -- the
-circuit-breaker check, the complete() call, token/cost extraction, and the obs_log
-success/failure recording. This module is the one home for that mechanical part. JSON parsing and error handling (raise vs. return
+The circuit-breaker check, the complete() call, token/cost extraction, and the obs_log
+success/failure recording are one call shape every caller shares; this module is the
+one home for that mechanical part. JSON parsing and error handling (raise vs. return
 None) differ across the callers and stay with each of them, not here.
 
 Every caller refuses a call while its service's circuit is open. log_call_success and
@@ -51,8 +51,8 @@ class BoundedContent:
 def bound_content(content: str) -> BoundedContent:
     """Bound article text to MAX_CONTENT_BYTES UTF-8 bytes for a prompt.
 
-    The one place the bound is decided for the summarizer and the writer's condense
-    call, and for the injection check, which reads `kept`. Content within the
+    The one place the bound is decided for the writer's condense call, and for the
+    injection check, which reads `kept`. Content within the
     bound is returned unchanged. Longer content keeps its leading bytes, cut on a
     character boundary, followed by one line telling the model the text was cut and
     how much of it remains, so a part is not summarized as the whole.
@@ -177,7 +177,7 @@ def call_llm_with_circuit_breaker(
         service_name: [services.<name>] service name to resolve and to key the circuit breaker
         system_prompt: system prompt to send
         user_prompt: user prompt to send
-        action: the obs_log "action" field (e.g. "summarize", "condense",
+        action: the obs_log "action" field (e.g. "condense",
             "context_analysis") -- callers keep their own existing value so this move
             does not change what an observer sees.
         max_tokens: complete()'s required output cap, the caller's own constant

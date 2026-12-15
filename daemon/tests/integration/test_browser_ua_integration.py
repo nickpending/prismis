@@ -43,7 +43,6 @@ from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.readability import RSS_NO_CONTENT_FALLBACK
 from prismis_daemon.refetch import run_refetch
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 _HEADERS = {"X-API-Key": TEST_API_KEY}
 
@@ -169,7 +168,6 @@ def _orchestrator(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=_NullFetcher(),
         file_fetcher=file_fetcher or _NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 

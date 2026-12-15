@@ -17,8 +17,8 @@ max_days_lookback = 30  # ignore content older than this
 # fetch_allow_private_hosts = ["nas.lan"]
 
 [llm]
-# Services are the [services.<name>] tables below. light_service names the one that
-# summarizes a YouTube video; no other item is summarized on arrival.
+# Services are the [services.<name>] tables below. light_service names the one the audio
+# briefing and the context analyzer call; no item is summarized on arrival.
 light_service = "openrouter"
 # Required: the decisions service (adapter = "decisions"). It confirms which new items are
 # copies of a story already listed -- without it no new item is ever listed -- and it also

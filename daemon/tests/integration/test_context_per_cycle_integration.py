@@ -25,7 +25,6 @@ from prismis_daemon.interest import InterestServices, context_bullets, context_h
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     clean_injection,
@@ -109,7 +108,6 @@ def cycle_env(
         reddit_fetcher=_FreshItemPerCycle(source_id),
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
     return orchestrator, context_path

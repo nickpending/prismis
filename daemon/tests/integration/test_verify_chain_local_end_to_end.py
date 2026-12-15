@@ -52,8 +52,8 @@ def test_chain_runs_every_default_link_against_local_services(
 ) -> None:
     """
     INVARIANT: The chain drives every default link and reports each, with no
-               credential, no third party and no spend; an rss item is not
-               summarized, and without --full it makes no writer call
+               credential, no third party and no spend; there is no summarize link,
+               and without --full it makes no writer call
     BREAKS: The composition is exercisable only on the deploy host, so a clone cannot
             run it and a wiring regression is caught by a billed run or not at all
     """
@@ -87,7 +87,7 @@ def test_chain_runs_every_default_link_against_local_services(
     assert "notify" not in by_name, "the daemon has no notifier to report"
     assert exit_code == 0, f"a clean local run must exit 0, got {exit_code}"
 
-    assert by_name["summarize"].status == "skipped", by_name["summarize"].detail
+    assert "summarize" not in by_name, "no item is summarized on arrival"
 
 
 def test_full_chain_writes_the_probe_as_a_story_and_reports_no_notify_link(

@@ -13,7 +13,7 @@ Real collaborators throughout: the production orchestrator (the verify chain's
 Storage over a sealed database, a real RSSFetcher over real sockets. The failing
 source points at a port nothing listens on; the succeeding one at the local stub feed.
 The story tests read their feed from a loopback server, embed with the real MiniLM
-Embedder (offline, from the local cache), run the real summarizer against
+Embedder (offline, from the local cache), point the light service at
 `local_pipeline_stub`, and post the real submit_decision to `decisions_server`,
 a loopback endpoint answering as Jev does. The two LLM providers are the only
 stand-ins.

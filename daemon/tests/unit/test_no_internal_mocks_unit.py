@@ -277,7 +277,7 @@ def test_guard_detects_nothing_in_an_allowlisted_llm_patch(tmp_path: Path) -> No
         "from unittest.mock import patch\n"
         "import prismis_daemon.api as api\n"
         "def t(monkeypatch):\n"
-        '    with patch("prismis_daemon.summarizer.complete"):\n'
+        '    with patch("prismis_daemon.llm_call.complete"):\n'
         "        pass\n"
         '    with patch("prismis_daemon.llm_validator.llm_client.health_check"):\n'
         "        pass\n"

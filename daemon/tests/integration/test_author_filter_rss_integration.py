@@ -29,7 +29,6 @@ from prismis_daemon.config import Config
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import TEST_API_KEY, LocalHttpServer, configure_local_services
 
@@ -105,7 +104,6 @@ def authored_storage(
         reddit_fetcher=fetcher,
         youtube_fetcher=fetcher,
         file_fetcher=fetcher,
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 

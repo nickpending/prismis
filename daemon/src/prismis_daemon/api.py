@@ -405,8 +405,8 @@ def _item_kind(item: dict) -> str | None:
 def _item_title_only(item: dict) -> bool:
     """The item's title_only flag, mirrored out of analysis (SC-6, readable-content).
 
-    Like kind, title_only has no column of its own -- build_llm_analysis (job 1 of
-    this work order) stores it only inside the analysis JSON blob -- so getting it
+    Like kind, title_only has no column of its own -- build_item_analysis stores it
+    only inside the analysis JSON blob -- so getting it
     onto the top level, the same convenience kind already gets, means pulling it
     out here rather than reading a column. Absent analysis, a missing key, or a
     non-dict analysis all mirror to False: "not title-only" is the default, not

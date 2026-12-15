@@ -27,14 +27,12 @@ from prismis_daemon.defaults import DEFAULT_CONFIG_TOML
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 from prismis_daemon.verify_chain import build_orchestrator
 
 from conftest import (
     TEST_API_KEY,
     add_new_content,
     configure_local_services,
-    message_text,
 )
 
 _HIGH_TOPICS = [
@@ -48,10 +46,6 @@ _READABLE = (
     "long-term outcomes across a decade of patient records, finding a pattern "
     "that held even after controlling for age, income, and health history."
 )
-
-# What the retired block put into the evaluator's system prompt, and the strings its
-# for_llm_context summary was built from.
-_LEARNED_MARKERS = ("LEARNED USER PREFERENCES", "User dislikes", "User prefers")
 
 
 class _NoItems:
@@ -87,10 +81,6 @@ def _seed_cerebro_votes(storage: Storage) -> None:
         storage.update_content_status(content_id, user_feedback=vote)
 
 
-def _system_prompts(requests: list[dict[str, Any]]) -> list[str]:
-    return [message_text(request, "system") for request in requests]
-
-
 @pytest.mark.parametrize(
     "learn_from_votes", [True, False], ids=["learning-on", "learning-off-by-default"]
 )
@@ -102,9 +92,10 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
     learn_from_votes: bool,
 ) -> None:
     """
-    INVARIANT: run_once analyzes a new item with no learned-preferences block in any
-               system prompt and stores no preference_influenced key, with cerebro's
-               votes in the database and learn_from_votes on or off
+    INVARIANT: run_once analyzes a new item with no request to the light model, so no
+               learned-preferences block reaches a system prompt, and stores no
+               preference_influenced key, with cerebro's votes in the database and
+               learn_from_votes on or off
     BREAKS: the learning-on row sends "User dislikes: <High topics>" to the model,
             which is how one downvote reached every evaluation on cerebro
     """
@@ -116,8 +107,6 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
 
     storage = Storage(test_db)
     _seed_cerebro_votes(storage)
-    # A YouTube source: the light service summarizes only YouTube items, so its prompt
-    # is the one a learned-preferences block would reach.
     source_id = storage.add_source("https://youtube.com/@news", "youtube", "News")
     orchestrator = DaemonOrchestrator(
         storage=storage,
@@ -133,18 +122,13 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
             )
         ),
         file_fetcher=_NoItems(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 
     stats = orchestrator.run_once()
 
     assert stats["total_new"] == 1, stats["errors"]
-    systems = _system_prompts(stub_requests)
-    assert systems, "the light model was reached"
-    for system in systems:
-        for marker in _LEARNED_MARKERS:
-            assert marker not in system
+    assert stub_requests == [], "no item is summarized on arrival"
     row = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = 'new-item'"
     ).fetchone()

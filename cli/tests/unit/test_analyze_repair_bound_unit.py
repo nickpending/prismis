@@ -1,15 +1,9 @@
-"""`analyze repair` records a cut article the way the daemon pipeline does
-(bounded-llm-content SC-4), and leaves the stored priority to the ladder
-(story-ladder C17).
+"""`analyze repair` leaves the stored priority to the ladder (story-ladder C17) and
+summarizes nothing (whole-text-read).
 
 Invariants protected:
-- a YouTube item (the one source type the light service summarizes) whose content is
-  over the bound, repaired through `analyze repair`, is stored with its full content
-  and analysis `content_bounded` {sent_bytes, total_bytes}
-- an item under the bound, repaired the same way, carries no `content_bounded` key
-- the model is sent no more than MAX_CONTENT_BYTES bytes of the article
-- a repaired row keeps its stored priority, and no request carries the retired
-  evaluator's prompt
+- a repaired row keeps its stored priority, and the light model is sent no request:
+  neither the retired evaluator's prompt nor a summary's
 - `embeddings generate` writes the row vector of every row without one, past any number
   of failures, and says nothing of pieces
 
@@ -43,7 +37,6 @@ from cli.analyze import app as analyze_app
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.database import init_db
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
-from prismis_daemon.llm_call import MAX_CONTENT_BYTES
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
@@ -65,8 +58,6 @@ _SUMMARY: dict[str, Any] = {
     "tools": [],
     "urls": [],
 }
-# A line of the retired evaluator's system prompt: no request may carry it.
-_EVALUATOR_PROMPT = "evaluates articles for personalized relevance"
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +72,8 @@ def clean_circuit_registry(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 @pytest.fixture
 def local_db(isolated_xdg_env: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    # The light service's key is set, as a configured install has it, so repair's key
-    # check passes; its one call is patched at llm_call.complete.
+    # The provider key is set, as a configured install has it; any light-model call
+    # would reach the patch at llm_call.complete.
     monkeypatch.setenv("OPENROUTER_API_KEY", "prismis-cli-test-provider-key")
     # A port bound and released: nothing listens on it, so every call to the keyless
     # kind service is refused at connect.
@@ -117,83 +108,17 @@ def _fake(payload: dict[str, Any]) -> MagicMock:  # claudex-guard: allow-mock
     return fake
 
 
-def _repair(db_path: Path, content: str) -> tuple[dict[str, Any], list[str]]:
-    """Repair one item holding `content`; return its stored row and the prompts sent."""
-    storage = Storage(db_path)
-    source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Talks")
-    content_id = storage.add_content(
-        ContentItem(
-            source_id=source_id,
-            external_id=str(uuid.uuid4()),
-            title="Needs Repair",
-            url="http://example.com/x",
-            content=content,
-        )
-    )
-    assert content_id is not None
-    storage.close()
-
-    prompts: list[str] = []
-    replies = [_fake(_SUMMARY)]
-
-    def _complete(
-        *, prompt: str, **_rest: object
-    ) -> MagicMock:  # claudex-guard: allow-mock
-        prompts.append(prompt)
-        return replies.pop(0)
-
-    with patch(_PATCH_COMPLETE, side_effect=_complete):  # claudex-guard: allow-mock
-        result = runner.invoke(analyze_app, ["repair", "--force", "--limit", "1"])
-    assert result.exit_code == 0, result.output
-
-    reread = Storage(db_path)
-    stored = reread.get_content_by_id(content_id)
-    reread.close()
-    assert stored is not None
-    return stored, prompts
-
-
-def test_repair_of_an_over_bound_item_records_content_bounded(local_db: Path) -> None:
-    """
-    SC-4: repair of an article over the bound stores the full content, sends the model
-    at most the bound, and records content_bounded.
-    BREAKS: repair assembling its analysis without the cut record, or sending the model
-    the whole article.
-    """
-    content = "─" * 550_000 + "word " * 110_000
-
-    stored, prompts = _repair(local_db, content)
-
-    assert stored["content"] == content
-    assert stored["analysis"]["content_bounded"] == {
-        "sent_bytes": MAX_CONTENT_BYTES - 2,
-        "total_bytes": len(content.encode()),
-    }
-    assert all(len(p.encode()) < MAX_CONTENT_BYTES + 5_000 for p in prompts)
-
-
-def test_repair_of_an_under_bound_item_records_no_content_bounded(
-    local_db: Path,
-) -> None:
-    """
-    SC-4: repair of a fitting article carries no content_bounded key.
-    BREAKS: the key written unconditionally, so every repaired item looks cut.
-    """
-    stored, _ = _repair(local_db, "A short but real article. " * 40)
-
-    assert "content_bounded" not in stored["analysis"]
-
-
 def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
     local_db: Path,
 ) -> None:
     """
-    story-ladder C17: a stored row lacking analysis whose priority is 'low', the light
-    service answering the summary -- a reply that would also parse as an evaluation of
-    'medium' -- and every request recorded: after `analyze repair` the row's summary is
-    stored, its priority is still 'low', and no request carries the evaluator's prompt.
+    story-ladder C17 and whole-text-read: a stored YouTube row lacking analysis whose
+    priority is 'low', the light service ready to answer with a summary that would also
+    parse as an evaluation of 'medium', and every request recorded: after `analyze
+    repair` the row is analysed with no summary, its priority is still 'low', and the
+    light model was sent no request.
     BREAKS: repair re-evaluates the row and overwrites the priority its story's rung
-    gave it, paying an evaluate call per repaired item.
+    gave it, paying an evaluate call per repaired item, or still summarizes it.
     """
     storage = Storage(local_db)
     source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Talks")
@@ -232,10 +157,10 @@ def test_repair_keeps_the_stored_priority_and_sends_no_evaluator_prompt(
     stored = reread.get_content_by_id(content_id)
     reread.close()
     assert stored is not None
-    assert stored["summary"] == _SUMMARY["summary"]
+    assert stored["analysis"] is not None, "the row was analysed"
+    assert stored["summary"] is None
     assert stored["priority"] == "low"
-    assert systems, "the light model was reached"
-    assert not [s for s in systems if _EVALUATOR_PROMPT in s]
+    assert systems == [], "the light model was sent no request"
 
 
 # `embeddings generate`, the other maintenance backfill run against the local

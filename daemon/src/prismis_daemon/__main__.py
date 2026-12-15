@@ -37,7 +37,6 @@ from .observability import get_logger as get_obs_logger
 from .orchestrator import DaemonOrchestrator
 from .refetch import REFETCH_TYPES, RefetchReport, run_refetch
 from .storage import Storage
-from .summarizer import ContentSummarizer
 from .writer import WriterServices
 
 logger = logging.getLogger(__name__)
@@ -130,7 +129,7 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     """Wire every pipeline component into a DaemonOrchestrator for one config+storage.
 
     Shared by run_scheduler and the --once branch of main: both built the same
-    fetchers, summarizer, kind_classifier/injection_checker and story writer from the
+    fetchers, kind_classifier/injection_checker and story writer from the
     same config fields, in the same order, then diverged only after (one calls
     build_scheduler, the other calls run_once()).
     """
@@ -138,8 +137,6 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
     reddit_fetcher = RedditFetcher(config=config)
     youtube_fetcher = YouTubeFetcher(config=config)
     file_fetcher = FileFetcher(config=config, storage=storage)
-
-    summarizer = ContentSummarizer(config.llm_light_service)
 
     # Kind classifier (gh #77) and injection checker: both ask the decisions service
     # llm_kind_service names, which Config.from_file requires.
@@ -155,7 +152,6 @@ def build_orchestrator(config: Config, storage: Storage) -> DaemonOrchestrator:
         reddit_fetcher=reddit_fetcher,
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
-        summarizer=summarizer,
         config=config,
         console=console,
         kind_classifier=kind_classifier,

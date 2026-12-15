@@ -4,8 +4,8 @@ source, or no source, already owns (#118).
 
 Drives the real orchestrator, a real RSSFetcher, and real Storage over two fetch
 cycles against a local HTTP server standing in for both the feed and the articles
-it links to (tests-prove-logic). Only the LLM is faked, via the same local-stub pattern
-`conftest.local_pipeline_stub` and the deep-extraction test files use.
+it links to (tests-prove-logic). Only the LLM provider is stood in for, by conftest's
+loopback `decisions_server`, whose kind requests count the items analysed.
 """
 
 from __future__ import annotations
@@ -22,11 +22,15 @@ import pytest
 from prismis_daemon.circuit_breaker import reset_circuit_breaker
 from prismis_daemon.config import Config
 from prismis_daemon.fetchers.rss import RSSFetcher
+from prismis_daemon.kind_classifier import KindClassifier
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
-from conftest import configure_local_services
+from conftest import (
+    LOCAL_DECISIONS_SERVICE,
+    DecisionsServer,
+    configure_decisions_service,
+)
 
 _JS_WALL_HTML = (
     b"<!doctype html><html><body>"
@@ -116,89 +120,6 @@ def readmit_server() -> Iterator[_ReadmitServer]:
         server.shutdown()
 
 
-def _low_priority_payload() -> bytes:
-    payload = {
-        "id": "stub-completion",
-        "object": "chat.completion",
-        "model": "stub-model",
-        "choices": [
-            {
-                "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": _json.dumps(
-                        {
-                            "summary": "A stubbed summary.",
-                            "reading_summary": "A stubbed reading summary.",
-                            "alpha_insights": [],
-                            "patterns": [],
-                            "entities": [],
-                            "quotes": [],
-                            "tools": [],
-                            "urls": [],
-                            "priority": "low",
-                            "matched_interests": [],
-                            "reasoning": "stubbed",
-                        }
-                    ),
-                },
-                "finish_reason": "stop",
-            }
-        ],
-        "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
-    }
-    return _json.dumps(payload).encode()
-
-
-class _LLMStub:
-    """Counts completion calls -- summarize_with_analysis is exactly one call per
-    item analysed, so this count is a direct, non-timing
-    proof of whether an item's LLM pass ran at all."""
-
-    def __init__(self) -> None:
-        self.call_count = 0
-        outer = self
-
-        class _Handler(http.server.BaseHTTPRequestHandler):
-            def log_message(self, format: str, *args: object) -> None:
-                return
-
-            def do_POST(self) -> None:
-                if not self.path.endswith("/chat/completions"):
-                    self.send_error(404)
-                    return
-                length = int(self.headers.get("Content-Length", "0"))
-                self.rfile.read(length)
-                outer.call_count += 1
-                body = _low_priority_payload()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-        host, port = self._server.server_address[0], self._server.server_address[1]
-        assert isinstance(host, str)
-        self.base_url = f"http://{host}:{port}"
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self._thread.start()
-
-    def shutdown(self) -> None:
-        self._server.shutdown()
-        self._server.server_close()
-        self._thread.join(timeout=2.0)
-
-
-@pytest.fixture
-def llm_stub() -> Iterator[_LLMStub]:
-    stub = _LLMStub()
-    try:
-        yield stub
-    finally:
-        stub.shutdown()
-
-
 @pytest.fixture(autouse=True)
 def clean_circuit_registry() -> Iterator[None]:
     reset_circuit_breaker()
@@ -218,27 +139,24 @@ def _build_orchestrator(
         storage=storage,
         rss_fetcher=rss_fetcher,
         reddit_fetcher=_NullFetcher(),
-        # The light service summarizes only SUMMARIZED_SOURCE_TYPES (youtube), and a
-        # summarize call is how these tests count an analysis, so each source is driven
-        # as a youtube source whose items come from the real RSS fetcher over the
-        # loopback feed: the skip sets are the same for both types.
-        youtube_fetcher=rss_fetcher,
+        youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
+        # The kind question is asked once of every item analysed, so the decisions
+        # endpoint's kind requests are how these tests count an analysis.
+        kind_classifier=KindClassifier(LOCAL_DECISIONS_SERVICE),
     )
 
 
-def _real_config(base_url: str) -> Config:
-    cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
-    configure_local_services(cfg_home, base_url)
+def _real_config(decisions_url: str) -> Config:
+    configure_decisions_service(Path(os.environ["XDG_CONFIG_HOME"]), decisions_url)
     return Config.from_file()
 
 
 def test_readmit_cycle_skip_known_readable_avoids_reextraction(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     readmit_server: _ReadmitServer,
 ) -> None:
     """
@@ -250,15 +168,15 @@ def test_readmit_cycle_skip_known_readable_avoids_reextraction(
     article on every cycle, since the fetcher extracts before the orchestrator
     ever gets to filter anything out.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "youtube",
+        "type": "rss",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -277,7 +195,7 @@ def test_readmit_cycle_skip_known_readable_avoids_reextraction(
 def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     readmit_server: _ReadmitServer,
 ) -> None:
     """
@@ -292,15 +210,15 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
     item's row with title_only: true and placeholder content -- the opposite
     of what forcing a refetch is for.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "youtube",
+        "type": "rss",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -309,7 +227,7 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
 
     orchestrator.fetch_source_content(source_dict)
     assert readmit_server.hits.get("/article-readable") == 1
-    calls_after_cycle1 = llm_stub.call_count
+    calls_after_cycle1 = len(decisions_server.kind_requests)
 
     row = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("item-readable",)
@@ -324,8 +242,8 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
         "SC-4: force_refetch must re-extract an already-readable item's "
         "article, not skip it"
     )
-    assert llm_stub.call_count == calls_after_cycle1 + 3, (
-        "force_refetch must re-analyse all 3 items (one summarize "
+    assert len(decisions_server.kind_requests) == calls_after_cycle1 + 3, (
+        "force_refetch must re-analyse all 3 items (one kind question "
         "each), including the one already stored readably"
     )
 
@@ -341,7 +259,7 @@ def test_readmit_cycle_force_refetch_reextracts_an_already_readable_item(
 def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_readable(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     readmit_server: _ReadmitServer,
 ) -> None:
     """
@@ -349,15 +267,15 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
     when its fresh content is readable the existing row's content is replaced
     and re-analysed in place -- no duplicate row, not counted as new.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "youtube",
+        "type": "rss",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -366,7 +284,7 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
 
     cycle1 = orchestrator.fetch_source_content(source_dict)
     assert cycle1["items_new"] == 3, cycle1
-    assert llm_stub.call_count == 3, "3 items x one summarize"
+    assert len(decisions_server.kind_requests) == 3, "3 items x one kind question"
 
     flips_row_before = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("item-flips",)
@@ -377,9 +295,9 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
 
     cycle2 = orchestrator.fetch_source_content(source_dict)
     assert cycle2["items_new"] == 0, cycle2
-    assert llm_stub.call_count == 4, (
+    assert len(decisions_server.kind_requests) == 4, (
         "only item-flips (now readable) should have been re-analysed: "
-        "+1 summarize, and nothing for the other two items"
+        "+1 kind question, and nothing for the other two items"
     )
 
     flips_row_after = storage.conn.execute(
@@ -403,22 +321,22 @@ def test_readmit_cycle_replaces_content_in_place_once_a_title_only_item_becomes_
 def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     readmit_server: _ReadmitServer,
 ) -> None:
     """
     SC-4: when a title-only item's fresh content is still not readable, it is
     not re-analysed on the retry cycle.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     source_id = storage.add_source(
-        f"{readmit_server.base_url}/feed.xml", "youtube", "Readmit Feed"
+        f"{readmit_server.base_url}/feed.xml", "rss", "Readmit Feed"
     )
     source_dict = {
         "id": source_id,
         "url": f"{readmit_server.base_url}/feed.xml",
-        "type": "youtube",
+        "type": "rss",
         "name": "Readmit Feed",
         "active": True,
     }
@@ -433,7 +351,7 @@ def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     stored_before = storage.get_content_by_id(row["id"])
     assert stored_before is not None
     assert stored_before["analysis"]["title_only"] is True
-    calls_after_cycle1 = llm_stub.call_count
+    calls_after_cycle1 = len(decisions_server.kind_requests)
 
     orchestrator.fetch_source_content(source_dict)
 
@@ -452,7 +370,7 @@ def test_readmit_cycle_leaves_a_still_unreadable_item_unanalysed_and_unchanged(
     # is legitimately re-analysed (+1 call); item-unreadable and item-readable
     # must contribute none, so the total rises by exactly 1 -- proving
     # item-unreadable's LLM pass did not run a second time.
-    assert llm_stub.call_count == calls_after_cycle1 + 1, (
+    assert len(decisions_server.kind_requests) == calls_after_cycle1 + 1, (
         "SC-4: a still-unreadable item must not be re-analysed on the retry cycle"
     )
     stored_after = storage.get_content_by_id(row_after["id"])
@@ -553,11 +471,11 @@ def shared_server() -> Iterator[_SharedFeedServer]:
 
 
 def _add_rss_source(storage: Storage, url: str, name: str) -> dict:
-    source_id = storage.add_source(url, "youtube", name)
+    source_id = storage.add_source(url, "rss", name)
     return {
         "id": source_id,
         "url": url,
-        "type": "youtube",
+        "type": "rss",
         "name": name,
         "active": True,
     }
@@ -574,7 +492,7 @@ def _stored_row(storage: Storage, external_id: str) -> dict:
 def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     shared_server: _SharedFeedServer,
 ) -> None:
     """
@@ -584,7 +502,7 @@ def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
     BREAKS: A skip set built from B's own rows alone lets B analyse the item
     again and create_or_update_content rewrite A's row with B's copy.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     fetcher = RSSFetcher(max_items=10, config=config)
     orchestrator = _build_orchestrator(storage, config, fetcher)
@@ -592,13 +510,13 @@ def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
     source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
 
     orchestrator.fetch_source_content(source_a)
-    assert llm_stub.call_count == 1, "A analyses item-shared once"
+    assert len(decisions_server.kind_requests) == 1, "A analyses item-shared once"
     row_before = _stored_row(storage, "item-shared")
     assert row_before["source_id"] == source_a["id"]
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == 2, (
+    assert len(decisions_server.kind_requests) == 2, (
         "B's cycle must analyse only its own item-b-own (+1), nothing for "
         "item-shared, which A owns"
     )
@@ -612,7 +530,7 @@ def test_shared_item_another_source_stored_is_not_reanalysed_or_rewritten(
 def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_own(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     shared_server: _SharedFeedServer,
 ) -> None:
     """
@@ -622,7 +540,7 @@ def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_
     BREAKS: A forced fetch that hands the fetcher an empty skip set and
     processes every fetched item re-analyses A's item and rewrites its row.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     fetcher = RSSFetcher(max_items=10, config=config)
     orchestrator = _build_orchestrator(storage, config, fetcher)
@@ -633,11 +551,11 @@ def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_
     row_before = _stored_row(storage, "item-shared")
     orchestrator.fetch_source_content(source_b)
     assert shared_server.hits.get("/b/own") == 1
-    calls_before_force = llm_stub.call_count
+    calls_before_force = len(decisions_server.kind_requests)
 
     orchestrator.fetch_source_content(source_b, force_refetch=True)
 
-    assert llm_stub.call_count == calls_before_force + 1, (
+    assert len(decisions_server.kind_requests) == calls_before_force + 1, (
         "a forced fetch of B must re-analyse item-b-own (+1) and make no "
         "call for item-shared, which A owns"
     )
@@ -651,7 +569,7 @@ def test_shared_item_forced_fetch_leaves_another_sources_row_and_reanalyses_its_
 def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readable_copy(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     shared_server: _SharedFeedServer,
 ) -> None:
     """
@@ -661,7 +579,7 @@ def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readab
     BREAKS: An item missing from both of B's per-source sets is analysed from
     B's readable copy and overwrites A's title-only row.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     fetcher = RSSFetcher(max_items=10, config=config)
     orchestrator = _build_orchestrator(storage, config, fetcher)
@@ -673,11 +591,11 @@ def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readab
     orchestrator.fetch_source_content(source_a)
     row_before = _stored_row(storage, "item-shared")
     assert _json.loads(row_before["analysis"])["title_only"] is True
-    calls_after_a = llm_stub.call_count
+    calls_after_a = len(decisions_server.kind_requests)
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == calls_after_a + 1, (
+    assert len(decisions_server.kind_requests) == calls_after_a + 1, (
         "B's cycle must analyse only item-b-own, nothing for A's title-only item-shared"
     )
     row_after = _stored_row(storage, "item-shared")
@@ -688,7 +606,7 @@ def test_shared_item_title_only_row_is_not_overwritten_by_another_sources_readab
 def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     shared_server: _SharedFeedServer,
 ) -> None:
     """
@@ -698,7 +616,7 @@ def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
     BREAKS: An elsewhere query written `source_id != ?` drops NULL owners, so
     B analyses the item and rewrites the favorite's summary and analysis.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     fetcher = RSSFetcher(max_items=10, config=config)
     orchestrator = _build_orchestrator(storage, config, fetcher)
@@ -711,11 +629,11 @@ def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
     assert storage.remove_source(source_a["id"])
     row_before = _stored_row(storage, "item-shared")
     assert row_before["source_id"] is None
-    calls_before_b = llm_stub.call_count
+    calls_before_b = len(decisions_server.kind_requests)
 
     orchestrator.fetch_source_content(source_b)
 
-    assert llm_stub.call_count == calls_before_b + 1, (
+    assert len(decisions_server.kind_requests) == calls_before_b + 1, (
         "B's cycle must analyse only item-b-own, nothing for the orphaned "
         "favorite item-shared"
     )
@@ -727,7 +645,7 @@ def test_shared_item_orphaned_favorite_is_not_reanalysed_or_rewritten(
 def test_shared_item_never_seen_item_is_analysed_once_and_stored_under_its_source(
     test_db: Path,
     isolated_xdg_env: Path,
-    llm_stub: _LLMStub,
+    decisions_server: DecisionsServer,
     shared_server: _SharedFeedServer,
 ) -> None:
     """
@@ -735,7 +653,7 @@ def test_shared_item_never_seen_item_is_analysed_once_and_stored_under_its_sourc
     has stored is analysed once by the first source that lists it and stored
     under that source; its next cycle does not analyse it again.
     """
-    config = _real_config(llm_stub.base_url)
+    config = _real_config(decisions_server.url)
     storage = Storage(test_db)
     fetcher = RSSFetcher(max_items=10, config=config)
     orchestrator = _build_orchestrator(storage, config, fetcher)
@@ -743,17 +661,19 @@ def test_shared_item_never_seen_item_is_analysed_once_and_stored_under_its_sourc
     source_b = _add_rss_source(storage, f"{shared_server.base_url}/feed-b.xml", "B")
 
     orchestrator.fetch_source_content(source_b)
-    calls_after_b = llm_stub.call_count
+    calls_after_b = len(decisions_server.kind_requests)
 
     stats = orchestrator.fetch_source_content(source_a)
 
     assert stats["items_new"] == 1, stats
-    assert llm_stub.call_count == calls_after_b + 1, "item-new analysed once"
+    assert len(decisions_server.kind_requests) == calls_after_b + 1, (
+        "item-new analysed once"
+    )
     assert _stored_row(storage, "item-new")["source_id"] == source_a["id"]
 
     orchestrator.fetch_source_content(source_a)
 
-    assert llm_stub.call_count == calls_after_b + 1, (
+    assert len(decisions_server.kind_requests) == calls_after_b + 1, (
         "A's own readable item-new must not be analysed again"
     )
     assert shared_server.hits.get("/a/new") == 1

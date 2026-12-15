@@ -16,8 +16,15 @@ Three stored shapes map in:
   urls;
 - any other row (a pre-story item, YouTube included) takes its title and summary, its
   alpha_insights as key points, deep_extraction.synthesis or else its reading_summary
-  less a leading '# ' heading, its quotes then its deep quotables once each with the
-  row's source name, its URL then its urls once each, and its tools.
+  as the deep synthesis, its quotes then its deep quotables once each with the row's
+  source name, its URL then its urls once each, and its tools.
+
+A reading summary is mapped by its sections: its leading '# ' title is dropped, the
+bullets under its Key Points heading join the key points after the insights, and the
+rest of its text is the deep synthesis, with the Overview, Key Points, Summary and
+Takeaways headings removed. Every other heading, in a reading summary or a deep
+synthesis, is kept as a plain line of its own, so no Markdown heading reaches a
+surface and no section repeats inside another.
 
 A story is a composite only when its composite was written from more than one member.
 A section the item has nothing for is empty: "" or [].
@@ -25,8 +32,18 @@ A section the item has nothing for is empty: "" or [].
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import re
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
+
+# An ATX heading line: up to three spaces, one to six '#', then text or nothing. Its
+# text excludes an optional closing run of '#'.
+_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+_FENCE = re.compile(r"^ {0,3}(```|~~~)")
+_BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+
+# The reading summary's headings that name a section the layout already has.
+_SECTION_NAMES = frozenset({"overview", "key points", "summary", "takeaways"})
 
 
 def _text(value: object) -> str:
@@ -86,6 +103,73 @@ def _without_heading(text: str) -> str:
     return text
 
 
+def _lines(text: str) -> Iterator[tuple[int, str]]:
+    """Each line of `text` as (heading level, heading text) for a heading line, and
+    (0, line) for any other; a line inside a fenced code block is never a heading."""
+    fenced = False
+    for line in text.splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+        heading = None if fenced else _HEADING.match(line)
+        if heading:
+            yield len(heading.group(1)), (heading.group(2) or "").strip()
+        else:
+            yield 0, line
+
+
+def _section_name(heading: str) -> str:
+    """A heading's text as a section name: no emphasis markers or trailing colon,
+    lower case."""
+    return heading.strip("*_ ").rstrip(":").strip("*_ ").lower()
+
+
+def _prose(blocks: list[tuple[bool, str]]) -> str:
+    """Lines joined as Markdown prose, a heading's text (flagged True) set apart as a
+    paragraph of its own so it neither renders as a heading nor runs into the next
+    line; runs of blank lines become one."""
+    out: list[str] = []
+    for plain_heading, line in blocks:
+        out += ["", line, ""] if plain_heading else [line]
+    text = "\n".join(out)
+    return re.sub(r"\n[ \t]*\n(?:[ \t]*\n)+", "\n\n", text).strip()
+
+
+def _plain_headings(text: str) -> str:
+    """`text` with every Markdown heading kept as a plain line of its own."""
+    return _prose(
+        [(level > 0, line) for level, line in _lines(text) if level == 0 or line]
+    )
+
+
+def _reading_summary(text: str) -> tuple[list[str], str]:
+    """A reading summary as (its Key Points bullets, the rest as prose). Its leading
+    '# ' title is dropped; under Key Points each bullet loses its marker and takes in
+    the unmarked lines that continue it; the Overview, Key Points, Summary and
+    Takeaways headings are removed and every other heading is kept as a plain line."""
+    points: list[str] = []
+    blocks: list[tuple[bool, str]] = []
+    section = ""
+    for level, line in _lines(_without_heading(text)):
+        if level:
+            name = _section_name(line)
+            if level <= 2:
+                section = name
+            if line and name not in _SECTION_NAMES:
+                blocks.append((True, line))
+            continue
+        if section == "key points":
+            bullet = _BULLET.match(line)
+            if bullet:
+                points.append(line[bullet.end() :].strip())
+            elif line.strip() and points:
+                points[-1] = f"{points[-1]} {line.strip()}"
+            elif line.strip():
+                blocks.append((False, line))
+            continue
+        blocks.append((False, line))
+    return [point for point in points if point], _prose(blocks)
+
+
 def _without_headline(summary: str, headline: str) -> str:
     """A v1 summary column ("headline, a blank line, prose") less its headline
     paragraph; a summary that does not open with that paragraph is kept whole."""
@@ -139,13 +223,16 @@ def layout(row: Mapping[str, Any]) -> dict[str, Any]:
     quotes = _unique(
         [*_strings(analysis.get("quotes")), *_strings(deep.get("quotables"))]
     )
+    points: list[str] = []
+    synthesis = _plain_headings(_text(deep.get("synthesis")))
+    if not synthesis:
+        points, synthesis = _reading_summary(_text(analysis.get("reading_summary")))
     return {
         "title": title,
         "composite": False,
         "summary": _text(row.get("summary")),
-        "key_points": _strings(analysis.get("alpha_insights")),
-        "deep_synthesis": _text(deep.get("synthesis"))
-        or _without_heading(_text(analysis.get("reading_summary"))),
+        "key_points": _unique([*_strings(analysis.get("alpha_insights")), *points]),
+        "deep_synthesis": synthesis,
         "confirmed_vs_reported": [],
         "quotes": [{"text": quote, "source": source} for quote in quotes],
         "links": _unique([url, *_strings(analysis.get("urls"))]),

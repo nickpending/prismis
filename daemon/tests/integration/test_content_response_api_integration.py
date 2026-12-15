@@ -739,8 +739,9 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
     C2: a pre-story item with a summary, alpha_insights, a reading_summary opening
     with a '# ' title heading, string quotes, urls (its own URL among them) and
     tools, and no deep_extraction: its layout takes the row's title and summary, the
-    insights as key points, the reading summary less its heading as the deep
-    synthesis, the quotes each with the row's source name, the row's URL then its
+    insights as key points, the reading summary less its title and its Overview
+    heading as the deep synthesis, the quotes each with the row's source name, the
+    row's URL then its
     other urls once each, its tools, no confirmed-vs-reported and composite false.
     BREAKS: a legacy item shows its heading twice, a link twice, or nothing at all.
     """
@@ -763,7 +764,7 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
         "composite": False,
         "summary": "Short.",
         "key_points": ["First insight", "Second insight"],
-        "deep_synthesis": "## Overview\nThe long read.",
+        "deep_synthesis": "The long read.",
         "confirmed_vs_reported": [],
         "quotes": [
             {"text": "Said one", "source": "Wire"},
@@ -772,6 +773,111 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
         "links": ["https://wire.example/a", "https://other.example/x"],
         "tools": ["toolA", "toolB"],
     }
+
+
+# A reading summary as the summarizer writes it: a title, then sections the layout has
+# its own place for, and a section it has none for over a subheading.
+_SECTIONED_READING_SUMMARY = """# Wire story title
+
+## Overview
+The overview prose.
+
+## Key Points
+- First insight
+- A point of its own
+- A point that runs on
+onto a second line
+
+## Summary
+The summary prose.
+- a bullet inside the summary
+More summary prose.
+
+## Takeaways
+The takeaway prose.
+
+## Impact
+### Detail
+The impact prose.
+"""
+
+
+def test_a_reading_summarys_sections_map_into_the_layouts_sections(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C15: a pre-story item with alpha_insights and no deep_extraction whose
+    reading_summary holds a '# ' title, Overview prose, Key Points bullets (one a
+    duplicate of an insight, one continued on an unmarked line), Summary prose with a
+    bullet line, Takeaways prose and an Impact section over a Detail subheading: its
+    key points are the insights then the Key Points bullets without markers, each
+    once, the continued bullet whole; its deep synthesis is the Overview, Summary,
+    Takeaways and Impact text in order, 'Impact' and 'Detail' as plain lines, with no
+    heading line, no section-name heading and no Key Points bullet in it.
+    BREAKS: the reader shows the reading summary's own Overview, Key Points, Summary
+            and Takeaways headers inside DEEP SYNTHESIS, so sections repeat out of
+            order and the key points sit apart from KEY POINTS.
+    """
+    content_id = _legacy(
+        storage,
+        {
+            "alpha_insights": ["First insight", "Second insight"],
+            "reading_summary": _SECTIONED_READING_SUMMARY,
+        },
+    )
+
+    layout = _entry(client, content_id).get("layout") or {}
+
+    assert layout.get("key_points") == [
+        "First insight",
+        "Second insight",
+        "A point of its own",
+        "A point that runs on onto a second line",
+    ]
+    synthesis = layout.get("deep_synthesis") or ""
+    assert synthesis == (
+        "The overview prose.\n\n"
+        "The summary prose.\n- a bullet inside the summary\nMore summary prose.\n\n"
+        "The takeaway prose.\n\n"
+        "Impact\n\nDetail\n\nThe impact prose."
+    )
+    lines = synthesis.splitlines()
+    assert not [line for line in lines if line.lstrip().startswith("#")], synthesis
+    named = {"overview", "key points", "summary", "takeaways"}
+    assert not [line for line in lines if line.strip().lower() in named], synthesis
+    assert "A point of its own" not in synthesis
+    assert "First insight" not in synthesis
+
+
+def test_a_deep_synthesiss_headings_reach_the_layout_as_plain_lines(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C16: a pre-story item whose deep_extraction synthesis holds a '## **Buried
+    lede:**' line between two paragraphs: its deep synthesis holds both paragraphs
+    and the line '**Buried lede:**' with no '#' marker, and no line of it is a
+    Markdown heading.
+    BREAKS: a deep-extracted item's own headings render as section headers inside
+            DEEP SYNTHESIS on every surface.
+    """
+    content_id = _legacy(
+        storage,
+        {
+            "deep_extraction": {
+                "synthesis": "The first paragraph.\n\n## **Buried lede:**\n"
+                "The second paragraph."
+            }
+        },
+    )
+
+    synthesis = (_entry(client, content_id).get("layout") or {}).get("deep_synthesis")
+
+    assert synthesis == (
+        "The first paragraph.\n\n**Buried lede:**\n\nThe second paragraph."
+    )
+    assert not [
+        line for line in synthesis.splitlines() if line.lstrip().startswith("#")
+    ], synthesis
 
 
 def test_entry_prefers_the_deep_synthesis_and_adds_its_quotables_once(

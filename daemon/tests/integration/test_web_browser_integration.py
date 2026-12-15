@@ -59,7 +59,7 @@ TOKEN = {
 }
 
 # Badge colors from the stylesheet (.badge-high, .badge-medium, .badge-low) and the
-# synthesis accent (.synthesis-body h3).
+# synthesis accent (the DEEP SYNTHESIS section header, .detail-synthesis h3).
 COLOR_HIGH = "rgb(255, 0, 102)"
 COLOR_MEDIUM = "rgb(255, 136, 0)"
 COLOR_LOW = "rgb(102, 102, 102)"
@@ -828,7 +828,8 @@ def test_no_horizontal_overflow_and_synthesis_headings_are_styled(
     """
     INVARIANT: at 375, 768 and 1024 px the document, the detail panel and the help modal
                never scroll horizontally, even with a 200-character unbroken token in the
-               title, summary, synthesis and a quote; synthesis h3 uses the accent color
+               title, summary, synthesis and a quote; the synthesis header uses the
+               accent color
     BREAKS: a long URL or token widens the page and a phone reader pans sideways
     """
     page = pages.open(width=width)
@@ -836,8 +837,8 @@ def test_no_horizontal_overflow_and_synthesis_headings_are_styled(
     _assert_no_overflow(page, "feed", width)
 
     _summary_of(page, seeded_ids["long"]).click()
-    heading = page.locator("#detailContent .synthesis-body h3").first
-    expect(heading).to_be_visible()
+    heading = page.locator("#detailContent .detail-synthesis > h3")
+    expect(heading).to_have_text("Deep Synthesis")
     expect(page.locator("#detailContent blockquote").first).to_be_visible()
     _assert_no_overflow(page, "detail", width)
     assert heading.evaluate("e => getComputedStyle(e).color") == COLOR_SYNTHESIS
@@ -861,18 +862,23 @@ def test_a_reading_summary_renders_as_markdown_without_the_leading_title(
 ) -> None:
     """
     INVARIANT: an item with a reading summary and no deep synthesis shows the reading
-               summary as its deep synthesis, rendered as markdown elements; its leading
-               h1 is dropped and a later h1 stays, links open in a new tab
-    BREAKS: readers see raw ##, ** and '- ', or the article title twice
+               summary as its deep synthesis, rendered as markdown elements with no
+               heading among them: its leading title and its Overview heading are
+               dropped, a later heading ('Second part', 'Steps') is kept as plain
+               text, links open in a new tab
+    BREAKS: readers see raw ##, ** and '- ', the article title twice, or the
+            summary's own headings styled as sections inside DEEP SYNTHESIS
     """
     page = pages.open()
     _open_detail(page, seeded_ids["markdown"])
 
     summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h1")).to_have_count(1)
-    expect(summary.locator("h1")).to_have_text("Second part")
-    assert "Seeded heading" not in summary.inner_text()
-    for selector in ("h2", "ul > li", "ol > li", "strong", "code"):
+    expect(summary.locator("h1, h2, h3, h4, h5, h6")).to_have_count(0)
+    text = summary.inner_text()
+    assert "Seeded heading" not in text
+    assert "Overview" not in text
+    assert "Second part" in text and "Steps" in text, text
+    for selector in ("ul > li", "ol > li", "strong", "code"):
         assert summary.locator(selector).count() > 0, selector
     link = summary.locator("a")
     expect(link).to_have_attribute("href", SEEDED_LINK)
@@ -939,19 +945,17 @@ def test_leading_title_h1_is_dropped_even_when_rewritten(
 ) -> None:
     """
     INVARIANT: a reading summary opening with an h1 that rewrites the title shows
-               neither that h1 nor its text; the stored title is shown once, in the
-               panel title
+               neither that h1 nor its text, nor its Overview heading; the stored
+               title is shown once, in the panel title
     BREAKS: the panel shows two different headlines for one article
     """
     page = pages.open()
     _open_detail(page, seeded_ids["titled"])
 
     summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h1")).to_have_count(0)
+    expect(summary.locator("h1, h2, h3, h4, h5, h6")).to_have_count(0)
+    expect(summary).to_have_text("A paragraph under the overview.")
     assert REWRITTEN_TITLE not in summary.inner_text()
-    first_heading = summary.locator("h1, h2, h3, h4, h5, h6").first
-    assert first_heading.evaluate("e => e.tagName") == "H2"
-    expect(first_heading).to_have_text("Overview")
     expect(page.locator("#detailContent .detail-title")).to_contain_text(
         TITLES["titled"]
     )
@@ -970,7 +974,8 @@ def test_hostile_summary_is_sanitized_and_runs_nothing(
     _open_detail(page, seeded_ids["hostile"])
 
     summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h2")).to_have_text("Safe heading")
+    expect(summary).to_contain_text("Safe heading")
+    expect(summary.locator("h2")).to_have_count(0)
     expect(summary.locator("a[href='https://example.com/ok']")).to_have_count(1)
 
     detail = page.locator("#detailContent")
@@ -1070,8 +1075,7 @@ def test_item_link_opens_that_items_detail_panel_at_load(
     page = pages.open(fragment=f"#item={seeded_ids['titled']}")
     _expect_detail_title(page, TITLES["titled"])
     summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h2")).to_have_text("Overview")
-    expect(summary).to_contain_text("A paragraph under the overview.")
+    expect(summary).to_have_text("A paragraph under the overview.")
     _loaded(page)
 
 

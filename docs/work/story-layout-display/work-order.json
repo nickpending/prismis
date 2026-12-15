@@ -156,6 +156,17 @@
         "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
       ],
       "atBase": "At base the row title is always the title."
+    },
+    {
+      "id": "C15",
+      "given": "a pre-story item with alpha_insights and no deep_extraction, whose reading_summary holds a '# ' title line, then '## Overview' prose, '## Key Points' bullets (one an exact duplicate of an alpha insight, one continued on a second line with no marker), '## Summary' prose holding a '- ' bullet line, '## Takeaways' prose, and an unrecognised '## Impact' heading over a '### Detail' subheading and prose",
+      "when": "GET /api/entries/{id} serves it",
+      "then": "layout.key_points are the alpha_insights then the Key Points bullets without their markers, the duplicate once and the continued bullet as one item; layout.deep_synthesis holds the Overview, Summary (its bullet line kept), Takeaways and Impact text in that order, no line of it a Markdown heading and no Key Points bullet in it",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "atBase": "At base deep_synthesis is the reading_summary less only its '# ' title, so it carries the '## Overview', '## Key Points', '## Summary', '## Takeaways', '## Impact' and '### Detail' lines and the Key Points bullets, and key_points holds the alpha_insights alone.",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ]
     }
   ],
   "issues": [],
@@ -192,19 +203,19 @@
     {
       "criterion": "C6",
       "when": "the orchestrator has deployed this change with story-layout-writer and a cycle has written stories",
-      "then": "captures of the TUI reader, in local mode on the Mac and remote mode against <host>, show a multi-source story, a single-source story, a legacy item and a YouTube item each in the approved section order, and only the multi-source one marked a composite",
+      "then": "captures of the TUI reader, in local mode against the live database on <host> (the Mac runs no daemon and its database is empty) and remote mode from the Mac, show a multi-source story, a single-source story, a legacy item with deep_extraction and an unwritten YouTube item whose reading_summary carries its own headings, each in the approved section order with no section header repeated, and only the multi-source one marked a composite",
       "by": "driver"
     },
     {
       "criterion": "C10",
       "when": "the same deploy",
-      "then": "captures of the web page's card and detail for the same four items show the headline as title and the sections in order",
+      "then": "captures of the web page's card and detail for the same four items show the headline as title and the sections in order, with no section header repeated and no Markdown heading line shown",
       "by": "driver"
     },
     {
       "criterion": "C11",
       "when": "the same deploy",
-      "then": "`prismis-cli get` and `prismis-cli list` output for the same four items shows the headline and the sections in order",
+      "then": "`prismis-cli get` and `prismis-cli list` output for the same four items shows the headline and the sections in order, with no section header repeated and no Markdown heading line shown",
       "by": "driver"
     },
     {
@@ -226,6 +237,7 @@
     "Every surface shows the sections in the approved order and omits a section an item has nothing for.",
     "A written story's headline is its displayed title on every surface that lists or opens it.",
     "Only a story written from several members is marked a composite.",
-    "The TUI reader loads the layout from the daemon in local mode as in remote mode."
+    "The TUI reader loads the layout from the daemon in local mode as in remote mode.",
+    "No layout section repeats inside another: a legacy reading summary's own headings never reach a surface, its Key Points bullets land in KEY POINTS, and every line of its body text appears in KEY POINTS or DEEP SYNTHESIS."
   ]
 }

@@ -1,6 +1,6 @@
 ---
 type: design
-date: 2026-12-14
+date: 2026-12-15
 title: "Design: story-layout-display"
 description: "Show every item in the one layout rudy approved, the same on every surface, with the story's headline as its title. Do it from one mapping of stored fields to sections, so no surface keeps its own reading of an item's shape."
 purpose: "The recorded design of the story-layout-display work order, read by its plan and its builders."
@@ -19,7 +19,7 @@ Daemon:
 - A new module, daemon/src/prismis_daemon/layout.py, holds `layout(row)`. It maps one content row to {title, composite, summary, key_points, deep_synthesis, confirmed_vs_reported, quotes, links, tools}.
 - A layout story (its analysis.composite has a summary key) maps directly from the composite. title is the headline, and composite is true exactly when the composite's members number more than one.
 - A v1 composite (no summary key, rewritten in the first cycle by story-layout-writer's C12) maps as follows: title from the headline; summary from the summary column less its leading headline paragraph; quotes, tools and the composite's urls, the links led by the row's own URL; composite by the same member rule.
-- Any other row (a pre-story item, YouTube included) uses the orchestrator-approved legacy mapping. title is the row's title; summary is the summary column; key_points are alpha_insights; deep_synthesis is deep_extraction.synthesis, else the reading_summary less a leading Markdown heading; quotes are analysis.quotes and then deep_extraction.quotables, deduplicated, each with the row's source_name; links are the row's URL, then analysis.urls, deduplicated; tools are analysis.tools; confirmed_vs_reported is empty; composite is false.
+- Any other row (a pre-story item, YouTube included) uses the orchestrator-approved legacy mapping. title is the row's title; summary is the summary column; key_points are alpha_insights; deep_synthesis is deep_extraction.synthesis. A row with no deep_extraction synthesis maps its reading_summary by its headings: the bullets under its "Key Points" heading (each line opening with "- ", "* " or a number, its marker removed; a line with no marker continues the bullet before it) join key_points after alpha_insights, an exact duplicate by trimmed text dropped; the text under every other heading (Overview, Summary, Takeaways and any other, in the order it stands) joins deep_synthesis as prose, its own bullet lines kept as text, with every Markdown heading line (any level, the leading '# ' title included) removed. A reading_summary with no headings goes to deep_synthesis whole; quotes are analysis.quotes and then deep_extraction.quotables, deduplicated, each with the row's source_name; links are the row's URL, then analysis.urls, deduplicated; tools are analysis.tools; confirmed_vs_reported is empty; composite is false.
 - storage.py gains one SQL expression, DISPLAY_TITLE_SQL: the composite's non-empty headline, else the title. iter_content_list (full and list views) and get_content_by_id select it as display_title.
 - api.py serves display_title on every entry row (list, compact and search rows, and the single entry) and `layout` on GET /api/entries/{id}. layout() is the one place a stored shape is read for display.
 
@@ -53,9 +53,9 @@ Acts on the gap: One mapping in the daemon turns each stored shape into the layo
 
 ## Size
 
-Net product lines: +60
+Net product lines: +95
 
-- new `daemon/src/prismis_daemon/layout.py`: No module maps stored fields to display sections: each surface does it itself, which is the divergence this removes. api.py is a router, and writer.py writes rather than reads.
+- extends `daemon/src/prismis_daemon/layout.py`
 - extends `daemon/src/prismis_daemon/api.py`
 - extends `daemon/src/prismis_daemon/storage.py`
 - replaces `tui/internal/ui/reader.go`
@@ -73,6 +73,7 @@ Net product lines: +60
 - A written story's headline is its displayed title on every surface that lists or opens it.
 - Only a story written from several members is marked a composite.
 - The TUI reader loads the layout from the daemon in local mode as in remote mode.
+- No layout section repeats inside another: a legacy reading summary's own headings never reach a surface, its Key Points bullets land in KEY POINTS, and every line of its body text appears in KEY POINTS or DEEP SYNTHESIS.
 
 ## Sacrifices
 

@@ -255,6 +255,17 @@
         "tui/internal/ui/reader_test.go"
       ],
       "atBase": "At base the resize handler sets the viewport to msg.Width - 4 by msg.Height - 8, while a fresh render sizes it to the content pane (contentWidth - 4 by contentHeight - 9), so the two differ."
+    },
+    {
+      "id": "C24",
+      "given": "an entry whose layout deep_synthesis is \"**Counterintuitive:** A [x].\\n\\n**So what:** C.\" and one whose legacy synthesis holds \"the **914-line** journal\"",
+      "when": "`prismis-cli get` prints each to a terminal",
+      "then": "\"Counterintuitive:\", \"So what:\" and \"914-line\" print in bold, the output holds no \"**\", and the publisher's \"[x]\" prints literally",
+      "unit": "cli/src/cli/get.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "atBase": "At base get prints the layout escaped as plain text, so \"**Counterintuitive:**\" and \"**914-line**\" print with their markers and nothing is bold."
     }
   ],
   "walks": [
@@ -352,17 +363,6 @@
     },
     {
       "kind": "cost",
-      "summary": "The CLI prints lens labels with their ** markers, as it prints the legacy deep syntheses today.",
-      "frequency": {
-        "kind": "measured",
-        "command": "python3 measure.py on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"unarchived written by rung\")",
-        "records": "written story leads on the production database, rung 1 being the ones with a deep synthesis",
-        "count": 9,
-        "total": 122
-      }
-    },
-    {
-      "kind": "cost",
       "summary": "A description's sponsor lines are read by the interest ask and condense with the rest of the item.",
       "frequency": {
         "kind": "measured",
@@ -384,6 +384,7 @@
     "A rung-1 story's deep synthesis is stored as labeled lenses, each kept only when non-empty and grounded, Where sources disagree only when more than one member was kept, and every surface shows them as labeled paragraphs.",
     "LENSES, the lens keys and labels, has one home, layout.py, which the writer imports.",
     "Every unarchived written story whose composite predates version 2 is rewritten once from fresh extracts, without being re-surfaced.",
-    "adr-005 supersedes adr-004, restating its whole rule with these changes."
+    "adr-005 supersedes adr-004, restating its whole rule with these changes.",
+    "`prismis-cli get` prints lens labels and every other Markdown bold in the layout as bold, with no ** markers, and still prints publisher text literally."
   ]
 }

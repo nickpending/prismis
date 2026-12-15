@@ -554,3 +554,37 @@ func TestTruncateCutsByDisplayWidth(t *testing.T) {
 		t.Errorf("truncate = %q (%d columns), want 10 columns ending in ...", got, w)
 	}
 }
+
+// TestReaderSourceLineIsBelowAWrappedTitle (story-layout-fixes C1): an item from "Hacker
+// News" whose title is wider than the reader pane: the lines holding the title hold no
+// source part and no bracket, and the line after them holds the source name and the
+// time.
+// BREAKS: the source parts ride on the title's last wrapped line in brackets, so the
+// source line shares a line with the title.
+func TestReaderSourceLineIsBelowAWrappedTitle(t *testing.T) {
+	item := db.ContentItem{ID: "1", Title: strings.Repeat("Longword ", 30), Content: "Body.",
+		SourceName: "Hacker News", SourceType: "rss", URL: "https://news.ycombinator.com/item?id=1",
+		Published: time.Now().Add(-2 * time.Hour)}
+	m := Model{items: []db.ContentItem{item}, view: "reader", width: 100, height: 30,
+		theme: CleanCyberTheme, viewport: viewport.New(100, 30)}
+	m.updateReaderContent()
+
+	pane := paneLines(m.View())
+	var title []int
+	for i, line := range pane {
+		if strings.Contains(line, "Longword") {
+			title = append(title, i)
+		}
+	}
+	if len(title) < 2 {
+		t.Fatalf("precondition: the title wraps, but it is on %d line(s):\n%s", len(title), strings.Join(pane, "\n"))
+	}
+	for _, i := range title {
+		if line := pane[i]; strings.Contains(line, "Hacker News") || strings.ContainsAny(line, "[]") {
+			t.Errorf("a title line holds a source part or a bracket: %q", line)
+		}
+	}
+	if next := pane[title[len(title)-1]+1]; !strings.Contains(next, "Hacker News") || !strings.Contains(next, "2h") {
+		t.Errorf("the line after the title is %q, want the source name and the time", next)
+	}
+}

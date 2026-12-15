@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from conftest import describing_yt_dlp_cmd
 from prismis_daemon.fetchers.youtube import YouTubeFetcher
 from prismis_daemon.models import ContentItem
 
@@ -541,6 +542,61 @@ def test_yt_dlp_never_reads_a_url_as_an_option(tmp_path) -> None:
 
     for argv in (transcript_argv, discovery_argv):
         assert argv[-2:] == ["--", "--exec=touch-pwned"]
+
+
+def test_refetch_transcript_puts_the_description_ahead_of_the_transcript(
+    tmp_path: Path,
+) -> None:
+    """
+    story-layout-fixes C15: a yt-dlp run that writes an English subtitle file and a
+    .description file holding "About this video": refetch_transcript's text is
+    "Description:\\nAbout this video\\n\\nTranscript:\\n" then the transcript; with a
+    blank description file it is the transcript alone; with no subtitle file there is
+    no text.
+    BREAKS: a video's description -- its links, sponsors and summary -- never reaches
+            the injection check, the interest ask or the writer.
+    """
+    url = "https://www.youtube.com/watch?v=vid1"
+    fetcher = YouTubeFetcher()
+
+    fetcher.yt_dlp_cmd = describing_yt_dlp_cmd(
+        tmp_path, description="About this video\n"
+    )
+    described = fetcher.refetch_transcript(url)
+    fetcher.yt_dlp_cmd = describing_yt_dlp_cmd(tmp_path, description="  \n\n")
+    blank = fetcher.refetch_transcript(url)
+    fetcher.yt_dlp_cmd = describing_yt_dlp_cmd(
+        tmp_path, description="About this video\n", subtitles=False
+    )
+    no_subtitles = fetcher.refetch_transcript(url)
+
+    assert described.text == (
+        "Description:\nAbout this video\n\nTranscript:\nthe spoken words"
+    )
+    assert described.outcome == "extracted"
+    assert blank.text == "the spoken words"
+    assert no_subtitles.text is None
+    assert no_subtitles.outcome == "empty"
+
+
+def test_a_fetched_videos_content_opens_with_its_description(tmp_path: Path) -> None:
+    """
+    story-layout-fixes C16: channel discovery listing one video whose yt-dlp run
+    writes a subtitle file and a .description file holding "About this video": the
+    video's ContentItem from fetch_content has content starting with
+    "Description:\\nAbout this video".
+    BREAKS: the fetch loop stores the transcript alone, so only a refetched video
+            carries its description.
+    """
+    fetcher = YouTubeFetcher()
+    fetcher.yt_dlp_cmd = describing_yt_dlp_cmd(tmp_path, description="About this video")
+
+    items = fetcher.fetch_content(
+        {"url": "https://www.youtube.com/@SomeChannel", "id": "source-1"}
+    )
+
+    [item] = list(items)
+    assert (item.content or "").startswith("Description:\nAbout this video")
 
 
 def test_published_at_uses_the_exact_upload_timestamp_when_yt_dlp_gives_one() -> None:

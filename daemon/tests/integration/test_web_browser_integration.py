@@ -1363,6 +1363,7 @@ LAYOUT_SECTIONS = [
     "Confirmed vs Reported",
     "Quotes",
     "Links",
+    "Tools",
 ]
 
 
@@ -1431,7 +1432,7 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
     """
     story-layout-display C10: a three-member layout story and a single-member one: each
     card's title link reads its headline, each detail shows the sections in the
-    approved order with a Tools line under Links, and only the three-member story's
+    approved order, Tools last, and only the three-member story's
     detail carries "composite · written from 3 sources"; a pre-story item's carries none.
     BREAKS: the web page shows one member's article title and the summary alone, or
             marks a story written from one article as a composite
@@ -1458,8 +1459,8 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
         expect(page.locator("#detailContent .detail-claims li")).to_have_text(
             [f"[confirmed] The {name} claim (Port)"]
         )
-        expect(page.locator("#detailContent .detail-urls .detail-tools")).to_have_text(
-            "Tools: tidemeter, gridlog"
+        expect(page.locator("#detailContent .detail-tools li")).to_have_text(
+            ["tidemeter", "gridlog"]
         )
         mark = page.locator("#detailContent .detail-composite")
         if name == "several":
@@ -1471,6 +1472,94 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
     _summary_of(page, seeded_ids["titled"]).click()
     _expect_detail_title(page, TITLES["titled"])
     expect(page.locator("#detailContent")).not_to_contain_text("composite")
+
+
+def _written_story(
+    test_db: Path, source: str, published_at: datetime, composite: dict[str, Any]
+) -> str:
+    """One story led by a row from `source` published at `published_at`, written with
+    `composite` by Storage.store_composite as the writer writes it; returns its id."""
+    storage = Storage(test_db)
+    feed = storage.add_source(
+        f"https://{source.lower().replace(' ', '')}.example/rss", "rss", source
+    )
+    lead = story_row(
+        storage,
+        feed,
+        "A written story",
+        story="lead",
+        summary="A summary.",
+        priority="medium",
+        published_at=published_at,
+        fetched_at=published_at,
+    )
+    assert storage.store_composite(
+        lead,
+        "A summary.",
+        {"headline": "A written story", "summary": "A summary.", "members": [lead]}
+        | composite,
+    )
+    storage.refresh_story(lead)
+    return lead
+
+
+def test_the_detail_shows_a_source_line_under_the_title(
+    pages: PageFactory, test_db: Path
+) -> None:
+    """
+    story-layout-fixes C7: an entry from source "Ars Technica" published two hours ago:
+    its detail panel shows, directly under the title, a source line holding "Ars
+    Technica" and the time ago, outside the title's element.
+    BREAKS: the panel names no source and no time, so the reader cannot tell where a
+            story came from or how old it is.
+    """
+    lead = _written_story(
+        test_db, "Ars Technica", datetime.now(UTC) - timedelta(hours=2), {}
+    )
+    page = pages.open()
+
+    _summary_of(page, lead).click()
+
+    _expect_detail_title(page, "A written story")
+    under = page.locator("#detailContent .detail-title + .detail-source")
+    expect(under).to_have_text(re.compile(r"Ars Technica.*2h ago"))
+    expect(page.locator("#detailContent .detail-title")).not_to_contain_text(
+        "Ars Technica"
+    )
+
+
+def test_the_detail_lists_tools_in_their_own_section_after_links(
+    pages: PageFactory, test_db: Path
+) -> None:
+    """
+    story-layout-fixes C8: an entry whose layout has two links and two tools: a Tools
+    section after the Links section lists both tools, and the Links section holds the
+    two links and no tool.
+    BREAKS: the tools ride inside Links as one "Tools: a, b" line.
+    """
+    lead = _written_story(
+        test_db,
+        "Wire",
+        datetime.now(UTC),
+        {
+            "links": ["https://a.example.org/1", "https://b.example.org/2"],
+            "tools": ["tidemeter", "gridlog"],
+        },
+    )
+    page = pages.open()
+
+    _summary_of(page, lead).click()
+
+    _expect_detail_title(page, "A written story")
+    links = page.locator("#detailContent .detail-urls")
+    expect(links.locator("a")).to_have_text(
+        ["https://a.example.org/1", "https://b.example.org/2"]
+    )
+    for tool in ("tidemeter", "gridlog", "Tools"):
+        expect(links).not_to_contain_text(tool)
+    tools = page.locator("#detailContent .detail-urls + .detail-tools")
+    expect(tools.locator("h3")).to_have_text("Tools")
+    expect(tools.locator("li")).to_have_text(["tidemeter", "gridlog"])
 
 
 def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(

@@ -120,10 +120,11 @@ def layout_lines(layout: object) -> list[str]:
     Returns:
         Each section with something in it, a blank line between sections: SUMMARY,
         KEY POINTS ("- point"), DEEP SYNTHESIS, CONFIRMED vs REPORTED ("- [status]
-        claim (by)"), QUOTES ("- text — source") and LINKS ("- url"), the links
-        ending with "Tools: a, b". A prose section is one line, which may hold
-        newlines. [] when the layout is absent. Plain text: a caller printing
-        through Rich escapes it, since the text is the publishers'.
+        claim (by)"), QUOTES (each quote's text, then "— source" on a line of its
+        own, a blank line between quotes), LINKS ("- url") and TOOLS ("- tool"). A
+        prose section is one line, which may hold newlines and the layout's
+        Markdown bold (**text**). [] when the layout is absent. Plain text: a caller
+        printing through Rich escapes it, since the text is the publishers'.
     """
     if not isinstance(layout, dict):
         return []
@@ -133,25 +134,21 @@ def layout_lines(layout: object) -> list[str]:
             by = entry.get("by")
             claim = f"[{entry.get('status') or ''}] {entry['claim'].strip()}"
             claims.append(f"{claim} ({by})" if isinstance(by, str) and by else claim)
-    quotes = []
+    quotes: list[str] = []
     for quote in layout.get("quotes") or []:
         if isinstance(quote, dict) and _prose(quote.get("text")):
             source = quote.get("source")
-            text = quote["text"].strip()
-            quotes.append(
-                f"{text} — {source}" if isinstance(source, str) and source else text
-            )
-    links = [f"- {link}" for link in _texts(layout.get("links"))]
-    tools = _texts(layout.get("tools"))
-    if tools:
-        links.append(f"Tools: {', '.join(tools)}")
+            quotes += [*([""] if quotes else []), quote["text"].strip()]
+            if isinstance(source, str) and source.strip():
+                quotes.append(f"— {source.strip()}")
     sections = [
         ("SUMMARY", _prose(layout.get("summary"))),
         ("KEY POINTS", [f"- {point}" for point in _texts(layout.get("key_points"))]),
         ("DEEP SYNTHESIS", _prose(layout.get("deep_synthesis"))),
         ("CONFIRMED vs REPORTED", [f"- {claim}" for claim in claims]),
-        ("QUOTES", [f"- {quote}" for quote in quotes]),
-        ("LINKS", links),
+        ("QUOTES", quotes),
+        ("LINKS", [f"- {link}" for link in _texts(layout.get("links"))]),
+        ("TOOLS", [f"- {tool}" for tool in _texts(layout.get("tools"))]),
     ]
     lines: list[str] = []
     for header, body in sections:

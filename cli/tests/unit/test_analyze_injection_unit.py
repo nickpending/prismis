@@ -524,7 +524,13 @@ _COMPOSITE_REPLY: dict[str, Any] = {
     "summary": "Models now run on laptops. Every source agrees on it.",
     "key_points": ["Models now run on laptops."],
     # Read only for a story whose lead is on rung 1, the one rung written with it.
-    "deep_synthesis": "Every source agrees; none disputes it.",
+    "deep_synthesis": {
+        "counterintuitive": "Every source agrees; none disputes it.",
+        "buried_lede": "",
+        "so_what": "",
+        "pushback": "",
+        "where_sources_disagree": "",
+    },
     "confirmed_vs_reported": [
         {"claim": "models now run on laptops", "status": "reported", "by": "the author"}
     ],

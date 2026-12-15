@@ -794,6 +794,7 @@
         }
         .detail-title a { color: #EEEEEE; text-decoration: none; }
         .detail-title a:hover { color: #00D9FF; }
+        .detail-source { color: #888888; font-size: 13px; margin: 0 0 8px; overflow-wrap: anywhere; }
         .detail-summary {
             font-size: 14px; color: #CCCCCC; line-height: 1.7; margin: 16px 0;
             overflow-wrap: anywhere;
@@ -857,7 +858,6 @@
         }
         .detail-section ul { padding-left: 24px; list-style: disc; }
         .detail-section li { font-size: 14px; color: #CCCCCC; line-height: 1.6; margin: 4px 0; }
-        .detail-tools { color: #999999; font-size: 13px; margin: 6px 0; overflow-wrap: anywhere; }
         .detail-quotes { margin: 20px 0; }
         .detail-quotes h3 {
             color: #9F4DFF; font-size: 13px; font-weight: 600;
@@ -2240,10 +2240,18 @@
                     // Only plain http(s) links are rendered: links come from publisher
                     // text, and another scheme could run in the page.
                     const links = texts(layout.links).filter(u => /^https?:\/\/[^\s"'<>`]+$/i.test(u));
-                    const tools = texts(layout.tools);
                     const urlsHtml = section('detail-urls', 'Links',
-                        links.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join('')
-                        + (tools.length > 0 ? `<div class="detail-tools">Tools: ${this.escapeHtml(tools.join(', '))}</div>` : ''));
+                        links.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join(''));
+                    const toolsHtml = section('detail-section detail-tools', 'Tools',
+                        bullets(texts(layout.tools).map(t => this.escapeHtml(t))));
+
+                    // The source line under the title: the item's source and how long ago
+                    // it was published, the parts the entry carries.
+                    const published = entry.published_at ? new Date(entry.published_at) : null;
+                    const sourceParts = [text(entry.source_name),
+                        published && !isNaN(published) ? this.timeAgo(published) : ''].filter(Boolean);
+                    const sourceHtml = sourceParts.length > 0
+                        ? `<div class="detail-source">${sourceParts.map(p => this.escapeHtml(p)).join(' • ')}</div>` : '';
 
                     // A story written from several members is marked with how many sources
                     // carried it; a count the daemon does not send is left out.
@@ -2276,6 +2284,7 @@
                                 ${this.escapeHtml(text(layout.title) || entry.title)}
                             </a>
                         </div>
+                        ${sourceHtml}
                         ${sourcesHtml}
                         ${summaryHtml}
                         ${keyPointsHtml}
@@ -2283,6 +2292,7 @@
                         ${claimsHtml}
                         ${quotesHtml}
                         ${urlsHtml}
+                        ${toolsHtml}
                     `;
                 } catch (err) {
                     if (seq !== this.detailSeq) return;

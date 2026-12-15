@@ -14,6 +14,7 @@ from typing import Any, ClassVar, TypedDict, Unpack
 
 from .database import get_db_connection
 from .interest import piece_text
+from .layout import LAYOUT_VERSION
 from .models import ContentItem
 from .observability import log as obs_log
 from .publisher import KEEP_SQL
@@ -2490,11 +2491,12 @@ class Storage:
         Without `story_ids` a lead is eligible while it is unarchived and on rung 1, 2
         or 3, or leads a file source's story: an unwritten file lead only when it has
         no summary either, so a file row stored before story writing is not written.
-        Unscoped, two written leads are selected too, whether or not a newcomer
-        joined: a rung-1 lead whose layout (a composite with a summary key) has no
-        deep_synthesis, and any unarchived lead whose composite has no summary key,
-        written before the layout. With `story_ids`, exactly those leads are
-        eligible, whatever their rung.
+        Unscoped, written leads are selected too, whether or not a newcomer joined: a
+        rung-1 lead whose layout (a composite with a summary key) has no
+        deep_synthesis, and any unarchived lead whose composite has no summary key
+        (written before the layout) or records a version below LAYOUT_VERSION (a
+        composite with no version is version 1). With `story_ids`, exactly those
+        leads are eligible, whatever their rung.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2507,8 +2509,15 @@ class Storage:
             " (SELECT value FROM json_each(l.analysis, '$.composite.members')))"
         )
         no_summary = "json_type(l.analysis, '$.composite.summary') IS NULL"
+        outdated = "COALESCE(json_extract(l.analysis, '$.composite.version'), 1) < ?"
         stale = (
-            "(NOT " + unwritten + " AND (" + no_summary + " OR (l.rung = 1 AND"
+            "(NOT "
+            + unwritten
+            + " AND ("
+            + no_summary
+            + " OR "
+            + outdated
+            + " OR (l.rung = 1 AND"
             " json_type(l.analysis, '$.composite.deep_synthesis') IS NULL)))"
         )
         if story_ids is None:
@@ -2527,7 +2536,7 @@ class Storage:
                 + newcomer
                 + "))))"
             )
-            params: tuple[Any, ...] = ()
+            params: tuple[Any, ...] = (LAYOUT_VERSION,)
         else:
             scope = (
                 "l.id IN (SELECT value FROM json_each(?)) AND ("

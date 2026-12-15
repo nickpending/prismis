@@ -720,27 +720,41 @@ requests for the same entry at once write it once.
       "headline": "CRDTs merge without coordination",
       "summary": "Conflict-free replicated data types let replicas merge edits...",
       "key_points": ["Replicas converge without a central server."],
-      "deep_synthesis": "The post's benchmark covers only text documents...",
+      "deep_synthesis": {
+        "counterintuitive": "The post's benchmark covers only text documents...",
+        "so_what": "Offline-first editors can drop their sync server..."
+      },
       "confirmed_vs_reported": [
         {"claim": "Automerge 3 ships the new sync protocol", "status": "confirmed", "by": "Automerge"}
       ],
       "quotes": [{"text": "Replicas converge by construction.", "source": "My Blog"}],
-      "links": ["https://example.com/crdts", "https://crdt.tech"],
+      "links": ["https://crdt.tech"],
       "tools": ["Automerge"],
       "members": ["123e4567-e89b-12d3-a456-426614174000"],
       "model": "deepseek/deepseek-v4.1-flash-1214",
-      "written_at": "2024-01-15T10:31:00+00:00"
+      "written_at": "2024-01-15T10:31:00+00:00",
+      "version": 2
     },
     "summary": "Conflict-free replicated data types let replicas merge edits..."
   }
 }
 ```
 
-`deep_synthesis` is present only for a story whose lead is on rung 1. `status` is one of
-`confirmed`, `reported`, `disputed` and `unconfirmed`. `links` is every source's own URL, the
-lead's first, then the links the sources' text gives. A story written before the layout, not yet
-rewritten by a cycle, returns its older composite: `headline`, `quotes`, `urls`, `tools`,
-`members`, `model` and `written_at`, with `summary` its headline, a blank line and its prose.
+`deep_synthesis` is present only for a story whose lead is on rung 1. It holds the lenses the
+writer filled, in this order: `counterintuitive`, `buried_lede`, `so_what`, `pushback`, and
+`where_sources_disagree`, which is asked only of a story of more than one source. An empty lens is
+left out. `status` is one of `confirmed`, `reported`, `disputed` and `unconfirmed`. `links` holds
+at most 8 links the sources' text gives, never a source's own URL. `version` is the layout
+version, 2. A story written before version 2, whose composite has no `version`, is rewritten
+once by a cycle. A story written before the layout, not yet rewritten by a cycle,
+returns its older composite: `headline`, `quotes`, `urls`, `tools`, `members`, `model` and
+`written_at`, with `summary` its headline, a blank line and its prose.
+
+`GET /api/entries/{content_id}?include=content` returns the entry's `layout`, the sections every
+surface renders: `title`, `composite`, `summary`, `key_points`, `deep_synthesis`,
+`confirmed_vs_reported`, `quotes`, `links` and `tools`. Its `deep_synthesis` is a string: a lens
+object becomes one `**Label:** text` paragraph per lens, in the order above, separated by a blank
+line. Its `links` never hold the entry's own URL.
 
 An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
 text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open

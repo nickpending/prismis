@@ -1593,8 +1593,9 @@ async def extract_entry(
 
     Returns:
         JSON with `data.composite` (the layout: {headline, summary, key_points,
-        deep_synthesis on rung 1 only, confirmed_vs_reported, quotes, links, tools,
-        members, model, written_at}; a story written before the layout and not yet
+        deep_synthesis on rung 1 only, an object of the non-empty lenses keyed as
+        layout.LENSES orders them, confirmed_vs_reported, quotes, links, tools,
+        members, model, written_at, version}; a story written before the layout and not yet
         rewritten returns its {headline, quotes, urls, tools, members, model,
         written_at}) and `data.summary` (the story's written summary), or
         `data.deep_extraction` for a row that has only that.

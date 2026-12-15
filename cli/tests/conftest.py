@@ -356,7 +356,13 @@ _COMPOSITE = {
     "summary": "The event happened. Every source agrees on it.",
     "key_points": ["The event happened."],
     # Read only for a story whose lead is on rung 1, the one rung written with it.
-    "deep_synthesis": "Every source agrees; none disputes it.",
+    "deep_synthesis": {
+        "counterintuitive": "Every source agrees; none disputes it.",
+        "buried_lede": "",
+        "so_what": "",
+        "pushback": "",
+        "where_sources_disagree": "",
+    },
     "confirmed_vs_reported": [
         {"claim": "the event happened", "status": "reported", "by": "the author"}
     ],

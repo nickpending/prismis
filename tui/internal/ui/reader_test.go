@@ -203,8 +203,8 @@ const fullLayout = `{"title":"Vendor ships the fix","composite":true,` +
 // TestReaderRendersTheLayoutFromTheDaemonInLocalMode (story-layout-display C6): a layout
 // story opened in local mode is loaded from the daemon (its GET /api/entries/{id}
 // arrives) and the reader shows its headline, then SUMMARY, KEY POINTS, DEEP SYNTHESIS,
-// CONFIRMED vs REPORTED, QUOTES and LINKS in that order, the links ending with a Tools
-// line, and none of the row's raw text.
+// CONFIRMED vs REPORTED, QUOTES, LINKS and TOOLS in that order, and none of the row's
+// raw text.
 // BREAKS: local mode renders the stored summary column and its own per-shape blocks.
 func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
 	ld := newLayoutDaemon(t, map[string]string{"story": fullLayout})
@@ -223,8 +223,8 @@ func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
 		"KEY POINTS", "Fix is 2.4.1", "CVE closed",
 		"DEEP SYNTHESIS", "The fix lands a week after disclosure.",
 		"CONFIRMED vs REPORTED", "[confirmed] Fix shipped (Vendor)",
-		"QUOTES", "We fixed it. — Vendor blog",
-		"LINKS", "https://vendor.example/advisory", "Tools: patchctl, scanr")
+		"QUOTES", "We fixed it.", "— Vendor blog",
+		"LINKS", "https://vendor.example/advisory", "TOOLS", "patchctl", "scanr")
 	if strings.Contains(view, "RAW-") {
 		t.Errorf("the reader shows the row's own text:\n%s", view)
 	}
@@ -273,8 +273,8 @@ func TestReaderOmitsTheSectionsALayoutHasNothingFor(t *testing.T) {
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
 	view := ansi.Strip(m.View())
-	inOrder(t, view, "SUMMARY", "Short.", "QUOTES", "Said one — Wire", "LINKS", "https://wire.example/a")
-	for _, absent := range []string{"KEY POINTS", "DEEP SYNTHESIS", "CONFIRMED vs REPORTED", "Tools:"} {
+	inOrder(t, view, "SUMMARY", "Short.", "QUOTES", "Said one", "— Wire", "LINKS", "https://wire.example/a")
+	for _, absent := range []string{"KEY POINTS", "DEEP SYNTHESIS", "CONFIRMED vs REPORTED", "TOOLS"} {
 		if strings.Contains(view, absent) {
 			t.Errorf("the reader shows %q for a layout with nothing in it:\n%s", absent, view)
 		}
@@ -305,6 +305,181 @@ func TestReaderMarksOnlyAStoryOfSeveralMembers(t *testing.T) {
 	}
 	if !strings.Contains(several, "composite · written from 3 sources") {
 		t.Errorf("the reader of a story of three members lacks the composite mark:\n%s", several)
+	}
+}
+
+// paneLines is view's lines with the styling stripped, each cut to the content pane
+// right of the sidebar's border.
+func paneLines(view string) []string {
+	var pane []string
+	for line := range strings.SplitSeq(ansi.Strip(view), "\n") {
+		if _, right, ok := strings.Cut(line, "│"); ok {
+			line = right
+		}
+		pane = append(pane, line)
+	}
+	return pane
+}
+
+// linesWith is the lines of pane holding want.
+func linesWith(pane []string, want string) []string {
+	var held []string
+	for _, line := range pane {
+		if strings.Contains(line, want) {
+			held = append(held, line)
+		}
+	}
+	return held
+}
+
+// bodyLayout is a layout titled title whose key points are n bullets, each long enough
+// to wrap in the reader pane and every word of each "bodyword".
+func bodyLayout(title string, n int) string {
+	points := make([]string, n)
+	for i := range points {
+		points[i] = fmt.Sprintf("%q", strings.TrimSpace(strings.Repeat("bodyword ", 15)))
+	}
+	return fmt.Sprintf(`{"title":%q,"key_points":[%s]}`, title, strings.Join(points, ","))
+}
+
+// TestReaderBodyTakesTheLinesTheHeaderLeaves (story-layout-fixes C2): two items with the
+// same long body at the same terminal size, one whose title fits on one line and one
+// whose title wraps to three: the item with the three-line title shows exactly two
+// fewer body lines, and its view is no taller.
+// BREAKS: the viewport is sized for a one-line header whatever the title, so a wrapped
+// title pushes the body's last lines past the pane.
+func TestReaderBodyTakesTheLinesTheHeaderLeaves(t *testing.T) {
+	longTitle := strings.TrimSpace(strings.Repeat("Wrapword ", 22))
+	ld := newLayoutDaemon(t, map[string]string{
+		"short": bodyLayout("Short headline", 60), "long": bodyLayout(longTitle, 60)})
+	m := localReader(t, ld,
+		db.ContentItem{ID: "short", Title: "Short headline", DisplayTitle: "Short headline"},
+		db.ContentItem{ID: "long", Title: longTitle, DisplayTitle: longTitle})
+	m.height = 40
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	short := paneLines(m.View())
+	m, _ = update(t, m, key("l"))
+	long := paneLines(m.View())
+
+	if n := len(linesWith(long, "Wrapword")); n != 3 {
+		t.Fatalf("precondition: the long title is on 3 lines, it is on %d:\n%s", n, strings.Join(long, "\n"))
+	}
+	shortBody, longBody := len(linesWith(short, "bodyword")), len(linesWith(long, "bodyword"))
+	if shortBody-longBody != 2 {
+		t.Errorf("the one-line title shows %d body lines and the three-line title %d, want 2 fewer:\n%s",
+			shortBody, longBody, strings.Join(long, "\n"))
+	}
+	if len(long) != len(short) {
+		t.Errorf("the three-line title's view is %d lines, the one-line title's %d", len(long), len(short))
+	}
+}
+
+// TestReaderBodyIsResizedWhenAReloadWrapsTheTitle (story-layout-fixes C2): the reader
+// open on an item whose title fits on one line, then a list reload that gives the item
+// a title wrapping to three: the reader shows two fewer body lines, and its view is no
+// taller.
+// BREAKS: a reload under the reader changes the header it draws, and the body sized
+// for the old header runs past the pane.
+func TestReaderBodyIsResizedWhenAReloadWrapsTheTitle(t *testing.T) {
+	longTitle := strings.TrimSpace(strings.Repeat("Wrapword ", 22))
+	ld := newLayoutDaemon(t, map[string]string{"story": bodyLayout("Short headline", 60)})
+	item := db.ContentItem{ID: "story", Title: "Short headline", DisplayTitle: "Short headline"}
+	m := localReader(t, ld, item)
+	m.height = 40
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	before := paneLines(m.View())
+	item.DisplayTitle = longTitle
+	m, _ = update(t, m, itemsLoadedMsg{items: []db.ContentItem{item}})
+	after := paneLines(m.View())
+
+	if n := len(linesWith(after, "Wrapword")); n != 3 {
+		t.Fatalf("precondition: the reloaded title is on 3 lines, it is on %d:\n%s", n, strings.Join(after, "\n"))
+	}
+	if b, a := len(linesWith(before, "bodyword")), len(linesWith(after, "bodyword")); b-a != 2 {
+		t.Errorf("the reader shows %d body lines before the reload and %d after, want 2 fewer:\n%s",
+			b, a, strings.Join(after, "\n"))
+	}
+	if len(after) != len(before) {
+		t.Errorf("after the reload the view is %d lines, before it %d", len(after), len(before))
+	}
+}
+
+// TestReaderListsToolsInTheirOwnSectionAfterLinks (story-layout-fixes C3): a layout with
+// two links and two tools: a TOOLS section follows LINKS with one bullet per tool, and
+// LINKS holds the two links and no tool.
+// BREAKS: the tools ride in LINKS as a "Tools: a, b" line.
+func TestReaderListsToolsInTheirOwnSectionAfterLinks(t *testing.T) {
+	ld := newLayoutDaemon(t, map[string]string{"story": `{"title":"Headline","summary":"S",` +
+		`"links":["https://a.example/1","https://b.example/2"],"tools":["patchctl","scanr"]}`})
+	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Headline", DisplayTitle: "Headline"})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	view := strings.Join(paneLines(m.View()), "\n")
+	inOrder(t, view, "LINKS", "https://a.example/1", "https://b.example/2", "TOOLS", "◆ patchctl", "◆ scanr")
+	_, afterLinks, _ := strings.Cut(view, "LINKS")
+	links, _, _ := strings.Cut(afterLinks, "TOOLS")
+	for _, tool := range []string{"patchctl", "scanr", "Tools:"} {
+		if strings.Contains(links, tool) {
+			t.Errorf("LINKS holds %q:\n%s", tool, links)
+		}
+	}
+}
+
+// TestReaderPutsEachQuotesSourceOnItsOwnLine (story-layout-fixes C4): a layout with two
+// quotes, each with a source: each quote's "— source" is on a rendered line of its own
+// after the quote's text, and a blank line separates the first quote's attribution from
+// the second quote.
+// BREAKS: a quote and its source share one line, and the quotes run together.
+func TestReaderPutsEachQuotesSourceOnItsOwnLine(t *testing.T) {
+	ld := newLayoutDaemon(t, map[string]string{"story": `{"title":"Headline","summary":"S",` +
+		`"quotes":[{"text":"We fixed it.","source":"Vendor blog"},{"text":"Not yet.","source":"Wire"}]}`})
+	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Headline", DisplayTitle: "Headline"})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	pane := paneLines(m.View())
+	bare := func(line string) string {
+		return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "│"))
+	}
+	at := slices.IndexFunc(pane, func(line string) bool { return bare(line) == "We fixed it." })
+	if at < 0 || at+4 >= len(pane) {
+		t.Fatalf("no rendered line holds the first quote's text alone:\n%s", strings.Join(pane, "\n"))
+	}
+	got := []string{bare(pane[at+1]), bare(pane[at+2]), bare(pane[at+3]), bare(pane[at+4])}
+	want := []string{"— Vendor blog", "", "Not yet.", "— Wire"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the lines after the first quote are %q, want %q:\n%s", got, want, strings.Join(pane, "\n"))
+	}
+}
+
+// TestReaderResizedMatchesAFreshRender (story-layout-fixes C23): the reader open on an
+// item whose title wraps to three lines, with a long body, then resized: it shows the
+// same body lines, as many and wrapped at the same width, as the same item opened fresh
+// at the new size.
+// BREAKS: a resize sizes the viewport by its own arithmetic and keeps the body wrapped
+// at the old width, so the reader shows a different body than a fresh open would.
+func TestReaderResizedMatchesAFreshRender(t *testing.T) {
+	title := strings.TrimSpace(strings.Repeat("Wrapword ", 22))
+	ld := newLayoutDaemon(t, map[string]string{"long": bodyLayout(title, 60)})
+	item := db.ContentItem{ID: "long", Title: title, DisplayTitle: title}
+
+	resized := localReader(t, ld, item)
+	resized, _ = update(t, resized, tea.KeyMsg{Type: tea.KeyEnter})
+	resized, _ = update(t, resized, tea.WindowSizeMsg{Width: 100, Height: 40})
+	fresh := localReader(t, ld, item)
+	fresh.width, fresh.height = 100, 40
+	fresh, _ = update(t, fresh, tea.KeyMsg{Type: tea.KeyEnter})
+
+	got, want := linesWith(paneLines(resized.View()), "bodyword"), linesWith(paneLines(fresh.View()), "bodyword")
+	if len(want) == 0 {
+		t.Fatalf("precondition: the fresh reader shows no body:\n%s", fresh.View())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("after the resize the reader shows %d body lines:\n%s\nwant the fresh render's %d:\n%s",
+			len(got), strings.Join(got, "\n"), len(want), strings.Join(want, "\n"))
 	}
 }
 

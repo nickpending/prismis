@@ -1027,6 +1027,38 @@ def ytdlp_replay(
     replay.finalize()
 
 
+def describing_yt_dlp_cmd(
+    tmp_path: Path, *, description: str | None, subtitles: bool = True
+) -> list[str]:
+    """A runnable stand-in for yt-dlp, for a `YouTubeFetcher`'s `yt_dlp_cmd`, that
+    behaves as yt-dlp does for a video with captions: a discovery run (--simulate)
+    prints one video's JSON line (id vid1, uploaded today, so any lookback keeps it);
+    a download run writes the video's en-orig
+    subtitle file, holding "the spoken words", when `subtitles`, and its .description
+    file holding `description` only when asked with --write-description."""
+    script = tmp_path / "describing_yt_dlp.py"
+    script.write_text(
+        "import datetime, json, sys\n"
+        "args = sys.argv[1:]\n"
+        "if '--simulate' in args:\n"
+        "    today = datetime.date.today().strftime('%Y%m%d')\n"
+        "    print(json.dumps({'id': 'vid1', 'title': 'A talk', 'duration': 60,\n"
+        "        'upload_date': today, 'view_count': 5,\n"
+        "        'webpage_url': 'https://www.youtube.com/watch?v=vid1'}))\n"
+        "    sys.exit(0)\n"
+        "out = args[args.index('--output') + 1]\n"
+        "vid = args[-1].split('v=')[1]\n"
+        "def path(ext):\n"
+        "    return out.replace('%(id)s', vid).replace('%(ext)s', ext)\n"
+        f"if {subtitles!r}:\n"
+        "    open(path('en-orig.vtt'), 'w').write(\n"
+        "        'WEBVTT\\n\\n00:00:00.000 --> 00:00:01.000\\nthe spoken words\\n')\n"
+        f"if {description!r} is not None and '--write-description' in args:\n"
+        f"    open(path('description'), 'w').write({description!r})\n"
+    )
+    return [sys.executable, str(script)]
+
+
 # Recorded HTTP exchanges ----------------------------------------------------------------
 # A test using `http_cassette` has every HTTP request it makes, through httpx, requests or
 # urllib alike, answered from a vcrpy cassette: `<CASSETTES_DIR>/<test module>/<test
@@ -1633,15 +1665,22 @@ A_COMPOSITE: dict[str, Any] = {
     "links": [],
     "tools": [],
 }
-A_SYNTHESIS = "The coverage agrees on the event and adds no dissent."
+# The deep synthesis a rung-1 composite reply carries, as the lenses the writer stores
+# it in: the one lens it fills; every other lens the schema asks for answers "".
+A_SYNTHESIS = {
+    "counterintuitive": "The coverage agrees on the event and adds no dissent."
+}
 
 
 def a_composite(body: dict[str, Any]) -> dict[str, Any]:
-    """A composite reply in the layout: A_COMPOSITE, with A_SYNTHESIS as its
-    deep_synthesis when the request's schema asks for one, as it does on rung 1."""
+    """A composite reply in the layout: A_COMPOSITE, with A_SYNTHESIS's lenses as its
+    deep_synthesis when the request's schema asks for one, as it does on rung 1, each
+    other lens the schema requires answered ""."""
     schema = body.get("output_config", {}).get("format", {}).get("schema", {})
-    if "deep_synthesis" in schema.get("properties", {}):
-        return {**A_COMPOSITE, "deep_synthesis": A_SYNTHESIS}
+    synthesis = schema.get("properties", {}).get("deep_synthesis")
+    if synthesis is not None:
+        lenses = {key: A_SYNTHESIS.get(key, "") for key in synthesis["required"]}
+        return {**A_COMPOSITE, "deep_synthesis": lenses}
     return dict(A_COMPOSITE)
 
 

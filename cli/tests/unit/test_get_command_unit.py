@@ -9,6 +9,9 @@ Protects:
   points at `members` only for a story of more than one member; the count the daemon
   does not send is left out.
 - `get` prints publisher text with its brackets as written and links nothing.
+- `format.layout_lines` puts each quote's "— source" on its own line, a blank line
+  between quotes, and the tools in a TOOLS section after LINKS.
+- `get` prints the layout's Markdown bold in bold, with no ** markers.
 - `members <id>` lists a story lead first, each row with its source, fetched date,
   title and full id; `--json` writes the same rows; an unknown id exits 1.
 
@@ -35,6 +38,7 @@ from typer.testing import CliRunner
 
 from agent_open_support import run_open
 from cli.__main__ import app as cli_app
+from cli.format import layout_lines
 from cli.get import get as get_command
 from conftest import LiveDaemon, seed_content, seed_story
 from prismis_daemon.storage import Storage
@@ -196,7 +200,7 @@ def test_get_prints_the_layout_and_marks_only_a_story_of_several_members(
     """
     C11: a written lead of three sources whose layout holds every section, and a
     written story of one: each prints its headline as Title and its sections in the
-    approved order, ending with the Tools line; only the lead shows the line
+    approved order, ending with TOOLS; only the lead shows the line
     'composite · written from 3 sources', with the Sources row '3 sources: Alpha,
     Beta +1' and a `prismis-cli members <id>` hint, the story of one neither; an
     entry with only a summary shows it and no composite line
@@ -237,10 +241,12 @@ def test_get_prints_the_layout_and_marks_only_a_story_of_several_members(
         "CONFIRMED vs REPORTED",
         "- [confirmed] It shipped (Vendor)",
         "QUOTES",
-        "- We did it. — Vendor",
+        "We did it.",
+        "— Vendor",
         "LINKS",
         "- https://vendor.example/post",
-        "Tools: toolkit",
+        "TOOLS",
+        "- toolkit",
     ]
     for text in (lead_out.output, solo_out.output):
         assert re.search(r"^\s*Title\s+It happened\s*$", text, re.M), text
@@ -300,6 +306,119 @@ def test_get_prints_publisher_text_as_written_and_links_nothing(
     shown = _SGR.sub("", result.stdout)
     for text in (title, summary, url, "[i]Feed[/i]"):
         assert text in shown, (text, shown)
+
+
+def test_layout_lines_puts_each_quotes_source_on_its_own_line() -> None:
+    """
+    story-layout-fixes C5: a layout with two quotes, each with a source: QUOTES holds
+    the first quote's text, then "— source" on its own line, then a blank line, then
+    the second quote and its attribution likewise.
+    BREAKS: a quote and its source share one bullet line, and the quotes run together.
+    """
+    lines = layout_lines(
+        {
+            "quotes": [
+                {"text": "We did it.", "source": "Vendor"},
+                {"text": "Not yet.", "source": "Wire"},
+            ]
+        }
+    )
+
+    assert lines == ["QUOTES", "We did it.", "— Vendor", "", "Not yet.", "— Wire"]
+
+
+def test_layout_lines_lists_tools_in_their_own_section_after_links() -> None:
+    """
+    story-layout-fixes C6: a layout with two links and two tools: a TOOLS section with
+    "- tool" per tool follows LINKS, and LINKS holds the two links and no "Tools:"
+    line.
+    BREAKS: the tools ride at the end of LINKS as one "Tools: a, b" line.
+    """
+    lines = layout_lines(
+        {
+            "links": ["https://a.example/1", "https://b.example/2"],
+            "tools": ["toolkit", "scanr"],
+        }
+    )
+
+    assert lines == [
+        "LINKS",
+        "- https://a.example/1",
+        "- https://b.example/2",
+        "",
+        "TOOLS",
+        "- toolkit",
+        "- scanr",
+    ]
+
+
+def _bold(stdout: str, text: str) -> bool:
+    """Whether `text` prints in `stdout` right after an SGR code that turns bold on."""
+    at = stdout.find(text)
+    codes = list(_SGR.finditer(stdout, 0, at)) if at >= 0 else []
+    return (
+        bool(codes)
+        and codes[-1].end() == at
+        and "1" in codes[-1].group()[2:-1].split(";")
+    )
+
+
+def test_get_prints_markdown_bold_as_bold_and_publisher_brackets_as_written(
+    live_daemon: LiveDaemon, tmp_path: Path
+) -> None:
+    """
+    story-layout-fixes C24: an entry whose layout deep_synthesis is "**Counterintuitive:**
+    A [x].\\n\\n**So what:** C." and one whose legacy synthesis holds "the **914-line**
+    journal", each printed by `prismis-cli get` to a colour terminal: "Counterintuitive:",
+    "So what:" and "914-line" print in bold, the output holds no "**", and the
+    publisher's "[x]" prints literally.
+    BREAKS: the layout's Markdown bold prints with its ** markers in the panel.
+
+    The CLI runs as a real process under FORCE_COLOR, as in a colour terminal, so the
+    bold is the style the terminal receives.
+    """
+    storage = Storage(live_daemon.db_path)
+    (story,) = seed_story(storage, [("Wire", "A story", "https://wire.example/s")])
+    assert storage.store_composite(
+        story,
+        "Every source agrees.",
+        {
+            "headline": "It happened",
+            "summary": "Every source agrees.",
+            "deep_synthesis": {"counterintuitive": "A [x].", "so_what": "C."},
+            "members": [story],
+        },
+    )
+    source_id = storage.add_source("https://legacy.example/rss", "rss", "Legacy")
+    legacy = seed_content(
+        storage,
+        source_id,
+        title="Legacy item",
+        analysis={"deep_extraction": {"synthesis": "Read the **914-line** journal."}},
+    )
+
+    outputs = [
+        run_open(
+            ["get", entry_id],
+            bin_dir=tmp_path,
+            cwd=tmp_path,
+            env={"FORCE_COLOR": "1", "COLUMNS": "200"},
+        )
+        for entry_id in (story, legacy)
+    ]
+
+    for result in outputs:
+        assert result.returncode == 0, result.stderr
+    layout_out, legacy_out = (result.stdout for result in outputs)
+    for stdout, text in (
+        (layout_out, "Counterintuitive:"),
+        (layout_out, "So what:"),
+        (legacy_out, "914-line"),
+    ):
+        assert _bold(stdout, text), (text, stdout)
+    for stdout in (layout_out, legacy_out):
+        assert "**" not in stdout, stdout
+    assert "A [x]." in _SGR.sub("", layout_out), layout_out
 
 
 def _fetched(storage: Storage, content_id: str) -> str:

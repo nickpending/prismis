@@ -48,6 +48,7 @@
       "--ignore-config",
       "--write-auto-sub",
       "--write-sub",
+      "--write-description",
       "--sub-lang",
       "en-orig,en,en-US,en-GB",
       "--skip-download",

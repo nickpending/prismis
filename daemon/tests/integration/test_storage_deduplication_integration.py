@@ -24,6 +24,7 @@ endpoint is the one stand-in.
 
 import itertools
 import json
+import re
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
@@ -1941,8 +1942,7 @@ def test_a_composite_keeps_only_grounded_quotes_urls_and_tools(
     story-writing C8: a composite reply holding a quote no source contains, a URL no
     member's text contains, a member's own item URL and a tool no member names, beside
     one grounded quote and URL: analysis.composite keeps the grounded quote, and its
-    links are the member's own item URL once, then the grounded URL; none of the
-    others is kept.
+    links are the grounded URL alone; none of the others is kept.
     BREAKS: the reader is shown a quote nobody said, a link nobody gave, or a tool no
     source mentions.
     """
@@ -1978,7 +1978,7 @@ def test_a_composite_keeps_only_grounded_quotes_urls_and_tools(
 
     composite = _stored(storage, rows[0])["analysis"]["composite"]
     assert [q["text"] for q in composite["quotes"]] == ["begin the migration now"]
-    assert composite["links"] == ["https://news.example.com/nsa-story", grounded_url]
+    assert composite["links"] == [grounded_url]
     assert composite["tools"] == []
 
 
@@ -2884,7 +2884,13 @@ def test_a_rung_1_story_is_written_in_the_layout_with_a_deep_synthesis(
     cvr = schema["properties"]["confirmed_vs_reported"]["items"]
     assert cvr["properties"]["status"]["enum"] == STATUSES
     composite = _composite_of(storage, rows[0])
-    assert set(composite) == {*LAYOUT_FIELDS, "members", "model", "written_at"}
+    assert set(composite) == {
+        *LAYOUT_FIELDS,
+        "members",
+        "model",
+        "written_at",
+        "version",
+    }
     assert composite["deep_synthesis"] == A_SYNTHESIS
     assert composite["key_points"] == A_COMPOSITE["key_points"]
     assert composite["confirmed_vs_reported"] == A_COMPOSITE["confirmed_vs_reported"]
@@ -2948,28 +2954,23 @@ def test_an_unwritten_rung_3_lead_is_selected_and_a_rung_4_lead_is_not(
     assert rung_4 not in selected
 
 
-def test_links_are_every_members_own_url_once_then_the_grounded_links(
+def test_links_are_only_the_grounded_in_text_links(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    story-layout-writer C4: a story of three members, two of whose URLs differ only by
-    a trailing slash, and a reply whose links hold one URL an extract and a member's
-    text both hold, a member's own URL, and one URL neither holds: the stored links are
-    the members' own URLs, lead first and that pair once, then the grounded URL alone.
-    BREAKS: the reader loses the link to a source the story was written from, sees one
-    source twice, or follows a link no source gave.
+    story-layout-fixes C9: a story of two members whose extracts carry one in-text link
+    that both an extract and a member's text hold, and a composite reply listing that
+    link, a member's own URL and one URL neither holds: the stored links are exactly
+    the in-text link, with neither member's own URL.
+    BREAKS: LINKS is a wall of the stories' own thread URLs ahead of the one link a
+            source actually pointed to.
     """
     storage = Storage(test_db)
     grounded = "https://www.nsa.gov/advisory/pqc"
-    urls = [
-        "https://news.example.com/lead-story",
-        "https://other.example.com/report",
-        "https://other.example.com/report/",
-    ]
+    urls = ["https://news.example.com/lead-story", "https://other.example.com/report"]
     texts = [
         THREE_TEXTS[0],
         f"The agency published its advisory at {grounded} on the same day.",
-        THREE_TEXTS[2],
     ]
     rows = _members_story(storage, texts, urls=urls)
     messages_server.answer = writer_answer(
@@ -2982,7 +2983,7 @@ def test_links_are_every_members_own_url_once_then_the_grounded_links(
 
     write_stories(storage, WRITTEN_AT, services=writer)
 
-    assert _composite_of(storage, rows[0])["links"] == [urls[0], urls[1], grounded]
+    assert _composite_of(storage, rows[0])["links"] == [grounded]
 
 
 def test_a_by_no_member_names_is_sent_back_and_its_entry_dropped(
@@ -3286,3 +3287,348 @@ def test_a_headline_the_checks_cannot_keep_becomes_the_leads_title(
     assert composite["headline"] == lead["title"]
     assert composite["summary"] == A_COMPOSITE["summary"]
     assert composite["key_points"] == A_COMPOSITE["key_points"]
+
+
+# --- Story layout fixes (story-layout-fixes C9, C11-C14, C18, C19, C21, C22) ----------
+# Each member's analysis.metrics reaches condense and the composite as attributes and
+# counts as its text; a rung-1 synthesis is stored as lenses; every written story whose
+# composite predates version 2 is rewritten once.
+
+_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+_LENS_KEYS = ["counterintuitive", "buried_lede", "so_what", "pushback"]
+
+
+def _attributes(tag: str) -> dict[str, str]:
+    return dict(_ATTRIBUTE.findall(tag))
+
+
+def _item_tag(body: dict[str, Any]) -> str:
+    """A condense request's <item ...> opening tag."""
+    match = re.search(r"<item [^>]*>", _user(body))
+    assert match, "a condense request carries its <item> element"
+    return match.group(0)
+
+
+def _source_tags(body: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """A composite request's <source ...> attributes, by the title of its member."""
+    return {
+        title: _attributes(tag)
+        for tag, title in re.findall(
+            r"(<source [^>]*>)\n<title>([^<]*)</title>", _user(body)
+        )
+    }
+
+
+REDDIT_METRICS = {
+    "score": 15,
+    "upvote_ratio": 0.9,
+    "num_comments": 8,
+    "subreddit": "ClaudeAI",
+    "author": "emarkosov",
+}
+YOUTUBE_METRICS = {"view_count": 10153, "duration": 2676, "video_id": "abc"}
+
+
+def _metrics_story(storage: Storage) -> list[str]:
+    """A rung-2 story of a Reddit post and a YouTube video, each with the metrics its
+    fetcher stores."""
+    sources = [
+        _source(storage, f"metrics-reddit-{next(_STORY_NUMBERS)}", "reddit"),
+        _source(storage, f"metrics-youtube-{next(_STORY_NUMBERS)}", "youtube"),
+    ]
+    rows = _story(
+        storage,
+        sources,
+        contents=list(THREE_TEXTS[:2]),
+        analyses=[{"metrics": REDDIT_METRICS}, {"metrics": YOUTUBE_METRICS}],
+    )
+    _rung(storage, rows[0], 2)
+    return rows
+
+
+def test_condense_carries_each_members_metadata_as_item_attributes(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C11: a Reddit member whose metrics hold author emarkosov,
+    subreddit ClaudeAI, score 15 and num_comments 8, and a YouTube member whose
+    metrics hold view_count 10153 and duration 2676: the Reddit member's condense
+    <item> carries author="emarkosov", subreddit="r/ClaudeAI", score="15" and
+    comments="8", and the YouTube member's views="10153" and duration="44:36".
+    BREAKS: condense reads every source as anonymous, so a claim's asserter is "the
+            item's author" when the post names who wrote it.
+    """
+    storage = Storage(test_db)
+    rows = _metrics_story(storage)
+    titles = [_stored(storage, row)["title"] for row in rows]
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    tags = {
+        condensed_title(body): _attributes(_item_tag(body))
+        for body in messages_server.requests
+        if is_condense(body)
+    }
+    reddit, youtube = tags[titles[0]], tags[titles[1]]
+    assert {k: reddit.get(k) for k in ("author", "subreddit", "score", "comments")} == {
+        "author": "emarkosov",
+        "subreddit": "r/ClaudeAI",
+        "score": "15",
+        "comments": "8",
+    }
+    assert {k: youtube.get(k) for k in ("views", "duration")} == {
+        "views": "10153",
+        "duration": "44:36",
+    }
+
+
+def test_the_composite_carries_each_members_metadata_as_source_attributes(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C12: a story of two members, one a Reddit post with author,
+    subreddit, score and comments in its metrics: the composite request's <source>
+    element for the Reddit member carries the same author, subreddit, score and
+    comments attributes.
+    BREAKS: the writer never learns who posted a source or how it was received, so the
+            entry cannot name them.
+    """
+    storage = Storage(test_db)
+    rows = _metrics_story(storage)
+    title = _stored(storage, rows[0])["title"]
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    [body] = _composites(messages_server)
+    reddit = _source_tags(body)[title]
+    assert {k: reddit.get(k) for k in ("author", "subreddit", "score", "comments")} == {
+        "author": "emarkosov",
+        "subreddit": "r/ClaudeAI",
+        "score": "15",
+        "comments": "8",
+    }
+
+
+def test_a_name_only_the_members_metadata_holds_is_grounded(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C13: an RSS member whose text never names its author Jennifer
+    Ouellette, held only in analysis.metrics.author, a condense reply whose claim is
+    asserted_by her, and a composite reply whose confirmed-vs-reported entry is by
+    her: the stored extract's claim keeps asserted_by "Jennifer Ouellette" and the
+    stored composite keeps the entry by "Jennifer Ouellette".
+    BREAKS: the name check strips the one name the source's own byline gives, so its
+            claims read "unnamed".
+    """
+    storage = Storage(test_db)
+    author = "Jennifer Ouellette"
+    rows = _members_story(
+        storage, THREE_TEXTS[:1], analyses=[{"metrics": {"author": author}}]
+    )
+    assert author not in _stored(storage, rows[0])["content"]
+    entry = {"claim": "the agency set a deadline", "status": "reported", "by": author}
+    messages_server.answer = writer_answer(
+        condense=lambda body: {
+            **an_extract(condensed_title(body)),
+            "claims": [
+                {
+                    "claim": "the agency set a deadline",
+                    "asserted_by": author,
+                    "kind": "report",
+                }
+            ],
+        },
+        composite=lambda body: {**a_composite(body), "confirmed_vs_reported": [entry]},
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    lead = _stored(storage, rows[0])
+    assert [c["asserted_by"] for c in lead["analysis"]["extract"]["claims"]] == [author]
+    assert lead["analysis"]["composite"]["confirmed_vs_reported"] == [entry]
+
+
+def test_a_hostile_author_stays_one_bounded_attribute_of_one_item(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C14: an RSS member whose metrics author is 300 characters
+    holding a double quote, "<", ">" and a newline: its condense message's author
+    attribute holds none of those four characters and at most 200 characters, and the
+    message has exactly one <item ...> opening tag.
+    BREAKS: a publisher's byline closes the attribute and the element and writes an
+            item of its own into the prompt.
+    """
+    storage = Storage(test_db)
+    author = ('Ann "Lee"\n<b>' + "x" * 300)[:300]
+    assert len(author) == 300
+    _members_story(storage, THREE_TEXTS[:1], analyses=[{"metrics": {"author": author}}])
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    [body] = [b for b in messages_server.requests if is_condense(b)]
+    attributes = _attributes(_item_tag(body))
+    assert "author" in attributes, _item_tag(body)
+    assert len(attributes["author"]) <= 200
+    for character in ('"', "<", ">", "\n"):
+        assert character not in attributes["author"]
+    assert _user(body).count("<item ") == 1
+
+
+def _lens_schema(body: dict[str, Any]) -> dict[str, Any] | None:
+    return _schema(body)["properties"].get("deep_synthesis")
+
+
+def test_a_rung_1_synthesis_is_asked_for_as_lenses_disagreement_only_when_multi(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C18: a rung-1 story with two kept members, a rung-1 story with
+    one, and a rung-2 story: the two-member request's schema requires deep_synthesis
+    as an object of string fields counterintuitive, buried_lede, so_what, pushback and
+    where_sources_disagree; the one-member request's the first four only; and the
+    rung-2 request's schema has no deep_synthesis.
+    BREAKS: the synthesis is one undifferentiated paragraph, or a single source is
+            asked where its sources disagree.
+    """
+    storage = Storage(test_db)
+    multi = _members_story(storage, THREE_TEXTS[:2], rung=1)[0]
+    single = _members_story(storage, THREE_TEXTS[2:3], rung=1)[0]
+    lower = _members_story(storage, THREE_TEXTS[:1], rung=2)[0]
+    titles = {lead: _stored(storage, lead)["title"] for lead in (multi, single, lower)}
+
+    write_stories(storage, WRITTEN_AT, [multi, single, lower], services=writer)
+
+    schemas = {
+        lead: _lens_schema(body)
+        for body in _composites(messages_server)
+        for lead in titles
+        if f"<title>{titles[lead]}</title>" in _user(body)
+    }
+    assert len(schemas) == 3
+
+    def lens_object(keys: list[str]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "required": keys,
+            "properties": {key: {"type": "string"} for key in keys},
+        }
+
+    assert schemas[multi] == lens_object([*_LENS_KEYS, "where_sources_disagree"])
+    assert schemas[single] == lens_object(_LENS_KEYS)
+    assert schemas[lower] is None
+
+
+def test_a_rung_1_synthesis_stores_only_its_non_empty_grounded_lenses(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C19: a rung-1 two-member story whose composite replies, first
+    and on its retry, give so_what "C.", buried_lede "", counterintuitive "A.",
+    pushback "" and where_sources_disagree naming a person no member's text or
+    metadata holds, in that order: the stored deep_synthesis is {"counterintuitive":
+    "A.", "so_what": "C."} with its keys in that order, LENSES', and the composite's
+    version is 2.
+    BREAKS: a story shows empty lens labels, a disagreement no source voiced, or
+            cannot be told from one written before the lenses.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2], rung=1)
+    lenses = {
+        "so_what": "C.",
+        "buried_lede": "",
+        "counterintuitive": "A.",
+        "pushback": "",
+        "where_sources_disagree": f"{_INVENTED} disputes the deadline.",
+    }
+    messages_server.answer = writer_answer(
+        composite=lambda body: {**a_composite(body), "deep_synthesis": lenses}
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len(_composites(messages_server)) == 2
+    composite = _composite_of(storage, rows[0])
+    assert list(composite["deep_synthesis"].items()) == [
+        ("counterintuitive", "A."),
+        ("so_what", "C."),
+    ]
+    assert composite["version"] == 2
+
+
+def _written_lead(storage: Storage, text: str, composite: dict[str, Any]) -> str:
+    """A rung-2 story of one member whose lead holds `composite`, written over every
+    member, so it has no newcomer."""
+    rows = _members_story(storage, [text], rung=2)
+    assert storage.store_composite(
+        rows[0], composite.get("summary", ""), {**composite, "members": rows}
+    )
+    return rows[0]
+
+
+def test_every_unarchived_lead_written_before_version_2_is_selected(
+    test_db: Path,
+) -> None:
+    """
+    story-layout-fixes C21: unarchived written leads on rung 2 with a version-2
+    composite, a 0.7.0 layout composite (a summary key and no version) and a v1
+    composite (no summary key), and an archived lead with a 0.7.0 composite:
+    stories_to_write unscoped selects the 0.7.0 and v1 unarchived leads and neither
+    the version-2 lead nor the archived one.
+    BREAKS: a story written in 0.7.0 keeps its thread URLs, anonymous sources and
+            plain synthesis until a newcomer happens to join it, or an archived story
+            is paid for again.
+    """
+    storage = Storage(test_db)
+    v1 = {"headline": "old", "quotes": [], "urls": [], "tools": []}
+    current = _written_lead(storage, THREE_TEXTS[0], {**A_COMPOSITE, "version": 2})
+    layout = _written_lead(storage, THREE_TEXTS[1], dict(A_COMPOSITE))
+    before = _written_lead(storage, THREE_TEXTS[2], v1)
+    archived = _written_lead(storage, NSA_TEXT, dict(A_COMPOSITE))
+    storage.conn.execute(
+        "UPDATE content SET archived_at = ? WHERE id = ?",
+        (WRITTEN_AT.isoformat(), archived),
+    )
+    storage.conn.commit()
+
+    selected = storage.stories_to_write()
+
+    assert layout in selected
+    assert before in selected
+    assert current not in selected
+    assert archived not in selected
+
+
+def test_a_0_7_0_story_is_rewritten_once_from_fresh_extracts_without_resurfacing(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-fixes C22: a rung-2 story written in 0.7.0 (a layout composite with no
+    version) whose two members already hold extracts, with no newcomer and a stored
+    surfaced_at: the pass condenses each member afresh (two condense calls), the
+    stored composite has version 2, and the lead's surfaced_at is unchanged.
+    BREAKS: a 0.7.0 story is rewritten from extracts made without its metadata, or
+            every rewritten story jumps back to the top of the feed.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    for row in rows:
+        stored = _stored(storage, row)
+        old = {**an_extract(stored["title"]), "model": "old", "condensed_at": "then"}
+        assert storage.store_extract(row, stored["content"], old)
+    surfaced = WRITTEN_AT - timedelta(days=2)
+    assert storage.store_composite(
+        rows[0], A_COMPOSITE["summary"], {**A_COMPOSITE, "members": rows}, surfaced
+    )
+    surfaced_at = _stored(storage, rows[0])["surfaced_at"]
+    assert surfaced_at
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    lead = _stored(storage, rows[0])
+    assert lead["analysis"]["composite"]["version"] == 2
+    assert lead["surfaced_at"] == surfaced_at

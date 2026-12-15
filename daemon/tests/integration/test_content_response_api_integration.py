@@ -741,10 +741,11 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
     with a '# ' title heading, string quotes, urls (its own URL among them) and
     tools, and no deep_extraction: its layout takes the row's title and summary, the
     insights as key points, the reading summary less its title and its Overview
-    heading as the deep synthesis, the quotes each with the row's source name, the
-    row's URL then its
-    other urls once each, its tools, no confirmed-vs-reported and composite false.
-    BREAKS: a legacy item shows its heading twice, a link twice, or nothing at all.
+    heading as the deep synthesis, the quotes each with the row's source name, its
+    urls less the row's own URL, its tools, no confirmed-vs-reported and composite
+    false.
+    BREAKS: a legacy item shows its heading twice, its own URL among its links, or
+            nothing at all.
     """
     content_id = _legacy(
         storage,
@@ -771,7 +772,7 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
             {"text": "Said one", "source": "Wire"},
             {"text": "Said two", "source": "Wire"},
         ],
-        "links": ["https://wire.example/a", "https://other.example/x"],
+        "links": ["https://other.example/x"],
         "tools": ["toolA", "toolB"],
     }
 
@@ -966,9 +967,9 @@ def test_entry_maps_a_v1_composite_into_the_layout(
     """
     A v1 composite (no summary key): its layout takes the headline as title, the
     summary column less its leading headline paragraph, the composite's quotes and
-    tools, and the lead's own URL ahead of the composite's urls.
-    BREAKS: a story written before the layout shows its headline twice or loses
-            the link to its own article.
+    tools, and the composite's urls alone as its links.
+    BREAKS: a story written before the layout shows its headline twice or lists its
+            own article among the links found in its text.
     """
     v1 = {
         "headline": "Old headline",
@@ -982,9 +983,6 @@ def test_entry_maps_a_v1_composite_into_the_layout(
         ("Old headline\n\nThe prose of the story.", lead),
     )
     storage.conn.commit()
-    row = storage.get_content_by_id(lead)
-    assert row is not None
-    lead_url = row["url"]
 
     layout = _entry(client, lead).get("layout")
 
@@ -996,6 +994,62 @@ def test_entry_maps_a_v1_composite_into_the_layout(
         "deep_synthesis": "",
         "confirmed_vs_reported": [],
         "quotes": [{"text": "Q", "source": "Alpha"}],
-        "links": [lead_url, "https://found.example/1"],
+        "links": ["https://found.example/1"],
         "tools": ["t1"],
     }
+
+
+def test_a_rows_own_url_is_never_among_its_layouts_links(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    story-layout-fixes C10: a pre-story row at URL U whose analysis.urls is [A, B],
+    and a v1 composite (no summary key) on a lead at URL U whose urls is [A]: the
+    first's layout links are [A, B] and the second's [A], U in neither.
+    BREAKS: LINKS opens with the row's own article, which the title already links,
+            ahead of the links its text actually gave.
+    """
+    own, a, b = "https://wire.example/a", "https://a.example/x", "https://b.example/y"
+    legacy = _legacy(storage, {"urls": [a, b]})
+    v1 = _written(
+        storage,
+        "older",
+        {"headline": "H", "quotes": [], "urls": [a], "tools": []},
+        members=2,
+    )
+    storage.conn.execute("UPDATE content SET url = ? WHERE id = ?", (own, v1))
+    storage.conn.commit()
+
+    legacy_links = (_entry(client, legacy).get("layout") or {}).get("links")
+    v1_links = (_entry(client, v1).get("layout") or {}).get("links")
+
+    assert legacy_links == [a, b]
+    assert v1_links == [a]
+
+
+def test_a_lens_synthesis_maps_to_labeled_paragraphs_and_a_string_as_before(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    story-layout-fixes C20: a layout composite whose deep_synthesis is the lens
+    object {"counterintuitive": "A.", "so_what": "C."}, and a pre-story row whose
+    deep_extraction.synthesis is a string: the first's layout deep_synthesis is
+    "**Counterintuitive:** A.\\n\\n**So what:** C." and the second's is its synthesis.
+    BREAKS: a story written in lenses shows no deep synthesis on any surface, or a
+            legacy item's synthesis is lost.
+    """
+    lenses = _written(
+        storage,
+        "lenses",
+        _LAYOUT_STORY | {"deep_synthesis": {"counterintuitive": "A.", "so_what": "C."}},
+        members=2,
+    )
+    legacy = _legacy(storage, {"deep_extraction": {"synthesis": "The deep read."}})
+
+    lens_synthesis = (_entry(client, lenses).get("layout") or {}).get("deep_synthesis")
+    legacy_synthesis = (_entry(client, legacy).get("layout") or {}).get(
+        "deep_synthesis"
+    )
+
+    assert lens_synthesis == "**Counterintuitive:** A.\n\n**So what:** C."
+    assert legacy_synthesis == "The deep read."

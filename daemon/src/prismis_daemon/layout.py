@@ -10,14 +10,18 @@ menu bar render what it returns.
 Three stored shapes map in:
 
 - a layout story (analysis.composite has a summary key) maps directly from its
-  composite;
+  composite; a deep_synthesis stored as lenses (an object keyed by LENSES) maps to one
+  "**Label:** text" paragraph per lens in LENSES order, a blank line between, and one
+  stored as a string maps as it is;
 - a v1 composite (no summary key) takes its headline, the summary column less its
-  leading headline paragraph, its quotes and tools, and the row's own URL ahead of its
-  urls;
+  leading headline paragraph, its quotes and tools, and its urls as its links;
 - any other row (a pre-story item, YouTube included) takes its title and summary, its
   alpha_insights as key points, deep_extraction.synthesis or else its reading_summary
   as the deep synthesis, its quotes then its deep quotables once each with the row's
-  source name, its URL then its urls once each, and its tools.
+  source name, its urls once each as its links, and its tools.
+
+Links are only the links found in the item's text: the row's own URL is never one of
+them, since the title already links it.
 
 A reading summary is mapped by its sections: its leading '# ' title is dropped, the
 bullets under its Key Points heading join the key points after the insights, and the
@@ -46,9 +50,50 @@ _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 # The reading summary's headings that name a section the layout already has.
 _SECTION_NAMES = frozenset({"overview", "key points", "summary", "takeaways"})
 
+# The version of the stored layout a written story's composite records
+# (analysis.composite.version; a composite with none is version 1): version 2 holds
+# the deep synthesis as lenses, links found in the items' text only, and extracts made
+# with each member's metadata. A written story below it is rewritten once.
+LAYOUT_VERSION = 2
+
+# The lens only a story written from more than one member is asked for.
+MULTI_SOURCE_LENS = "where_sources_disagree"
+
+# The deep synthesis's lenses, as (key, label) in the order every surface shows them:
+# the keys a written story's deep_synthesis object holds and the labels its paragraphs
+# carry. The writer asks for and stores them by these keys.
+LENSES: tuple[tuple[str, str], ...] = (
+    ("counterintuitive", "Counterintuitive"),
+    ("buried_lede", "Buried lede"),
+    ("so_what", "So what"),
+    ("pushback", "Pushback"),
+    (MULTI_SOURCE_LENS, "Where sources disagree"),
+)
+
 
 def _text(value: object) -> str:
     return value if isinstance(value, str) else ""
+
+
+def _synthesis(value: object) -> str:
+    """A composite's deep synthesis as prose: a lens object as one "**Label:** text"
+    paragraph per non-blank lens in LENSES order, a blank line between; a string as it
+    is; anything else ""."""
+    if isinstance(value, dict):
+        return "\n\n".join(
+            f"**{label}:** {value[key].strip()}"
+            for key, label in LENSES
+            if _text(value.get(key)).strip()
+        )
+    return _text(value)
+
+
+def _links(urls: object, own: str) -> list[str]:
+    """The stored urls, each once, less the row's own URL `own`."""
+    own = own.strip().rstrip("/")
+    return _unique(
+        url for url in _strings(urls) if not own or url.strip().rstrip("/") != own
+    )
 
 
 def _strings(value: object) -> list[str]:
@@ -212,7 +257,7 @@ def layout(row: Mapping[str, Any]) -> dict[str, Any]:
             return written | {
                 "summary": _text(composite.get("summary")),
                 "key_points": _strings(composite.get("key_points")),
-                "deep_synthesis": _text(composite.get("deep_synthesis")),
+                "deep_synthesis": _synthesis(composite.get("deep_synthesis")),
                 "confirmed_vs_reported": _claims(
                     composite.get("confirmed_vs_reported")
                 ),
@@ -226,7 +271,7 @@ def layout(row: Mapping[str, Any]) -> dict[str, Any]:
             "deep_synthesis": "",
             "confirmed_vs_reported": [],
             "quotes": _quotes(composite.get("quotes")),
-            "links": _unique([url, *_strings(composite.get("urls"))]),
+            "links": _links(composite.get("urls"), url),
             "tools": _strings(composite.get("tools")),
         }
     deep = analysis.get("deep_extraction")
@@ -248,6 +293,6 @@ def layout(row: Mapping[str, Any]) -> dict[str, Any]:
         "deep_synthesis": synthesis,
         "confirmed_vs_reported": [],
         "quotes": [{"text": quote, "source": source} for quote in quotes],
-        "links": _unique([url, *_strings(analysis.get("urls"))]),
+        "links": _links(analysis.get("urls"), url),
         "tools": _strings(analysis.get("tools")),
     }

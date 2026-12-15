@@ -723,14 +723,29 @@ func extractContentLength(analysis string) int {
 }
 
 // renderReaderContent renders the article reader in the content pane (right side): the
-// shown article, a story member opened from the source list or else the listed item
+// shown article, a story member opened from the source list or else the listed item.
+// It draws readerHeader, a blank line, then the viewport updateReaderContent sized to the
+// lines the header leaves.
 func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
-	shown := m.shownItem()
-	if shown == nil {
+	if m.shownItem() == nil {
 		return lipgloss.NewStyle().
 			Foreground(theme.Gray).
 			Italic(true).
 			Render("No content selected. Press 'q' to return.")
+	}
+	return readerHeader(m, width, theme) + "\n\n" + m.viewport.View()
+}
+
+// readerHeader is the reader's header for the shown item in a content pane width columns
+// wide, wrapped to the pane's inner width as it is drawn: the position line, the priority
+// dot and title, the source line (source, domain, time, reddit score and comments, kind,
+// title only, joined by " • "), any discussion notice and composite mark, and the
+// divider. It is "" when nothing is shown. renderReaderContent draws it and
+// updateReaderContent sizes the viewport by its height, so the two cannot diverge.
+func readerHeader(m Model, width int, theme StyleTheme) string {
+	shown := m.shownItem()
+	if shown == nil {
+		return ""
 	}
 
 	item := *shown
@@ -773,7 +788,7 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 	titleStyle := lipgloss.NewStyle().Foreground(theme.White).Bold(true)
 	titleText := titleStyle.Render(shownTitle(item))
 
-	// Build metadata to go on same line as title
+	// Source line, under the title
 	timeAgo := formatTime(time.Since(item.Published))
 	metaStyle := lipgloss.NewStyle().Foreground(theme.Gray)
 
@@ -811,16 +826,15 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 		metaParts = append(metaParts, lipgloss.NewStyle().Foreground(theme.Orange).Render("title only"))
 	}
 
-	// Title and metadata on same line with bold grey brackets
+	// The title on its own line(s), and the source parts on the next, with grey bullet
+	// separators, so a wrapped title never shares a line with a source part.
 	bulletSeparator := lipgloss.NewStyle().Foreground(theme.Gray).Render(" • ")
-	metadataStr := strings.Join(metaParts, bulletSeparator) // Grey bullet separators
-	leftBracket := lipgloss.NewStyle().Foreground(theme.Gray).Bold(true).Render(" [ ")
-	rightBracket := lipgloss.NewStyle().Foreground(theme.Gray).Bold(true).Render(" ]")
-	content.WriteString(priorityDotRendered + " " + titleText + leftBracket + metadataStr + rightBracket)
+	content.WriteString(priorityDotRendered + " " + titleText)
+	content.WriteString("\n" + strings.Join(metaParts, bulletSeparator))
 
 	// Discussion-basis notice: the summary was written from the reader discussion
 	// because the article could not be read, so it is not the article's. On its own
-	// line so the narrow reader pane does not wrap it inside the brackets.
+	// line so the narrow reader pane does not wrap it into the source line.
 	if parseMetadata(item.Analysis).ContentBasis == contentBasisDiscussion {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Orange).Render(discussionBasisNotice))
 	}
@@ -834,16 +848,17 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 	content.WriteString("\n\n")
 
 	// Divider
+	inner := max(width-2, 0) // the pane's width less its padding
 	divider := lipgloss.NewStyle().
 		Foreground(theme.Gray).
-		Render(strings.Repeat("─", width-2))
+		Render(strings.Repeat("─", inner))
 	content.WriteString(divider)
-	content.WriteString("\n\n")
 
-	// Article content from viewport
-	content.WriteString(m.viewport.View())
-
-	return content.String()
+	if inner == 0 {
+		return content.String()
+	}
+	// Wrapped here as the pane would wrap it, so its height is the lines it takes.
+	return lipgloss.NewStyle().Width(inner).Render(content.String())
 }
 
 // compositeMark is the reader's "composite · written from N sources" for a story its

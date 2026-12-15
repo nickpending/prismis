@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/nickpending/prismis/internal/api"
 )
 
@@ -131,9 +132,10 @@ func parseStory(record map[string]any) *Story {
 
 // layoutMarkdown is the layout's sections as the reader shows them, in the approved
 // order: SUMMARY, KEY POINTS, DEEP SYNTHESIS, CONFIRMED vs REPORTED ("[status] claim
-// (by)"), QUOTES ("text — source") and LINKS, which end with a "Tools: a, b" line. A
-// section the layout has nothing for is left out, and a nil layout (not loaded) is "".
-// The title and source line are the reader header's.
+// (by)"), QUOTES (each quote's text, then "— source" on a line of its own, a blank line
+// between quotes), LINKS and TOOLS, one bullet per link or tool. A section the layout
+// has nothing for is left out, and a nil layout (not loaded) is "". The title and source
+// line are the reader header's.
 func layoutMarkdown(l *api.Layout) string {
 	if l == nil {
 		return ""
@@ -178,23 +180,18 @@ func layoutMarkdown(l *api.Layout) string {
 		if text == "" {
 			continue
 		}
-		if q.Source != "" {
-			text = fmt.Sprintf("%s — %s", text, q.Source)
+		if len(quotes) > 0 {
+			quotes = append(quotes, "")
 		}
+		// renderSimpleMarkdown draws each "> " line as a line of its own.
 		quotes = append(quotes, "> "+text)
+		if source := strings.TrimSpace(q.Source); source != "" {
+			quotes = append(quotes, "> — "+source)
+		}
 	}
 	section("QUOTES", quotes)
-	links := bullets(l.Links)
-	var tools []string
-	for _, tool := range l.Tools {
-		if name := strings.TrimSpace(tool); name != "" {
-			tools = append(tools, name)
-		}
-	}
-	if len(tools) > 0 {
-		links = append(links, "Tools: "+strings.Join(tools, ", "))
-	}
-	section("LINKS", links)
+	section("LINKS", bullets(l.Links))
+	section("TOOLS", bullets(l.Tools))
 	return strings.Join(sections, "\n\n")
 }
 
@@ -217,21 +214,27 @@ func (m *Model) updateReaderContent() tea.Cmd {
 	}
 	item := *m.shownItem()
 
-	// Calculate content pane dimensions (same as in RenderList)
-	contentHeight := m.height - 5
-	sidebarWidth := max(m.width/4, 30)
-	contentWidth := m.width - sidebarWidth - 1
-
-	// Viewport dimensions - account for reader header and metadata
-	m.viewport.Width = contentWidth - 4   // Account for padding
-	m.viewport.Height = contentHeight - 9 // Account for position, title+metadata, divider
-
+	m.sizeReader()
 	m.readerMarkdown = layoutMarkdown(m.layoutOf(item.ID))
 	m.viewport.SetContent(renderSimpleMarkdown(m.readerMarkdown, m.viewport.Width, m.theme))
 
 	// Reset viewport to top
 	m.viewport.GotoTop()
 	return statusCmd
+}
+
+// sizeReader sizes the viewport to the content pane RenderList draws at the model's
+// size: the pane's width less its padding, and the pane's height less the lines the
+// shown item's readerHeader takes and the blank line under it. A fresh open and a resize
+// both size it here.
+func (m *Model) sizeReader() {
+	// Content pane dimensions, as RenderList computes them
+	contentHeight := m.height - 5
+	sidebarWidth := max(m.width/4, 30)
+	contentWidth := m.width - sidebarWidth - 1
+
+	m.viewport.Width = contentWidth - 4 // Account for padding
+	m.viewport.Height = max(contentHeight-lipgloss.Height(readerHeader(*m, contentWidth, m.theme))-1, 0)
 }
 
 // layoutOf is the layout loaded for the item with this ID, nil when none was.

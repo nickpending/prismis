@@ -6,7 +6,7 @@ description: "Rung 1-3 stories are condensed per source on qwen/qwen4-35b-a3b an
 purpose: "Records the story layout and the writer model and restates adr-003's whole story-writing rule for daemon readers"
 producer: skill
 id: "adr-004"
-status: "accepted"
+status: "superseded"
 informs: ["daemon"]
 supersedes: ["adr-003"]
 ---

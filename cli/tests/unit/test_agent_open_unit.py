@@ -271,7 +271,7 @@ def test_publisher_text_reaches_the_engine_cleaned_and_inside_the_article_block(
     lines = ran[0][0].split("\n")
     tags = [i for i, line in enumerate(lines) if "article>" in line]
     assert [lines[i] for i in tags] == ["<article>", "</article>"]
-    assert tags[1] - tags[0] == 8, "expected exactly the seven field lines in the block"
+    assert tags[1] - tags[0] == 5, "expected exactly the four field lines in the block"
 
 
 def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(

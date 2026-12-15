@@ -1,5 +1,6 @@
 """Get command for retrieving content entries."""
 
+import re
 import sys
 
 import typer
@@ -21,6 +22,18 @@ console = Console()
 # Shown for an entry whose analysis has content_basis = "discussion": its summary was
 # written from the reader discussion because the article could not be read.
 DISCUSSION_BASIS_NOTICE = "from the discussion — article unavailable"
+
+# A paired **text** on one line: the layout's Markdown bold. Its text neither starts
+# with a space nor ends with a space or a backslash, which would escape the closing
+# tag. An unpaired ** matches nothing and prints as written.
+_BOLD = re.compile(r"\*\*(?=[^\s*])(.+?)(?<=[^\s\\*])\*\*")
+
+
+def _with_bold(escaped: str) -> str:
+    """`escaped`, publisher text already through Rich's escape, with each paired
+    **text** turned into Rich bold markup. Escaping first is what keeps a publisher's
+    own brackets printing as written."""
+    return _BOLD.sub(r"[bold]\1[/bold]", escaped)
 
 
 def get(
@@ -111,7 +124,9 @@ def get(
                         f"List its sources with: prismis-cli members {escape(item_id)}"
                     )
 
-            # The layout's sections in a panel, or an older daemon's summary
+            # The layout's sections in a panel, or an older daemon's summary. The
+            # body is the publishers' text, so it is escaped and its brackets print
+            # as written; only then does its Markdown bold become bold.
             if isinstance(layout, dict):
                 body, panel_title = "\n".join(layout_lines(layout)), None
             else:
@@ -120,7 +135,7 @@ def get(
                 console.print("\n")
                 console.print(
                     Panel(
-                        escape(body),
+                        _with_bold(escape(body)),
                         title=panel_title,
                         border_style="cyan",
                     )

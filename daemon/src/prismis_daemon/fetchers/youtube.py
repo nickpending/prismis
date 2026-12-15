@@ -378,9 +378,11 @@ class YouTubeFetcher:
             video_url: YouTube video URL
 
         Returns:
-            `extracted` with the transcript text; `empty` when yt-dlp ran cleanly
-            and found no subtitles; `fetch_failed` with yt-dlp's error line (for
-            example HTTP 429), or the timeout / exception class, when it did not.
+            `extracted` with the transcript text, led by the video's description
+            ("Description:\\n<description>\\n\\nTranscript:\\n<transcript>") when
+            yt-dlp wrote one that is not blank; `empty` when yt-dlp ran cleanly and
+            found no subtitles; `fetch_failed` with yt-dlp's error line (for example
+            HTTP 429), or the timeout / exception class, when it did not.
         """
         # Use temp directory for subtitle files
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -399,6 +401,7 @@ class YouTubeFetcher:
                 "--ignore-config",  # see _discover_channel_videos
                 "--write-auto-sub",  # Get auto-generated subtitles
                 "--write-sub",  # Also try manual subtitles
+                "--write-description",  # The description, read ahead of the transcript
                 "--sub-lang",
                 # en-orig is the video's own English captions. "en" can instead be a
                 # machine translation from another track, which YouTube answers with
@@ -456,6 +459,11 @@ class YouTubeFetcher:
                         return ArticleResult(None, "fetch_failed", error)
                     return ArticleResult(None, "empty")
 
+                description = self._read_description(temp_path, video_id)
+                if description:
+                    transcript_text = (
+                        f"Description:\n{description}\n\nTranscript:\n{transcript_text}"
+                    )
                 return ArticleResult(transcript_text, "extracted")
 
             except subprocess.TimeoutExpired:
@@ -464,6 +472,17 @@ class YouTubeFetcher:
             except (OSError, UnicodeDecodeError) as e:
                 logger.warning(f"Failed to extract transcript: {e}")
                 return ArticleResult(None, "fetch_failed", type(e).__name__)
+
+    def _read_description(self, temp_path: Path, video_id: str) -> str:
+        """The description yt-dlp wrote beside the subtitles (<video_id>.description,
+        else the one .description file in `temp_path`), trimmed; "" when it wrote
+        none or a blank one."""
+        files = list(temp_path.glob(f"{video_id}.description")) or list(
+            temp_path.glob("*.description")
+        )
+        if not files:
+            return ""
+        return files[0].read_text(encoding="utf-8", errors="replace").strip()
 
     def _parse_vtt_transcript(self, vtt_content: str) -> str:
         """Parse VTT subtitle file to extract plain text.

@@ -105,12 +105,12 @@ def article_prompt(
     an item with no injection judgement: the seeded items carry none.
 
     `body` is the block's lines after URL: the layout's lines. By default they are a
-    seeded item's layout, its summary (none when `summary` is None) and its URL as
-    LINKS. `sources` are the member lines of a story of more than one member, each
-    "<source>: <title> — <url>"; with them the block lists the story's sources and
-    the fetch commands include `members`."""
+    seeded item's layout, its summary (none when `summary` is None); its own URL is
+    never among its LINKS. `sources` are the member lines of a story of more than one
+    member, each "<source>: <title> — <url>"; with them the block lists the story's
+    sources and the fetch commands include `members`."""
     if body is None:
-        body = [*(["SUMMARY", summary, ""] if summary else []), "LINKS", f"- {url}"]
+        body = ["SUMMARY", summary] if summary else []
     cli = "prismis-cli" if remote is None else f"prismis-cli --remote {remote}"
     source_block = ""
     members_command = ""

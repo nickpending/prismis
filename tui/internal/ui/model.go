@@ -249,9 +249,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-		// Set viewport size with some padding
-		m.viewport.Width = msg.Width - 4
-		m.viewport.Height = msg.Height - 8
+		// Size the reader as a fresh open at this size does, and re-wrap an open
+		// article at the new width; SetContent keeps the scroll position.
+		m.sizeReader()
+		if m.view == "reader" {
+			m.viewport.SetContent(renderSimpleMarkdown(m.readerMarkdown, m.viewport.Width, m.theme))
+		}
 		m.ready = true
 		// Set sources viewport size (sidebar is 1/4 width)
 		sidebarWidth := max(msg.Width/4, 30)
@@ -1030,6 +1033,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.cursor >= len(m.items) {
 					m.cursor = 0
 				}
+			}
+			// A reload can change the header an open reader draws (its title, its
+			// marks, its position), so the body is sized to it again.
+			if m.view == "reader" {
+				m.sizeReader()
 			}
 		} else {
 			// Show error message if refresh failed

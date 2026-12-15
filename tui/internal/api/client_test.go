@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -842,7 +843,7 @@ func TestFetchEntryRequestAndFullItem(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.RequestURI()
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"success":true,"message":"ok","data":{"id":"abc","title":"T","content":"FULL BODY","analysis":{"reading_summary":"RS","deep_extraction":{"synthesis":"S"}},"has_deep_extraction":true,"published_at":"2026-01-02T03:04:05+00:00","fetched_at":"2026-01-02T03:04:05+00:00"}}`))
+		_, _ = w.Write([]byte(`{"success":true,"message":"ok","data":{"id":"abc","title":"T","content":"FULL BODY","analysis":{"reading_summary":"RS","deep_extraction":{"synthesis":"S"}},"has_deep_extraction":true,"display_title":"H","layout":{"title":"H","composite":true,"summary":"Sum","key_points":["K"],"deep_synthesis":"D","confirmed_vs_reported":[{"claim":"C","status":"reported","by":"B"}],"quotes":[{"text":"Q","source":"Src"}],"links":["https://l.example"],"tools":["T"]},"published_at":"2026-01-02T03:04:05+00:00","fetched_at":"2026-01-02T03:04:05+00:00"}}`))
 	}))
 	defer server.Close()
 
@@ -862,6 +863,12 @@ func TestFetchEntryRequestAndFullItem(t *testing.T) {
 	}
 	if !item.HasDeepExtraction {
 		t.Error("expected HasDeepExtraction to be decoded")
+	}
+	want := Layout{Title: "H", Composite: true, Summary: "Sum", KeyPoints: []string{"K"}, DeepSynthesis: "D",
+		ConfirmedVsReported: []LayoutClaim{{Claim: "C", Status: "reported", By: "B"}},
+		Quotes:              []LayoutQuote{{Text: "Q", Source: "Src"}}, Links: []string{"https://l.example"}, Tools: []string{"T"}}
+	if item.DisplayTitle != "H" || item.Layout == nil || !reflect.DeepEqual(*item.Layout, want) {
+		t.Errorf("display title %q and layout %+v, want H and %+v", item.DisplayTitle, item.Layout, want)
 	}
 }
 

@@ -10,15 +10,17 @@ import (
 	"github.com/nickpending/prismis/internal/db"
 )
 
-// TestMain points XDG_STATE_HOME at a throwaway directory for the whole package so no
-// test that builds a model through newModel reads or writes the operator's real view
-// file.
+// TestMain points XDG_STATE_HOME and XDG_CONFIG_HOME at throwaway directories for the
+// whole package, so no test that builds a model through newModel reads or writes the
+// operator's real view file, and no test that opens the reader in local mode reaches the
+// daemon the operator's config.toml names: a test that wants a daemon configures one.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "prismis-ui-state-")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("XDG_STATE_HOME", dir)
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

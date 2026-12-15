@@ -29,7 +29,8 @@ const (
 )
 
 // detailServer is an httptest server that records every request and serves
-// GET /api/entries/{id}?include=content for hydrateItemID (and a 500 for "bad-1").
+// GET /api/entries/{id}?include=content for hydrateItemID, its layout's summary
+// hydrateSummaryText (and a 500 for "bad-1").
 type detailServer struct {
 	*httptest.Server
 	mu       sync.Mutex
@@ -55,7 +56,7 @@ func newDetailServer(t *testing.T) *detailServer {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/api/entries/"+hydrateItemID && r.URL.Query().Get("include") == "content":
-			fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"id":%q,"title":"Item One","url":"https://example.com/1","content":%q,"summary":"short","analysis":%s,"priority":"high","published_at":"2026-01-02T03:04:05+00:00","fetched_at":"2026-01-02T03:04:05+00:00"}}`, hydrateItemID, body, analysis)
+			fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"id":%q,"title":"Item One","url":"https://example.com/1","content":%q,"summary":"short","analysis":%s,"layout":{"title":"Item One","summary":%q},"priority":"high","published_at":"2026-01-02T03:04:05+00:00","fetched_at":"2026-01-02T03:04:05+00:00"}}`, hydrateItemID, body, analysis, hydrateSummaryText)
 		case r.URL.Path == "/api/entries":
 			fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"items":[{"id":%q,"title":"Item One","url":"https://example.com/1","summary":"short","analysis":{"kind":"news"},"priority":"high","published_at":"2026-01-02T03:04:05+00:00","fetched_at":"2026-01-02T03:04:05+00:00","source_name":"S"}],"total":1}}`, hydrateItemID)
 		default:
@@ -182,7 +183,7 @@ func TestHydrate_ReaderOpenFetchesOnceAndShowsSummaryAndContent(t *testing.T) {
 	}
 }
 
-func TestHydrate_ReaderShowsFetchedContentWhenAnalysisHasNoReadingSummary(t *testing.T) {
+func TestHydrate_ReaderShowsTheLayoutAndNeverTheFetchedContent(t *testing.T) {
 	remoteTestConfig(t)
 	ds := newDetailServer(t)
 	ds.analysis = `{"kind":"news"}`
@@ -190,8 +191,8 @@ func TestHydrate_ReaderShowsFetchedContentWhenAnalysisHasNoReadingSummary(t *tes
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
-	if !strings.Contains(m.viewport.View(), hydrateBody) {
-		t.Errorf("reader does not show the fetched content:\n%s", m.viewport.View())
+	if view := m.viewport.View(); !strings.Contains(view, hydrateSummaryText) || strings.Contains(view, hydrateBody) {
+		t.Errorf("reader shows the fetched content, or not the layout:\n%s", view)
 	}
 }
 
@@ -213,14 +214,14 @@ func TestHydrate_CopyContentFetchesOnceThenUsesFetchedContent(t *testing.T) {
 		t.Errorf("status = %q, want a content-copied message", m.statusMessage)
 	}
 
-	// The summary target on the now-hydrated item reads the fetched analysis, with
-	// no second request.
+	// The summary target on the now-hydrated item copies the fetched layout, with no
+	// second request.
 	m, _ = update(t, m, commands.CopyMsg{Target: "summary"})
 	if got := ds.detailRequests(); got != 1 {
 		t.Errorf("copy on a hydrated item made %d detail requests total, want 1", got)
 	}
 	if got, _ := readRecorded(t, clipboardFile); !strings.Contains(got, hydrateSummaryText) {
-		t.Errorf("summary clipboard = %q, want the reading summary from the fetched analysis", got)
+		t.Errorf("summary clipboard = %q, want the fetched layout's summary", got)
 	}
 	_ = m
 }
@@ -436,8 +437,8 @@ func newStoryServer(t *testing.T) *storyServer {
 		}
 		for _, row := range storyRows {
 			if r.URL.Path == "/api/entries/"+row.id && r.URL.Query().Get("include") == "content" {
-				fmt.Fprintf(w, `{"success":true,"message":"ok","data":%s,"content":"BODY OF %s"}}`,
-					entry(row, fmt.Sprintf(`{"reading_summary":%q}`, row.summary)), row.id)
+				fmt.Fprintf(w, `{"success":true,"message":"ok","data":%s,"layout":{"title":%q,"summary":%q},"content":"BODY OF %s"}}`,
+					entry(row, `{"kind":"news"}`), row.title, row.summary, row.id)
 				return
 			}
 		}
@@ -673,11 +674,14 @@ func TestStory_MembersEndpoint404ShowsAnErrorLine(t *testing.T) {
 	}
 }
 
-func TestHydrate_LocalModeMakesNoAPIRequest(t *testing.T) {
+// TestHydrate_LocalModeLoadsTheEntryOnceFromTheDaemon: local mode opens, copies and
+// sends to Fabric through one GET /api/entries/{id}, as remote mode does, and every
+// action reads what it loaded.
+func TestHydrate_LocalModeLoadsTheEntryOnceFromTheDaemon(t *testing.T) {
 	remoteTestConfig(t)
 	clipboardFile, fabricFile := recordingTools(t)
 	ds := newDetailServer(t)
-	// If local mode wrongly built an API client, it would resolve to this server.
+	// Local mode's client resolves the daemon from config; here, to this server.
 	api.SetRemoteURL(ds.URL)
 	t.Cleanup(func() { api.SetRemoteURL("") })
 
@@ -692,19 +696,22 @@ func TestHydrate_LocalModeMakesNoAPIRequest(t *testing.T) {
 	}
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !strings.Contains(m.viewport.View(), hydrateSummaryText) {
+		t.Errorf("the local reader does not show the loaded layout:\n%s", m.viewport.View())
+	}
 	m, _ = update(t, m, commands.CopyMsg{Target: "content"})
 	_, cmd := update(t, m, commands.FabricMsg{Pattern: "summarize"})
 	if res, ok := cmd().(operations.FabricOperationMsg); !ok || !res.Success {
 		t.Fatalf("local Fabric result = %#v, want success", res)
 	}
 
-	if reqs := ds.allRequests(); len(reqs) != 0 {
-		t.Errorf("local mode made API requests: %v", reqs)
+	if got := ds.detailRequests(); got != 1 {
+		t.Errorf("local mode made %d detail requests, want 1: %v", got, ds.allRequests())
 	}
-	if got, _ := readRecorded(t, clipboardFile); got != "LOCAL FULL CONTENT" {
-		t.Errorf("clipboard = %q, want the local row's content", got)
+	if got, _ := readRecorded(t, clipboardFile); got != hydrateBody {
+		t.Errorf("clipboard = %q, want the loaded content", got)
 	}
-	if got, _ := readRecorded(t, fabricFile); got != "LOCAL FULL CONTENT" {
-		t.Errorf("Fabric stdin = %q, want the local row's content", got)
+	if got, _ := readRecorded(t, fabricFile); got != hydrateBody {
+		t.Errorf("Fabric stdin = %q, want the loaded content", got)
 	}
 }

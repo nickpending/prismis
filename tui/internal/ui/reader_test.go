@@ -1,12 +1,20 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/viewport"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nickpending/prismis/internal/api"
+	"github.com/nickpending/prismis/internal/commands"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -70,129 +78,6 @@ func TestReaderEmptyContent(t *testing.T) {
 	}
 }
 
-// TestParseMetadata_DeepExtraction verifies parseMetadata correctly parses deep_extraction.
-// INV-D1: analysis["deep_extraction"] must be extracted into a typed *DeepExtraction with
-// non-empty Synthesis — if this breaks, deep extraction becomes invisible to every reader user.
-func TestParseMetadata_DeepExtraction(t *testing.T) {
-	analysisJSON := `{
-		"entities": ["Go", "LLM"],
-		"deep_extraction": {
-			"synthesis": "Counterintuitive finding: the obvious conclusion is wrong.",
-			"quotables": ["Revenue grew 22% but profitability fell.", "Key verbatim quote."],
-			"model": "gpt-5-mini",
-			"extracted_at": "2026-04-27T12:00:00+00:00"
-		}
-	}`
-
-	metadata := parseMetadata(analysisJSON)
-
-	if metadata.DeepExtraction == nil {
-		t.Fatal("DeepExtraction should not be nil when analysis contains deep_extraction")
-	}
-	if metadata.DeepExtraction.Synthesis == "" {
-		t.Error("Synthesis must not be empty")
-	}
-	if metadata.DeepExtraction.Synthesis != "Counterintuitive finding: the obvious conclusion is wrong." {
-		t.Errorf("Synthesis mismatch: got %q", metadata.DeepExtraction.Synthesis)
-	}
-	if len(metadata.DeepExtraction.Quotables) != 2 {
-		t.Errorf("Expected 2 quotables, got %d", len(metadata.DeepExtraction.Quotables))
-	}
-	if metadata.DeepExtraction.Model != "gpt-5-mini" {
-		t.Errorf("Model mismatch: got %q", metadata.DeepExtraction.Model)
-	}
-}
-
-// TestParseMetadata_DeepExtractionAbsent verifies DeepExtraction is nil when the key is absent.
-// INV-D1 nil guard: appendSynthesisSection must receive nil and omit the section entirely —
-// an empty synthesis string would produce an empty "## Deep Synthesis" header in the reader.
-func TestParseMetadata_DeepExtractionAbsent(t *testing.T) {
-	analysisJSON := `{"entities": ["Go"], "quotes": ["some quote"]}`
-
-	metadata := parseMetadata(analysisJSON)
-
-	if metadata.DeepExtraction != nil {
-		t.Errorf("DeepExtraction must be nil when deep_extraction key is absent, got %+v", metadata.DeepExtraction)
-	}
-}
-
-// TestAppendSynthesisSection verifies the synthesis prose renders WITHOUT quotables —
-// quotables now live in the unified Quotes section, not under Deep Synthesis.
-// BREAKS: if Notable Lines reappear here, the reader shows two quote blocks again.
-func TestAppendSynthesisSection(t *testing.T) {
-	de := &DeepExtraction{
-		Synthesis: "Dense synthesis paragraph.",
-		Quotables: []string{"First quotable.", "Second quotable."},
-		Model:     "gpt-5-mini",
-	}
-	base := "Base content."
-
-	result := appendSynthesisSection(base, de)
-
-	if !strings.Contains(result, "Base content.") {
-		t.Error("Base content must be preserved")
-	}
-	if !strings.Contains(result, "## Deep Synthesis") {
-		t.Error("Must contain '## Deep Synthesis' header")
-	}
-	if !strings.Contains(result, "Dense synthesis paragraph.") {
-		t.Error("Must contain synthesis text")
-	}
-	if strings.Contains(result, "Notable Lines") {
-		t.Error("Synthesis section must NOT render Notable Lines; quotes are unified separately")
-	}
-	if strings.Contains(result, "First quotable.") {
-		t.Error("Synthesis section must NOT include quotables")
-	}
-}
-
-// TestAppendSynthesisSection_NilGuard verifies nil or empty-synthesis returns content unchanged.
-// BREAKS: if the guard is absent, non-extracted items panic or render an empty header.
-func TestAppendSynthesisSection_NilGuard(t *testing.T) {
-	base := "Existing article content."
-	if result := appendSynthesisSection(base, nil); result != base {
-		t.Errorf("Nil guard: expected content unchanged, got %q", result)
-	}
-	empty := &DeepExtraction{Synthesis: "", Quotables: []string{"x"}}
-	if result := appendSynthesisSection(base, empty); result != base {
-		t.Errorf("Empty synthesis: expected content unchanged, got %q", result)
-	}
-}
-
-// TestUnifiedQuotes verifies light quotes + deep quotables merge into ONE deduped "## Quotes"
-// section. BREAKS: the old separate "Key Quotes" / "Notable Lines" headers returning.
-func TestUnifiedQuotes(t *testing.T) {
-	de := &DeepExtraction{
-		Synthesis: "S.",
-		Quotables: []string{"Deep line.", "Shared quote."},
-	}
-	light := []string{"Light quote.", "Shared quote."}
-
-	quotes := combineQuotes(light, de)
-
-	// Dedup keeps light-first order; "Shared quote." appears once.
-	if len(quotes) != 3 {
-		t.Fatalf("expected 3 deduped quotes, got %d: %v", len(quotes), quotes)
-	}
-	if quotes[0] != "Light quote." || quotes[1] != "Shared quote." || quotes[2] != "Deep line." {
-		t.Errorf("unexpected order/dedup: %v", quotes)
-	}
-
-	result := appendQuotesSection("Base.", quotes)
-	if !strings.Contains(result, "## Quotes") {
-		t.Error("Must render a single '## Quotes' header")
-	}
-	if strings.Contains(result, "Key Quotes") || strings.Contains(result, "Notable Lines") {
-		t.Error("Must NOT render the old separate 'Key Quotes' / 'Notable Lines' headers")
-	}
-	if !strings.Contains(result, "> Light quote.") || !strings.Contains(result, "> Deep line.") {
-		t.Error("Must render combined quotes as '> ' block quotes")
-	}
-	if appendQuotesSection("Base.", nil) != "Base." {
-		t.Error("Empty quotes must leave content unchanged")
-	}
-}
-
 // TestParseMetadata_TitleOnly verifies parseMetadata reads title_only (SC-6) the
 // same way it already reads kind: true when the analysis JSON says so, false
 // (the zero value) when absent or explicitly false.
@@ -232,96 +117,194 @@ func TestParseMetadata_ContentBasis(t *testing.T) {
 	}
 }
 
-// TestReaderShowsAWrittenStorysSummaryQuotesAndLinksNotItsContent covers story-writing
-// C37: an item with content C, summary S and analysis.composite holding quote Q and URL
-// U renders S followed by Q and then U, and C is not shown.
-// BREAKS: a written story opens on one source's raw text, and the composite's grounded
-// quotes and links never reach the reader.
-func TestReaderShowsAWrittenStorysSummaryQuotesAndLinksNotItsContent(t *testing.T) {
-	const (
-		content = "RAW-CONTENT the fetched body of one source."
-		summary = "Birds migrate earlier\n\nEvery survey site counted earlier arrivals."
-		quote   = "arrivals came eleven days sooner"
-		link    = "https://survey.example.org/spring-report"
-	)
-	analysisJSON := `{"composite": {"headline": "Birds migrate earlier",` +
-		`"quotes": [{"text": "` + quote + `", "source": "Survey Feed"}],` +
-		`"urls": ["` + link + `"], "tools": [], "members": ["1"]}}`
-	model := Model{
-		items: []db.ContentItem{
-			{ID: "1", Title: "Spring survey", Content: content, Summary: summary,
-				Analysis: analysisJSON},
-		},
-		view:     "reader",
-		width:    100,
-		height:   30,
-		viewport: viewport.New(100, 30),
-	}
+// layoutDaemon is a daemon for the reader: GET /api/entries/{id}?include=content serves
+// the entry whose layout JSON is layouts[id], titled by the layout's title, with its raw
+// text RAW-CONTENT and a story record of three sources, and any other request answers
+// 500. It records every request.
+type layoutDaemon struct {
+	*httptest.Server
+	mu       sync.Mutex
+	requests []string
+}
 
-	model.updateReaderContent()
-	shown := model.readerMarkdown
-
-	if strings.Contains(shown, "RAW-CONTENT") {
-		t.Fatalf("the reader must not show the raw content of a written story:\n%s", shown)
-	}
-	at := func(s string) int {
-		i := strings.Index(shown, s)
-		if i < 0 {
-			t.Fatalf("the reader must show %q:\n%s", s, shown)
+func newLayoutDaemon(t *testing.T, layouts map[string]string) *layoutDaemon {
+	t.Helper()
+	ld := &layoutDaemon{}
+	ld.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ld.mu.Lock()
+		ld.requests = append(ld.requests, r.Method+" "+r.URL.RequestURI())
+		ld.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		id := strings.TrimPrefix(r.URL.Path, "/api/entries/")
+		layout, ok := layouts[id]
+		var titled struct {
+			Title string `json:"title"`
 		}
-		return i
-	}
-	if s, q, u := at("Every survey site counted earlier arrivals."), at(quote), at(link); !(s < q && q < u) {
-		t.Fatalf("want summary, then quote, then link; got offsets %d, %d, %d:\n%s", s, q, u, shown)
+		if !ok || r.URL.Query().Get("include") != "content" || json.Unmarshal([]byte(layout), &titled) != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"success":false,"message":"boom"}`)
+			return
+		}
+		fmt.Fprintf(w, `{"success":true,"message":"ok","data":{"id":%q,"title":%[2]q,"display_title":%[2]q,`+
+			`"url":"https://e.com/a","content":"RAW-CONTENT","summary":"RAW-SUMMARY",`+
+			`"analysis":{"kind":"news","story":{"members":["a","b","c"],"sources":["A","B","C"],"source_count":3}},`+
+			`"layout":%[3]s,"published_at":"2026-12-01T09:00:00+00:00"}}`, id, titled.Title, layout)
+	}))
+	t.Cleanup(ld.Close)
+	return ld
+}
+
+func (ld *layoutDaemon) seen() []string {
+	ld.mu.Lock()
+	defer ld.mu.Unlock()
+	return append([]string(nil), ld.requests...)
+}
+
+// useDaemon points every API client local mode builds at ld, as local mode's client
+// resolves to the daemon on this machine.
+func useDaemon(t *testing.T, ld *layoutDaemon) {
+	t.Helper()
+	remoteTestConfig(t)
+	api.SetRemoteURL(ld.URL)
+	t.Cleanup(func() { api.SetRemoteURL("") })
+}
+
+// localReader is a local-mode list over items whose API client resolves to ld; Enter
+// opens the first item.
+func localReader(t *testing.T, ld *layoutDaemon, items ...db.ContentItem) Model {
+	t.Helper()
+	useDaemon(t, ld)
+	return Model{items: items, view: "list", focusedPane: "content", width: 120, height: 80,
+		theme: CleanCyberTheme, viewport: viewport.New(80, 60)}
+}
+
+// inOrder fails unless every one of wants appears in text, each after the one before.
+func inOrder(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	at := 0
+	for _, want := range wants {
+		i := strings.Index(text[at:], want)
+		if i < 0 {
+			t.Fatalf("%q missing, or not after %v's earlier entries:\n%s", want, wants, text)
+		}
+		at += i + len(want)
 	}
 }
 
-// TestReaderMarksAComposite (C5): the reader of a written story of 19 articles and 5
-// sources says so under its title and shows the story's summary as its text; the reader
-// of an item with only a reading summary shows no composite mark.
-func TestReaderMarksAComposite(t *testing.T) {
-	openLocalDB(t)
-	members := make([]string, 19)
-	for i := range members {
-		members[i] = fmt.Sprintf("%q", fmt.Sprintf("m%d", i))
+// fullLayout is a written story of three members with every section.
+const fullLayout = `{"title":"Vendor ships the fix","composite":true,` +
+	`"summary":"The vendor shipped a fix on Monday.",` +
+	`"key_points":["Fix is 2.4.1","CVE closed"],` +
+	`"deep_synthesis":"The fix lands a week after disclosure.",` +
+	`"confirmed_vs_reported":[{"claim":"Fix shipped","status":"confirmed","by":"Vendor"}],` +
+	`"quotes":[{"text":"We fixed it.","source":"Vendor blog"}],` +
+	`"links":["https://vendor.example/advisory"],"tools":["patchctl","scanr"]}`
+
+// TestReaderRendersTheLayoutFromTheDaemonInLocalMode (story-layout-display C6): a layout
+// story opened in local mode is loaded from the daemon (its GET /api/entries/{id}
+// arrives) and the reader shows its headline, then SUMMARY, KEY POINTS, DEEP SYNTHESIS,
+// CONFIRMED vs REPORTED, QUOTES and LINKS in that order, the links ending with a Tools
+// line, and none of the row's raw text.
+// BREAKS: local mode renders the stored summary column and its own per-shape blocks.
+func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
+	ld := newLayoutDaemon(t, map[string]string{"story": fullLayout})
+	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Article title",
+		DisplayTitle: "Vendor ships the fix", Summary: "RAW-SUMMARY", Content: "RAW-CONTENT",
+		Analysis: `{"kind":"news"}`})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	if want := "GET /api/entries/story?include=content"; !slices.Contains(ld.seen(), want) {
+		t.Fatalf("the daemon saw %v, want %q", ld.seen(), want)
 	}
-	composite := `{"composite":{"headline":"Astra ships","quotes":[],"urls":[],"tools":[],"members":[` +
-		strings.Join(members, ",") + `]},"story":{"members":["m0"],"source_count":5,` +
-		`"sources":["Hacker News","r/OpenAI","r/ChatGPT","Simon Willison","Latent Space"]}}`
-	reader := func(item db.ContentItem) (string, string) {
-		m := Model{items: []db.ContentItem{item}, view: "reader", width: 100, height: 30,
-			showArchived: true, viewport: viewport.New(100, 30)}
-		m.updateReaderContent()
-		return ansi.Strip(m.View()), m.readerMarkdown
+	view := ansi.Strip(m.View())
+	inOrder(t, view, "Vendor ships the fix",
+		"SUMMARY", "The vendor shipped a fix on Monday.",
+		"KEY POINTS", "Fix is 2.4.1", "CVE closed",
+		"DEEP SYNTHESIS", "The fix lands a week after disclosure.",
+		"CONFIRMED vs REPORTED", "[confirmed] Fix shipped (Vendor)",
+		"QUOTES", "We fixed it. — Vendor blog",
+		"LINKS", "https://vendor.example/advisory", "Tools: patchctl, scanr")
+	if strings.Contains(view, "RAW-") {
+		t.Errorf("the reader shows the row's own text:\n%s", view)
+	}
+}
+
+// TestReaderKeepsAShownMembersLayoutThroughALocalReload (story-layout-display C6): a
+// story member opened in local mode keeps the layout the daemon served it when the list
+// reloads from the database under the reader, so :copy summary still copies that
+// layout's summary.
+// BREAKS: a local reload drops the member's layout, which is never loaded again while
+// the member is shown, and :copy reports no summary for it.
+func TestReaderKeepsAShownMembersLayoutThroughALocalReload(t *testing.T) {
+	m := storyLocal(t)
+	useDaemon(t, newLayoutDaemon(t, map[string]string{"member": `{"title":"Hidden member title",` +
+		`"summary":"THE MEMBER'S LAYOUT SUMMARY"}`}))
+	clipboardFile, _ := recordingTools(t)
+
+	m, cmd := update(t, m, key("x"))
+	m, _ = update(t, m, cmd())
+	m, _ = update(t, m, key("j"))
+	m, cmd = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = update(t, m, cmd())
+	if m.member == nil || m.member.ID != "member" {
+		t.Fatalf("Enter did not open the member, shown member = %v", m.member)
 	}
 
-	view, text := reader(db.ContentItem{ID: "1", Title: "Astra ships", Summary: "THE STORY'S SUMMARY",
-		Content: "RAW-CONTENT", Analysis: composite})
-	if !strings.Contains(view, "composite · written from 19 articles, 5 sources") {
-		t.Errorf("the reader of a written story lacks its composite mark:\n%s", view)
-	}
-	if !strings.HasPrefix(text, "THE STORY'S SUMMARY") {
-		t.Errorf("the reader's text = %q, want the story's summary", text)
-	}
+	m, _ = update(t, m, fetchItemsWithState(m, true)())
+	m, _ = update(t, m, commands.CopyMsg{Target: "summary"})
 
-	// A story of one keeps both clauses in singular, as the web page and the CLI print it.
-	view, _ = reader(db.ContentItem{ID: "3", Title: "Lone story", Summary: "LONE SUMMARY",
-		Analysis: `{"composite":{"headline":"Lone story","quotes":[],"urls":[],"tools":[],"members":["m0"]},` +
-			`"story":{"members":["m0"],"source_count":1,"sources":["Hacker News"]}}`})
-	var mark string
-	for line := range strings.SplitSeq(view, "\n") {
-		if i := strings.Index(line, "composite"); i >= 0 {
-			mark = strings.TrimSpace(strings.TrimRight(line[i:], "│ "))
+	if got, _ := readRecorded(t, clipboardFile); !strings.Contains(got, "THE MEMBER'S LAYOUT SUMMARY") {
+		t.Errorf("after a local reload :copy summary copied %q (status %q), want the member's layout summary",
+			got, m.statusMessage)
+	}
+}
+
+// TestReaderOmitsTheSectionsALayoutHasNothingFor (story-layout-display C7): a layout with
+// no key points, no deep synthesis and no confirmed-vs-reported entries shows none of
+// those headers, and SUMMARY, QUOTES and LINKS keep their order.
+// BREAKS: the reader prints empty headers for what an item never had.
+func TestReaderOmitsTheSectionsALayoutHasNothingFor(t *testing.T) {
+	ld := newLayoutDaemon(t, map[string]string{"legacy": `{"title":"Wire story","composite":false,` +
+		`"summary":"Short.","key_points":[],"deep_synthesis":"","confirmed_vs_reported":[],` +
+		`"quotes":[{"text":"Said one","source":"Wire"}],"links":["https://wire.example/a"],"tools":[]}`})
+	m := localReader(t, ld, db.ContentItem{ID: "legacy", Title: "Wire story", DisplayTitle: "Wire story"})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	view := ansi.Strip(m.View())
+	inOrder(t, view, "SUMMARY", "Short.", "QUOTES", "Said one — Wire", "LINKS", "https://wire.example/a")
+	for _, absent := range []string{"KEY POINTS", "DEEP SYNTHESIS", "CONFIRMED vs REPORTED", "Tools:"} {
+		if strings.Contains(view, absent) {
+			t.Errorf("the reader shows %q for a layout with nothing in it:\n%s", absent, view)
 		}
 	}
-	if mark != "composite · written from 1 article, 1 source" {
-		t.Errorf("the mark of a story of one = %q, want %q", mark, "composite · written from 1 article, 1 source")
-	}
+}
 
-	view, _ = reader(db.ContentItem{ID: "2", Title: "One Article", Summary: "short",
-		Analysis: `{"reading_summary":"A reading summary."}`})
-	if strings.Contains(view, "composite") {
-		t.Errorf("the reader of an item with no composite shows a composite mark:\n%s", view)
+// TestReaderMarksOnlyAStoryOfSeveralMembers (story-layout-display C8): a written story of
+// one member and one of three, each with a story record of three sources: only the
+// three-member story's reader header carries the composite mark.
+// BREAKS: a story written from one article is labelled a composite.
+func TestReaderMarksOnlyAStoryOfSeveralMembers(t *testing.T) {
+	layout := func(composite bool) string {
+		return fmt.Sprintf(`{"title":"Headline","composite":%v,"summary":"S","key_points":[],`+
+			`"deep_synthesis":"","confirmed_vs_reported":[],"quotes":[],"links":[],"tools":[]}`, composite)
+	}
+	ld := newLayoutDaemon(t, map[string]string{"one": layout(false), "three": layout(true)})
+	m := localReader(t, ld,
+		db.ContentItem{ID: "one", Title: "One", DisplayTitle: "Headline"},
+		db.ContentItem{ID: "three", Title: "Three", DisplayTitle: "Headline"})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	single := ansi.Strip(m.View())
+	m, _ = update(t, m, key("l"))
+	several := ansi.Strip(m.View())
+
+	if strings.Contains(single, "composite") {
+		t.Errorf("the reader marks a story of one member a composite:\n%s", single)
+	}
+	if !strings.Contains(several, "composite · written from 3 sources") {
+		t.Errorf("the reader of a story of three members lacks the composite mark:\n%s", several)
 	}
 }
 

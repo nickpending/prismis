@@ -3,7 +3,8 @@
 Invariants protected:
   - the engine gets the prompt as one argv element and no shell sees it, so a title
     carrying `$(touch pwned)` reaches the engine literally and runs nothing
-  - the title, URL and summary sit in one `<article>` block marked as publisher data,
+  - the title, URL and the layout's lines sit in one `<article>` block marked as
+    publisher data,
     stripped of control, separator and format characters with `<` and `>` escaped,
     and the prompt marks what the fetch commands return as untrusted too
   - `command` and `prompt` shape the engine's argv and the starter line, and
@@ -17,6 +18,8 @@ Invariants protected:
   - a story of more than one member lists each member's source, title and URL inside
     the `<article>` block and names `prismis-cli members`; a daemon with no members
     endpoint leaves the prompt without them and the agent still starts
+  - the block's Title is the layout's (a written story's headline) and the layout's
+    sections follow the URL in the approved order
 
 The herdr target's tests are in test_agent_open_herdr_unit.py. The CLI runs as a real
 subprocess against live_daemon: the daemon's own app over real Storage. The engines and
@@ -112,7 +115,7 @@ def test_claude_gets_the_prompt_as_one_literal_argument(
     )
 
     expected = article_prompt(
-        item_id, 'It\'s "$(touch pwned)" and taxes', "(none)", DEFAULT_STARTER
+        item_id, 'It\'s "$(touch pwned)" and taxes', None, DEFAULT_STARTER
     )
     ran = invocations(record_dir, "claude")
     pwned = list(tmp_path.rglob("pwned"))
@@ -268,7 +271,7 @@ def test_publisher_text_reaches_the_engine_cleaned_and_inside_the_article_block(
     lines = ran[0][0].split("\n")
     tags = [i for i, line in enumerate(lines) if "article>" in line]
     assert [lines[i] for i in tags] == ["<article>", "</article>"]
-    assert tags[1] - tags[0] == 4, "expected exactly three field lines in the block"
+    assert tags[1] - tags[0] == 8, "expected exactly the seven field lines in the block"
 
 
 def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
@@ -568,8 +571,8 @@ def test_a_multi_member_story_hands_the_agent_every_members_source(
     )
     expected_lead = article_prompt(
         story[0],
-        "Rates rise",
-        "Rates rose Every source agrees on the rise.",
+        "Rates rose",
+        "Every source agrees on the rise.",
         DEFAULT_STARTER,
         url="https://alpha.example.com/rates",
         sources=[
@@ -578,8 +581,91 @@ def test_a_multi_member_story_hands_the_agent_every_members_source(
             "Gamma: Rates, again — https://gamma.example.com/r",
         ],
     )
-    expected_solo = article_prompt(solo, "Solo rates", "(none)", DEFAULT_STARTER)
+    expected_solo = article_prompt(solo, "Solo rates", None, DEFAULT_STARTER)
     assert invocations(record_dir, "claude") == [[expected_lead], [expected_solo]]
+
+
+def test_a_written_storys_headline_and_sections_reach_the_agent(
+    live_daemon: LiveDaemon,
+    isolated_xdg_env: Path,
+    bin_dir: Path,
+    record_dir: Path,
+    work_dir: Path,
+) -> None:
+    """
+    C13: a written lead of two members whose layout holds key points and
+    confirmed-vs-reported entries: the <article> block's Title is the headline, and
+    after the URL come SUMMARY, KEY POINTS, CONFIRMED vs REPORTED and LINKS in that
+    order, then the members' Sources list as before
+    BREAKS: the agent is handed the article title and the summary column alone, and
+            never learns which claims stand confirmed
+    """
+    storage = Storage(live_daemon.db_path)
+    start = datetime.now(UTC) - timedelta(hours=1)
+    ids: list[str] = []
+    for n, name in enumerate(("Alpha", "Beta")):
+        source_id = storage.add_source(f"https://{name}.example.com/rss", "rss", name)
+        ids.append(
+            seed_content(
+                storage,
+                source_id,
+                title=f"{name} on rates",
+                url=f"https://{name.lower()}.example.com/r",
+                fetched_at=start + timedelta(minutes=n),
+                join=ids[0] if ids else None,
+            )
+        )
+    assert storage.store_composite(
+        ids[0],
+        "Rates went up.",
+        {
+            "headline": "Rates rose 0.25 points",
+            "summary": "Rates went up.",
+            "key_points": ["The rise is 0.25 points", "It starts in May"],
+            "confirmed_vs_reported": [
+                {"claim": "The bank raised rates", "status": "confirmed", "by": "Bank"},
+                {"claim": "Two more rises come", "status": "reported", "by": "Beta"},
+            ],
+            "quotes": [],
+            "links": ["https://alpha.example.com/r", "https://beta.example.com/r"],
+            "tools": [],
+            "members": ids,
+        },
+    )
+    add_agent_section(isolated_xdg_env, 'target = "claude"\n')
+    stub(bin_dir, record_dir, "claude")
+
+    result = run_open(["open", ids[0]], bin_dir=bin_dir, cwd=work_dir)
+
+    assert result.returncode == 0, result.stderr
+    expected = article_prompt(
+        ids[0],
+        "Rates rose 0.25 points",
+        None,
+        DEFAULT_STARTER,
+        url="https://alpha.example.com/r",
+        sources=[
+            "Alpha: Alpha on rates — https://alpha.example.com/r",
+            "Beta: Beta on rates — https://beta.example.com/r",
+        ],
+        body=[
+            "SUMMARY",
+            "Rates went up.",
+            "",
+            "KEY POINTS",
+            "- The rise is 0.25 points",
+            "- It starts in May",
+            "",
+            "CONFIRMED vs REPORTED",
+            "- [confirmed] The bank raised rates (Bank)",
+            "- [reported] Two more rises come (Beta)",
+            "",
+            "LINKS",
+            "- https://alpha.example.com/r",
+            "- https://beta.example.com/r",
+        ],
+    )
+    assert invocations(record_dir, "claude") == [[expected]]
 
 
 ENTRY_ID = "44444444-aaaa-bbbb-cccc-000000000004"
@@ -653,7 +739,9 @@ def test_a_daemon_without_the_members_endpoint_still_opens_the_agent(
 
     result = run_open(["open", ENTRY_ID], bin_dir=bin_dir, cwd=work_dir)
 
-    expected = article_prompt(ENTRY_ID, "Rates and taxes", "Short.", DEFAULT_STARTER)
+    expected = article_prompt(
+        ENTRY_ID, "Rates and taxes", None, DEFAULT_STARTER, body=["Summary: Short."]
+    )
     assert invocations(record_dir, "claude") == [[expected]], result.stderr
     assert result.returncode == 0, result.stderr
     assert result.stdout == "claude session ended\n"

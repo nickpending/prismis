@@ -3,9 +3,11 @@
 Protects:
 - `get <id> --json` requests `include=content` and prints the content.
 - The formatted mode still requests the summary shape (no `include`).
-- `get` names a multi-source story's sources, marks a composite with the articles and
-  sources it was written from, and points at `members` only for a story of more than
-  one member; a clause whose number the daemon does not send is left out.
+- `get` prints an entry's layout: its title as Title and its sections in the approved
+  order in the panel; it names a multi-source story's sources, marks only a story
+  written from more than one member a composite, with the sources it stands on, and
+  points at `members` only for a story of more than one member; the count the daemon
+  does not send is left out.
 - `get` prints publisher text with its brackets as written and links nothing.
 - `members <id>` lists a story lead first, each row with its source, fetched date,
   title and full id; `--json` writes the same rows; an unknown id exits 1.
@@ -146,21 +148,17 @@ def test_composite_mark_leaves_out_the_count_a_daemon_does_not_send(
     entry_server: str,
 ) -> None:
     """
-    INVARIANT: against a daemon that sends no duplicate_count, a composite over two
-               articles is marked 'composite · written from 2 articles', with no
-               sources clause
-    BREAKS: an older daemon's entry reads 'None sources', or loses its composite mark
+    INVARIANT: against a daemon that sends no duplicate_count, a composite layout is
+               marked 'composite', with no sources clause
+    BREAKS: an entry reads 'None sources', or loses its composite mark
     """
-    _Handler.extra = {
-        "summary": "The story so far.",
-        "analysis": {"composite": {"members": ["a", "b"]}},
-    }
+    _Handler.extra = {"layout": {"title": "Entry", "composite": True, "summary": "S."}}
 
     result = runner.invoke(_app, [_ENTRY_ID])
 
     assert result.exit_code == 0, result.output
     marks = [line for line in result.output.splitlines() if "composite" in line]
-    assert marks == ["composite · written from 2 articles"], result.output
+    assert marks == ["composite"], result.output
 
 
 # ---------------------------------------------------------------------------
@@ -174,25 +172,36 @@ _HYPERLINK = "\x1b]8;"
 
 
 def _write_composite(storage: Storage, lead: str, members: list[str]) -> None:
-    """Store a written composite over `members` on `lead`, as the writer stores it."""
-    composite = {"headline": "It happened", "members": members}
-    assert storage.store_composite(
-        lead, "It happened\n\nEvery source agrees.", composite
-    )
+    """Store a written layout composite over `members` on `lead`, every section
+    filled, as the writer stores it."""
+    composite = {
+        "headline": "It happened",
+        "summary": "Every source agrees.",
+        "key_points": ["First point"],
+        "deep_synthesis": "The deeper read.",
+        "confirmed_vs_reported": [
+            {"claim": "It shipped", "status": "confirmed", "by": "Vendor"}
+        ],
+        "quotes": [{"text": "We did it.", "source": "Vendor"}],
+        "links": ["https://vendor.example/post"],
+        "tools": ["toolkit"],
+        "members": members,
+    }
+    assert storage.store_composite(lead, "Every source agrees.", composite)
 
 
-def test_get_marks_a_composite_and_names_a_storys_sources(
+def test_get_prints_the_layout_and_marks_only_a_story_of_several_members(
     live_daemon: LiveDaemon, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    INVARIANT: a written lead of three sources shows the Sources row '3 sources:
-               Alpha, Beta +1', the line 'composite · written from 3 articles, 3
-               sources' above its summary and a `prismis-cli members <id>` hint; a
-               written story of one shows 'composite · written from 1 article, 1
-               source' with no Sources row and no hint; an entry with only a reading
-               summary shows no composite line
-    BREAKS: the reader cannot tell a composite from one article's summary, or how
-            many sources it stands on, or is pointed at a members list of one
+    C11: a written lead of three sources whose layout holds every section, and a
+    written story of one: each prints its headline as Title and its sections in the
+    approved order, ending with the Tools line; only the lead shows the line
+    'composite · written from 3 sources', with the Sources row '3 sources: Alpha,
+    Beta +1' and a `prismis-cli members <id>` hint, the story of one neither; an
+    entry with only a summary shows it and no composite line
+    BREAKS: `get` prints the article title and the summary column alone, or labels a
+            story of one source a composite
     """
     monkeypatch.setenv("COLUMNS", "200")
     storage = Storage(live_daemon.db_path)
@@ -218,15 +227,38 @@ def test_get_marks_a_composite_and_names_a_storys_sources(
 
     for result in (lead_out, solo_out, read_out):
         assert result.exit_code == 0, result.output
+    sections = [
+        "SUMMARY",
+        "Every source agrees.",
+        "KEY POINTS",
+        "- First point",
+        "DEEP SYNTHESIS",
+        "The deeper read.",
+        "CONFIRMED vs REPORTED",
+        "- [confirmed] It shipped (Vendor)",
+        "QUOTES",
+        "- We did it. — Vendor",
+        "LINKS",
+        "- https://vendor.example/post",
+        "Tools: toolkit",
+    ]
+    for text in (lead_out.output, solo_out.output):
+        assert re.search(r"^\s*Title\s+It happened\s*$", text, re.M), text
+        at = 0
+        for line in sections:
+            found = text.find(line, at)
+            assert found >= 0, (line, text)
+            at = found + len(line)
+
     lead_text = lead_out.output
     assert re.search(r"^\s*Sources\s+3 sources: Alpha, Beta \+1\s*$", lead_text, re.M)
-    mark = "composite · written from 3 articles, 3 sources"
+    mark = "composite · written from 3 sources"
     assert mark in lead_text, lead_text
-    assert lead_text.index(mark) < lead_text.index("Summary"), lead_text
+    assert lead_text.index(mark) < lead_text.index("SUMMARY"), lead_text
     assert f"prismis-cli members {story[0]}" in lead_text, lead_text
 
     solo_text = solo_out.output
-    assert "composite · written from 1 article, 1 source\n" in solo_text, solo_text
+    assert "composite" not in solo_text, solo_text
     assert not _SOURCES_ROW.search(solo_text), solo_text
     assert "prismis-cli members" not in solo_text, solo_text
 

@@ -29,6 +29,8 @@ public enum DaemonTime {
 /// One unread HIGH item, as the list view of `GET /api/entries` gives it.
 public struct Item: Sendable, Equatable, Identifiable, Decodable {
   public let id: String
+  /// The title it is shown by: the daemon's display title (a written story's headline), else its title,
+  /// from a daemon older than the field.
   public let title: String
   public let sourceName: String?
   /// The daemon's kind, mirrored from the analysis; nil when the item has none.
@@ -70,6 +72,7 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
 
   enum CodingKeys: String, CodingKey {
     case id, title, kind, summary, analysis
+    case displayTitle = "display_title"
     case sourceName = "source_name"
     case fetchedAt = "fetched_at"
     case publishedAt = "published_at"
@@ -85,7 +88,8 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(String.self, forKey: .id)
-    title = try c.decode(String.self, forKey: .title)
+    let displayTitle = try? c.decodeIfPresent(String.self, forKey: .displayTitle)
+    title = try displayTitle ?? c.decode(String.self, forKey: .title)
     sourceName = try? c.decodeIfPresent(String.self, forKey: .sourceName)
     summary = try? c.decodeIfPresent(String.self, forKey: .summary)
     let analysis = try? c.decodeIfPresent(Analysis.self, forKey: .analysis)

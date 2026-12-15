@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -490,7 +491,7 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 		// Format line 1: number, title. Every text the row prints from an item goes through
 		// singleLine first, so a control character or escape sequence it carries never
 		// reaches the terminal.
-		titleText := truncate(singleLine(item.Title), width-20-ansi.StringWidth(countSuffix)) // Standard width since no separate star
+		titleText := truncate(singleLine(shownTitle(item)), width-20-ansi.StringWidth(countSuffix)) // Standard width since no separate star
 		line1 := fmt.Sprintf("%s%s %2d. %s",
 			selector,
 			priorityIndicator,
@@ -770,7 +771,7 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 
 	priorityDotRendered := lipgloss.NewStyle().Foreground(dotColor).Render(priorityDot)
 	titleStyle := lipgloss.NewStyle().Foreground(theme.White).Bold(true)
-	titleText := titleStyle.Render(item.Title)
+	titleText := titleStyle.Render(shownTitle(item))
 
 	// Build metadata to go on same line as title
 	timeAgo := formatTime(time.Since(item.Published))
@@ -826,7 +827,7 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 
 	// Composite mark: the text is a story written from several articles, not one
 	// article's summary. On its own line, like the discussion notice.
-	if mark := compositeMark(parseMetadata(item.Analysis)); mark != "" {
+	if mark := compositeMark(m.layoutOf(item.ID), parseMetadata(item.Analysis)); mark != "" {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Cyan).Render(mark))
 	}
 
@@ -845,23 +846,26 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 	return content.String()
 }
 
-// compositeMark is the reader's "composite · written from K articles, N sources" for a
-// written story: K its composite's member ids, N its story's source count by
-// storySources, each in singular agreement at 1 as the web page and the CLI print it. The
-// article clause is dropped when the composite lists no member ids; the sources clause is
-// always present, since storySources gives 1 for a story of one. An item with no
-// composite has no mark.
-func compositeMark(md ContentMetadata) string {
-	if md.Composite == nil {
+// compositeMark is the reader's "composite · written from N sources" for a story its
+// layout says was written from more than one member, N its story's source count by
+// storySources, in singular agreement at 1 as the web page and the CLI print it. An item
+// whose layout is no composite, or whose layout is not loaded, has no mark.
+func compositeMark(layout *api.Layout, md ContentMetadata) string {
+	if layout == nil || !layout.Composite {
 		return ""
 	}
-	var clauses []string
-	if k := len(md.Composite.Members); k > 0 {
-		clauses = append(clauses, fmt.Sprintf("%d article%s", k, pluralize(k)))
-	}
 	n, _ := storySources(md)
-	clauses = append(clauses, fmt.Sprintf("%d source%s", n, pluralize(n)))
-	return "composite · written from " + strings.Join(clauses, ", ")
+	return fmt.Sprintf("composite · written from %d source%s", n, pluralize(n))
+}
+
+// shownTitle is the title the list and the reader header show for an item: its display
+// title, a written story's headline, else its title, which is all a daemon older than
+// the display title sends.
+func shownTitle(item db.ContentItem) string {
+	if item.DisplayTitle != "" {
+		return item.DisplayTitle
+	}
+	return item.Title
 }
 
 // getMemoryUsage returns current memory usage

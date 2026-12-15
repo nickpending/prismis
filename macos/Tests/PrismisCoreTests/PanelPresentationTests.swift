@@ -120,6 +120,31 @@ import Testing
     #expect(items.dropFirst().map(\.duplicateSources) == [[], [], []])
   }
 
+  // MARK: story-layout-display C14 — a row is titled by its display title
+
+  /// The list view with a written story's lead, whose display title is its headline, and a row from a
+  /// daemon older than the field, which sends its title alone.
+  static let displayTitleListView = """
+    {"success": true, "message": "Retrieved 2 content items", "data": {"total": 2, "query": null,
+     "items": [
+      {"id": "00000000-0000-4000-8000-000000000021", "title": "One member's article title",
+       "display_title": "The story's headline", "source_name": "Feed"},
+      {"id": "00000000-0000-4000-8000-000000000022", "title": "Older daemon", "source_name": "Feed"}
+     ]}}
+    """
+
+  @Test func aRowIsTitledByItsDisplayTitleAndElseItsTitle() async throws {
+    let server = try await FakeServer()
+    defer { server.stop() }
+    let body = Data(Self.displayTitleListView.utf8)
+    server.reply = { _ in (200, body) }
+
+    let snapshot = await poller(server, store: try lastLookedFile(nil)).poll()
+
+    #expect(snapshot.failure == nil, "\(String(describing: snapshot.failure))")
+    #expect(snapshot.rows.map(\.item.title) == ["The story's headline", "Older daemon"])
+  }
+
   // MARK: menubar-story-view C2 — a story's count and its sources
 
   static func story(_ count: Int, _ sources: [String]) -> Item {

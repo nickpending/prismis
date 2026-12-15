@@ -14,12 +14,13 @@ import (
 
 // storyRow is one content row of a story fixture: storyID "" leaves story_id NULL
 // (pending), rung 0 leaves rung NULL, a zero published or fetched is the fixture's now,
-// a zero surfaced leaves surfaced_at NULL, and summary "" leaves summary NULL.
+// a zero surfaced leaves surfaced_at NULL, summary "" leaves summary NULL, and analysis
+// "" stores {"kind": "news"}.
 type storyRow struct {
 	id, storyID, priority        string
 	rung                         int
 	favorited, archived          bool
-	feedback, summary            string
+	feedback, summary, analysis  string
 	published, surfaced, fetched time.Time
 }
 
@@ -78,6 +79,10 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 		if r.summary != "" {
 			summary = r.summary
 		}
+		analysis := `{"kind": "news"}`
+		if r.analysis != "" {
+			analysis = r.analysis
+		}
 		published := now
 		if !r.published.IsZero() {
 			published = r.published.UTC().Format(time.RFC3339)
@@ -89,9 +94,9 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 		}
 		if _, err := raw.Exec(`INSERT INTO content (id, source_id, title, url, priority, published_at,
 				fetched_at, favorited, user_feedback, archived_at, summary, analysis)
-			VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, ?, ?, '{"kind": "news"}')`,
+			VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.id, r.id, "https://e.com/"+r.id, priority, published, fetched, r.favorited, feedback,
-			archived, summary); err != nil {
+			archived, summary, analysis); err != nil {
 			t.Fatalf("insert %s: %v", r.id, err)
 		}
 		if !r.surfaced.IsZero() {
@@ -153,6 +158,40 @@ func TestStoryListHoldsOnlyListedLeads(t *testing.T) {
 
 	if got := listedIDs(t, items); len(got) != 1 || got[0] != "lead" {
 		t.Errorf("listed %v, want [lead]", got)
+	}
+}
+
+// story-layout-display C9: a written lead whose composite has a headline, one whose
+// headline is empty, and an unwritten lead: the local list read gives the first its
+// headline as display title and the others their titles, as the daemon's
+// DISPLAY_TITLE_SQL does.
+// BREAKS: local mode lists a written story under one member's article title.
+func TestStoryListTitlesAWrittenLeadByItsHeadline(t *testing.T) {
+	storyDB(t, currentSchema, []storyRow{
+		{id: "written", storyID: "written", priority: "high",
+			analysis: `{"composite": {"headline": "The headline", "members": ["written"]}}`},
+		{id: "blank", storyID: "blank", priority: "high",
+			analysis: `{"composite": {"headline": "", "members": ["blank"]}}`},
+		{id: "plain", storyID: "plain", priority: "high"},
+	})
+
+	items, _, err := GetContentWithFilters("all", true, true, false, false, "all", true)
+	if err != nil {
+		t.Fatalf("GetContentWithFilters: %v", err)
+	}
+
+	got := map[string]string{}
+	for _, item := range items {
+		got[item.ID] = item.DisplayTitle
+	}
+	want := map[string]string{"written": "The headline", "blank": "blank", "plain": "plain"}
+	if len(got) != len(want) {
+		t.Fatalf("display titles %v, want %v", got, want)
+	}
+	for id, title := range want {
+		if got[id] != title {
+			t.Errorf("display title of %s = %q, want %q", id, got[id], title)
+		}
 	}
 }
 
@@ -387,44 +426,15 @@ func TestStoryMembersListTheLeadFirstThenByFetchedAt(t *testing.T) {
 }
 
 // tui-story-view C8: on a database whose content table predates the story columns, the
-// members read lists the row alone as its own lead and the by-id read returns the row's
-// title, summary and analysis, both with no error.
+// members read lists the row alone as its own lead, with no error.
 // BREAKS: a TUI upgraded before its daemon shows an error for x on every row.
-func TestStoryReadsByIDOnADatabaseWithoutStoryColumns(t *testing.T) {
+func TestStoryMembersReadADatabaseWithoutStoryColumns(t *testing.T) {
 	storyDB(t, beforeStories, []storyRow{
-		{id: "one", priority: "high", summary: "Summary of one"},
+		{id: "one", priority: "high"},
 		{id: "two", priority: "high"},
 	})
 
 	if got := memberRows(t, "one"); !slices.Equal(got, []string{"one*"}) {
 		t.Errorf("members of one = %v, want [one*]", got)
-	}
-	item, err := GetContentByID("one")
-	if err != nil {
-		t.Fatalf("GetContentByID(one): %v", err)
-	}
-	if item.Title != "one" || item.Summary != "Summary of one" || item.Analysis != `{"kind": "news"}` {
-		t.Errorf("GetContentByID(one) = %+v, want its title, summary and analysis", item)
-	}
-	if _, err := GetContentByID("unknown"); !errors.Is(err, sql.ErrNoRows) {
-		t.Errorf("GetContentByID of an unknown id: err = %v, want sql.ErrNoRows", err)
-	}
-}
-
-// tui-story-view C9's local read: a story's hidden member, never listed, is read by id
-// with its own title and summary.
-// BREAKS: Enter on a member's row in the source list opens nothing in local mode.
-func TestStoryContentByIDReadsAHiddenMember(t *testing.T) {
-	storyDB(t, currentSchema, []storyRow{
-		{id: "lead", storyID: "lead", priority: "high"},
-		{id: "member", storyID: "lead", priority: "high", summary: "The member's own summary"},
-	})
-
-	item, err := GetContentByID("member")
-	if err != nil {
-		t.Fatalf("GetContentByID(member): %v", err)
-	}
-	if item.ID != "member" || item.Summary != "The member's own summary" {
-		t.Errorf("GetContentByID(member) = %+v, want the member's row", item)
 	}
 }

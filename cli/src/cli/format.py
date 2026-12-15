@@ -79,29 +79,82 @@ def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
-def composite_mark(analysis: object, count: int | None) -> str:
-    """Mark an entry whose summary is its story's written composite.
+def composite_mark(layout: object, count: int | None) -> str:
+    """Mark an entry its layout says was written from more than one member.
 
     Args:
-        analysis: The entry's `analysis`; the composite is `analysis["composite"]`,
-            and the articles it was written from are its `members`.
+        layout: The entry's `layout` (GET /api/entries/{id}); its `composite` is true
+            for a story written from more than one member.
         count: The entry's `duplicate_count`, or None when the daemon does not
             report it.
 
     Returns:
-        "composite · written from K articles, N sources", singular for one, with
-        a clause left out when its number is missing; "" when the analysis holds no
-        composite.
+        "composite · written from N sources", singular for one, or "composite" when
+        the count is missing; "" when the layout is no composite or is absent.
     """
-    composite = analysis.get("composite") if isinstance(analysis, dict) else None
-    if not isinstance(composite, dict):
+    if not isinstance(layout, dict) or layout.get("composite") is not True:
         return ""
-    members = composite.get("members")
-    clauses = []
-    if isinstance(members, list):
-        clauses.append(_counted(len(members), "article"))
-    if isinstance(count, int):
-        clauses.append(_counted(count, "source"))
-    if not clauses:
+    if not isinstance(count, int):
         return "composite"
-    return f"composite · written from {', '.join(clauses)}"
+    return f"composite · written from {_counted(count, 'source')}"
+
+
+def _texts(value: object) -> list[str]:
+    """The non-blank strings of a layout list, trimmed, in order."""
+    if not isinstance(value, list):
+        return []
+    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+
+
+def _prose(value: object) -> list[str]:
+    return [value.strip()] if isinstance(value, str) and value.strip() else []
+
+
+def layout_lines(layout: object) -> list[str]:
+    """An entry's layout as plain lines, in the order every surface shows it.
+
+    Args:
+        layout: The entry's `layout` (GET /api/entries/{id}), the daemon's mapping of
+            what the item stored into sections.
+
+    Returns:
+        Each section with something in it, a blank line between sections: SUMMARY,
+        KEY POINTS ("- point"), DEEP SYNTHESIS, CONFIRMED vs REPORTED ("- [status]
+        claim (by)"), QUOTES ("- text — source") and LINKS ("- url"), the links
+        ending with "Tools: a, b". A prose section is one line, which may hold
+        newlines. [] when the layout is absent. Plain text: a caller printing
+        through Rich escapes it, since the text is the publishers'.
+    """
+    if not isinstance(layout, dict):
+        return []
+    claims = []
+    for entry in layout.get("confirmed_vs_reported") or []:
+        if isinstance(entry, dict) and _prose(entry.get("claim")):
+            by = entry.get("by")
+            claim = f"[{entry.get('status') or ''}] {entry['claim'].strip()}"
+            claims.append(f"{claim} ({by})" if isinstance(by, str) and by else claim)
+    quotes = []
+    for quote in layout.get("quotes") or []:
+        if isinstance(quote, dict) and _prose(quote.get("text")):
+            source = quote.get("source")
+            text = quote["text"].strip()
+            quotes.append(
+                f"{text} — {source}" if isinstance(source, str) and source else text
+            )
+    links = [f"- {link}" for link in _texts(layout.get("links"))]
+    tools = _texts(layout.get("tools"))
+    if tools:
+        links.append(f"Tools: {', '.join(tools)}")
+    sections = [
+        ("SUMMARY", _prose(layout.get("summary"))),
+        ("KEY POINTS", [f"- {point}" for point in _texts(layout.get("key_points"))]),
+        ("DEEP SYNTHESIS", _prose(layout.get("deep_synthesis"))),
+        ("CONFIRMED vs REPORTED", [f"- {claim}" for claim in claims]),
+        ("QUOTES", [f"- {quote}" for quote in quotes]),
+        ("LINKS", links),
+    ]
+    lines: list[str] = []
+    for header, body in sections:
+        if body:
+            lines += [*([""] if lines else []), header, *body]
+    return lines

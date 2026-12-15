@@ -77,9 +77,10 @@ type Model struct {
 	remoteURL  string           // If non-empty, use API instead of local DB
 	lastSync   time.Time        // Newest row change seen; the next sync asks for changes after it
 	itemsCache []db.ContentItem // Cached items for remote mode
-	// hydrated holds, by item ID, the full content and analysis fetched for an item
-	// merged from a slim list response (remote mode only). An ID present here is
-	// hydrated; a later sync that re-merges the item drops it from the map.
+	// hydrated holds, by item ID, the full content, analysis and layout loaded from
+	// the daemon for an item the reader opened, in either mode. An ID present here is
+	// hydrated; a later sync that re-merges the item, any local reload (except for the
+	// story member the reader shows), and a story write on it drop it from the map.
 	hydrated map[string]hydratedFields
 	// Persisted view: viewPath is empty for a model not built by newModel, which never saves
 	viewPath      string
@@ -87,10 +88,12 @@ type Model struct {
 	kindsChecked  bool // The saved kind has been checked against the loaded data
 }
 
-// hydratedFields is what GET /api/entries/{id}?include=content adds over a list item.
+// hydratedFields is what GET /api/entries/{id}?include=content adds over a list item:
+// its full content and analysis, and the layout the reader renders.
 type hydratedFields struct {
 	Content  string
 	Analysis string
+	Layout   *api.Layout
 }
 
 // itemsLoadedMsg represents content items loaded from database
@@ -534,16 +537,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "summary":
 				fallthrough
 			default:
-				// Copy a written story's summary, or the reading summary + deep
-				// synthesis prose (no quotes — keeps the clipboard payload clean;
-				// mirrors the reader minus the Quotes section)
-				metadata := parseMetadata(item.Analysis)
-				if metadata.Composite != nil {
-					contentToCopy = strings.TrimSpace(item.Summary)
-				} else {
-					summary := extractReadingSummary(item.Analysis)
-					contentToCopy = strings.TrimSpace(appendSynthesisSection(summary, metadata.DeepExtraction))
-				}
+				// Copy the layout's sections as the reader shows them
+				contentToCopy = layoutMarkdown(m.layoutOf(item.ID))
 				description = "Summary"
 			}
 
@@ -936,6 +931,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.applyHydrated(msg.items)
 				m.applyHydrated(msg.allItems)
+			} else {
+				// A local load reads every row afresh, so every listed item's loaded
+				// layout may be stale: the next open loads it again. A story member the
+				// reader shows keeps its own, since hydrateShown never loads a member.
+				shown, ok := hydratedFields{}, false
+				if m.member != nil {
+					shown, ok = m.hydrated[m.member.ID]
+				}
+				m.hydrated = nil
+				if ok {
+					m.storeHydrated(m.member.ID, shown)
+				}
 			}
 			previousCount := len(m.items)
 			m.items = msg.items
@@ -1190,13 +1197,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 					if updated, err := json.Marshal(analysis); err == nil {
 						m.items[i].Analysis = string(updated)
-						// Keep the hydrated snapshot in step, or a later sync would
-						// write the pre-extraction analysis back over this item.
-						if fields, ok := m.hydrated[item.ID]; ok {
-							fields.Analysis = string(updated)
-							m.hydrated[item.ID] = fields
-						}
 					}
+					// The loaded layout predates the write: drop it, so the reader
+					// loads the written one, and a later sync cannot write the
+					// pre-extraction analysis back over this item.
+					delete(m.hydrated, item.ID)
 					break
 				}
 			}
@@ -1205,7 +1210,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.statusMessage = "Deep synthesis ready"
 			}
-			m.updateReaderContent()
+			if m.view == "reader" {
+				m.updateReaderContent()
+			}
 			cmds = append(cmds, clearStatusAfterDelay(3*time.Second))
 		} else {
 			m.statusMessage = fmt.Sprintf("Extraction failed: %v", msg.Error)
@@ -1361,8 +1368,9 @@ func (m Model) shownItem() *db.ContentItem {
 	return nil
 }
 
-// hydrateShown makes sure the shown article carries its full content: the listed item
-// through hydrateItem, while a member's row arrived full and needs no request.
+// hydrateShown makes sure the shown article carries its full content and layout: the
+// listed item through hydrateItem, while a member's row and layout arrived together and
+// need no request.
 func (m *Model) hydrateShown() error {
 	if m.member != nil || m.cursor >= len(m.items) {
 		return nil
@@ -1387,6 +1395,7 @@ func (m *Model) memberLoaded(msg memberLoadedMsg) tea.Cmd {
 		return clearStatusAfterDelay(3 * time.Second)
 	}
 	m.member = msg.item
+	m.storeHydrated(msg.item.ID, hydratedFields{Content: msg.item.Content, Analysis: msg.item.Analysis, Layout: msg.layout})
 	m.storyModal.setCursor(msg.index)
 	m.storyModal.Hide()
 	m.view = "reader"
@@ -1616,6 +1625,7 @@ func apiToDBItem(apiItem api.ContentItem) db.ContentItem {
 	return db.ContentItem{
 		ID:                  apiItem.ID,
 		Title:               apiItem.Title,
+		DisplayTitle:        apiItem.DisplayTitle,
 		URL:                 apiItem.URL,
 		Summary:             apiItem.Summary,
 		Priority:            priority,
@@ -1633,22 +1643,20 @@ func apiToDBItem(apiItem api.ContentItem) db.ContentItem {
 	}
 }
 
-// hydrateItem makes sure the item with this ID carries its full content and
-// analysis. In remote mode the items a sync merges are slim list items (no content,
-// analysis cut to the list keys), so every action that reads item.Content or the
-// full analysis - opening the reader, copying, sending to Fabric - goes through
-// here: the first call for an item makes one GET /api/entries/{id}?include=content
-// and stores the result in m.items and m.hydrated; later calls make no request. A
-// failed fetch sets the status line and leaves the item unhydrated. Local mode reads
-// full rows from the database and makes no request.
+// hydrateItem makes sure the item with this ID carries its full content and analysis
+// and has its layout loaded, in local mode as in remote mode: the reader renders only
+// the layout, which the daemon maps (layout.py). Every action that reads it, item.Content
+// or the full analysis - opening the reader, copying, sending to Fabric - goes through
+// here: the first call for an item makes one GET /api/entries/{id}?include=content and
+// stores the result in m.items and m.hydrated; later calls make no request. A failed
+// fetch sets the status line and leaves the item unhydrated.
 func (m *Model) hydrateItem(id string) error {
-	if m.remoteURL == "" {
-		return nil
-	}
 	if _, ok := m.hydrated[id]; ok {
 		return nil
 	}
 
+	// "" is local mode: NewClientWithURL resolves the daemon from config.toml, as every
+	// other local read and write through the API does.
 	client, err := api.NewClientWithURL(m.remoteURL)
 	if err != nil {
 		m.statusMessage = fmt.Sprintf("Failed to load content: %v", err)
@@ -1660,14 +1668,11 @@ func (m *Model) hydrateItem(id string) error {
 		return err
 	}
 
-	fields := hydratedFields{Content: full.Content}
+	fields := hydratedFields{Content: full.Content, Layout: full.Layout}
 	if len(full.Analysis) > 0 && string(full.Analysis) != "null" {
 		fields.Analysis = string(full.Analysis)
 	}
-	if m.hydrated == nil {
-		m.hydrated = make(map[string]hydratedFields)
-	}
-	m.hydrated[id] = fields
+	m.storeHydrated(id, fields)
 	// m.itemsCache is left alone: every remote load overlays m.hydrated onto what it
 	// hands back (the itemsLoadedMsg case), and a background sync reads the cache
 	// concurrently with Update.
@@ -1678,6 +1683,14 @@ func (m *Model) hydrateItem(id string) error {
 		}
 	}
 	return nil
+}
+
+// storeHydrated records what was loaded for the item with this ID.
+func (m *Model) storeHydrated(id string, fields hydratedFields) {
+	if m.hydrated == nil {
+		m.hydrated = make(map[string]hydratedFields)
+	}
+	m.hydrated[id] = fields
 }
 
 // applyHydrated writes the stored full content and analysis onto every item in
@@ -1976,24 +1989,6 @@ func (m *Model) formatSourceLine(source db.Source, theme StyleTheme) string {
 	name := truncate(source.Name, m.sourcesViewport.Width-12)
 
 	return fmt.Sprintf("%s %s %s", status, name, count)
-}
-
-// extractReadingSummary extracts the reading_summary field from the Analysis JSON
-func extractReadingSummary(analysisJSON string) string {
-	if analysisJSON == "" {
-		return ""
-	}
-
-	var analysis map[string]any
-	if err := json.Unmarshal([]byte(analysisJSON), &analysis); err != nil {
-		return ""
-	}
-
-	if readingSummary, ok := analysis["reading_summary"].(string); ok {
-		return readingSummary
-	}
-
-	return ""
 }
 
 // openInBrowser opens the given URL in the default browser.

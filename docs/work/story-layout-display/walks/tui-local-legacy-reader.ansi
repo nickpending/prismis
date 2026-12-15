@@ -1,0 +1,220 @@
+[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13638  ◆ 08[48;5;135m:13
+[0m
+ [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 111 of 7888[0m
+                                                  [38;5;232m│[39m
+ Sources:     52 active                           [38;5;232m│[39m [38;5;197m●[39m [1m[38;5;231mDOM Invader v3[38;5;59m [ [0m[38;5;59mPortswigger • portswigger.net • 3d • [38;5;45mrelease[1m[38;5;59m ][0m
+ Total:       7888 items                          [38;5;232m│[39m
+ Priority:    [38;5;197m▲[39m 7398 high                         [38;5;232m│[39m [38;5;59m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+ Feed Health: [38;5;48m●[39m Online                            [38;5;232m│[39m
+ Memory:      412 MB                              [38;5;232m│[39m [1m[38;5;45m▸ SUMMARY[0m
+ Updates:     [38;5;59m1h ago[39m                              [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   DOM Invader v3 is a rewritten Burp extension (TypeScript) that confirms DOM XSS and prototype pollution using automated scans, sink defenses
+                                                  [38;5;232m│[39m   verdicts (CSP/Trusted Types), JSON/XML recording, memory inspection, message interception, and a Chrome-debugger-backed engine. It can be
+                                                  [38;5;232m│[39m   driven by an AI agent via a command API and includes public test cases to try.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ KEY POINTS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Detection frameworks become significantly more actionable when they include a confirmation step tied to verifiable runtime behavior,
+                                                  [38;5;232m│[39m     not just data-flow reachability.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Defense-aware triage (CSP and Trusted Types) reduces false positives by translating security headers into sink-specific exploit
+                                                  [38;5;232m│[39m     feasibility and required follow-up work.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m User-controlled request routing (URL parameters that steer fetch/XHR/WebSocket/Beacon) can be as dangerous as classic HTML injection
+                                                  [38;5;232m│[39m     because it manipulates what the app trusts.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Complex DOM XSS may emerge from data transformations rather than direct injection; testing should model character-level transformations
+                                                  [38;5;232m│[39m     to reveal encoding- and escaping-related bypasses.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Hidden-frame isolation and controlled scan settings can make aggressive analysis less disruptive while preventing interference from
+                                                  [38;5;232m│[39m     page scripts and third-party recorders.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Runtime memory inspection can uncover exploit-relevant endpoints and paths that never appear in the DOM or ordinary network logs.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Comprehensive security testing should treat messaging channels (ports, workers, service worker, broadcast) as first-class attack
+                                                  [38;5;232m│[39m     surfaces, not just window.postMessage.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Instrumentation of non-HTML parsers (JSON.parse, Response.json, DOMParser, XML parsing) is essential because DOM sinks can be fed by
+                                                  [38;5;232m│[39m     structured data.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Gadget scanning is more efficient when it treats multiple gadget types under a single workflow that records sources, reachability, and
+                                                  [38;5;232m│[39m     sinks together.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Prototype pollution analysis benefits from both built-in techniques and user-provided templates, since real apps often use custom
+                                                  [38;5;232m│[39m     object construction patterns.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m DOM clobbering evaluation should avoid in-page clobbering side effects by isolating mutations into controlled environments (e.g.,
+                                                  [38;5;232m│[39m     hidden frames).
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m “As-is vs encoded vs removed” reporting at the character level clarifies how to craft payloads that survive sanitization and
+                                                  [38;5;232m│[39m     transformation layers.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Debugger-based tracing complements static/instrumentation methods when sink reachability depends on complex control flow, minified
+                                                  [38;5;232m│[39m     bundles, or worker contexts.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m When building agent-driven security tools, providing playbooks (tasks.get) and structured next steps per finding can meaningfully
+                                                  [38;5;232m│[39m     improve agent reliability.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ DEEP SYNTHESIS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Counterintuitive: DOM Invader v3 doesn’t just tell you “a canary reached a sink”; it adds a verification loop that tries to prove the
+                                                  [38;5;232m│[39m   exploit actually ran (via a canary-specific `alert` marker). That turns many findings from “theoretically reachable” into something closer
+                                                  [38;5;232m│[39m   to “attempted execution,” with explicit states for timing, encoding, or blocking.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Buried lede: The most operationally important change is the combination of (a) URL-parameter scanning that reloads the page with each parameter
+                                                  [38;5;232m│[39m   set to a canary and (b) a follow-the-canary mode that tracks *character-by-character transformations* (`"`, `%22`, removed characters, and the
+                                                  [38;5;232m│[39m   “backslash comes last” rule). That’s the detail that turns “a parameter reaches a sink” into actionable exploit
+                                                  [38;5;232m│[39m   construction—especially for cases where the page “escapes quotes but forgets backslashes.”
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   So what: If you use DOM Invader v3 as a workflow (human or AI), you should treat URL parameters as potentially “server-route control”
+                                                  [38;5;232m│[39m   rather than simple client formatting inputs. The tool explicitly elevates request-flow control parameters to first-class scan targets (it flags
+                                                  [38;5;232m│[39m   request sinks like `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, and the base URL of `new URL(path, base)`),
+                                                  [38;5;232m│[39m   and it can model CSP/Trusted Types effects *before* you spend time validating. In practice, that changes how you triage: you can prioritize
+                                                  [38;5;232m│[39m   flows that (1) reach script-capable sinks and (2) also influence where requests go or how payload characters survive transformations.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Pushback: The post claims practical reliability but provides limited hard evidence in the excerpt. It says “Everything the original did still
+                                                  [38;5;232m│[39m   works” and “Every one of the original test cases passes,” and describes a benchmark where “Claude doing eleven DOM Invader jobs…
+                                                  [38;5;232m│[39m   scored on what the API actually returned.” However, the excerpt doesn’t include pass/fail counts, benchmark scoring rubric, or any
+                                                  [38;5;232m│[39m   quantitative results for agent performance, JSON/XML recording completeness, or false-positive/false-negative rates. It also includes at least
+                                                  [38;5;232m│[39m   one qualitative “I found DOM XSS…” example attributed to the author’s testing, but without a reproduced case artifact or the precise
+                                                  [38;5;232m│[39m   outputs shown in the text.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ Confirm[39m
+                                                  [38;5;232m│[39m   opens the finding's exploit in a background tab and waits for its payload to run. The payload's
+                                                  [38;5;232m│[39m   alert
+ [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m   carries a number only that run knows, so a confirmation can't come from anything else. — Portswigger
+                                                  [38;5;232m│[39m [38;5;59m  │ Every sink that can lead to script now has a Defences verdict. It says what the frame's Content Security Policy and Trusted Types do to[39m
+ [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m [38;5;59m  │ the canary in that sink: — Portswigger[39m
+ [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m [38;5;59m  │ Follow the canary with '"<>:\ each parameter is sent as the canary, the characters, and the canary again. DOM Invader then tells you[39m
+ [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m [38;5;59m  │ what became of each character on the way to the sink: — Portswigger[39m
+ [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m [38;5;59m  │ A URL parameter that chooses where a page sends its API requests is as dangerous as one that reaches innerHTML. — Portswigger[39m
+ [38;5;48m●[39m Anthropic News [38;5;231m[132][39m                           [38;5;232m│[39m [38;5;59m  │ It searches the page's memory, and checks whether an exploit really runs. — Portswigger[39m
+ [38;5;48m●[39m Anthropic Res... [38;5;231m[96][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Ars Tecnica [38;5;231m[3709][39m                             [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+ [38;5;48m●[39m Bleepingcomputer [38;5;231m[3039][39m                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Blog [38;5;231m[269][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m https://portswigger.net/research/dom-invader-v3
+ [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m   Tools: Burp, Chrome DevTools Protocol
+ [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Hacker News [38;5;231m[12914][39m                            [38;5;232m│[39m
+ [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Hysun Chung [38;5;231m[11][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Latent Space [38;5;231m[380][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m
+ [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m
+ [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m
+ [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Simon Willison [38;5;231m[1178][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Spaceraccoon [38;5;231m[8][39m                               [38;5;232m│[39m
+ [38;5;208m◇[39m Specterops [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;208m◐[39m Steipete Blog [38;5;231m[9][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Thurston Ball [38;5;231m[46][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Trail of Bits [38;5;231m[63][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m rez0 [38;5;231m[18][39m                                      [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mREDDIT [6][0m                                       [38;5;232m│[39m
+ [38;5;48m●[39m r/ChatGPT [38;5;231m[4589][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/ClaudeAI [38;5;231m[4446][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m r/OpenAI [38;5;231m[4874][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m r/cybersecurity [38;5;231m[4505][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m r/hacking [38;5;231m[1831][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/netsec [38;5;231m[1808][39m                                [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mYOUTUBE [12][0m                                     [38;5;232m│[39m
+ [38;5;48m●[39m @DwarkeshPatel [38;5;231m[14][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @IBMTechnology [38;5;231m[56][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @LatentSpacePod [38;5;231m[140][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @LiveOverflow [38;5;231m[18][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @LowLevelTV [38;5;231m[101][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @NateBJones [38;5;231m[295][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @aiDotEngineer [38;5;231m[389][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m @indydevdan [38;5;231m[61][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m @lexfridman [38;5;231m[7][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m @matthew_berman [38;5;231m[144][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @networkchuck [38;5;231m[49][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @unsupervised... [38;5;231m[73][39m                          [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mFILES [2][0m                                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Code C... [38;5;231m[354][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m Claude Develo... [38;5;231m[185][39m                         [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+[48;5;232m [38;5;59mHIGH: 7398  MED: 440  LOW: 50  ★: 47  |  Press ? for help[39m
+[49m

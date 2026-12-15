@@ -1,0 +1,220 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24411 | Archived: 13638  ◆ 08:12
+
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 4 of 7888
+                                                  │
+ Sources:     52 active                           │ ● r/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com [ r/netsec • 6h • question ]
+ Total:       7888 items                          │
+ Priority:    ▲ 7398 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Feed Health: ● Online                            │
+ Memory:      337 MB                              │ ▸ SUMMARY
+ Updates:     1h ago                              │
+                                                  │
+                                                  │   An r/netsec poster says a Malwarebytes newsletter has them rethinking years of Dropbox use, and asks whether Sync.com — the newsletter's pick
+                                                  │   — is really the better option. The newsletter reproduces a May 2022 Malwarebytes/Lock and Code piece in which cybersecurity evangelist Carey
+                                                  │   Parker argues major providers like Box and Dropbox hold the keys to your files and recommends client-side-encrypted Sync.com instead. It is
+                                                  │   recycled security advice and one user's reaction, not new reporting or a new finding about any provider.
+                                                  │
+                                                  │ ▸ KEY POINTS
+                                                  │
+                                                  │
+                                                  │   ◆ The r/netsec post reproduces a Malwarebytes newsletter item recommending Sync.com as a Dropbox alternative, and asks whether readers
+                                                  │     agree or know better.
+                                                  │   ◆ Malwarebytes quotes Carey Parker saying major players such as Box and Dropbox do not provide meaningful encryption that would stop the
+                                                  │     companies from scanning user files.
+                                                  │   ◆ Parker recommends Sync.com for storage because of its client-side encryption, which he says the company cannot work around.
+                                                  │   ◆ Parker says that even if Sync.com uses Amazon Web Services behind the scenes, Amazon cannot see his files because the service is
+                                                  │     end-to-end encrypted.
+                                                  │   ◆ Parker's other picks: Swiss Transfer and Mega for sending private files, Fastmail and ProtonMail for email, DuckDuckGo and Startpage
+                                                  │     for search, and Skiff as a Google Docs replacement.
+                                                  │   ◆ The poster notes the linked Malwarebytes article dates to May 2022, based on its URL path.
+                                                  │   ◆ Parker says users should assume that 'at any moment, any Google product unfortunately can and probably will, somehow, monetize your
+                                                  │     data.'
+                                                  │
+                                                  │ ▸ CONFIRMED vs REPORTED
+                                                  │
+                                                  │
+                                                  │   ◆ [reported] Malwarebytes published a newsletter item recommending Sync.com as an alternative cloud storage provider and quoting Carey
+                                                  │     Parker on Box and Dropbox encryption. (Malwarebytes newsletter, as quoted in the r/netsec item)
+                                                  │   ◆ [reported] Box and Dropbox do not provide meaningful encryption that would prevent the companies from scanning and gleaning information
+                                                  │     from user files. (Carey Parker, via the Malwarebytes article)
+                                                  │   ◆ [reported] Sync.com uses end-to-end encryption such that Amazon Web Services cannot see files stored there, even if it hosts them
+                                                  │     behind the scenes. (Carey Parker, via the Malwarebytes article)
+                                                  │   ◆ [reported] Many cloud storage providers promise security but hold the decryption keys to what users store on their servers. (Carey
+                                                  │     Parker, via the Malwarebytes article)
+                                                  │   ◆ [unconfirmed] The poster has used Malwarebytes for IT security and Dropbox for years, and is now questioning Dropbox use. (unnamed
+                                                  │     r/netsec poster)
+                                                  │   ◆ [reported] The linked Malwarebytes article is from May 2022, per its URL path. (unnamed r/netsec poster)
+                                                  │
+                                                  │ ▸ QUOTES
+                                                  │
+                                                  │
+                                                  │   │ “Machines will review the files that you have stored on these drives, either for advertising purposes or, a lot of times it’s for
+                                                  │   │ copyright violations,” Parker said. “They’ll look and see—are you trading movies or music with other people? And they’ll flag
+                                                  │   │ that and give you grief.” — r/netsec
+                                                  │   │ “[Sync.com is] end-to-end encrypted,” Parker said, “meaning that, even if behind the scenes, Sync.com uses Amazon Web Services,
+                                                  │   │ Amazon can’t see what my files are.” — r/netsec
+                                                  │   │ “if the product is free, then you are probably the product.” — r/netsec
+                                                  │
+                                                  │ ▸ LINKS
+                                                  │
+                                                  │
+                                                  │   ◆ https://reddit.com/r/netsec/comments/1yl4vbv/cloud_storage_platforms_security/
+                                                  │   ◆ http://Sync.com
+                                                  │   Tools: Sync.com, Dropbox, ProtonMail, Fastmail, Mega
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+ ── SOURCES ───────────────────────────────────── │
+                                                  │
+ RSS [32]                                         │
+ ● AI Village [9]                                 │
+ ● Anthropic Eng... [12]                          │
+ ● Anthropic Fro... [24]                          │
+ ● Anthropic News [132]                           │
+ ● Anthropic Res... [96]                          │
+ ● Ars Tecnica [3709]                             │
+ ● Bleepingcomputer [3039]                        │
+ ● Claude Blog [269]                              │
+ ● Daniel Stenberg [39]                           │
+ ◐ Evilsocket [2]                                 │
+ ● HF speech-to-... [1]                           │
+ ● Hacker News [12914]                            │
+ ◇ Hnsecurity [0]                                 │
+ ● Hysun Chung [11]                               │
+ ● Latent Space [380]                             │
+ ● Lcamtuf [66]                                   │
+ ✗ NCC Group [145]                                │
+ ◐ Nahamsec [0]                                   │
+ ● OWASP GenAI [13]                               │
+ ● Orange Tsai [1]                                │
+ ◐ Paul Graham [2]                                │
+ ● Pollen Reachy... [11]                          │
+ ● Pollen conver... [5]                           │
+ ● Portswigger [21]                               │
+ ◐ Sean Heelan [1]                                │
+ ● Simon Willison [1178]                          │
+ ● Spaceraccoon [8]                               │
+ ◇ Specterops [0]                                 │
+ ◐ Steipete Blog [9]                              │
+ ● Thurston Ball [46]                             │
+ ● Trail of Bits [63]                             │
+ ● rez0 [18]                                      │
+                                                  │
+ REDDIT [6]                                       │
+ ● r/ChatGPT [4589]                               │
+ ● r/ClaudeAI [4446]                              │
+ ● r/OpenAI [4874]                                │
+ ● r/cybersecurity [4505]                         │
+ ● r/hacking [1831]                               │
+ ● r/netsec [1808]                                │
+                                                  │
+ YOUTUBE [12]                                     │
+ ● @DwarkeshPatel [14]                            │
+ ● @IBMTechnology [56]                            │
+ ● @LatentSpacePod [140]                          │
+ ● @LiveOverflow [18]                             │
+ ● @LowLevelTV [101]                              │
+ ● @NateBJones [295]                              │
+ ● @aiDotEngineer [389]                           │
+ ● @indydevdan [61]                               │
+ ● @lexfridman [7]                                │
+ ● @matthew_berman [144]                          │
+ ● @networkchuck [49]                             │
+ ● @unsupervised... [73]                          │
+                                                  │
+ FILES [2]                                        │
+ ● Claude Code C... [354]                         │
+ ● Claude Develo... [185]                         │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+ HIGH: 7398  MED: 440  LOW: 50  ★: 47  |  Press ? for help
+

@@ -1,0 +1,20 @@
+
+
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID         ┃ Title                                                        ┃ Priority ┃    Kind    ┃ Published           ┃ Note       ┃ Sources                        ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 10fd6b3a   │ r/netsec user questions Dropbox use after Malwarebytes ne... │  MEDIUM  │  question  │ 2026-12-15 02:12    │            │                                │
+│ 53c2304c   │ Doyensec details fifteen flaws in Sinocare iCan i3 and Si... │  MEDIUM  │ vulnerabi… │ 2026-12-14 16:54    │            │                                │
+│ 659ba363   │ [2612.13980] Who Said That? Identity and Intent in Coding... │  MEDIUM  │  research  │ 2026-12-11 12:25    │            │                                │
+│ 159b0e48   │ Microsoft releases out-of-band patch for actively exploit... │  MEDIUM  │     -      │ 2026-12-10 20:56    │            │                                │
+│ 8a78c8a4   │ HashiCorp suspends HCP Terraform after finding unauthoriz... │  MEDIUM  │  incident  │ 2026-12-09 19:14    │            │                                │
+│ 389c8273   │ McDelivery mass assignment let me set any cart I created ... │  MEDIUM  │ vulnerabi… │ 2026-12-09 14:50    │            │                                │
+│ 35a025f3   │ C3 SmallYu: A Multi-Platform RAT and C2 Framework with Bo... │  MEDIUM  │     -      │ 2026-12-08 21:12    │            │                                │
+│ 04340adc   │ ETW Rundown Events: snapshots of system state instead of ... │  MEDIUM  │     -      │ 2026-12-08 02:27    │            │                                │
+│ e6691f19   │ Free PQC Domain Checker - Check a Domain                     │  MEDIUM  │  release   │ 2026-12-04 15:24    │            │                                │
+│ 107d7d7a   │ Why Turning On MFA Is No Longer Enough to Stop Account Ta... │  MEDIUM  │  analysis  │ 2026-12-03 16:31    │            │                                │
+│ 4aa999a6   │ PPLDetention: Giving Detention to PPL Processes from a No... │  MEDIUM  │     -      │ 2026-12-02 18:24    │            │                                │
+└────────────┴──────────────────────────────────────────────────────────────┴──────────┴────────────┴─────────────────────┴────────────┴────────────────────────────────┘
+
+Showing 11 entries
+

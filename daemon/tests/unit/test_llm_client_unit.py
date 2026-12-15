@@ -16,7 +16,7 @@ import json
 import logging
 import os
 import threading
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import (
@@ -34,7 +34,7 @@ from conftest import (
     messages_reply,
     write_anthropic_service,
 )
-from prismis_daemon import llm_client
+from prismis_daemon import config, llm_client
 from prismis_daemon.circuit_breaker import (
     CircuitState,
     QuotaError,
@@ -60,20 +60,21 @@ def _write_service(
     *,
     model: str = "stub-model",
     api_key: str | None = None,
+    extra: str = "",
 ) -> None:
     """Append a [services.<name>] table to the sealed config.toml.
 
     llm_client.resolve_service() always receives an explicit service name, and
     appending keeps each test's service resolvable without disturbing any other
     test's table already written to the same sealed file. `api_key=None` writes no
-    api_key line: the service is keyless.
+    api_key line: the service is keyless. `extra` is appended to the table as written.
     """
     cfg_home = Path(os.environ["XDG_CONFIG_HOME"])
     config_path = cfg_home / "prismis" / "config.toml"
     block = f'\n[services.{name}]\nbase_url = "{base_url}/v1"\nmodel = "{model}"\n'
     if api_key is not None:
         block += f'api_key = "{api_key}"\n'
-    config_path.write_text(config_path.read_text() + block)
+    config_path.write_text(config_path.read_text() + block + extra)
 
 
 @pytest.fixture(autouse=True)
@@ -100,22 +101,28 @@ def _running(handler_cls: type[http.server.BaseHTTPRequestHandler]) -> Generator
 
 
 def _completion_body(
-    content: str,
+    content: str | None,
     *,
     finish_reason: str = "stop",
     usage: dict[str, object] | None = None,
+    model: str = "stub-model",
+    refusal: str | None = None,
+    native_finish_reason: str | None = None,
 ) -> bytes:
+    """A chat-completions reply. `refusal` sets message.refusal; `native_finish_reason`,
+    when given, is sent beside finish_reason as OpenRouter sends the provider's own."""
+    choice: dict[str, object] = {
+        "index": 0,
+        "message": {"role": "assistant", "content": content, "refusal": refusal},
+        "finish_reason": finish_reason,
+    }
+    if native_finish_reason is not None:
+        choice["native_finish_reason"] = native_finish_reason
     payload = {
         "id": "stub-completion",
         "object": "chat.completion",
-        "model": "stub-model",
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": content},
-                "finish_reason": finish_reason,
-            }
-        ],
+        "model": model,
+        "choices": [choice],
         "usage": usage
         or {"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
     }
@@ -314,12 +321,12 @@ def test_complete_refuses_a_missing_or_non_positive_cap_before_any_request() -> 
 # SC-3: OpenRouter's usage.include cost survives the round trip into
 # CompleteResult.cost -- gate-reachable, no network, no live credentials.
 #
-# _is_openrouter() matches the literal substring "openrouter.ai" in base_url, which is
+# is_openrouter() matches the literal substring "openrouter.ai" in base_url, which is
 # also the actual network destination httpx2 would connect to -- a local stub bound to
 # 127.0.0.1 can never satisfy it, so this test drives complete() against a real
 # openrouter.ai-shaped base_url (identical in shape to a real
 # OpenRouter service) and fakes only the wire: httpx2.Client.send, the openai SDK's
-# own vendored httpx, not any prismis_daemon code. resolve_service(), _is_openrouter()
+# own vendored httpx, not any prismis_daemon code. resolve_service(), is_openrouter()
 # and the extra_body branch in complete() all run for real; only the TCP connection is
 # stood in for. This also proves openai's CompletionUsage pydantic model preserves an
 # unmodeled "cost" key from the provider's JSON rather than silently dropping it --
@@ -357,9 +364,9 @@ def _openrouter_response(request: httpx2.Request, *, cost: float) -> httpx2.Resp
 def test_is_openrouter_matches_the_real_services_toml_shape() -> None:
     """The gate itself, in isolation: matches OpenRouter's real base_url, not
     api.openai.com's, and not an arbitrary substring collision."""
-    assert llm_client._is_openrouter("https://openrouter.ai/api/v1") is True
-    assert llm_client._is_openrouter("https://api.openai.com/v1") is False
-    assert llm_client._is_openrouter("http://127.0.0.1:8080/v1") is False
+    assert config.is_openrouter("https://openrouter.ai/api/v1") is True
+    assert config.is_openrouter("https://api.openai.com/v1") is False
+    assert config.is_openrouter("http://127.0.0.1:8080/v1") is False
 
 
 def test_complete_extracts_real_cost_for_an_openrouter_shaped_base_url() -> None:
@@ -458,11 +465,10 @@ def _rate_limited_handler() -> type[http.server.BaseHTTPRequestHandler]:
             self.send_response(429)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
-            # Tells the openai SDK's own retry loop not to retry: this test drives
-            # exactly three calls through summarize_with_analysis and needs each one
-            # to reach the circuit breaker as a single failure, not be absorbed by the
-            # SDK's built-in exponential-backoff retries (max_retries=3 in
-            # llm_client._client_for) before it ever gets here.
+            # Tells the openai SDK's own retry loop not to retry, so each of
+            # complete()'s rate-limit attempts is one request and the SDK's
+            # exponential-backoff retries (max_retries=3 in llm_client's
+            # _shared_client) add no waits of their own under it.
             self.send_header("x-should-retry", "false")
             self.end_headers()
             self.wfile.write(body)
@@ -470,8 +476,12 @@ def _rate_limited_handler() -> type[http.server.BaseHTTPRequestHandler]:
     return _Handler
 
 
-def test_quota_error_raises_and_opens_circuit_after_third_call() -> None:
-    """SC-4: three 429s each raise, is_quota_error recognizes them, breaker opens."""
+def test_quota_error_raises_and_opens_circuit_after_third_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SC-4: three calls whose every attempt is a 429 each raise once complete()'s
+    backoff is spent, is_quota_error recognizes them, breaker opens."""
+    monkeypatch.setattr(llm_client, "RATE_LIMIT_WAIT_SECONDS", 0)
     service = "quota-svc"
     raised: list[Exception] = []
 
@@ -513,9 +523,9 @@ def test_cut_calls_through_the_breaker_log_cut_and_never_count_a_failure() -> No
     llm-output-cap C4: three calls through call_llm_with_circuit_breaker, action
     "summarize" and max_tokens 30, to a server answering every call finish_reason
     "length" at 30 completion tokens: each raises ReplyCut, the log holds three
-    llm.call events with status "cut", tokens.completion 30, max_tokens 30 and the
-    reply's model, none "error" or "success", and the circuit stays closed at
-    failure_count 0.
+    llm.call events with status "cut", tokens.completion 30, max_tokens 30, the
+    reply's model and stop_reason "length", none "error" or "success", and the
+    circuit stays closed at failure_count 0.
     BREAKS: a cut logged as a success hides it; one logged as a plain error loses
     what it spent; one counted by the breaker stops every call to a healthy service.
     """
@@ -542,6 +552,7 @@ def test_cut_calls_through_the_breaker_log_cut_and_never_count_a_failure() -> No
         assert event["model"] == "stub-model"
         assert event["tokens"] == {"prompt": 10, "completion": 30, "total": 40}
         assert event["max_tokens"] == 30
+        assert event["stop_reason"] == "length"
     breaker = get_circuit_breaker(service)
     assert breaker.state is CircuitState.CLOSED
     assert breaker.failure_count == 0
@@ -1068,3 +1079,449 @@ def test_an_anthropic_service_health_check_lists_the_models_endpoint(
     assert "claude-gone-1" in str(exc_info.value)
     messages_server.models = ["claude-gone-1"]
     llm_client.health_check(service="claude-health")  # listed: must not raise
+
+
+# ---------------------------------------------------------------------------
+# provider-controls: refusals, the Anthropic server-side fallback, strict schemas,
+# OpenRouter's host pin, fallback model and reasoning effort, the 429 backoff and the
+# request timeout. An openrouter.ai service cannot be reached on a loopback port, so
+# its tests fake only the wire (httpx2.Client.send, the SDKs' own HTTP client), as the
+# SC-3 tests above do, as does the one test that reads a Messages request's headers;
+# every other anthropic service is played by `messages_server`.
+# ---------------------------------------------------------------------------
+
+_WireAnswer = Callable[[int], tuple[int, bytes]]
+
+
+@contextmanager
+def _scripted_wire(answer: _WireAnswer) -> Generator[list[httpx2.Request]]:
+    """Answer each outgoing request with `answer(n)` for the nth request, 1-based, and
+    yield the list of requests sent.
+
+    Every response carries x-should-retry: false, which turns the openai SDK's own
+    retries off, so each request is one attempt of complete()'s own.
+    """
+    sent: list[httpx2.Request] = []
+
+    def _fake_send(
+        _self: httpx2.Client, request: httpx2.Request, **_kw: object
+    ) -> httpx2.Response:
+        sent.append(request)
+        status, body = answer(len(sent))
+        return httpx2.Response(
+            status,
+            request=request,
+            headers={"content-type": "application/json", "x-should-retry": "false"},
+            content=body,
+        )
+
+    with patch.object(httpx2.Client, "send", _fake_send):
+        yield sent
+
+
+def _events(name: str) -> list[dict[str, object]]:
+    """Every `name` event this test logged, read back from the real observability
+    JSONL files under the sealed XDG_DATA_HOME."""
+    return [
+        event
+        for path in sorted(get_logger().base_dir.glob("*_events.jsonl"))
+        for event in map(json.loads, path.read_text().splitlines())
+        if event.get("event") == name
+    ]
+
+
+def _messages_refusal(
+    model: str, *, input_tokens: int, output_tokens: int
+) -> tuple[int, dict[str, object]]:
+    """A 200 Messages reply that stopped with stop_reason "refusal" and no text block."""
+    status, payload = messages_reply(
+        "",
+        model=model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        stop_reason="refusal",
+    )
+    payload["content"] = []
+    return status, payload
+
+
+_SONNET_IN, _SONNET_OUT = 2.00 / 1e6, 10.00 / 1e6
+
+
+def test_an_anthropic_refusal_raises_refused_after_metering_its_cost(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    provider-controls C1: an anthropic-adapter service on claude-sonnet-5-5 whose
+    provider answers stop_reason "refusal" with no text block, at 3,000 input and 40
+    output tokens, called inside a metered_spend block: complete() raises Refused
+    carrying stop_reason "refusal" and the spent call's result, and the meter already
+    holds that call's cost.
+    BREAKS: a refusal returned as a CompleteResult with empty text reads downstream as
+    a malformed reply ("composite reply is not a JSON object"), and its cost is lost.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent,
+        "claude-refuses",
+        messages_server.url,
+        "claude-sonnet-5-5",
+    )
+    messages_server.answer = lambda body: _messages_refusal(
+        body["model"], input_tokens=3_000, output_tokens=40
+    )
+
+    with llm_client.metered_spend() as spend:
+        with pytest.raises(llm_client.Refused) as refused:
+            llm_client.complete(
+                prompt="Write the story", service="claude-refuses", max_tokens=8_000
+            )
+
+    expected = 3_000 * _SONNET_IN + 40 * _SONNET_OUT
+    assert refused.value.stop_reason == "refusal"
+    assert refused.value.result.stop_reason == "refusal"
+    assert refused.value.result.text == ""
+    assert refused.value.result.model == "claude-sonnet-5-5"
+    assert refused.value.result.cost == pytest.approx(expected)
+    assert spend.total == pytest.approx(expected)
+
+
+def test_an_anthropic_call_asks_for_the_default_fallback_and_names_the_answering_model(
+    isolated_xdg_env: Path,
+) -> None:
+    """
+    provider-controls C2: a call to an anthropic-adapter service on claude-sonnet-5-5
+    carries the server-side-fallback beta header and fallbacks "default", beside the
+    system prompt, thinking and output_config it sent before; the provider answering
+    as claude-opus-5 makes that the result's model, priced at the requested model's
+    rate.
+    BREAKS: a Sonnet refusal is final where Anthropic would have answered it on the
+    default fallback model, and a reply from the fallback is logged as Sonnet's.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent,
+        "claude-fallback",
+        "https://api.anthropic.com",
+        "claude-sonnet-5-5",
+    )
+    _, reply = messages_reply(
+        '{"ok": true}', model="claude-opus-5", input_tokens=2_000, output_tokens=100
+    )
+    schema: dict[str, object] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["ok"],
+        "properties": {"ok": {"type": "boolean"}},
+    }
+
+    with _scripted_wire(lambda _n: (200, json.dumps(reply).encode())) as sent:
+        result = llm_client.complete(
+            prompt="Write the story",
+            system_prompt="You write stories.",
+            service="claude-fallback",
+            max_tokens=8_000,
+            effort="low",
+            thinking="disabled",
+            schema=schema,
+        )
+
+    assert len(sent) == 1
+    assert sent[0].url.path == "/v1/messages"
+    betas = sent[0].headers["anthropic-beta"].split(",")
+    assert "server-side-fallback-2026-07-01" in betas
+    body = json.loads(sent[0].content)
+    assert body["fallbacks"] == "default"
+    assert body["model"] == "claude-sonnet-5-5"
+    assert body["system"] == "You write stories."
+    assert body["thinking"] == {"type": "disabled"}
+    assert body["output_config"] == {
+        "effort": "low",
+        "format": {"type": "json_schema", "schema": schema},
+    }
+    assert result.model == "claude-opus-5"
+    assert result.stop_reason == "end_turn"
+    assert result.cost == pytest.approx(2_000 * _SONNET_IN + 100 * _SONNET_OUT)
+
+
+_REFUSAL_TEXT = "I can't help with that."
+
+
+@pytest.mark.parametrize(
+    ("finish_reason", "native", "refusal", "expected"),
+    [
+        ("content_filter", "refusal", _REFUSAL_TEXT, "refusal"),
+        ("content_filter", None, None, "content_filter"),
+        ("stop", None, _REFUSAL_TEXT, "stop"),
+    ],
+    ids=["native-finish-reason", "content-filter-alone", "refusal-text-alone"],
+)
+def test_an_openrouter_refusal_raises_refused_with_the_providers_reason_after_metering(
+    finish_reason: str, native: str | None, refusal: str | None, expected: str
+) -> None:
+    """
+    provider-controls C3: an OpenRouter service whose provider answers finish_reason
+    "content_filter" or sets message.refusal, at a billed cost of 0.0003, called inside
+    a metered_spend block: complete() raises Refused carrying the provider's
+    native_finish_reason, or finish_reason when none is sent, with the cost already
+    on the meter, and the refusal's own text in its message.
+    BREAKS: a refused reply returns as a CompleteResult with empty text, which every
+    caller reads as a reply that is not JSON.
+    """
+    service = "openrouter-refuses"
+    _write_service(service, "https://openrouter.ai/api", model="deepseek/deepseek-v4")
+    body = _completion_body(
+        None,
+        finish_reason=finish_reason,
+        usage={
+            "prompt_tokens": 900,
+            "completion_tokens": 12,
+            "total_tokens": 912,
+            "cost": 0.0003,
+        },
+        model="deepseek/deepseek-v4",
+        refusal=refusal,
+        native_finish_reason=native,
+    )
+
+    with _scripted_wire(lambda _n: (200, body)), llm_client.metered_spend() as spend:
+        with pytest.raises(llm_client.Refused) as refused:
+            llm_client.complete(prompt="Write it", service=service, max_tokens=4_000)
+
+    assert refused.value.stop_reason == expected
+    assert refused.value.result.stop_reason == expected
+    assert refused.value.result.model == "deepseek/deepseek-v4"
+    assert refused.value.result.cost == pytest.approx(0.0003)
+    assert spend.total == pytest.approx(0.0003)
+    if refusal is not None:
+        assert refusal in str(refused.value)
+
+
+def test_a_refused_and_an_answered_call_through_the_breaker_log_their_stop_reasons(
+    isolated_xdg_env: Path, messages_server: MessagesServer
+) -> None:
+    """
+    provider-controls C4: through call_llm_with_circuit_breaker, a call the provider
+    refuses logs an llm.call event with status "refused", the model that answered, its
+    tokens, cost, duration and stop_reason "refusal"; the next call, answered, logs
+    status "success" with stop_reason "end_turn"; the breaker counts neither.
+    BREAKS: a refusal logged as a success, or as an error under the service's name
+    with no tokens, hides both what was refused and what it cost.
+    """
+    write_anthropic_service(
+        isolated_xdg_env.parent, "claude-c4", messages_server.url, "claude-sonnet-5-5"
+    )
+    answers = iter(
+        [
+            _messages_refusal(
+                "claude-sonnet-5-5-20261201", input_tokens=3_000, output_tokens=40
+            ),
+            messages_reply(
+                '{"ok": true}',
+                model="claude-sonnet-5-5-20261201",
+                input_tokens=1_000,
+                output_tokens=200,
+            ),
+        ]
+    )
+    messages_server.answer = lambda body: next(answers)
+
+    with pytest.raises(llm_client.Refused):
+        call_llm_with_circuit_breaker(
+            "claude-c4", "system", "user", "composite", max_tokens=8_000
+        )
+    call_llm_with_circuit_breaker(
+        "claude-c4", "system", "user", "composite", max_tokens=8_000
+    )
+
+    events = _llm_call_events("composite")
+    assert [e["status"] for e in events] == ["refused", "success"]
+    refused, answered = events
+    assert refused["model"] == "claude-sonnet-5-5-20261201"
+    assert refused["tokens"] == {"prompt": 3_000, "completion": 40, "total": 3_040}
+    assert refused["cost_usd"] == pytest.approx(3_000 * _SONNET_IN + 40 * _SONNET_OUT)
+    assert isinstance(refused["duration_ms"], int)
+    assert refused["stop_reason"] == "refusal"
+    assert "refused" in str(refused["error"])
+    assert answered["model"] == "claude-sonnet-5-5-20261201"
+    assert answered["stop_reason"] == "end_turn"
+    assert get_circuit_breaker("claude-c4").failure_count == 0
+
+
+def test_a_schema_bound_openai_wire_call_is_strict_json_schema() -> None:
+    """
+    provider-controls C5: complete() on an OpenAI-wire service, given a schema, sends
+    response_format {type: json_schema, json_schema: {name: "reply", strict: true,
+    schema}}; the same call without a schema keeps {type: json_object}.
+    BREAKS: a model asked only for "some JSON object" answers in a shape the writer
+    cannot read, and a model that would follow the schema is never shown it.
+    """
+    service = "schema-wire-svc"
+    _write_service(service, "https://wire-check.invalid")
+    schema: dict[str, object] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["claims"],
+        "properties": {"claims": {"type": "array", "items": {"type": "string"}}},
+    }
+
+    with _scripted_wire(lambda _n: (200, _completion_body("{}"))) as sent:
+        llm_client.complete(
+            prompt="hi", service=service, json=True, schema=schema, max_tokens=100
+        )
+        llm_client.complete(prompt="hi", service=service, json=True, max_tokens=100)
+
+    with_schema, without = (json.loads(r.content) for r in sent)
+    assert with_schema["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "reply", "strict": True, "schema": schema},
+    }
+    assert without["response_format"] == {"type": "json_object"}
+
+
+def test_host_pin_fallback_model_and_effort_reach_only_an_openrouter_request() -> None:
+    """
+    provider-controls C6: an openrouter.ai service whose table names hosts
+    ["deepinfra", "novita"] and a fallback_model, called with effort "low", sends
+    provider {order: [deepinfra, novita], allow_fallbacks: false,
+    require_parameters: true}, models [its model, the fallback model] and reasoning
+    {effort: low}; an openrouter.ai service naming neither key sends no provider or
+    models; an api.openai.com service called with effort "low" sends none of the three.
+    BREAKS: a call measured on one host and model runs on whichever OpenRouter picks,
+    or api.openai.com rejects a request carrying OpenRouter's extensions.
+    """
+    _write_service(
+        "pinned-or-svc",
+        "https://openrouter.ai/api",
+        model="deepseek/deepseek-v4",
+        extra='hosts = ["deepinfra", "novita"]\nfallback_model = "qwen/qwen3.7"\n',
+    )
+    _write_service("unpinned-or-svc", "https://openrouter.ai/api", model="qwen/qwen3.7")
+    _write_service("plain-openai-svc", "https://api.openai.com", model="gpt-5-mini")
+
+    with _scripted_wire(lambda _n: (200, _completion_body("ok"))) as sent:
+        llm_client.complete(
+            prompt="hi", service="pinned-or-svc", effort="low", max_tokens=100
+        )
+        llm_client.complete(prompt="hi", service="unpinned-or-svc", max_tokens=100)
+        llm_client.complete(
+            prompt="hi", service="plain-openai-svc", effort="low", max_tokens=100
+        )
+
+    pinned, unpinned, plain = (json.loads(r.content) for r in sent)
+    assert pinned["model"] == "deepseek/deepseek-v4"
+    assert pinned["provider"] == {
+        "order": ["deepinfra", "novita"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    assert pinned["models"] == ["deepseek/deepseek-v4", "qwen/qwen3.7"]
+    assert pinned["reasoning"] == {"effort": "low"}
+    for key in ("provider", "models", "reasoning"):
+        assert key not in unpinned, key
+        assert key not in plain, key
+
+
+_RATE_LIMITED = json.dumps(
+    {"error": {"message": "Rate limit exceeded", "code": 429}}
+).encode()
+
+
+def test_a_rate_limited_call_is_retried_until_the_provider_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    provider-controls C8: an OpenRouter service whose provider answers 429 four times
+    and then 200, with RATE_LIMIT_WAIT_SECONDS 0: complete() returns the reply after
+    five attempts, and logs an llm.rate_limited event deciding "retry" for each 429.
+    BREAKS: one upstream 429 fails a story write the next attempt would have finished,
+    and three of them open the breaker on a healthy service.
+    """
+    monkeypatch.setattr(llm_client, "RATE_LIMIT_WAIT_SECONDS", 0)
+    service = "backoff-svc"
+    _write_service(service, "https://openrouter.ai/api", model="deepseek/deepseek-v4")
+
+    with _scripted_wire(
+        lambda n: (429, _RATE_LIMITED) if n <= 4 else (200, _completion_body("ok"))
+    ) as sent:
+        result = llm_client.complete(prompt="hi", service=service, max_tokens=100)
+
+    assert 4 < llm_client.RATE_LIMIT_ATTEMPTS, "setup: four 429s leave attempts over"
+    assert result.text == "ok"
+    assert len(sent) == 5
+    retries = _events("llm.rate_limited")
+    assert [(e["attempt"], e["decision"]) for e in retries] == [
+        (1, "retry"),
+        (2, "retry"),
+        (3, "retry"),
+        (4, "retry"),
+    ]
+    assert {e["service"] for e in retries} == {service}
+
+
+def test_a_call_rate_limited_on_every_attempt_raises_after_rate_limit_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    provider-controls C8: an OpenRouter service whose provider answers 429 on every
+    attempt, with RATE_LIMIT_WAIT_SECONDS 0: complete() raises openai.RateLimitError
+    after exactly RATE_LIMIT_ATTEMPTS attempts, the last one logged as "give_up".
+    BREAKS: an unbounded retry loop holds a scheduler thread forever, and one that
+    stops early hands the breaker a rate limit the backoff should have absorbed.
+    """
+    monkeypatch.setattr(llm_client, "RATE_LIMIT_WAIT_SECONDS", 0)
+    service = "always-429-svc"
+    _write_service(service, "https://openrouter.ai/api", model="deepseek/deepseek-v4")
+
+    with _scripted_wire(lambda _n: (429, _RATE_LIMITED)) as sent:
+        with pytest.raises(openai.RateLimitError):
+            llm_client.complete(prompt="hi", service=service, max_tokens=100)
+
+    assert len(sent) == llm_client.RATE_LIMIT_ATTEMPTS
+    decisions = [e["decision"] for e in _events("llm.rate_limited")]
+    assert decisions == ["retry"] * (llm_client.RATE_LIMIT_ATTEMPTS - 1) + ["give_up"]
+
+
+def test_a_402_is_raised_after_its_first_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    provider-controls C8: an OpenRouter service whose provider answers 402 (out of
+    credit), with RATE_LIMIT_WAIT_SECONDS 0: complete() raises the 402 after one
+    attempt, and logs no rate-limit retry.
+    BREAKS: retrying an empty account spends eight attempts and minutes of waiting on
+    a call that cannot succeed until someone tops it up.
+    """
+    monkeypatch.setattr(llm_client, "RATE_LIMIT_WAIT_SECONDS", 0)
+    service = "out-of-credit-svc"
+    _write_service(service, "https://openrouter.ai/api", model="deepseek/deepseek-v4")
+    no_credit = json.dumps({"error": {"message": "Insufficient credits", "code": 402}})
+
+    with _scripted_wire(lambda _n: (402, no_credit.encode())) as sent:
+        with pytest.raises(openai.APIStatusError) as raised:
+            llm_client.complete(prompt="hi", service=service, max_tokens=100)
+
+    assert raised.value.status_code == 402
+    assert len(sent) == 1
+    assert _events("llm.rate_limited") == []
+
+
+def test_an_openai_wire_call_is_sent_with_a_600_second_timeout() -> None:
+    """
+    provider-controls C9: the request complete() sends to an OpenAI-wire service
+    carries a 600-second timeout on connect, read, write and pool, the Anthropic
+    client's.
+    BREAKS: a long reasoning reply (537 s measured) is cut off at 60 s and retried
+    from the start, billing each attempt.
+    """
+    service = "timeout-svc"
+    _write_service(service, "https://openrouter.ai/api", model="deepseek/deepseek-v4")
+
+    with _scripted_wire(lambda _n: (200, _completion_body("ok"))) as sent:
+        llm_client.complete(prompt="hi", service=service, max_tokens=100)
+
+    assert len(sent) == 1
+    assert sent[0].extensions["timeout"] == {
+        "connect": 600.0,
+        "read": 600.0,
+        "write": 600.0,
+        "pool": 600.0,
+    }

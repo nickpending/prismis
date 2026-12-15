@@ -115,6 +115,7 @@ def test_a_reply_cut_is_never_a_quota_error_whatever_its_message_holds() -> None
         tokens=llm_client.TokenUsage(input=10, output=429),
         duration_ms=5,
         cost=0.001,
+        stop_reason="length",
     )
     cut = llm_client.ReplyCut(429, result)
     assert "429" in str(cut) and "quota" in str(cut), (
@@ -125,6 +126,39 @@ def test_a_reply_cut_is_never_a_quota_error_whatever_its_message_holds() -> None
     assert cb.is_quota_error(cut) is False
     for _ in range(3):
         cb.record_failure(cut)
+
+    assert cb.state == CircuitState.CLOSED
+    assert cb.failure_count == 0
+
+
+def test_a_refusal_is_never_a_quota_error_whatever_its_message_holds() -> None:
+    """
+    provider-controls C10: a Refused whose message holds "429" and "rate limit" -- as a
+    model id or the refusal's own text can -- is not a quota error, and recording it
+    three times leaves the circuit closed at failure_count 0.
+    BREAKS: the substring fallback reads a refusal as a rate limit, and three refused
+    stories stop every call to a healthy service for an hour.
+    """
+    result = llm_client.CompleteResult(
+        text="",
+        model="vendor/model-429",
+        provider="openai",
+        tokens=llm_client.TokenUsage(input=10, output=0),
+        duration_ms=5,
+        cost=0.001,
+        stop_reason="content_filter",
+    )
+    refused = llm_client.Refused(
+        "content_filter", result, refusal="I won't explain how to evade a rate limit."
+    )
+    assert "429" in str(refused) and "rate limit" in str(refused), (
+        "setup: the message must hold both"
+    )
+    cb = CircuitBreaker()
+
+    assert cb.is_quota_error(refused) is False
+    for _ in range(3):
+        cb.record_failure(refused)
 
     assert cb.state == CircuitState.CLOSED
     assert cb.failure_count == 0

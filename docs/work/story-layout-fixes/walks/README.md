@@ -52,9 +52,9 @@ These are the same items as story-layout-display's walks.
    - single and ytwritten: SUMMARY, KEY POINTS, CONFIRMED vs REPORTED, QUOTES, LINKS, TOOLS
    - legacy and youtube: SUMMARY, KEY POINTS, DEEP SYNTHESIS, QUOTES, TOOLS. Their only link
      was the row's own URL, which now goes to the `x` sources list.
-   - The one difference: the web page at 882dcc4 drops ytwritten's LINKS entry
-     "concurrent.cd", because it has no scheme. TUI and CLI show it. 70cbd1b shows it on the
-     web as text.
+   - At 882dcc4 the web page dropped ytwritten's LINKS entry "concurrent.cd", because it has
+     no scheme, while TUI and CLI showed it. After 70cbd1b the web shows it as text, and the
+     order matches on all three surfaces.
 3. **LINKS holds only in-text links.** No member's or row's own URL appears in any LINKS
    section:
    - multi: two GitHub repositories

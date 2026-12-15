@@ -31,5 +31,7 @@ But what if the factory could maintain the one-offs in different versions for cu
 @aiDotEngineer
 So the um we're needing to do a better job at the runaway agents.
 @aiDotEngineer
+LINKS
+concurrent.cd
 TOOLS
 Tessl

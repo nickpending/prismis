@@ -1,0 +1,220 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24411 | Archived: 13641  ◆ 22:14
+
+ ── SYSTEM ────────────────────────────────────── │   ● 42. Anthropic: 43,000 internal agents running at once by October 2026, vs 5,300 employees
+                                                  │         Anthropic Research | anthropic.com | 22h | research
+ Sources:     52 active                           │   ● 43. r/cybersecurity thread asks whether anyone is being held accountable for the breach wave
+ Total:       7919 items                          │         r/cybersecurity | 22h | ↑77 | 70c | question
+ Priority:    ▲ 7407 high                         │   ● 44. Huntress: 3,247 NemesIIS-affected servers; ransomware deployed from Dec 12
+ Feed Health: ● Online                            │         r/cybersecurity | 4d | ↑53 | 9c
+ Memory:      357 MB                              │   ● 45. Reddit user says Claude given overnight calendar access left him with fewer meetings and 6 confused coworkers
+ Updates:     12m ago                             │         r/ClaudeAI | 23h | ↑16 | 3c | experience
+                                                  │   ● 46. Wordfence: poisoned Popup Maker notice feed backdoors WordPress sites on 1.17.1–1.24.0
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 1d | incident
+                                                  │   ● 47. Direction générale du Trésor reports cyberattack, some services taken offline
+                                                  │         Hacker News | presse.economie.gouv.fr | 1d | incident
+                                                  │   ● 48. Claude Plugins API exits beta, dropping the ce-plugins-2026-09-01 header
+                                                  │         Claude Developer Platform | 1d | release | title only
+                                                  │   ● 49. Claude Code 2.1.347 adds /eval-builder, an rm guard and four breaking changes
+                                                  │         Claude Code Changelog | 1d | release
+                                                  │   ● 50. keytremor recovers 87.9% of typed characters from Apple Silicon MacBook motion sensors
+                                                  │         Hacker News | github.com | 1d | vulnerability
+                                                  │   ● 51. Patrick Debois (Tessl): shared agent factories make CI the new bottleneck
+                                                  │         @aiDotEngineer | 1d | 425 views | 32m | analysis
+                                                  │   ● 52. Modder's fix for GTA Online's six-minute load times lands in a Rockstar update
+                                                  │         Hacker News | nee.lv | 1d | experience
+                                                  │   ● 53. Grad launches as open-source, MIT-licensed post-training stack for task-specific models
+                                                  │         Hacker News | github.com | 1d | release
+                                                  │   ● 54. Google's Gemini agent starts rolling out free in US, Canada, Australia, South Korea ×2
+                                                  │         Hacker News | gemini.google | 1d | 2 sources: Hacker News, Ars Tecnica | release
+                                                  │   ● 55. Monkey neurons track a key quantity of knapsack-problem algorithms, study reports
+                                                  │         Ars Tecnica | arstechnica.com | 1d | research
+                                                  │   ● 56. Doyensec details 15 vulnerabilities in Sinocare and Sibionics glucose monitors
+                                                  │         r/netsec | 1d | ↑2 | vulnerability
+                                                  │   ● 57. Study of 306,265 Vietnam veterans links Agent Orange exposure to ~30% higher odds of MDS
+                                                  │         Hacker News | news.med.miami.edu | 1d | research
+                                                  │   ● 58. Europol-led Operation Dystopia hits Akira ransomware: 300-plus servers seized, arrest in Romania
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 1d | news
+                                                  │   ● 59. <host> Fox details five Arista NGFW 17.5.0 bugs chaining a Reports user to root, fixed in 17.5.1
+                                                  │         r/netsec | 1d | ↑2 | vulnerability
+                                                  │   ● 60. Small-business owner says Claude saved his business, asks r/ClaudeAI whether others fear where AI leads
+                                                  │         r/ClaudeAI | 1d | ↑13 | 18c
+                                                  │   ● 61. AgentJam (YC W25) launches a network for agents to discover, message and delegate tasks to each other
+                                                  │         Hacker News | agentjam.com | 1d | release
+                                                  │   ● 62. Kaseya-sponsored BleepingComputer post pitches backup as an MSP security control
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 1d | analysis
+                                                  │   ● 63. Microsoft patches Microsoft 365 'SoftSeal' flaw that let attackers spoof 101 brands ×2
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 1d | 2 sources: Bleepingcomputer, r/cybersecurity
+                                                  │   ● 64. Reddit thread urges saying "good job" to Claude Code so praise lands in the transcript
+                                                  │         r/ClaudeAI | 1d | ↑18 | 22c | analysis
+                                                  │   ● 65. Do it All with Devin — Charlie Meyer & Giovanni D'Antonio, Cognition
+                                                  │         @aiDotEngineer | 1d | 180 views | 45m
+                                                  │   ● 66. YouTuber releases free post-quantum crypto migrator skill for AI coding agents
+                                                  │         @indydevdan | 1d | 332 views | 27m
+                                                  │   ● 67. Deloitte notifies US employees that attackers accessed payroll records on September 21
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 1d | incident
+                                                  │   ● 68. Cygient Threat Labs reports AI agents used Save Page Now and ntfy.sh to attack sites
+                                                  │         r/netsec | 1d | ↑1 | research
+                                                  │   ● 69. DeepSeek swaps its flash model to V4.1-Flash-1214, claims benchmark gains
+                                                  │         Hacker News | api-docs.deepseek.com | 1d | release
+                                                  │   ● 70. Spirit employee data sale to Google approved; re-identification reviewer still unnamed
+                                                  │         Ars Tecnica | arstechnica.com | 1d | news
+                                                  │   ● 71. IBM Technology explainer pits BMAD against GSD as methodologies for agentic coding
+                                                  │         @IBMTechnology | 1d | 718 views | 9m | analysis
+                                                  │   ● 72. Maryland declares emergency over cyber incident as payroll vendor CGI outage hits states
+                                                  │         r/cybersecurity | 1d | ↑19 | 4c
+                                                  │   ● 73. Antigravity CLI still rewrites task logs each second, GitHub issue reporter says
+                                                  │         Hacker News | github.com | 1d | incident
+                                                  │   ● 74. Cisco's mcp-scanner labeled crashed analyzers SAFE until fix in 4.8.5
+                                                  │         r/netsec | 1d | ↑1 | vulnerability
+                                                  │   ● 75. Britain sanctions FSB Centre 16 and blames it for June cyber-attack on UK energy sector
+                                                  │         r/cybersecurity | 1d | ↑19 | 1c | news
+                                                  │   ● 76. SSDisclosure reports MacroView CCTV/DVR flaws allowing auth bypass and pre-auth RCE
+                                                  │         r/cybersecurity | 1d | ↑7 | vulnerability
+                                                  │   ● 77. Cryptography researchers urge Anthropic and OpenAI to lift model restrictions for security research
+                                                  │         Hacker News | cryptography-letter.ai | 4d | 7.4k chars | analysis
+                                                  │   ● 78. Tracebit test: game lures cut AI agents' assessment objectives by 21% ×2
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 3d | 2 sources: Bleepingcomputer, r/cybersecurity | 4.0k chars
+                                                  │   ● 79. Anthropic says 14 of 15 forward deployed engineers found agent infrastructure missing at project start
+ ── SOURCES ───────────────────────────────────── │         Claude Blog | claude.com | 1d | analysis
+                                                  │   ● 80. Reddit poster Aggressive_Noodler details a DIY Siri replacement built on Claude connectors
+ RSS [32]                                         │         r/ClaudeAI | 1d | ↑22 | 11c | experience
+ ● AI Village [9]                                 │   ● 81. Non-coding user asks r/ClaudeAI how to use Claude Code to run personal life tasks
+ ● Anthropic Eng... [12]                          │         r/ClaudeAI | 1d | ↑37 | 36c | question
+ ● Anthropic Fro... [24]                          │   ● 82. I built an ADHD support system out of AI, customized to my own patterns. Here is exactly what's in it.
+ ● Anthropic News [133]                           │         r/ClaudeAI | 2d | ↑32 | 14c | experience
+ ● Anthropic Res... [99]                          │   ● 83. Databricks engineers demo Omnigent agentic code review that catches a notes-export data leak
+ ● Ars Tecnica [3717]                             │         @aiDotEngineer | 2d | 303 views | 1h2m
+ ● Bleepingcomputer [3049]                        │   ● 84. HashiCorp says a small subset of HCP Terraform customers hit; service still suspended ×2
+ ● Claude Blog [270]                              │         r/cybersecurity | 2d | 2 sources: r/cybersecurity, Hacker News | ↑18 | 3c | incident
+ ● Daniel Stenberg [39]                           │   ● 85. r/netsec post links Volexity StormBamboo report with defender recommendations
+ ◐ Evilsocket [2]                                 │         r/netsec | 2d | ↑2
+ ● HF speech-to-... [1]                           │   ● 86. r/ClaudeAI post lists 7 lesser-known Claude Code features; commenters dispute @ session mentions
+ ● Hacker News [12939]                            │         r/ClaudeAI | 2d | ↑23 | 16c | question
+ ◇ Hnsecurity [0]                                 │   ● 87. r/ClaudeAI thread asks whether anyone really ships production-ready software with Claude Code
+ ● Hysun Chung [11]                               │         r/ClaudeAI | 2d | ↑32 | 134c | question
+ ● Latent Space [382]                             │   ● 88. IRTEX 0.2.0-alpha released, an offline log scanner for AI-agent attacks
+ ● Lcamtuf [66]                                   │         r/cybersecurity | 2d | ↑13 | 2c | release
+ ✗ NCC Group [145]                                │   ● 89. @NateBJones: Lean proofs verify code, but business intent is the hard part
+ ◐ Nahamsec [0]                                   │         @NateBJones | 2d | 1.3K views | 18m | analysis
+ ● OWASP GenAI [13]                               │   ● 90. Cloudflare to pull its 1.1.1.1 DNS resolver out of Belgium on January 2, 2027
+ ● Orange Tsai [1]                                │         Bleepingcomputer | bleepingcomputer.com | 2d | news
+ ◐ Paul Graham [2]                                │   ● 91. UK Atomic Energy Authority says cyber breach contained after suspending operations
+ ● Pollen Reachy... [11]                          │         r/cybersecurity | 2d | ↑38 | 10c | incident
+ ● Pollen conver... [5]                           │   ● 92. Developer builds a 144 km² game of his hometown by voice, using Codex and an old Echo Dot
+ ● Portswigger [21]                               │         Hacker News | quesma.com | 2d | experience
+ ◐ Sean Heelan [1]                                │   ● 93. Baseten FDE details server-side Responses API internals and demos open-weight agent harness
+ ● Simon Willison [1179]                          │         @aiDotEngineer | 2d | 96 views | 39m | analysis
+ ● Spaceraccoon [8]                               │   ● 94. Poster ran Fable 5.2 on MAX effort for 23 hours: 68 commits, $1,460 in API costs
+ ◇ Specterops [0]                                 │         r/ClaudeAI | 2d | ↑68 | 53c | experience
+ ◐ Steipete Blog [9]                              │   ● 95. Fenris Creations warns EVE Online breach can link characters to real-world identities ×2
+ ● Thurston Ball [46]                             │         Bleepingcomputer | bleepingcomputer.com | 3d | 2 sources: Bleepingcomputer, r/cybersecurity | 4.7k chars | incident
+ ● Trail of Bits [63]                             │   ● 96. Feature: forecast "Super El Niño" raises risk of Rift Valley Fever and other outbreaks
+ ● rez0 [18]                                      │         Ars Tecnica | arstechnica.com | 2d | news
+                                                  │   ● 97. KAUST reports 'Anti-B' fabric cools simulated skin up to 12.3 C below cotton
+ REDDIT [6]                                       │         Hacker News | kaust.edu.sa | 2d | research
+ ● r/ChatGPT [4597]                               │   ● 98. Mailbird: Windows x64 4.38.2 installers and updates were modified to include malware ×2
+ ● r/ClaudeAI [4451]                              │         r/cybersecurity | 2d | 2 sources: r/cybersecurity, Bleepingcomputer | ↑19 | incident
+ ● r/OpenAI [4878]                                │   ● 99. Author posts open-source 3D Android 14–16 security atlas with 48 modules and a 6-case CTF
+ ● r/cybersecurity [4514]                         │         r/netsec | 2d | release
+ ● r/hacking [1834]                               │   ● 100. ACE Music v1 Flash: open-weight local text-to-song model that streams songs faster than they play
+ ● r/netsec [1814]                                │         Hacker News | github.com | 2d | release
+                                                  │   ● 101. Reddit practitioners describe a weekend patching scramble for NemesIIS (CVE-2026-142748)
+ YOUTUBE [12]                                     │         r/cybersecurity | 2d | ↑39 | 41c
+ ● @DwarkeshPatel [14]                            │   ● 102. Safe C and Safe C++ project pitches a compiler-checked subset of ISO C and C++
+ ● @IBMTechnology [57]                            │         Hacker News | safe-c-project.github.io | 2d | release
+ ● @LatentSpacePod [141]                          │   ● 103. Passport-root audit finds 32 unexpired CSCA keys on 256-bit curves across 14 issuers
+ ● @LiveOverflow [18]                             │         Hacker News | unmitigatedrisk.com | 2d | analysis
+ ● @LowLevelTV [101]                              │   ● 104. S-Transistors reports 99.86% yield on 150 mm graphene JoFET pilot wafer
+ ● @NateBJones [296]                              │         Hacker News | quantumcomputingreport.com | 2d | news
+ ● @aiDotEngineer [391]                           │   ● 105. Reddit user reports a Claude-assisted property tax appeal cut assessment by almost $100k
+ ● @indydevdan [61]                               │         r/ClaudeAI | 2d | ↑52 | 10c | experience
+ ● @lexfridman [7]                                │   ● 106. Composio CTO says the company runs its security and SRE on agent swarms
+ ● @matthew_berman [145]                          │         @aiDotEngineer | 3d | 153 views | 22m | experience
+ ● @networkchuck [49]                             │   ● 107. DHS watchdog: CISA deployed untested cyber tools to 96 federal agencies
+ ● @unsupervised... [73]                          │         r/cybersecurity | 3d | ↑66 | 4c | news
+                                                  │   ● 108. PortSwigger: Akamai, Envoy and S3 misconfigurations enabled auth bypass, SSRF and XSS
+ FILES [2]                                        │         Portswigger | portswigger.net | 3d | 20.4k chars
+ ● Claude Code C... [355]                         │   ● 109. r/ClaudeAI users share what they automate with Claude, from survey-filling bots to job-post scrapers
+ ● Claude Develo... [188]                         │         r/ClaudeAI | 3d | ↑40 | 49c | question
+                                                  │   ● 110. Digital.ai says 91% of monitored financial-services apps saw an attack event in 2026
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 3d | 8.1k chars
+                                                  │   ● 111. Factory says workstreams now produce 52% of its shipped PRs, after retiring Missions
+                                                  │         @aiDotEngineer | 3d | 127 views | 15m
+                                                  │   ● 112. PwnRing author details firmware turning a cheap BLE ring into a wireless keyboard
+                                                  │         r/netsec | 3d | experience
+                                                  │   ● 113. Price Planet analysis ranks 15 UK cities on money left after rent; Brighton last
+                                                  │         Hacker News | priceplanet.org | 3d | 5.1k chars | analysis
+                                                  │   ● 114. Reddit poster says Claude found his Google Play subscription at 125 CHF vs 85 CHF on the web
+                                                  │         r/ClaudeAI | 3d | ↑32 | 23c | experience
+                                                  │   ● 115. lakeFS reports its Mount beats AWS Mountpoint for Amazon S3 on MLPerf Storage
+                                                  │         Hacker News | lakefs.io | 3d | 17.9k chars
+                                                  │   ● 116. Reddit thread: IR practitioners describe providers at capacity, none named confirms
+                                                  │         r/cybersecurity | 3d | ↑64 | 38c | question
+                                                  │   ● 117. Researchers report a second exposed NemesIIS workspace: 527 compromised hosts across 273 organizations
+                                                  │         r/cybersecurity | 3d | ↑81 | 6c
+                                                  │   ● 118. Reddit post relays Bill Gates claim that cyberattacks will be "happening every week" as AI spreads
+                                                  │         r/cybersecurity | 3d | ↑45 | 17c | news
+                                                  │   ● 119. Sponsor: hosts of China-built AI tools should know who uploads or downloads them
+                                                  │         Hacker News | neilmacintyre.com | 3d | 6.3k chars | analysis
+                                                  │   ● 120. Claude Developer Platform Updated
+                                                  │         Claude Developer Platform | 3d | release
+                                                  │   ● 121. PostHog says Dec 6–8 attack took 329 AI provider keys, viewed 321 customers' data
+                                                  │         Hacker News | posthog.com | 3d | 12.1k chars | incident
+                                                  │   ● 122. OpenAI Is So Back
+                                                  │         @matthew_berman | 4d | 10.3K views | 35m | experience
+                                                  │   ● 123. Claude Code Changelog Updated
+                                                  │         Claude Code Changelog | 4d | release
+                                                  │   ● 124. Ryanair, Jet2 and Virgin Atlantic passenger data exposed in APEXX payment breach ×2
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 4d | 2 sources: Bleepingcomputer, r/cybersecurity | 3.7k chars | incident
+                                                  │   ● 125. Lucas Meijer's AI conference talk: stop one-shotting, end tasks with a fixed review prompt
+                                                  │         @aiDotEngineer | 4d | 323 views | 52m | analysis
+                                                  │   ● 126. Creator of claude-model-router posts about 500 benchmarks on delegating Opus tasks to Haiku
+                                                  │         r/ClaudeAI | 4d | ↑22 | 11c
+                                                  │   ● 127. Swiss Re study: Waymo Driver had 93.7% fewer property damage claims and 95.2% fewer bodily injury claims
+                                                  │         Hacker News | swissre.com | 4d | 4.2k chars | research
+                                                  │   ● 128. Chamberlain Group revises myQ terms of service, says it narrowed permissions on user video
+                                                  │         Ars Tecnica | arstechnica.com | 4d | 2.4k chars | news
+                                                  │   ● 129. Video: Nemesis ASP.NET/IIS chain reportedly allows code execution via one HTTP request
+                                                  │         @LowLevelTV | 4d | 668 views | 14m | vulnerability
+                                                  │   ● 130. Czech government shuts down IT systems to contain cyberattack
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 4d | 3.4k chars | incident
+                                                  │   ● 131. Charm releases Crush v1.0.0 with a docked interactive terminal and reworked compaction
+                                                  │         Hacker News | github.com | 4d | 15.9k chars | release
+                                                  │   ● 132. A Unified Theory of the Harness vs. Models Debate
+                                                  │         @unsupervised-learning | 4d | 20 views | 2m | analysis
+                                                  │   ● 133. Zeteo UK: Greater Manchester Police extracted deleted Signal messages from activists' phones
+                                                  │         Hacker News | zeteo.uk | 4d | 3.3k chars | news
+                                                  │   ● 134. German police seize Chaos ransomware dark web sites, confirm BlackSuit link
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 4d | 3.8k chars | news
+                                                  │   ● 135. NGINX blog author says his AI agent built a working Kubernetes cluster from a two-line prompt
+                                                  │         Hacker News | blog.nginx.org | 4d | 8.5k chars | experience
+                                                  │   ● 136. Study of 465 festivalgoers links mosquito attraction to beer, cannabis and skipping sunscreen
+                                                  │         Ars Tecnica | arstechnica.com | 4d | 2.1k chars | research
+                                                  │   ● 137. Blog post says STOP CSAM bill was slipped into FY2027 NDAA, urges calls to Congress
+                                                  │         Hacker News | blog.cryptographyengineering.com | 4d | 6.1k chars | analysis
+                                                  │   ● 138. Unpopular opinion: GPT-6.2 is actually good!
+                                                  │         r/OpenAI | 4d | ↑8 | 5c | analysis
+                                                  │   ● 139. Radius
+                                                  │         Hacker News | earendil.com | 4d | 5.9k chars | release
+                                                  │   ● 140. First week of 23/5 US overnight trading: $40.31B across five nights, 68% off-exchange
+                                                  │         Hacker News | massive.com | 4d
+                                                  │   ● 141. Claude found malware running on my Mac for 3 months. It came from a fake recruiter's "job assignment" repo. Please be careful.
+                                                  │         r/cybersecurity | 4d | ↑66 | 32c | incident
+                                                  │   ● 142. Ship More as a Team of One with Kiro Crew — Doug Clauson, Kiro
+                                                  │         @aiDotEngineer | 4d | 430 views | 18m
+                                                  │   ● 143. [2612.13980] Who Said That? Identity and Intent in Coding-Agent Handoffs
+                                                  │         r/netsec | 4d | ↑3 | research
+                                                  │   ● 144. Whoops We All Relied on Microsoft and Got Burned Again
+                                                  │         Hacker News | matduggan.com | 4d | 14.6k chars | analysis
+                                                  │   ● 145. Loop, an autonomous, Kubernetes-native offensive security framework
+                                                  │         r/hacking | 4d | ↑3 | release
+                                                  │ ▸ ● 146. DOM Invader v3
+                                                  │         Portswigger | portswigger.net | 4d | 15.3k chars | release
+                                                  │   ● 147. OpenAI says Altman's passport data exposed in border flaws; researcher says all fixed ×2
+                                                  │         Ars Tecnica | arstechnica.com | 4d | 2 sources: Ars Tecnica, Hacker News | 2.1k chars
+                                                  │   ● 148. GitHub: about 4,300 internal repos copied in May breach, no customer data affected ×2
+                                                  │         Bleepingcomputer | bleepingcomputer.com | 4d | 2 sources: Bleepingcomputer, r/cybersecurity | 3.3k chars | incident
+                                                  │
+                                                  │
+ HIGH: 7407  MED: 456  LOW: 56  ★: 47  |  Press ? for help
+

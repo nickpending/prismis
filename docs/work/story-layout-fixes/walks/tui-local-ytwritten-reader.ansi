@@ -1,0 +1,220 @@
+[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13641  ◆ 22[48;5;135m:15
+[0m
+ [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 51 of 7919[0m
+                                                  [38;5;232m│[39m
+ Sources:     52 active                           [38;5;232m│[39m [38;5;208m●[39m [1m[38;5;231mPatrick Debois (Tessl): shared agent factories make CI the new bottleneck[0m
+ Total:       7919 items                          [38;5;232m│[39m [38;5;59m@aiDotEngineer • 1d • [38;5;45manalysis[39m
+ Priority:    [38;5;197m▲[39m 7407 high                         [38;5;232m│[39m
+ Feed Health: [38;5;48m●[39m Online                            [38;5;232m│[39m [38;5;59m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+ Memory:      563 MB                              [38;5;232m│[39m
+ Updates:     [38;5;59m13m ago[39m                             [38;5;232m│[39m [1m[38;5;45m▸ SUMMARY[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   In a 32:19 talk and Q&A posted by @aiDotEngineer, Patrick Debois of Tessl argues that moving agent pipelines from one person's laptop to a
+                                                  [38;5;232m│[39m   shared "multiplayer" factory exposes problems solo use hides: far more pull requests, merge conflicts, "agent turf wars," and CI that becomes
+                                                  [38;5;232m│[39m   immensely slow and expensive. He offers no canned solution, but describes what teams including his own are trying — speculative merge queues,
+                                                  [38;5;232m│[39m   ticket-level file ownership, intent checks beyond passing tests, per-feature cost budgets, and a possible "factory engineer" role. He points
+                                                  [38;5;232m│[39m   listeners to his research site concurrent.cd.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ KEY POINTS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Patrick Debois (Tessl) frames the factory as a shared pipeline where many people and their agents all hammer main and file tickets on
+                                                  [38;5;232m│[39m     one board, not the single-person "solo factory".
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m In that setting he reports a multiplier effect on pull requests, more merge conflicts, and "agent turf wars" when two people's agents
+                                                  [38;5;232m│[39m     reconcile conflicting requests.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m He says the shared pipeline becomes the new bottleneck: when one PR goes through the others must rebase while their owners wait, and CI
+                                                  [38;5;232m│[39m     becomes immensely slow and expensive.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m He warns people underestimate the extra cost of more testing and more frequent runs — "your credits go up".
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m An "invalid merge intent" example: an agent changes a billing function 'total' to dollar cents, a valid PR lands, and another agent's
+                                                  [38;5;232m│[39m     invoice page built on that function silently displays cents.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m A concept he flags is the speculative merge queue, testing combinations of PRs ahead of time so only a specific team needs to rebase.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m His team had five factory tickets filed about the factory itself, raising "who owns this?", and he says runaway agents and
+                                                  [38;5;232m│[39m     context/skill drift need maintenance loops maybe weekly or nightly.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m In Q&A he floats a factory that maintains customer one-offs in different versions, and customers running their own factory to build
+                                                  [38;5;232m│[39m     personalization on top of a product.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ CONFIRMED vs REPORTED[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Debois's own team filed five factory tickets about the factory itself, and switched from solo development to asking things
+                                                  [38;5;232m│[39m     on Slack with agents joining in. (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Debois's team treats runaway agents as an open problem and is moving toward a budget per feature rather than only checking
+                                                  [38;5;232m│[39m     whether a feature works. (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Debois's team needed maintenance automation because context goes stale and skills and coding standards drift, running
+                                                  [38;5;232m│[39m     holistically rather than at commit level. (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Turning on a shared factory produces far more PRs and more merge conflicts than teams are used to, and turns CI into a
+                                                  [38;5;232m│[39m     slow, expensive bottleneck. (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] People now check not only that merged code is valid and passes tests but that the intent of the merge is still valid, after
+                                                  [38;5;232m│[39m     the dollar-cents billing example. (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Some agents needing help open a fully pre-configured coding IDE for a human to jump into rather than asking on Slack.
+                                                  [38;5;232m│[39m     (Patrick Debois (Tessl))
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] GitHub recently launched a project called Ace, and established players or niche middle players may absorb multiplayer
+                                                  [38;5;232m│[39m     factory platforms. (unnamed audience questioner)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] Much of this problem is easier under Subversion, since there is no rebase-in-queue, just simple conflict resolution.
+                                                  [38;5;232m│[39m     (unnamed audience questioner)
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ I found an example of somebody said, if the agent needs your help, it's not just going to ask on Slack, hey, I need clarification. It[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ would just open up a fully pre-configured coding IDE for you to jump in.[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ — @aiDotEngineer[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ But what if the factory could maintain the one-offs in different versions for customers?[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ — @aiDotEngineer[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ So the um we're needing to do a better job at the runaway agents.[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ — @aiDotEngineer[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m concurrent.cd
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ TOOLS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m [38;5;45m  ◆[39m Tessl
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m
+ [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic News [38;5;231m[133][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Res... [38;5;231m[99][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Ars Tecnica [38;5;231m[3717][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Bleepingcomputer [38;5;231m[3049][39m                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Blog [38;5;231m[270][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m
+ [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Hacker News [38;5;231m[12939][39m                            [38;5;232m│[39m
+ [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Hysun Chung [38;5;231m[11][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Latent Space [38;5;231m[382][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m
+ [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m
+ [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m
+ [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Simon Willison [38;5;231m[1179][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Spaceraccoon [38;5;231m[8][39m                               [38;5;232m│[39m
+ [38;5;208m◇[39m Specterops [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;208m◐[39m Steipete Blog [38;5;231m[9][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Thurston Ball [38;5;231m[46][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Trail of Bits [38;5;231m[63][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m rez0 [38;5;231m[18][39m                                      [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mREDDIT [6][0m                                       [38;5;232m│[39m
+ [38;5;48m●[39m r/ChatGPT [38;5;231m[4597][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/ClaudeAI [38;5;231m[4451][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m r/OpenAI [38;5;231m[4878][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m r/cybersecurity [38;5;231m[4514][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m r/hacking [38;5;231m[1834][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/netsec [38;5;231m[1814][39m                                [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mYOUTUBE [12][0m                                     [38;5;232m│[39m
+ [38;5;48m●[39m @DwarkeshPatel [38;5;231m[14][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @IBMTechnology [38;5;231m[57][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @LatentSpacePod [38;5;231m[141][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @LiveOverflow [38;5;231m[18][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @LowLevelTV [38;5;231m[101][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @NateBJones [38;5;231m[296][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @aiDotEngineer [38;5;231m[391][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m @indydevdan [38;5;231m[61][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m @lexfridman [38;5;231m[7][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m @matthew_berman [38;5;231m[145][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @networkchuck [38;5;231m[49][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @unsupervised... [38;5;231m[73][39m                          [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mFILES [2][0m                                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Code C... [38;5;231m[355][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m Claude Develo... [38;5;231m[188][39m                         [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+[48;5;232m [38;5;59mHIGH: 7407  MED: 456  LOW: 56  ★: 47  |  Press ? for help[39m
+[49m

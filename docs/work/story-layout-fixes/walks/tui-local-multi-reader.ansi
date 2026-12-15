@@ -1,0 +1,220 @@
+[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13641  ◆ 22[48;5;135m:16
+[0m
+ [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 12 of 7919[0m
+                                                  [38;5;232m│[39m
+ Sources:     52 active                           [38;5;232m│[39m [38;5;197m●[39m [1m[38;5;231mOpenAI launches Skydive, a voice-driven macOS computer agent it says is up to 26× faster[0m
+ Total:       7919 items                          [38;5;232m│[39m [38;5;59mHacker News • openai.com • 1d[39m
+ Priority:    [38;5;197m▲[39m 7407 high                         [38;5;232m│[39m [38;5;45mcomposite · written from 4 sources[39m
+ Feed Health: [38;5;48m●[39m Online                            [38;5;232m│[39m
+ Memory:      1385 MB                             [38;5;232m│[39m [38;5;59m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+ Updates:     [38;5;59m14m ago[39m                             [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ SUMMARY[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   OpenAI released Skydive on December 14, 2026, a mode in the ChatGPT desktop app for macOS (and, per OpenAI's developer account, the Codex
+                                                  [38;5;232m│[39m   desktop app) that streams live video of the whole desktop and spoken audio to GPT-6.1 Terra so it can click and type while you are still
+                                                  [38;5;232m│[39m   talking. OpenAI claims 17× faster response on its Default tier and 26× on Fastest, and OSWorld 2.1 tasks in about 2 minutes instead of 11 at
+                                                  [38;5;232m│[39m   similar accuracy. The catch for anyone weighing it: it is mac-only, excludes Pro users in the EEA, UK and Switzerland, drains the shared
+                                                  [38;5;232m│[39m   ChatGPT/Codex allowance even while listening — about 5 hours a week on Pro 100 — and no independent benchmark of its speed or accuracy has
+                                                  [38;5;232m│[39m   been published.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ KEY POINTS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says Skydive rolls out today in the ChatGPT desktop app for macOS to all Pro users outside the European Economic Area, United
+                                                  [38;5;232m│[39m     Kingdom and Switzerland, and to all Business Premium users globally; Windows and those excluded regions are promised "soon".
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI reports Skydive's response time is 17× faster on the Default tier and 26× faster on the Fastest tier than the same model
+                                                  [38;5;232m│[39m     (GPT-6.1 Terra) in existing ChatGPT computer use.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m On OSWorld 2.1, OpenAI says accuracy was similar to the existing feature but Skydive takes around 2 minutes per task versus 11 minutes
+                                                  [38;5;232m│[39m     before, against a reported median human time of 1.6 hours per task.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Skydive draws on the ChatGPT and Codex usage pool even while listening; spending the whole allowance on it gives Pro 100: 5 hours/week,
+                                                  [38;5;232m│[39m     Pro 200: 10 hours/week, Pro 500 (Default): 25 hours/week, Pro 500 (Fastest): 2.7 hours/week, Business Premium: 5 hours/week.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says screen images, video and microphone audio are never stored or retained, but it may retain a transcript of what was said, a
+                                                  [38;5;232m│[39m     text-based summary of what was on screen, and a record of Skydive's actions if safety checks flag a concern.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Per a write-up citing OpenAI's Skydive appendix to the GPT-6.1 Terra system card, a human red team of 18 people spent about 400 hours
+                                                  [38;5;232m│[39m     and found 31 findings; of 24 retested after safeguards were updated, harm was still reproduced in 6, partly in 2, and not at all in 16.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m The same write-up reports OpenAI's new safeguards roughly match or beat the old ones except the first-tier biology probe, at 90.3%
+                                                  [38;5;232m│[39m     recall against 94.6%.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Free, Go and Plus plans do not include Skydive, and the rollout is gradual, so an eligible account may not see it yet.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m No independent test of Skydive's speed or accuracy has been published yet (reported).
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ DEEP SYNTHESIS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Counterintuitive: The speedup is measured against OpenAI's own previous screenshot loop using the same model, so the 17×/26× and
+                                                  [38;5;232m│[39m   11-minutes-to-2 numbers describe plumbing, not a smarter agent — and on the one benchmark OpenAI gives, accuracy was unchanged. That reframes
+                                                  [38;5;232m│[39m   the pitch: this is a better interface to a model that already existed, not a capability jump.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Buried lede: OpenAI's own system-card appendix says 6 of 24 retested red-team findings still reproduced harm and 2 partly, then adds that the
+                                                  [38;5;232m│[39m   retests "are not representative of standard behavior we expect to observe in production" — a vendor telling you its safety numbers do not
+                                                  [38;5;232m│[39m   predict production. Separately, the privacy line is narrower than the headline: the actual text is "never stored or retained," yet OpenAI may
+                                                  [38;5;232m│[39m   keep a text-based summary of what was on screen and a record of the agent's actions when a safety check fires, and a chat Skydive opens in
+                                                  [38;5;232m│[39m   ChatGPT or Codex follows normal training settings.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   So what: At roughly 5 hours a week of screen time on Pro 100, commenters land on about $20 an hour — which makes Skydive's realistic niche
+                                                  [38;5;232m│[39m   narrow: accessibility, irregular portals and desktop apps with no export button, and being walked through unfamiliar software. For repeated
+                                                  [38;5;232m│[39m   work, the surrounding consensus is to have Codex write a script or API call instead, because that stays cheap and does not break when a button
+                                                  [38;5;232m│[39m   moves.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Pushback: Nearly every hard number here is OpenAI's own, and the one outside check — ThursdAI's live session — came back mixed: told to win
+                                                  [38;5;232m│[39m   at GeoGuessr it opened Google, and asked to flag filler words it first picked the wrong speaker and took 13 minutes. The enthusiastic quotes in
+                                                  [38;5;232m│[39m   the Latent Space roundup are largely OpenAI staff and adjacent boosters reacting to a livestream, not trial users. And in r/ChatGPT one
+                                                  [38;5;232m│[39m   commenter asserts Skydive is shutting down next month, citing a blog review, with no corroboration in any other source here.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   Where sources disagree: On European access: multiple r/OpenAI and r/ChatGPT commenters report the EU is excluded, while mawcopolow (and the
+                                                  [38;5;232m│[39m   maccus.fr write-up) notes the split — a Business Premium seat in France or Germany is eligible now while a Pro subscriber there is not. On
+                                                  [38;5;232m│[39m   cost, u/NotReallyJohnDoe puts it at $120/hr versus commenters computing about $20/hr off OpenAI's own 5-hours-a-week table. On substance,
+                                                  [38;5;232m│[39m   blingbling88 and lamBerticus call it voice command that was mostly available already, while u/ajcadoo and others argue the speed, not the
+                                                  [38;5;232m│[39m   capability, is the unlock.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ CONFIRMED vs REPORTED[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive is a new interface that turns spoken or typed words into computer actions on macOS, rolling out to all Pro users
+                                                  [38;5;232m│[39m     outside the EEA, UK and Switzerland and to all Business Premium users globally, with Windows and the excluded regions promised soon.
+                                                  [38;5;232m│[39m     (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive streams a live video feed of the entire desktop and voice as audio tokens rather than looping through screenshots,
+                                                  [38;5;232m│[39m     and is built on the GPT-6 model family (GPT-6.1 Terra in OpenAI's comparisons). (OpenAI announcement)
+ [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Response time is 17× faster on the Default tier and 26× faster on the Fastest tier than the same model in existing
+                                                  [38;5;232m│[39m     ChatGPT computer use; OSWorld 2.1 tasks take around 2 minutes versus 11 minutes at similar accuracy. (OpenAI announcement)
+ [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive draws on the shared ChatGPT and Codex allowance even while listening, giving 5 hours/week on Pro 100, 10 on Pro
+ [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m     200, 25 on Pro 500 Default and 2.7 on Pro 500 Fastest. (OpenAI announcement)
+ [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Images, video and microphone audio are never stored, but OpenAI may retain a transcript, a text-based summary of what was
+ [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m     on screen, and a record of actions if safety checks flag a concern. (OpenAI announcement)
+ [38;5;48m●[39m Anthropic News [38;5;231m[133][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Skydive also ships in the Codex desktop app, can be interrupted mid-action, and Fast mode reaches roughly 300 clicks per
+ [38;5;48m●[39m Anthropic Res... [38;5;231m[99][39m                          [38;5;232m│[39m     minute. (swyx .ai)
+ [38;5;48m●[39m Ars Tecnica [38;5;231m[3717][39m                             [38;5;232m│[39m [38;5;45m  ◆[39m [reported] A human red team of 18 people spent about 400 hours and found 31 findings; after safeguards were updated, 24 were retested
+ [38;5;48m●[39m Bleepingcomputer [38;5;231m[3049][39m                        [38;5;232m│[39m     and harm was still reproduced in 6, partly in 2, and not at all in 16, with the first-tier biology probe's recall at 90.3% versus 94.6%
+ [38;5;48m●[39m Claude Blog [38;5;231m[270][39m                              [38;5;232m│[39m     previously. (mawcopolow)
+ [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] Skydive is reportedly shutting down next month. (Reddit commenter u/Responsible-Lie3624)
+ [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
+ [38;5;48m●[39m Hacker News [38;5;231m[12939][39m                            [38;5;232m│[39m
+ [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Hysun Chung [38;5;231m[11][39m                               [38;5;232m│[39m [38;5;59m  │ We may retain a transcript of what was prompted or said to Skydive, a text-based summary of what was on screen, and a record of[39m
+ [38;5;48m●[39m Latent Space [38;5;231m[382][39m                             [38;5;232m│[39m [38;5;59m  │ Skydive’s actions if our safety checks flag a concern.[39m
+ [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m [38;5;59m  │ — r/OpenAI[39m
+ [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m [38;5;59m  │ You speak. Skydive does.[39m
+ [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m [38;5;59m  │ — Latent Space[39m
+ [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m [38;5;59m  │ Skydive is a great accessibility feature dressed up as the future of work.[39m
+ [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m [38;5;59m  │ — r/OpenAI[39m
+ [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+ [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Simon Willison [38;5;231m[1179][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Spaceraccoon [38;5;231m[8][39m                               [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/Ayushmaniar/jev-voice-computer-use
+ [38;5;208m◇[39m Specterops [38;5;231m[0][39m                                 [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/jamesstringer90/appsandbox
+ [38;5;208m◐[39m Steipete Blog [38;5;231m[9][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Thurston Ball [38;5;231m[46][39m                             [38;5;232m│[39m [1m[38;5;45m▸ TOOLS[0m
+ [38;5;48m●[39m Trail of Bits [38;5;231m[63][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m rez0 [38;5;231m[18][39m                                      [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Skydive
+ [1m[38;5;45mREDDIT [6][0m                                       [38;5;232m│[39m [38;5;45m  ◆[39m OpenLive
+ [38;5;48m●[39m r/ChatGPT [38;5;231m[4597][39m                               [38;5;232m│[39m [38;5;45m  ◆[39m open-computer-use
+ [38;5;48m●[39m r/ClaudeAI [38;5;231m[4451][39m                              [38;5;232m│[39m [38;5;45m  ◆[39m jev-use
+ [38;5;48m●[39m r/OpenAI [38;5;231m[4878][39m                                [38;5;232m│[39m [38;5;45m  ◆[39m Ollama
+ [38;5;48m●[39m r/cybersecurity [38;5;231m[4514][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m r/hacking [38;5;231m[1834][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/netsec [38;5;231m[1814][39m                                [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mYOUTUBE [12][0m                                     [38;5;232m│[39m
+ [38;5;48m●[39m @DwarkeshPatel [38;5;231m[14][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @IBMTechnology [38;5;231m[57][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @LatentSpacePod [38;5;231m[141][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @LiveOverflow [38;5;231m[18][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @LowLevelTV [38;5;231m[101][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @NateBJones [38;5;231m[296][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @aiDotEngineer [38;5;231m[391][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m @indydevdan [38;5;231m[61][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m @lexfridman [38;5;231m[7][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m @matthew_berman [38;5;231m[145][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @networkchuck [38;5;231m[49][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @unsupervised... [38;5;231m[73][39m                          [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mFILES [2][0m                                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Code C... [38;5;231m[355][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m Claude Develo... [38;5;231m[188][39m                         [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+[48;5;232m [38;5;59mHIGH: 7407  MED: 456  LOW: 56  ★: 47  |  Press ? for help[39m
+[49m

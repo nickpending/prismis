@@ -1,0 +1,68 @@
+
+
+[1;36m  [0m[1;36mID       [0m[1;36m  [0m  10fd6b3a-8c61-4cd8-91f9-87a07027ca10                                                      
+[1;36m  [0m[1;36mTitle    [0m[1;36m  [0m  Malwarebytes article says Box and Dropbox lack meaningful encryption, points to Sync.com  
+[1;36m  [0m[1;36mURL      [0m[1;36m  [0m  https://reddit.com/r/netsec/comments/1yl4vbv/cloud_storage_platforms_security/            
+[1;36m  [0m[1;36mPriority [0m[1;36m  [0m  MEDIUM                                                                                    
+[1;36m  [0m[1;36mSource   [0m[1;36m  [0m  r/netsec                                                                                  
+[1;36m  [0m[1;36mPublished[0m[1;36m  [0m  2026-12-15 02:12                                                                          
+
+
+[36m╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[0m
+[36m│[0m SUMMARY                                                                                                                                                      [36m│[0m
+[36m│[0m A lone r/netsec post quotes in full a Malwarebytes blog article in which cybersecurity evangelist Carey Parker says major cloud storage providers such as    [36m│[0m
+[36m│[0m Box and Dropbox do not provide meaningful encryption that would stop the companies from scanning user files, and recommends Sync.com for client-side         [36m│[0m
+[36m│[0m encrypted storage. The thread itself is essentially a reader asking whether his years of Dropbox use are still defensible, so the substance of the story is  [36m│[0m
+[36m│[0m a 2022-era privacy recommendation list resurfacing rather than any new disclosure or breach.                                                                 [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m KEY POINTS                                                                                                                                                   [36m│[0m
+[36m│[0m - A single post on r/netsec titled "Cloud storage platforms security" (score 0, comments 0, dated 2026-12-15) asks whether Dropbox is still acceptable and   [36m│[0m
+[36m│[0m what is better.                                                                                                                                              [36m│[0m
+[36m│[0m - The poster, Netalott, says he has used Dropbox for years and uses Malwarebytes for IT security, and was prompted to question Dropbox by a Malwarebytes     [36m│[0m
+[36m│[0m newsletter.                                                                                                                                                  [36m│[0m
+[36m│[0m - The post pastes the Malwarebytes blog article "How to remove Google from your life" in full; the URL dates it to 2022/05.                                  [36m│[0m
+[36m│[0m - The article is based on a Lock and Code podcast conversation with cybersecurity evangelist Carey Parker, and reports that Box and Dropbox did not provide  [36m│[0m
+[36m│[0m meaningful encryption preventing companies from scanning and gleaning information from user files.                                                           [36m│[0m
+[36m│[0m - Parker recommends Sync.com for pure storage because of its client-side encryption, and says machines review stored files for advertising purposes or       [36m│[0m
+[36m│[0m copyright violations while many providers still hold the decryption keys.                                                                                    [36m│[0m
+[36m│[0m - Other alternatives named in the article: DuckDuckGo and Startpage for search, Fastmail and ProtonMail for email, Swiss Transfer and Mega for sending       [36m│[0m
+[36m│[0m files, and Skiff for documents, which Parker calls the most accessible Google Docs replacement but one that does not cover Google Spreadsheets or Google     [36m│[0m
+[36m│[0m Slides.                                                                                                                                                      [36m│[0m
+[36m│[0m - OnlyOffice is described as "not for the faint of heart" because of a high technical bar that could require renting cloud servers.                          [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m CONFIRMED vs REPORTED                                                                                                                                        [36m│[0m
+[36m│[0m - [reported] Malwarebytes' article reports that Carey Parker found Box and Dropbox did not provide meaningful encryption for user data that would prevent    [36m│[0m
+[36m│[0m the companies from scanning and gleaning information from user files. (Malwarebytes (Lock and Code article, quoting Carey Parker))                           [36m│[0m
+[36m│[0m - [reported] Parker recommends Sync.com for pure storage on the grounds of its client-side, end-to-end encryption, arguing that even though Sync.com uses    [36m│[0m
+[36m│[0m Amazon Web Services behind the scenes, Amazon cannot see his files. (Malwarebytes)                                                                           [36m│[0m
+[36m│[0m - [reported] Parker says many cloud storage providers promise security while still holding the decryption keys, and that machines review stored files for    [36m│[0m
+[36m│[0m advertising purposes or for copyright violations, flagging users trading movies or music. (Malwarebytes (quoting Carey Parker))                              [36m│[0m
+[36m│[0m - [reported] Parker recommends DuckDuckGo and Startpage for search, Fastmail and ProtonMail for email, Swiss Transfer and Mega for sending private files,    [36m│[0m
+[36m│[0m and Skiff for documents. (Malwarebytes)                                                                                                                      [36m│[0m
+[36m│[0m - [reported] Parker says Google email and calendar are the harder tier to leave because they involve other people, such as family members who share          [36m│[0m
+[36m│[0m calendars with him. (Malwarebytes (quoting Carey Parker))                                                                                                    [36m│[0m
+[36m│[0m - [unconfirmed] The r/netsec poster Netalott says a Malwarebytes newsletter appeared today, prompting him to question his long-standing Dropbox use, and     [36m│[0m
+[36m│[0m that Sync.com is the service being recommended. (Netalott)                                                                                                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m QUOTES                                                                                                                                                       [36m│[0m
+[36m│[0m Machines will review the files that you have stored on these drives, either for advertising purposes or, a lot of times it’s for copyright violations        [36m│[0m
+[36m│[0m — r/netsec                                                                                                                                                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m At the end of the day, we are in an age of surveillance capitalism                                                                                           [36m│[0m
+[36m│[0m — r/netsec                                                                                                                                                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m if the product is free, then you are probably the product.                                                                                                   [36m│[0m
+[36m│[0m — r/netsec                                                                                                                                                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m LINKS                                                                                                                                                        [36m│[0m
+[36m│[0m - http://Sync.com                                                                                                                                            [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m TOOLS                                                                                                                                                        [36m│[0m
+[36m│[0m - Dropbox                                                                                                                                                    [36m│[0m
+[36m│[0m - Box                                                                                                                                                        [36m│[0m
+[36m│[0m - Sync.com                                                                                                                                                   [36m│[0m
+[36m│[0m - ProtonMail                                                                                                                                                 [36m│[0m
+[36m│[0m - Skiff                                                                                                                                                      [36m│[0m
+[36m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[0m
+
+

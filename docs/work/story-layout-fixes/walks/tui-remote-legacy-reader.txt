@@ -1,0 +1,220 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2080  ◆ 14:24
+
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 146 of 7919
+                                                  │
+ Sources:     52 active                           │ ● DOM Invader v3
+ Total:       7919 items                          │ Portswigger • portswigger.net • 4d • release
+ Priority:    ▲ 7407 high                         │
+ Feed Health: ● Online                            │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Memory:      30 MB                               │
+ Updates:     22m ago                             │ ▸ SUMMARY
+                                                  │
+                                                  │
+                                                  │   DOM Invader v3 is a rewritten Burp extension (TypeScript) that confirms DOM XSS and prototype pollution using automated scans, sink defenses
+                                                  │   verdicts (CSP/Trusted Types), JSON/XML recording, memory inspection, message interception, and a Chrome-debugger-backed engine. It can be
+                                                  │   driven by an AI agent via a command API and includes public test cases to try.
+                                                  │
+                                                  │ ▸ KEY POINTS
+                                                  │
+                                                  │
+                                                  │   ◆ Detection frameworks become significantly more actionable when they include a confirmation step tied to verifiable runtime behavior,
+                                                  │     not just data-flow reachability.
+                                                  │   ◆ Defense-aware triage (CSP and Trusted Types) reduces false positives by translating security headers into sink-specific exploit
+                                                  │     feasibility and required follow-up work.
+                                                  │   ◆ User-controlled request routing (URL parameters that steer fetch/XHR/WebSocket/Beacon) can be as dangerous as classic HTML injection
+                                                  │     because it manipulates what the app trusts.
+                                                  │   ◆ Complex DOM XSS may emerge from data transformations rather than direct injection; testing should model character-level transformations
+                                                  │     to reveal encoding- and escaping-related bypasses.
+                                                  │   ◆ Hidden-frame isolation and controlled scan settings can make aggressive analysis less disruptive while preventing interference from
+                                                  │     page scripts and third-party recorders.
+                                                  │   ◆ Runtime memory inspection can uncover exploit-relevant endpoints and paths that never appear in the DOM or ordinary network logs.
+                                                  │   ◆ Comprehensive security testing should treat messaging channels (ports, workers, service worker, broadcast) as first-class attack
+                                                  │     surfaces, not just window.postMessage.
+                                                  │   ◆ Instrumentation of non-HTML parsers (JSON.parse, Response.json, DOMParser, XML parsing) is essential because DOM sinks can be fed by
+                                                  │     structured data.
+                                                  │   ◆ Gadget scanning is more efficient when it treats multiple gadget types under a single workflow that records sources, reachability, and
+                                                  │     sinks together.
+                                                  │   ◆ Prototype pollution analysis benefits from both built-in techniques and user-provided templates, since real apps often use custom
+                                                  │     object construction patterns.
+                                                  │   ◆ DOM clobbering evaluation should avoid in-page clobbering side effects by isolating mutations into controlled environments (e.g.,
+                                                  │     hidden frames).
+                                                  │   ◆ “As-is vs encoded vs removed” reporting at the character level clarifies how to craft payloads that survive sanitization and
+                                                  │     transformation layers.
+                                                  │   ◆ Debugger-based tracing complements static/instrumentation methods when sink reachability depends on complex control flow, minified
+                                                  │     bundles, or worker contexts.
+                                                  │   ◆ When building agent-driven security tools, providing playbooks (tasks.get) and structured next steps per finding can meaningfully
+                                                  │     improve agent reliability.
+                                                  │
+                                                  │ ▸ DEEP SYNTHESIS
+                                                  │
+                                                  │
+                                                  │   Counterintuitive: DOM Invader v3 doesn’t just tell you “a canary reached a sink”; it adds a verification loop that tries to prove the
+                                                  │   exploit actually ran (via a canary-specific `alert` marker). That turns many findings from “theoretically reachable” into something closer
+                                                  │   to “attempted execution,” with explicit states for timing, encoding, or blocking.
+                                                  │
+                                                  │   Buried lede: The most operationally important change is the combination of (a) URL-parameter scanning that reloads the page with each parameter
+                                                  │   set to a canary and (b) a follow-the-canary mode that tracks *character-by-character transformations* (`"`, `%22`, removed characters, and the
+                                                  │   “backslash comes last” rule). That’s the detail that turns “a parameter reaches a sink” into actionable exploit
+                                                  │   construction—especially for cases where the page “escapes quotes but forgets backslashes.”
+                                                  │
+                                                  │   So what: If you use DOM Invader v3 as a workflow (human or AI), you should treat URL parameters as potentially “server-route control”
+                                                  │   rather than simple client formatting inputs. The tool explicitly elevates request-flow control parameters to first-class scan targets (it flags
+                                                  │   request sinks like `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, and the base URL of `new URL(path, base)`),
+                                                  │   and it can model CSP/Trusted Types effects *before* you spend time validating. In practice, that changes how you triage: you can prioritize
+                                                  │   flows that (1) reach script-capable sinks and (2) also influence where requests go or how payload characters survive transformations.
+                                                  │
+                                                  │   Pushback: The post claims practical reliability but provides limited hard evidence in the excerpt. It says “Everything the original did still
+                                                  │   works” and “Every one of the original test cases passes,” and describes a benchmark where “Claude doing eleven DOM Invader jobs…
+                                                  │   scored on what the API actually returned.” However, the excerpt doesn’t include pass/fail counts, benchmark scoring rubric, or any
+                                                  │   quantitative results for agent performance, JSON/XML recording completeness, or false-positive/false-negative rates. It also includes at least
+                                                  │   one qualitative “I found DOM XSS…” example attributed to the author’s testing, but without a reproduced case artifact or the precise
+                                                  │   outputs shown in the text.
+                                                  │
+                                                  │ ▸ QUOTES
+                                                  │
+                                                  │
+                                                  │   │ Confirm opens the finding's exploit in a background tab and waits for its payload to run. The payload's alert carries a number only
+                                                  │   │ that run knows, so a confirmation can't come from anything else.
+ ── SOURCES ───────────────────────────────────── │   │ — Portswigger
+                                                  │
+ RSS [32]                                         │   │ Every sink that can lead to script now has a Defences verdict. It says what the frame's Content Security Policy and Trusted Types do to
+ ● HF speech-to-speech releases [0]               │   │ the canary in that sink:
+ ● Pollen Reachy Mini SDK releases [10]           │   │ — Portswigger
+ ● Pollen conversation app releases [3]           │
+ ◇ Hnsecurity [0]                                 │   │ Follow the canary with '"<>:\ each parameter is sent as the canary, the characters, and the canary again. DOM Invader then tells you
+ ◇ Specterops [0]                                 │   │ what became of each character on the way to the sink:
+ ● Daniel Stenberg [10]                           │   │ — Portswigger
+ ● Hysun Chung [8]                                │
+ ◐ Sean Heelan [1]                                │   │ A URL parameter that chooses where a page sends its API requests is as dangerous as one that reaches innerHTML.
+ ● Claude Blog [149]                              │   │ — Portswigger
+ ● Anthropic Engineering [11]                     │
+ ● Thurston Ball [16]                             │   │ It searches the page's memory, and checks whether an exploit really runs.
+ ◐ Paul Graham [0]                                │   │ — Portswigger
+ ● Anthropic Frontier Red Team [22]               │
+ ● Anthropic Research [57]                        │ ▸ TOOLS
+ ● Anthropic News [62]                            │
+ ● Latent Space [264]                             │
+ ● AI Village [8]                                 │   ◆ Burp
+ ● Orange Tsai [1]                                │   ◆ Chrome DevTools Protocol
+ ◐ Nahamsec [0]                                   │
+ ● Portswigger [20]                               │
+ ● Hacker News [2320]                             │
+ ● Lcamtuf [10]                                   │
+ ● Bleepingcomputer [673]                         │
+ ● Simon Willison [291]                           │
+ ● rez0 [11]                                      │
+ ● OWASP GenAI [13]                               │
+ ✗ NCC Group [45]                                 │
+ ◐ Evilsocket [2]                                 │
+ ● Spaceraccoon [7]                               │
+ ● Trail of Bits [43]                             │
+ ● Ars Tecnica [414]                              │
+ ◐ Steipete Blog [6]                              │
+                                                  │
+ REDDIT [6]                                       │
+ ● r/netsec [703]                                 │
+ ● r/ClaudeAI [1289]                              │
+ ● r/hacking [260]                                │
+ ● r/cybersecurity [777]                          │
+ ● r/ChatGPT [483]                                │
+ ● r/OpenAI [576]                                 │
+                                                  │
+ YOUTUBE [12]                                     │
+ ● @lexfridman [3]                                │
+ ● @IBMTechnology [29]                            │
+ ● @DwarkeshPatel [8]                             │
+ ● @aiDotEngineer [211]                           │
+ ● @matthew_berman [99]                           │
+ ● @LatentSpacePod [90]                           │
+ ● @NateBJones [235]                              │
+ ● @LiveOverflow [14]                             │
+ ● @indydevdan [58]                               │
+ ● @LowLevelTV [88]                               │
+ ● @networkchuck [26]                             │
+ ● @unsupervised-learning [54]                    │
+                                                  │
+ FILES [2]                                        │
+ ● Claude Developer Platform [178]                │
+ ● Claude Code Changelog [341]                    │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+ HIGH: 7407  MED: 456  LOW: 56  ★: 46  |  Press ? for help
+

@@ -1,0 +1,220 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2080  ◆ 14:24
+
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 51 of 7919
+                                                  │
+ Sources:     52 active                           │ ● Patrick Debois (Tessl): shared agent factories make CI the new bottleneck
+ Total:       7919 items                          │ @aiDotEngineer • 1d • analysis
+ Priority:    ▲ 7407 high                         │
+ Feed Health: ● Online                            │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Memory:      24 MB                               │
+ Updates:     22m ago                             │ ▸ SUMMARY
+                                                  │
+                                                  │
+                                                  │   In a 32:19 talk and Q&A posted by @aiDotEngineer, Patrick Debois of Tessl argues that moving agent pipelines from one person's laptop to a
+                                                  │   shared "multiplayer" factory exposes problems solo use hides: far more pull requests, merge conflicts, "agent turf wars," and CI that becomes
+                                                  │   immensely slow and expensive. He offers no canned solution, but describes what teams including his own are trying — speculative merge queues,
+                                                  │   ticket-level file ownership, intent checks beyond passing tests, per-feature cost budgets, and a possible "factory engineer" role. He points
+                                                  │   listeners to his research site concurrent.cd.
+                                                  │
+                                                  │ ▸ KEY POINTS
+                                                  │
+                                                  │
+                                                  │   ◆ Patrick Debois (Tessl) frames the factory as a shared pipeline where many people and their agents all hammer main and file tickets on
+                                                  │     one board, not the single-person "solo factory".
+                                                  │   ◆ In that setting he reports a multiplier effect on pull requests, more merge conflicts, and "agent turf wars" when two people's agents
+                                                  │     reconcile conflicting requests.
+                                                  │   ◆ He says the shared pipeline becomes the new bottleneck: when one PR goes through the others must rebase while their owners wait, and CI
+                                                  │     becomes immensely slow and expensive.
+                                                  │   ◆ He warns people underestimate the extra cost of more testing and more frequent runs — "your credits go up".
+                                                  │   ◆ An "invalid merge intent" example: an agent changes a billing function 'total' to dollar cents, a valid PR lands, and another agent's
+                                                  │     invoice page built on that function silently displays cents.
+                                                  │   ◆ A concept he flags is the speculative merge queue, testing combinations of PRs ahead of time so only a specific team needs to rebase.
+                                                  │   ◆ His team had five factory tickets filed about the factory itself, raising "who owns this?", and he says runaway agents and
+                                                  │     context/skill drift need maintenance loops maybe weekly or nightly.
+                                                  │   ◆ In Q&A he floats a factory that maintains customer one-offs in different versions, and customers running their own factory to build
+                                                  │     personalization on top of a product.
+                                                  │
+                                                  │ ▸ CONFIRMED vs REPORTED
+                                                  │
+                                                  │
+                                                  │   ◆ [confirmed] Debois's own team filed five factory tickets about the factory itself, and switched from solo development to asking things
+                                                  │     on Slack with agents joining in. (Patrick Debois (Tessl))
+                                                  │   ◆ [confirmed] Debois's team treats runaway agents as an open problem and is moving toward a budget per feature rather than only checking
+                                                  │     whether a feature works. (Patrick Debois (Tessl))
+                                                  │   ◆ [confirmed] Debois's team needed maintenance automation because context goes stale and skills and coding standards drift, running
+                                                  │     holistically rather than at commit level. (Patrick Debois (Tessl))
+                                                  │   ◆ [confirmed] Turning on a shared factory produces far more PRs and more merge conflicts than teams are used to, and turns CI into a
+                                                  │     slow, expensive bottleneck. (Patrick Debois (Tessl))
+                                                  │   ◆ [reported] People now check not only that merged code is valid and passes tests but that the intent of the merge is still valid, after
+                                                  │     the dollar-cents billing example. (Patrick Debois (Tessl))
+                                                  │   ◆ [reported] Some agents needing help open a fully pre-configured coding IDE for a human to jump into rather than asking on Slack.
+                                                  │     (Patrick Debois (Tessl))
+                                                  │   ◆ [unconfirmed] GitHub recently launched a project called Ace, and established players or niche middle players may absorb multiplayer
+                                                  │     factory platforms. (unnamed audience questioner)
+                                                  │   ◆ [unconfirmed] Much of this problem is easier under Subversion, since there is no rebase-in-queue, just simple conflict resolution.
+                                                  │     (unnamed audience questioner)
+                                                  │
+                                                  │ ▸ QUOTES
+                                                  │
+                                                  │
+                                                  │   │ I found an example of somebody said, if the agent needs your help, it's not just going to ask on Slack, hey, I need clarification. It
+                                                  │   │ would just open up a fully pre-configured coding IDE for you to jump in.
+                                                  │   │ — @aiDotEngineer
+                                                  │
+                                                  │   │ But what if the factory could maintain the one-offs in different versions for customers?
+                                                  │   │ — @aiDotEngineer
+                                                  │
+                                                  │   │ So the um we're needing to do a better job at the runaway agents.
+                                                  │   │ — @aiDotEngineer
+                                                  │
+                                                  │ ▸ LINKS
+                                                  │
+                                                  │
+                                                  │   ◆ concurrent.cd
+                                                  │
+                                                  │ ▸ TOOLS
+                                                  │
+                                                  │
+ ── SOURCES ───────────────────────────────────── │   ◆ Tessl
+                                                  │
+ RSS [32]                                         │
+ ● HF speech-to-speech releases [0]               │
+ ● Pollen Reachy Mini SDK releases [10]           │
+ ● Pollen conversation app releases [3]           │
+ ◇ Hnsecurity [0]                                 │
+ ◇ Specterops [0]                                 │
+ ● Daniel Stenberg [10]                           │
+ ● Hysun Chung [8]                                │
+ ◐ Sean Heelan [1]                                │
+ ● Claude Blog [149]                              │
+ ● Anthropic Engineering [11]                     │
+ ● Thurston Ball [16]                             │
+ ◐ Paul Graham [0]                                │
+ ● Anthropic Frontier Red Team [22]               │
+ ● Anthropic Research [57]                        │
+ ● Anthropic News [62]                            │
+ ● Latent Space [264]                             │
+ ● AI Village [8]                                 │
+ ● Orange Tsai [1]                                │
+ ◐ Nahamsec [0]                                   │
+ ● Portswigger [20]                               │
+ ● Hacker News [2320]                             │
+ ● Lcamtuf [10]                                   │
+ ● Bleepingcomputer [673]                         │
+ ● Simon Willison [291]                           │
+ ● rez0 [11]                                      │
+ ● OWASP GenAI [13]                               │
+ ✗ NCC Group [45]                                 │
+ ◐ Evilsocket [2]                                 │
+ ● Spaceraccoon [7]                               │
+ ● Trail of Bits [43]                             │
+ ● Ars Tecnica [414]                              │
+ ◐ Steipete Blog [6]                              │
+                                                  │
+ REDDIT [6]                                       │
+ ● r/netsec [703]                                 │
+ ● r/ClaudeAI [1289]                              │
+ ● r/hacking [260]                                │
+ ● r/cybersecurity [777]                          │
+ ● r/ChatGPT [483]                                │
+ ● r/OpenAI [576]                                 │
+                                                  │
+ YOUTUBE [12]                                     │
+ ● @lexfridman [3]                                │
+ ● @IBMTechnology [29]                            │
+ ● @DwarkeshPatel [8]                             │
+ ● @aiDotEngineer [211]                           │
+ ● @matthew_berman [99]                           │
+ ● @LatentSpacePod [90]                           │
+ ● @NateBJones [235]                              │
+ ● @LiveOverflow [14]                             │
+ ● @indydevdan [58]                               │
+ ● @LowLevelTV [88]                               │
+ ● @networkchuck [26]                             │
+ ● @unsupervised-learning [54]                    │
+                                                  │
+ FILES [2]                                        │
+ ● Claude Developer Platform [178]                │
+ ● Claude Code Changelog [341]                    │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+                                                  │
+ HIGH: 7407  MED: 456  LOW: 56  ★: 46  |  Press ? for help
+

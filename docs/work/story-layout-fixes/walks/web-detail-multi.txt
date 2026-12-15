@@ -1,0 +1,57 @@
+✕ Close
+HIGH
+composite · written from 4 sources
+OpenAI launches Skydive, a voice-driven macOS computer agent it says is up to 26× faster
+Hacker News • 1d ago
+Sources (12)
+SUMMARY
+
+OpenAI released Skydive on December 14, 2026, a mode in the ChatGPT desktop app for macOS (and, per OpenAI's developer account, the Codex desktop app) that streams live video of the whole desktop and spoken audio to GPT-6.1 Terra so it can click and type while you are still talking. OpenAI claims 17× faster response on its Default tier and 26× on Fastest, and OSWorld 2.1 tasks in about 2 minutes instead of 11 at similar accuracy. The catch for anyone weighing it: it is mac-only, excludes Pro users in the EEA, UK and Switzerland, drains the shared ChatGPT/Codex allowance even while listening — about 5 hours a week on Pro 100 — and no independent benchmark of its speed or accuracy has been published.
+
+KEY POINTS
+OpenAI says Skydive rolls out today in the ChatGPT desktop app for macOS to all Pro users outside the European Economic Area, United Kingdom and Switzerland, and to all Business Premium users globally; Windows and those excluded regions are promised "soon".
+OpenAI reports Skydive's response time is 17× faster on the Default tier and 26× faster on the Fastest tier than the same model (GPT-6.1 Terra) in existing ChatGPT computer use.
+On OSWorld 2.1, OpenAI says accuracy was similar to the existing feature but Skydive takes around 2 minutes per task versus 11 minutes before, against a reported median human time of 1.6 hours per task.
+Skydive draws on the ChatGPT and Codex usage pool even while listening; spending the whole allowance on it gives Pro 100: 5 hours/week, Pro 200: 10 hours/week, Pro 500 (Default): 25 hours/week, Pro 500 (Fastest): 2.7 hours/week, Business Premium: 5 hours/week.
+OpenAI says screen images, video and microphone audio are never stored or retained, but it may retain a transcript of what was said, a text-based summary of what was on screen, and a record of Skydive's actions if safety checks flag a concern.
+Per a write-up citing OpenAI's Skydive appendix to the GPT-6.1 Terra system card, a human red team of 18 people spent about 400 hours and found 31 findings; of 24 retested after safeguards were updated, harm was still reproduced in 6, partly in 2, and not at all in 16.
+The same write-up reports OpenAI's new safeguards roughly match or beat the old ones except the first-tier biology probe, at 90.3% recall against 94.6%.
+Free, Go and Plus plans do not include Skydive, and the rollout is gradual, so an eligible account may not see it yet.
+No independent test of Skydive's speed or accuracy has been published yet (reported).
+DEEP SYNTHESIS
+
+Counterintuitive: The speedup is measured against OpenAI's own previous screenshot loop using the same model, so the 17×/26× and 11-minutes-to-2 numbers describe plumbing, not a smarter agent — and on the one benchmark OpenAI gives, accuracy was unchanged. That reframes the pitch: this is a better interface to a model that already existed, not a capability jump.
+
+Buried lede: OpenAI's own system-card appendix says 6 of 24 retested red-team findings still reproduced harm and 2 partly, then adds that the retests "are not representative of standard behavior we expect to observe in production" — a vendor telling you its safety numbers do not predict production. Separately, the privacy line is narrower than the headline: the actual text is "never stored or retained," yet OpenAI may keep a text-based summary of what was on screen and a record of the agent's actions when a safety check fires, and a chat Skydive opens in ChatGPT or Codex follows normal training settings.
+
+So what: At roughly 5 hours a week of screen time on Pro 100, commenters land on about $20 an hour — which makes Skydive's realistic niche narrow: accessibility, irregular portals and desktop apps with no export button, and being walked through unfamiliar software. For repeated work, the surrounding consensus is to have Codex write a script or API call instead, because that stays cheap and does not break when a button moves.
+
+Pushback: Nearly every hard number here is OpenAI's own, and the one outside check — ThursdAI's live session — came back mixed: told to win at GeoGuessr it opened Google, and asked to flag filler words it first picked the wrong speaker and took 13 minutes. The enthusiastic quotes in the Latent Space roundup are largely OpenAI staff and adjacent boosters reacting to a livestream, not trial users. And in r/ChatGPT one commenter asserts Skydive is shutting down next month, citing a blog review, with no corroboration in any other source here.
+
+Where sources disagree: On European access: multiple r/OpenAI and r/ChatGPT commenters report the EU is excluded, while mawcopolow (and the maccus.fr write-up) notes the split — a Business Premium seat in France or Germany is eligible now while a Pro subscriber there is not. On cost, u/NotReallyJohnDoe puts it at $120/hr versus commenters computing about $20/hr off OpenAI's own 5-hours-a-week table. On substance, blingbling88 and lamBerticus call it voice command that was mostly available already, while u/ajcadoo and others argue the speed, not the capability, is the unlock.
+
+CONFIRMED VS REPORTED
+[confirmed] Skydive is a new interface that turns spoken or typed words into computer actions on macOS, rolling out to all Pro users outside the EEA, UK and Switzerland and to all Business Premium users globally, with Windows and the excluded regions promised soon. (OpenAI announcement)
+[confirmed] Skydive streams a live video feed of the entire desktop and voice as audio tokens rather than looping through screenshots, and is built on the GPT-6 model family (GPT-6.1 Terra in OpenAI's comparisons). (OpenAI announcement)
+[confirmed] Response time is 17× faster on the Default tier and 26× faster on the Fastest tier than the same model in existing ChatGPT computer use; OSWorld 2.1 tasks take around 2 minutes versus 11 minutes at similar accuracy. (OpenAI announcement)
+[confirmed] Skydive draws on the shared ChatGPT and Codex allowance even while listening, giving 5 hours/week on Pro 100, 10 on Pro 200, 25 on Pro 500 Default and 2.7 on Pro 500 Fastest. (OpenAI announcement)
+[confirmed] Images, video and microphone audio are never stored, but OpenAI may retain a transcript, a text-based summary of what was on screen, and a record of actions if safety checks flag a concern. (OpenAI announcement)
+[reported] Skydive also ships in the Codex desktop app, can be interrupted mid-action, and Fast mode reaches roughly 300 clicks per minute. (swyx .ai)
+[reported] A human red team of 18 people spent about 400 hours and found 31 findings; after safeguards were updated, 24 were retested and harm was still reproduced in 6, partly in 2, and not at all in 16, with the first-tier biology probe's recall at 90.3% versus 94.6% previously. (mawcopolow)
+[unconfirmed] Skydive is reportedly shutting down next month. (Reddit commenter u/Responsible-Lie3624)
+QUOTES
+We may retain a transcript of what was prompted or said to Skydive, a text-based summary of what was on screen, and a record of Skydive’s actions if our safety checks flag a concern.
+r/OpenAI
+You speak. Skydive does.
+Latent Space
+Skydive is a great accessibility feature dressed up as the future of work.
+r/OpenAI
+LINKS
+https://github.com/Ayushmaniar/jev-voice-computer-use
+https://github.com/jamesstringer90/appsandbox
+TOOLS
+Skydive
+OpenLive
+open-computer-use
+jev-use
+Ollama

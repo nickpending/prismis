@@ -1,0 +1,160 @@
+
+
+[1;36m  [0m[1;36mID       [0m[1;36m  [0m  bd691460-2a23-43f4-862d-81eec8925b63                            
+[1;36m  [0m[1;36mTitle    [0m[1;36m  [0m  Ship More as a Team of One with Kiro Crew — Doug Clauson, Kiro  
+[1;36m  [0m[1;36mURL      [0m[1;36m  [0m  https://www.youtube.com/watch?v=dhlpFrzDyoU                     
+[1;36m  [0m[1;36mPriority [0m[1;36m  [0m  MEDIUM                                                          
+[1;36m  [0m[1;36mSource   [0m[1;36m  [0m  @aiDotEngineer                                                  
+[1;36m  [0m[1;36mPublished[0m[1;36m  [0m  2026-12-11 14:00                                                
+
+
+[36m╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[0m
+[36m│[0m SUMMARY                                                                                                                                                      [36m│[0m
+[36m│[0m Doug Clausen explains why AI teams often fail to reach the promised productivity gains and how Amazon’s Kiro Crew team boosted throughput. By redesigning    [36m│[0m
+[36m│[0m the dev workflow—remote sessions, parallelism, schedules, an assembly-line pipeline, and “Ultra Mode” orchestration—plus strict testing, smarter review      [36m│[0m
+[36m│[0m triage, and ongoing release/security gates, they reached 50+ sessions per developer and high PR volume.                                                      [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m KEY POINTS                                                                                                                                                   [36m│[0m
+[36m│[0m - Productivity gains from AI development are frequently constrained by workflow structure rather than model capability, requiring systemic process redesign. [36m│[0m
+[36m│[0m - Shrinking code generation time alone rarely delivers the full promise; software delivery bottlenecks usually sit elsewhere (reviews, orchestration,        [36m│[0m
+[36m│[0m validation, unblocking work).                                                                                                                                [36m│[0m
+[36m│[0m - High-throughput agent teams treat throughput metrics as proxies and optimize the real limiting factor: concurrent sessions per developer.                  [36m│[0m
+[36m│[0m - Removing the human feedback loop is essential; as soon as humans must constantly “keep agents alive,” the developer becomes the bottleneck.                [36m│[0m
+[36m│[0m - Automation phases should be evaluated by whether they eliminate human unblocking work, not just by how many steps are automated.                           [36m│[0m
+[36m│[0m - Always-on remote execution changes what kinds of workflow optimizations are viable (e.g., schedules only help when the runtime is reliably available).     [36m│[0m
+[36m│[0m - Assembly-line abstractions can break down when work is non-standard, so robust rescheduling/unsticking mechanisms are needed for reliability at scale.     [36m│[0m
+[36m│[0m - Layered orchestration (orchestrator-on-orchestrators) can multiply throughput by handling “watching for problems” and recovery autonomously.               [36m│[0m
+[36m│[0m - Review throughput can become an endless loop when agents attempt to fix everything; convergence requires triage and stopping conditions.                   [36m│[0m
+[36m│[0m - Quality engineering for agentic workflows shifts from “humans read code” to “process and tests prove correctness,” with tests as the repeatable confidence [36m│[0m
+[36m│[0m mechanism.                                                                                                                                                   [36m│[0m
+[36m│[0m - Using multiple model families in review can reduce the risk of systematic blind spots (“model gap”) compared to a single-reviewer model.                   [36m│[0m
+[36m│[0m - Separating blocking vs non-blocking review issues prevents velocity-killing churn while still maintaining build integrity.                                 [36m│[0m
+[36m│[0m - Review governance can be improved by auditing the review record (process adherence and outcome quality), not by validating only code artifacts.            [36m│[0m
+[36m│[0m - Preventing over-engineering requires explicit subtraction behavior in agent tooling; unlimited “yes” can degrade product coherence.                        [36m│[0m
+[36m│[0m - Shipping is continuous: merge is not the endpoint, and release gates plus ongoing security validation are necessary to keep speed from turning into        [36m│[0m
+[36m│[0m regressions.                                                                                                                                                 [36m│[0m
+[36m│[0m - Guard rails become more important as orchestration scales (orchestrators collaborating increases governance complexity).                                   [36m│[0m
+[36m│[0m - Bolting AI onto existing processes often yields only small gains (about 1.1x–1.2x) and shrinks only code-generation time.                                  [36m│[0m
+[36m│[0m - In an Amazon Stores study, changing how teams work produced a median 4.5x productivity return, with some teams exceeding 10x.                              [36m│[0m
+[36m│[0m - Kiro Crew is an agentic development system extension built to run many Kiro agents in parallel; it’s open source and shipped externally on August 4.       [36m│[0m
+[36m│[0m - Through five workflow phases, the team scaled from 1 session per person to 50+ sessions per developer using memory/schedules, an assembly-line pipeline,   [36m│[0m
+[36m│[0m and “Ultra Mode” orchestration.                                                                                                                              [36m│[0m
+[36m│[0m - Quality hinges on “test everything” and a review system that prioritizes fast feedback and triages issues into blocking vs non-blocking.                   [36m│[0m
+[36m│[0m - Shipping doesn’t end at merge: release gates and continuous security checks (including AppSec review and pen-test agents) are required.                    [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m DEEP SYNTHESIS                                                                                                                                               [36m│[0m
+[36m│[0m The talk addresses a gap between the promise of AI development agents and the outcomes teams actually achieve. Doug Clausen shares Amazon’s experience       [36m│[0m
+[36m│[0m moving from modest gains to high shipping velocity by changing process, not just “bolting AI onto” existing workflows.                                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The session begins by challenging the audience with a hands-raise question: how many people feel they are getting everything they could from their agents    [36m│[0m
+[36m│[0m today? Doug notes that this sentiment is uncommon, and he describes a similar reality at Amazon. Early AI adoption produced relatively small gains—between   [36m│[0m
+[36m│[0m 10% and 20%—often around 1.1x to 1.2x. The teams behind these gains were primarily bolting AI onto an already-existing process: they took their established  [36m│[0m
+[36m│[0m workflow, attached AI in a few places, and expected outsized results. However, the improvement largely came from shrinking the code-generation phase, which  [36m│[0m
+[36m│[0m he argues is only one slice of software development.                                                                                                         [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m To support the claim that “process change” matters, Doug references a June study they ran. They studied teams in Amazon Stores division that changed their   [36m│[0m
+[36m│[0m working methods and evaluated returns on AI investment. Even when teams were slower before becoming faster later, the median team saw a 4.5x productivity    [36m│[0m
+[36m│[0m improvement compared to their own historical baseline (normalized development velocity). Some teams exceeded 10x—showing that the biggest productivity       [36m│[0m
+[36m│[0m multipliers come from reorganizing work, not merely deploying better code-writing.                                                                           [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m Next, Doug shifts from “what are you shipping next?” to the more interesting question: “are we doing this right?” He describes his role as a product manager [36m│[0m
+[36m│[0m on the Kiro team and how he’s seen the same concerns persist—teams feel they’ve hit a local maximum and worry competitors will learn faster. The talk then   [36m│[0m
+[36m│[0m focuses on how one Kiro Crew team ships thousands of PRs per week, what lessons they learned, and a workshop to help the audience build their own “software  [36m│[0m
+[36m│[0m factory” in Kiro Crew.                                                                                                                                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m After introducing Kiro, Doug explains what it is and how it fits into multiple environments. Kiro is described as an agentic development system that can     [36m│[0m
+[36m│[0m plan, build, and ship software with AI agents, working across IDE, CLI, web, and mobile clients, as well as Kiro Crew. The system supports multiple model    [36m│[0m
+[36m│[0m providers (Anthropic models, OpenAI models, and some open-weight models). Doug also emphasizes cost-performance, aligning with AWS principles: savings from  [36m│[0m
+[36m│[0m running cheaper models and cheaper agent operations should be passed on.                                                                                     [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The core of the talk is Kiro Crew itself. Doug states that Kiro Crew was built to run many Kiro agents concurrently and that it is open source. He recounts  [36m│[0m
+[36m│[0m origins in an internal Amazon project: engineers extended a CLI using the “open claw craze,” when people wanted agents to feel more like personal            [36m│[0m
+[36m│[0m assistants. That internal effort drew significant internal adoption quickly, and the Kiro team eventually extended and released it. Kiro Crew launched       [36m│[0m
+[36m│[0m externally on August 4. The open-source approach is reinforced with a shipping philosophy: if they don’t use and love something, they don’t ship it.         [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m Doug shares early metrics on PR throughput. With a small team, they merged about 16,500 PRs, with over 3,000 merged in a single week last week. They         [36m│[0m
+[36m│[0m describe PR volume leveling early after launch (high hundreds, then around 600–800) and later rising again (breaking 1,000 and hovering around ~1.2kish),    [36m│[0m
+[36m│[0m with step-function improvements afterward. Importantly, PRs are treated as a proxy; the deeper metric is “how many sessions can an individual developer      [36m│[0m
+[36m│[0m operate at the same time.” He also clarifies that it’s not one-size-fits-all—teams should challenge themselves to learn what could be applied to their       [36m│[0m
+[36m│[0m context.                                                                                                                                                     [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m He then provides a breakdown of what those PRs represent: roughly one in ten are features (around 10%), while the rest includes tests, paper-cut fixes, and  [36m│[0m
+[36m│[0m bug fixes—implying that high velocity is sustained by continuous verification and small improvements, not just rapid feature creation.                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m From there, Doug describes five “phases” in evolving their development cycle. They started with a basic model: one session per person. Agents were fast but  [36m│[0m
+[36m│[0m still required the developer to actively manage the feedback loop—when the developer stopped, the agent’s work stalled. Scaling to parallel sessions (2–3 at [36m│[0m
+[36m│[0m first) introduced a new bottleneck: the developer again became the limiting factor because agents were faster than the human could reliably keep up.         [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The third phase introduced memory and schedules. Memory enabled implicit understanding of conventions so each new session was more context-aware. Schedules  [36m│[0m
+[36m│[0m enabled agents to work without being manually kicked off immediately. The key lesson was conditional: schedules helped only if the machine was always on.    [36m│[0m
+[36m│[0m Early on, many engineers ran locally, but moving to remote execution (where an always-on AWS environment is feasible) removed that constraint. This phase    [36m│[0m
+[36m│[0m allowed the team to reach around 10–20 sessions per person.                                                                                                  [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m However, the team plateaued because much of their process was still “glue” work between sessions. That led to a fourth phase: a pipeline described as an     [36m│[0m
+[36m│[0m assembly line rather than classic CI/CD. Doug compares the challenge to real assembly lines: they work well when work items are standardized, but software   [36m│[0m
+[36m│[0m development is non-standard and doesn’t always follow the same path. Their assembly line helped reach roughly 20–40 sessions, but the team then spent effort [36m│[0m
+[36m│[0m unblocking the pipeline when unexpected issues caused it to stall. Those human interventions started to block the agent, limiting scaling.                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m To overcome this, Doug introduces “Ultra Mode.” He notes it is a developer-preview behind a feature flag and open source, but framed in “if we don’t love    [36m│[0m
+[36m│[0m it, we don’t ship it,” implying it is still being refined. Ultra Mode adds another orchestration layer: it places an agent on top of agents to handle goal   [36m│[0m
+[36m│[0m definition, starting work, watching for problems, and unsticking the assembly line automatically. With Ultra Mode, they reach 50+ sessions per developer.    [36m│[0m
+[36m│[0m This scaling is presented as the bridge between early “single session” workflows and the throughput shown in the PR chart. Doug closes this section by       [36m│[0m
+[36m│[0m warning that next walls will arrive—such as governance and orchestrator-to-orchestrator interactions—where guard rails become even more critical.            [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The “how we got there” narrative then becomes a “why we couldn’t ship fast” narrative, with lessons learned. The first is “test everything.” Doug argues     [36m│[0m
+[36m│[0m that while many people claim confidence by reading code, tests provide a repeatable way to validate behavior even when humans cannot examine every change.   [36m│[0m
+[36m│[0m He quantifies their current allocation, noting around 20% of time goes toward testing.                                                                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The second lesson is reviews, which Doug presents as both contentious and performance-limiting. He describes an initial approach: a review agent that        [36m│[0m
+[36m│[0m attempted to fix every comment. But with iterative PR cycles, new issues appeared after each update, turning into an endless loop of commenting and          [36m│[0m
+[36m│[0m resubmission. Doug’s solution was to triage reviews into blocking vs non-blocking issues. Examples include build-breakers as blocking, while minor changes   [36m│[0m
+[36m│[0m like variable renames are deferred.                                                                                                                          [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m He also describes the need for fast agent feedback and the implementation of a “fast gate” that quickly verifies structural correctness (like whether things [36m│[0m
+[36m│[0m are in the right folders) before full reviews. Then, they run multiple reviewers: two code reviewers from different model families to reduce “model gap”     [36m│[0m
+[36m│[0m risks. They add a design review that checks structural correctness (“right shape”), a first-principles review that ensures the change addresses the real     [36m│[0m
+[36m│[0m problem, and a UX review that evaluates whether new UI text (example: an “air message”) will be understood by humans based on prior published guidance. They [36m│[0m
+[36m│[0m also continuously tighten security posture.                                                                                                                  [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m These reviewers cast votes (green/red). If all are green, the PR merges; otherwise, a “prepare PR” skill in the repo attempts to resolve issues. Doug also   [36m│[0m
+[36m│[0m emphasizes a shift: they no longer review code itself; they focus on the review record—whether the review process followed expectations and whether the      [36m│[0m
+[36m│[0m desired results were achieved. This provides a feedback loop for improving the review process itself.                                                        [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m Two additional lessons expand the mindset beyond code review. The first is tackling over-engineering by teaching agents to subtract, not just add. This      [36m│[0m
+[36m│[0m subtraction principle is also applied to the roadmap: saying “yes” becomes cheap, but the product can lose its “shape” if development becomes noisy or       [36m│[0m
+[36m│[0m over-productive. The second is that merging is not the last check. After merging, they run a release gate: the agent downloads the repo, installs it, runs   [36m│[0m
+[36m│[0m it, and checks core flows to ensure system stability. Security then continues relentlessly via hourly/daily checks aligned with security guidance, AppSec    [36m│[0m
+[36m│[0m review, and always-on pen-test agents.                                                                                                                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m The talk returns to the original question: are you getting everything from your agent? Doug argues that agents themselves have grown faster over time, but   [36m│[0m
+[36m│[0m teams often bottleneck at process design. He summarizes the key sources of friction: the developer feedback loop, reliance on local machines that break when [36m│[0m
+[36m│[0m connection is lost, brittle pipeline assumptions that can’t respond when work deviates, endless review cycles that mostly add rather than converge, and      [36m│[0m
+[36m│[0m insufficient orchestration/unsticking.                                                                                                                       [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m He concludes by positioning this as continual adjustment rather than a fixed recipe. Another month will likely reveal further improvements, because the      [36m│[0m
+[36m│[0m system evolves. To help the audience try the approach, he invites them to scan a QR code for a workshop and offers a free trial of Kiro that works across    [36m│[0m
+[36m│[0m IDE, CLI, web, and mobile.                                                                                                                                   [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m AI productivity gains are often capped when teams merely “bolt agents onto” existing workflows; larger multipliers come from redesigning the development     [36m│[0m
+[36m│[0m system—especially orchestration, parallelism, and quality gates. Speed only matters if it’s sustained by test-driven validation, review triage, and          [36m│[0m
+[36m│[0m post-merge release/security checks, turning “ship faster” into a repeatable software factory rather than an unpredictable collection of agent runs.          [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m QUOTES                                                                                                                                                       [36m│[0m
+[36m│[0m as you all know, you guys are all experts in this, the code generation phase has gotten better and better and better as time has gone on. But there's a lot  [36m│[0m
+[36m│[0m more to software development than just code generation.                                                                                                      [36m│[0m
+[36m│[0m — @aiDotEngineer                                                                                                                                             [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m if you think about where do you get confidence to ship something? I think many people still feel like, hey, I get confidence because I looked at all of the  [36m│[0m
+[36m│[0m code and I know exactly what that code does.                                                                                                                 [36m│[0m
+[36m│[0m — @aiDotEngineer                                                                                                                                             [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m merging is not the last check that we do. Instead, we run a release gate where the agent will download the repo. It installs it, runs it, and then checks    [36m│[0m
+[36m│[0m the core flows to make sure that the overall system is still in good shape before we would do a release.                                                     [36m│[0m
+[36m│[0m — @aiDotEngineer                                                                                                                                             [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m TOOLS                                                                                                                                                        [36m│[0m
+[36m│[0m - Kiro Crew                                                                                                                                                  [36m│[0m
+[36m│[0m - Kiro                                                                                                                                                       [36m│[0m
+[36m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[0m
+
+

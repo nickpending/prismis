@@ -1,0 +1,70 @@
+
+
+  ID           595a1411-a94a-4547-a3f9-fdebc459e59b                                       
+  Title        Patrick Debois (Tessl): shared agent factories make CI the new bottleneck  
+  URL          https://www.youtube.com/watch?v=jff02Et8VvA                                
+  Priority     MEDIUM                                                                     
+  Source       @aiDotEngineer                                                             
+  Published    2026-12-14 20:00                                                           
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ SUMMARY                                                                                                                                                      │
+│ In a 32:19 talk and Q&A posted by @aiDotEngineer, Patrick Debois of Tessl argues that moving agent pipelines from one person's laptop to a shared            │
+│ "multiplayer" factory exposes problems solo use hides: far more pull requests, merge conflicts, "agent turf wars," and CI that becomes immensely slow and    │
+│ expensive. He offers no canned solution, but describes what teams including his own are trying — speculative merge queues, ticket-level file ownership,      │
+│ intent checks beyond passing tests, per-feature cost budgets, and a possible "factory engineer" role. He points listeners to his research site               │
+│ concurrent.cd.                                                                                                                                               │
+│                                                                                                                                                              │
+│ KEY POINTS                                                                                                                                                   │
+│ - Patrick Debois (Tessl) frames the factory as a shared pipeline where many people and their agents all hammer main and file tickets on one board, not the   │
+│ single-person "solo factory".                                                                                                                                │
+│ - In that setting he reports a multiplier effect on pull requests, more merge conflicts, and "agent turf wars" when two people's agents reconcile            │
+│ conflicting requests.                                                                                                                                        │
+│ - He says the shared pipeline becomes the new bottleneck: when one PR goes through the others must rebase while their owners wait, and CI becomes immensely  │
+│ slow and expensive.                                                                                                                                          │
+│ - He warns people underestimate the extra cost of more testing and more frequent runs — "your credits go up".                                                │
+│ - An "invalid merge intent" example: an agent changes a billing function 'total' to dollar cents, a valid PR lands, and another agent's invoice page built   │
+│ on that function silently displays cents.                                                                                                                    │
+│ - A concept he flags is the speculative merge queue, testing combinations of PRs ahead of time so only a specific team needs to rebase.                      │
+│ - His team had five factory tickets filed about the factory itself, raising "who owns this?", and he says runaway agents and context/skill drift need        │
+│ maintenance loops maybe weekly or nightly.                                                                                                                   │
+│ - In Q&A he floats a factory that maintains customer one-offs in different versions, and customers running their own factory to build personalization on top │
+│ of a product.                                                                                                                                                │
+│                                                                                                                                                              │
+│ CONFIRMED vs REPORTED                                                                                                                                        │
+│ - [confirmed] Debois's own team filed five factory tickets about the factory itself, and switched from solo development to asking things on Slack with       │
+│ agents joining in. (Patrick Debois (Tessl))                                                                                                                  │
+│ - [confirmed] Debois's team treats runaway agents as an open problem and is moving toward a budget per feature rather than only checking whether a feature   │
+│ works. (Patrick Debois (Tessl))                                                                                                                              │
+│ - [confirmed] Debois's team needed maintenance automation because context goes stale and skills and coding standards drift, running holistically rather than │
+│ at commit level. (Patrick Debois (Tessl))                                                                                                                    │
+│ - [confirmed] Turning on a shared factory produces far more PRs and more merge conflicts than teams are used to, and turns CI into a slow, expensive         │
+│ bottleneck. (Patrick Debois (Tessl))                                                                                                                         │
+│ - [reported] People now check not only that merged code is valid and passes tests but that the intent of the merge is still valid, after the dollar-cents    │
+│ billing example. (Patrick Debois (Tessl))                                                                                                                    │
+│ - [reported] Some agents needing help open a fully pre-configured coding IDE for a human to jump into rather than asking on Slack. (Patrick Debois (Tessl))  │
+│ - [unconfirmed] GitHub recently launched a project called Ace, and established players or niche middle players may absorb multiplayer factory platforms.     │
+│ (unnamed audience questioner)                                                                                                                                │
+│ - [unconfirmed] Much of this problem is easier under Subversion, since there is no rebase-in-queue, just simple conflict resolution. (unnamed audience       │
+│ questioner)                                                                                                                                                  │
+│                                                                                                                                                              │
+│ QUOTES                                                                                                                                                       │
+│ I found an example of somebody said, if the agent needs your help, it's not just going to ask on Slack, hey, I need clarification. It would just open up a   │
+│ fully pre-configured coding IDE for you to jump in.                                                                                                          │
+│ — @aiDotEngineer                                                                                                                                             │
+│                                                                                                                                                              │
+│ But what if the factory could maintain the one-offs in different versions for customers?                                                                     │
+│ — @aiDotEngineer                                                                                                                                             │
+│                                                                                                                                                              │
+│ So the um we're needing to do a better job at the runaway agents.                                                                                            │
+│ — @aiDotEngineer                                                                                                                                             │
+│                                                                                                                                                              │
+│ LINKS                                                                                                                                                        │
+│ - concurrent.cd                                                                                                                                              │
+│                                                                                                                                                              │
+│ TOOLS                                                                                                                                                        │
+│ - Tessl                                                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+

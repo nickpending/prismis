@@ -1,0 +1,88 @@
+
+
+[1;36m  [0m[1;36mID       [0m[1;36m  [0m  865dc7b3-f381-488f-976d-9ba78420cad7             
+[1;36m  [0m[1;36mTitle    [0m[1;36m  [0m  DOM Invader v3                                   
+[1;36m  [0m[1;36mURL      [0m[1;36m  [0m  https://portswigger.net/research/dom-invader-v3  
+[1;36m  [0m[1;36mPriority [0m[1;36m  [0m  HIGH                                             
+[1;36m  [0m[1;36mSource   [0m[1;36m  [0m  Portswigger                                      
+[1;36m  [0m[1;36mPublished[0m[1;36m  [0m  2026-12-11 11:02                                 
+
+
+[36m╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮[0m
+[36m│[0m SUMMARY                                                                                                                                                      [36m│[0m
+[36m│[0m DOM Invader v3 is a rewritten Burp extension (TypeScript) that confirms DOM XSS and prototype pollution using automated scans, sink defenses verdicts        [36m│[0m
+[36m│[0m (CSP/Trusted Types), JSON/XML recording, memory inspection, message interception, and a Chrome-debugger-backed engine. It can be driven by an AI agent via a [36m│[0m
+[36m│[0m command API and includes public test cases to try.                                                                                                           [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m KEY POINTS                                                                                                                                                   [36m│[0m
+[36m│[0m - Detection frameworks become significantly more actionable when they include a confirmation step tied to verifiable runtime behavior, not just data-flow    [36m│[0m
+[36m│[0m reachability.                                                                                                                                                [36m│[0m
+[36m│[0m - Defense-aware triage (CSP and Trusted Types) reduces false positives by translating security headers into sink-specific exploit feasibility and required   [36m│[0m
+[36m│[0m follow-up work.                                                                                                                                              [36m│[0m
+[36m│[0m - User-controlled request routing (URL parameters that steer fetch/XHR/WebSocket/Beacon) can be as dangerous as classic HTML injection because it            [36m│[0m
+[36m│[0m manipulates what the app trusts.                                                                                                                             [36m│[0m
+[36m│[0m - Complex DOM XSS may emerge from data transformations rather than direct injection; testing should model character-level transformations to reveal          [36m│[0m
+[36m│[0m encoding- and escaping-related bypasses.                                                                                                                     [36m│[0m
+[36m│[0m - Hidden-frame isolation and controlled scan settings can make aggressive analysis less disruptive while preventing interference from page scripts and       [36m│[0m
+[36m│[0m third-party recorders.                                                                                                                                       [36m│[0m
+[36m│[0m - Runtime memory inspection can uncover exploit-relevant endpoints and paths that never appear in the DOM or ordinary network logs.                          [36m│[0m
+[36m│[0m - Comprehensive security testing should treat messaging channels (ports, workers, service worker, broadcast) as first-class attack surfaces, not just        [36m│[0m
+[36m│[0m window.postMessage.                                                                                                                                          [36m│[0m
+[36m│[0m - Instrumentation of non-HTML parsers (JSON.parse, Response.json, DOMParser, XML parsing) is essential because DOM sinks can be fed by structured data.      [36m│[0m
+[36m│[0m - Gadget scanning is more efficient when it treats multiple gadget types under a single workflow that records sources, reachability, and sinks together.     [36m│[0m
+[36m│[0m - Prototype pollution analysis benefits from both built-in techniques and user-provided templates, since real apps often use custom object construction      [36m│[0m
+[36m│[0m patterns.                                                                                                                                                    [36m│[0m
+[36m│[0m - DOM clobbering evaluation should avoid in-page clobbering side effects by isolating mutations into controlled environments (e.g., hidden frames).          [36m│[0m
+[36m│[0m - “As-is vs encoded vs removed” reporting at the character level clarifies how to craft payloads that survive sanitization and transformation layers.        [36m│[0m
+[36m│[0m - Debugger-based tracing complements static/instrumentation methods when sink reachability depends on complex control flow, minified bundles, or worker      [36m│[0m
+[36m│[0m contexts.                                                                                                                                                    [36m│[0m
+[36m│[0m - When building agent-driven security tools, providing playbooks (tasks.get) and structured next steps per finding can meaningfully improve agent            [36m│[0m
+[36m│[0m reliability.                                                                                                                                                 [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m DEEP SYNTHESIS                                                                                                                                               [36m│[0m
+[36m│[0m [1mCounterintuitive:[0m DOM Invader v3 doesn’t just tell you “a canary reached a sink”; it adds a verification loop that tries to prove the exploit actually ran   [36m│[0m
+[36m│[0m (via a canary-specific `alert` marker). That turns many findings from “theoretically reachable” into something closer to “attempted execution,” with         [36m│[0m
+[36m│[0m explicit states for timing, encoding, or blocking.                                                                                                           [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m [1mBuried lede:[0m The most operationally important change is the combination of (a) URL-parameter scanning that reloads the page with each parameter set to a     [36m│[0m
+[36m│[0m canary and (b) a follow-the-canary mode that tracks *character-by-character transformations* (`"`, `%22`, removed characters, and the “backslash comes last” [36m│[0m
+[36m│[0m rule). That’s the detail that turns “a parameter reaches a sink” into actionable exploit construction—especially for cases where the page “escapes quotes    [36m│[0m
+[36m│[0m but forgets backslashes.”                                                                                                                                    [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m [1mSo what:[0m If you use DOM Invader v3 as a workflow (human or AI), you should treat URL parameters as potentially “server-route control” rather than simple     [36m│[0m
+[36m│[0m client formatting inputs. The tool explicitly elevates request-flow control parameters to first-class scan targets (it flags request sinks like `fetch`,     [36m│[0m
+[36m│[0m `XMLHttpRequest`, `WebSocket`, `EventSource`, `navigator.sendBeacon`, and the base URL of `new URL(path, base)`), and it can model CSP/Trusted Types effects [36m│[0m
+[36m│[0m *before* you spend time validating. In practice, that changes how you triage: you can prioritize flows that (1) reach script-capable sinks and (2) also      [36m│[0m
+[36m│[0m influence where requests go or how payload characters survive transformations.                                                                               [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m [1mPushback:[0m The post claims practical reliability but provides limited hard evidence in the excerpt. It says “Everything the original did still works” and     [36m│[0m
+[36m│[0m “Every one of the original test cases passes,” and describes a benchmark where “Claude doing eleven DOM Invader jobs… scored on what the API actually        [36m│[0m
+[36m│[0m returned.” However, the excerpt doesn’t include pass/fail counts, benchmark scoring rubric, or any quantitative results for agent performance, JSON/XML      [36m│[0m
+[36m│[0m recording completeness, or false-positive/false-negative rates. It also includes at least one qualitative “I found DOM XSS…” example attributed to the       [36m│[0m
+[36m│[0m author’s testing, but without a reproduced case artifact or the precise outputs shown in the text.                                                           [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m QUOTES                                                                                                                                                       [36m│[0m
+[36m│[0m Confirm opens the finding's exploit in a background tab and waits for its payload to run. The payload's alert carries a number only that run knows, so a     [36m│[0m
+[36m│[0m confirmation can't come from anything else.                                                                                                                  [36m│[0m
+[36m│[0m — Portswigger                                                                                                                                                [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m Every sink that can lead to script now has a Defences verdict. It says what the frame's Content Security Policy and Trusted Types do to the canary in that   [36m│[0m
+[36m│[0m sink:                                                                                                                                                        [36m│[0m
+[36m│[0m — Portswigger                                                                                                                                                [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m Follow the canary with '"<>:\ each parameter is sent as the canary, the characters, and the canary again. DOM Invader then tells you what became of each     [36m│[0m
+[36m│[0m character on the way to the sink:                                                                                                                            [36m│[0m
+[36m│[0m — Portswigger                                                                                                                                                [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m A URL parameter that chooses where a page sends its API requests is as dangerous as one that reaches innerHTML.                                              [36m│[0m
+[36m│[0m — Portswigger                                                                                                                                                [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m It searches the page's memory, and checks whether an exploit really runs.                                                                                    [36m│[0m
+[36m│[0m — Portswigger                                                                                                                                                [36m│[0m
+[36m│[0m                                                                                                                                                              [36m│[0m
+[36m│[0m TOOLS                                                                                                                                                        [36m│[0m
+[36m│[0m - Burp                                                                                                                                                       [36m│[0m
+[36m│[0m - Chrome DevTools Protocol                                                                                                                                   [36m│[0m
+[36m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯[0m
+
+

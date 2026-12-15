@@ -6,7 +6,7 @@ description: "Every rung 1-2 story is written once from all its sources by requi
 purpose: "Records why story writing replaced the deep pass and restates adr-001's Anthropic adapter and price-table rule whole"
 producer: skill
 id: "adr-002"
-status: "accepted"
+status: "superseded"
 informs: ["daemon"]
 supersedes: ["adr-001"]
 ---

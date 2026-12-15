@@ -133,7 +133,9 @@ class DaemonOrchestrator:
         Compiles only on a hash mismatch, so an unchanged context.md costs no call. A
         failed or refused compile stores nothing: the last stored set stays the one
         items are asked, and the next cycle, seeing the same mismatch, retries. Each
-        compile, and why it ran or failed, is logged as one `interest.compile` event.
+        compile, and why it ran or failed, is logged as one `interest.compile` event; a
+        stored set's event also says whether the compile's one repair call ran
+        (`repaired`) and which questions it left joined (`joined_after_repair`).
         """
         if self.interest is None:
             return None
@@ -169,6 +171,8 @@ class DaemonOrchestrator:
             context_hash=compiled.context_hash,
             previous=previous,
             questions=len(compiled.questions),
+            repaired=compiled.repaired,
+            joined_after_repair=list(compiled.joined),
         )
         self.console.print(
             f"🧭 Compiled {len(compiled.questions)} interest questions from context.md"

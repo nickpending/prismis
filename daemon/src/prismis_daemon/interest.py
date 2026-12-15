@@ -10,9 +10,10 @@ Three steps, each its own function:
   shares that de-chroming, uncut, as the text an item's keyword search indexes, and
   `lead` its first LEAD_CHARS characters, as the text the same_story question reads.
 - `compile_questions` turns the counted bullets of context.md's four sections into a
-  question set with one call on the compile service. The model writes the questions;
-  code assigns each its key, its tier and its verbatim source bullet, and refuses the
-  whole compile (CompileRefused) when the answer breaks any of those.
+  question set with one call on the compile service, and one repair call when that
+  call's questions join two topics with "or" or "and". The model writes the
+  questions; code assigns each its key, its tier and its verbatim source bullet, and
+  refuses the whole compile (CompileRefused) when the answer breaks any of those.
 - `ask` asks a set, plus the fixed substantive question, of one item through Jev, one
   decisions request per piece carrying every question, at most PIECE_LIMIT pieces, each
   key scored at its highest across the pieces; `matched` reads the matched bullets off
@@ -129,12 +130,18 @@ class Question:
 
 @dataclass(frozen=True)
 class QuestionSet:
-    """A compiled set: its identity, the hash of the compile prompt and the ordered
-    (tier, bullet) list it was compiled from (context_hash), and its questions in
-    context.md's bullet order."""
+    """A compiled set: its identity, the hash of the compile and repair prompts and the
+    ordered (tier, bullet) list it was compiled from (context_hash), and its questions
+    in context.md's bullet order.
+
+    `repaired` says whether the compile made its one repair call for joined questions;
+    `joined` names the question texts still joined by "or" or "and" after it. A set
+    read back from storage carries neither: no repair, nothing joined."""
 
     context_hash: str
     questions: tuple[Question, ...]
+    repaired: bool = False
+    joined: tuple[str, ...] = ()
 
     @classmethod
     def from_stored(cls, stored: dict[str, Any]) -> QuestionSet:
@@ -162,7 +169,10 @@ def substantive_row() -> dict[str, str | None]:
 
 
 class CompileRefused(ValueError):
-    """The compile's answer broke a rule the set must keep; no set was produced."""
+    """The compile's answer broke a rule the set must keep -- an entry naming a bullet
+    id neither issued nor split from an issued one, an empty field, a question naming
+    a bullet id, a bullet left uncovered; no set was produced. A joined question is
+    never a refusal: it gets the one repair call."""
 
 
 @dataclass(frozen=True)
@@ -285,14 +295,16 @@ def context_bullets(context_text: str) -> list[tuple[str, str]]:
 
 
 def context_hash(bullets: list[tuple[str, str]]) -> str:
-    """A set's identity: the SHA-256 of the compile prompt (_COMPILE_SYSTEM_PROMPT) and
-    the ordered (tier, bullet) list. An edit outside the bullets -- prose, blank lines,
-    a heading's comment -- keeps it; a changed compile prompt does not, so the
-    orchestrator's compile check recompiles the stored set once under the new prompt."""
+    """A set's identity: the SHA-256 of the compile prompt (_COMPILE_SYSTEM_PROMPT), the
+    repair prompt (_REPAIR_PROMPT) and the ordered (tier, bullet) list. An edit outside
+    the bullets -- prose, blank lines, a heading's comment -- keeps it; a changed
+    compile or repair prompt does not, so the orchestrator's compile check recompiles
+    the stored set once under the new prompts."""
     encoded = json.dumps(
         {
             "prompt": _COMPILE_SYSTEM_PROMPT,
             "bullets": [list(pair) for pair in bullets],
+            "repair_prompt": _REPAIR_PROMPT,
         },
         ensure_ascii=False,
     )
@@ -322,8 +334,29 @@ at most as a passing mention.
 Reply with JSON only, in this shape, with at least one question for every bullet id:
 {"questions": [{"bullet": "b1", "question": "...", "true": "...", "false": "..."}]}"""
 
-_BULLET_ID = re.compile(r"\bb(\d+)\b")
+# The one repair call's user prompt, when a first reply joins topics: the compile prompt,
+# the first reply and the joined questions named, asking for the whole list again. One
+# fresh call, not a second turn, because llm_client sends one user prompt; the form
+# measured in docs/work/whole-text-read/walks/repair-probe-single.txt.
+_REPAIR_PROMPT = """\
+{compile_prompt}
+
+A first answer to this list was:
+{answer}
+
+These questions in it join two topics with "or" or "and", which the rules forbid:
+{joined}
+Split each into one question per topic. Reply with the whole list again, in the same \
+JSON shape."""
+
+# A bullet id a question's text names: an issued id, or one split from it ('b2b').
+_BULLET_ID = re.compile(r"\bb(\d+)[a-z]*\b")
+# A split question's bullet id: an issued parent id followed by letters ('b2b').
+_SPLIT_BULLET_ID = re.compile(r"^(b\d+)[a-z]+$")
 _ANSWER_FIELDS = ("question", "true", "false")
+# What every question opens with, per the compile prompt; the join check reads the rest.
+_QUESTION_OPENING = "Is the item's main subject "
+_JOINING_WORD = re.compile(r"\b(or|and)\b")
 
 
 def _compile_prompt(bullets: list[tuple[str, str]]) -> str:
@@ -333,11 +366,35 @@ def _compile_prompt(bullets: list[tuple[str, str]]) -> str:
     return "Interest list:\n" + "\n".join(lines)
 
 
+def _repair_prompt(
+    bullets: list[tuple[str, str]], answer: str, joined: list[str]
+) -> str:
+    return _REPAIR_PROMPT.format(
+        compile_prompt=_compile_prompt(bullets),
+        answer=answer,
+        joined="\n".join(f"- {question}" for question in joined),
+    )
+
+
+def _joined(questions: list[Question]) -> list[str]:
+    """The texts of the questions that join two topics: "or" or "and" as a word after
+    the question's opening."""
+    return [
+        q.question
+        for q in questions
+        if _JOINING_WORD.search(q.question.removeprefix(_QUESTION_OPENING))
+    ]
+
+
 def _parse_compile_answer(
     text: str, bullets: list[tuple[str, str]]
 ) -> list[tuple[int, dict[str, str]]]:
     """Each answered question as (bullet index, its fields), in answer order; raises
-    CompileRefused on any entry that breaks a rule, naming it."""
+    CompileRefused on any entry that breaks a rule, naming it.
+
+    A bullet id the prompt did not issue is read as its parent's when it is an issued
+    id followed by letters -- 'b2b', a model's label for b2's second question -- and
+    refuses the compile otherwise."""
     parsed = extract_json(text)
     entries = parsed.get("questions") if parsed is not None else None
     if not isinstance(entries, list):
@@ -349,9 +406,16 @@ def _parse_compile_answer(
             raise CompileRefused(f"answer entry {position} is not an object")
         bullet_id = entry.get("bullet")
         if bullet_id not in issued:
-            raise CompileRefused(
-                f"answer entry {position} names an unknown bullet id: {bullet_id!r}"
+            split = (
+                _SPLIT_BULLET_ID.match(bullet_id)
+                if isinstance(bullet_id, str)
+                else None
             )
+            if split is None or split.group(1) not in issued:
+                raise CompileRefused(
+                    f"answer entry {position} names an unknown bullet id: {bullet_id!r}"
+                )
+            bullet_id = split.group(1)
         fields: dict[str, str] = {}
         for name in _ANSWER_FIELDS:
             value = entry.get(name)
@@ -366,27 +430,71 @@ def _parse_compile_answer(
 
 def compile_questions(context_text: str, service: str) -> QuestionSet:
     """Compile context.md's counted bullets into a question set with one call on
-    `service`, through the service's circuit breaker.
+    `service`, and one repair call when that call's questions join topics, each
+    through the service's circuit breaker.
 
     Code, not the model, gives each question its key (q1..qn, in context.md's bullet
     order, a bullet's questions in answer order), its tier and its source bullet's text
     verbatim. The whole compile is refused (CompileRefused) when context.md has no
     counted bullet, the answer is no question list, an entry names a bullet id the
-    prompt did not issue or leaves a field empty, a question's text names an issued
-    bullet id (the classifier never sees the ids), or a counted bullet has no question.
+    prompt did not issue (nor one split from an issued id, as 'b2b' from b2) or leaves
+    a field empty, a question's text names a bullet id (the classifier never sees the
+    ids), or a counted bullet has no question.
+
+    A question joining two topics with "or" or "and" is never a refusal. When the first
+    reply holds any, one repair call sends the compile prompt, that reply and the
+    joined questions named, and its reply, parsed by the same rules, is the set; when
+    the repair call fails or its reply is refused, the first reply's set stands. Either
+    way the set is `repaired` and names what is still joined in `joined`. There is no
+    second repair.
 
     Raises:
-        CompileRefused: as above; no set is returned
-        ReplyCut: the reply stopped at COMPILE_MAX_TOKENS; no set is returned
-        Exception: whatever the call itself raised
+        CompileRefused: the first reply broke a rule, as above; no set is returned
+        ReplyCut: the first reply stopped at COMPILE_MAX_TOKENS; no set is returned
+        Exception: whatever the first call itself raised
     """
     bullets = context_bullets(context_text)
     if not bullets:
         raise CompileRefused("context.md has no counted bullets to compile")
+    answer, questions = _compile_once(service, _compile_prompt(bullets), bullets)
+    joined = _joined(questions)
+    if not joined:
+        return QuestionSet(context_hash(bullets), tuple(questions))
+    try:
+        _answer, questions = _compile_once(
+            service, _repair_prompt(bullets, answer, joined), bullets
+        )
+    except Exception as e:
+        reason = str(e) or type(e).__name__
+        logger.warning(
+            "Interest compile repair failed; keeping the first reply: %s",
+            reason,
+            exc_info=True,
+        )
+        obs_log("interest.compile_repair", status="error", error=reason)
+    return QuestionSet(
+        context_hash(bullets),
+        tuple(questions),
+        repaired=True,
+        joined=tuple(_joined(questions)),
+    )
+
+
+def _compile_once(
+    service: str, prompt: str, bullets: list[tuple[str, str]]
+) -> tuple[str, list[Question]]:
+    """One compile call on `service` with the user `prompt`, and its reply's text and
+    questions, keyed and checked by the rules compile_questions names.
+
+    Raises:
+        CompileRefused: the reply broke one of those rules
+        ReplyCut: the reply stopped at COMPILE_MAX_TOKENS
+        Exception: whatever the call itself raised
+    """
     result = call_llm_with_circuit_breaker(
         service,
         _COMPILE_SYSTEM_PROMPT,
-        _compile_prompt(bullets),
+        prompt,
         COMPILE_ACTION,
         effort=COMPILE_EFFORT,
         max_tokens=COMPILE_MAX_TOKENS,
@@ -428,7 +536,7 @@ def compile_questions(context_text: str, service: str) -> QuestionSet:
     ]
     if uncovered:
         raise CompileRefused(f"no question covers bullet {', '.join(uncovered)}")
-    return QuestionSet(context_hash=context_hash(bullets), questions=tuple(questions))
+    return result.text, questions
 
 
 # --- Ask -------------------------------------------------------------------------------

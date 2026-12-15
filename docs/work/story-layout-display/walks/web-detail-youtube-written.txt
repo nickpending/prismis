@@ -1,0 +1,35 @@
+✕ Close
+MEDIUM
+Debois: multiplayer agent factories hit merge conflicts, review bottlenecks and agent turf wars
+SUMMARY
+
+In a conference talk, Patrick Debois of Tessl described what changes when an agent "factory" is shared across a team rather than run solo on one laptop: far more pull requests, agents colliding over conflicting changes, and a pipeline that becomes the new bottleneck. He framed concurrency as the new normal rather than solved, and said teams underestimate the added testing and CI spend. Debois grounded it in his own team's factory, which runs through Slack-driven requests and generates repair tickets about the factory itself.
+
+KEY POINTS
+Debois splits factories into three levels, crediting John Cutler: single-player, shared, and multiplayer, where a pipeline serves sales, marketing and engineering.
+His team had five factory-maintenance tickets filed about the factory itself, raising the question of who owns that work.
+He warns turning on a factory makes you pay for more testing and more frequent runs, not just the agents.
+He calls the pipeline the new bottleneck: when one PR lands, others must rebase and CI gets slow and expensive.
+He describes "agent incidents" — the agent did this, what do you as a human do — as a new breed of ticket.
+Mitigations he cites include splitting work by directory, file or function, locks or retries, and a speculative merge queue that tests combinations of PRs ahead of landing.
+His team works Slack-first, with agents joining the chat; he says the tooling opens a pre-configured IDE when an agent needs human help.
+He is collecting how people work this way at concurrent.cd and says his team still needs better handling of runaway agents and cost-constrained features.
+CONFIRMED VS REPORTED
+[confirmed] Debois's team had five tickets filed about the factory itself, raising who owns that maintenance work (Patrick Debois)
+[confirmed] Debois works remotely for Tessl while engineering sits in London offices, and they started producing daily summaries of what the factory did for engineering, sales and support (Patrick Debois)
+[confirmed] His team switched from solo development to asking on Slack, with agents joining the conversation (Patrick Debois)
+[confirmed] His team needs to do a better job on runaway agents and on whether a feature works within cost constraints (Patrick Debois)
+[reported] Multiplayer factories multiply PRs, produce merge conflicts and "agent turf wars" because agents don't see each other's work (Patrick Debois)
+[reported] Agents can silently break intent — one changes a total function from dollars to cents, all tests pass, and an invoice page built in parallel shows the wrong unit (Patrick Debois)
+[unconfirmed] A new infrastructure layer is emerging as Git is reimagined for concurrency and planning boards are rethought for agents (Patrick Debois)
+[unconfirmed] A fully automated "dark factory" shipping to production "could be suicide for your business" (Patrick Debois)
+QUOTES
+there is a new infra layer, and you might not see it that way, but there's a new infra layer. Git is being reimagined on concurrency.
+@aiDotEngineer
+If it's high, it still needs you. So when people talk about the dark factory, they very much have the goal fully automated by kind of agents going production. That could be suicide for your business.
+@aiDotEngineer
+if the agent needs your help, it's not just going to ask on Slack, hey, I need clarification. It would just open up a fully pre-configured coding IDE for you to jump in. It's like pair programming.
+@aiDotEngineer
+LINKS
+https://www.youtube.com/watch?v=jff02Et8VvA
+Tools: Git, GitHub, CircleCI, Devin, Subversion

@@ -107,10 +107,13 @@ def search(
             # Truncate ID to first 8 characters
             result_id = result.get("id", "")[:8]
 
-            # Truncate title if too long
-            title = result.get("title", "N/A")
+            # The display title (a written story's headline; a daemon older than it
+            # sends the title alone), truncated if too long. It is the publisher's, so
+            # it is escaped and prints as written
+            title = result.get("display_title") or result.get("title", "N/A")
             if len(title) > 47:
                 title = title[:47] + "..."
+            title = escape(title)
 
             # Format priority with color
             priority_val = (result.get("priority") or "N/A").upper()

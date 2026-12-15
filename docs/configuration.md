@@ -36,13 +36,27 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 light_service = "openrouter"   # required: summaries and context analysis
 kind_service = "kind"          # required: confirms story copies, asks interests, tags kinds, checks injection
 compile_service = "claude"     # required: compiles context.md into interest questions
-condense_service = "claude"    # required: condenses each source of a story the ladder ranks 1 or 2
-composite_service = "claude-sonnet"  # required: writes that story's one entry
+condense_service = "condense" # required: condenses each source of a story the ladder ranks 1, 2 or 3
+composite_service = "writer"   # required: writes that story's one entry, in the layout
 
 [services.openrouter]
 base_url = "https://openrouter.ai/api/v1"
 model    = "openai/gpt-5.4-nano"
 api_key  = "env:OPENROUTER_API_KEY"
+
+[services.condense]
+base_url       = "https://openrouter.ai/api/v1"
+model          = "qwen/qwen4-35b-a3b"
+api_key        = "env:OPENROUTER_API_KEY"
+hosts          = ["modal/fp8", "primeintellect/fp8", "crusoe/fp8"]
+fallback_model = "deepseek/deepseek-v4.1-flash-1214"
+
+[services.writer]
+base_url       = "https://openrouter.ai/api/v1"
+model          = "deepseek/deepseek-v4.1-flash-1214"
+api_key        = "env:OPENROUTER_API_KEY"
+hosts          = ["crusoe/fp8", "inference-net/fp8", "parasail/fp8"]
+fallback_model = "z-ai/glm-5.3-flash"
 
 [services.kind]
 adapter  = "decisions"
@@ -82,19 +96,12 @@ api_key  = "env:OPENAI_API_KEY"
 base_url = "http://localhost:8080/v1"
 model    = "llama3"
 
-# Interest-question compiling and story condensing through Anthropic's Messages API
+# Interest-question compiling through Anthropic's Messages API
 # (put ANTHROPIC_API_KEY in .env)
 [services.claude]
 adapter  = "anthropic"
 base_url = "https://api.anthropic.com"
 model    = "claude-haiku-5-5"
-api_key  = "env:ANTHROPIC_API_KEY"
-
-# Story writing: the entry the list shows for a story on rung 1 or 2
-[services.claude-sonnet]
-adapter  = "anthropic"
-base_url = "https://api.anthropic.com"
-model    = "claude-sonnet-5-5"
 api_key  = "env:ANTHROPIC_API_KEY"
 ```
 
@@ -116,17 +123,34 @@ Eight or more independent sources put a story on rung 1. A High match is rung 1 
 sources or a strong source, else rung 2; a Medium match is rung 2; a Not Interested match folds
 the story away; a Low match is rung 3; a strong source alone holds rung 3. A story every one of
 whose sources is demoted is folded away. `prismis-cli analyze priority` re-asks recent items,
-re-ranks their stories, and writes the ones it places on rung 1 or 2.
+re-ranks their stories, and writes the ones it places on rung 1, 2 or 3.
 
 **`condense_service` and `composite_service` are required.** The daemon refuses to load a config
 without either and names the missing key in the error. Every writer call sends a JSON schema
 and effort "low". An `adapter = "anthropic"` service gets both, with thinking. A chat-completions
 service gets the schema as a strict `json_schema` response format, and an openrouter.ai one also
-gets the effort as its reasoning effort; thinking goes only to an anthropic service. After ranking, each cycle writes every story on rung 1 or 2 that has no entry yet, or
-has a source its entry has not read. The condense service reads each source once and keeps what
+gets the effort as its reasoning effort; thinking goes only to an anthropic service. After ranking, each cycle writes every story on rung 1, 2 or 3 that has no entry yet, or
+has a source its entry has not read. It also rewrites a story raised to rung 1 whose entry has no
+deep synthesis, and, once, every entry written before the layout, from a fresh condense of each
+of its sources. The condense service reads each source once and keeps what
 it adds: its claims with who asserts them, and the quotes, links and tools its own text holds.
-The composite service writes the story's one entry from those: a headline and a summary, and the
-quotes and links kept because a source's text holds them. The entry is stored on the story's
+A number a claim writes that its source never writes is shown as "[unverified number]", and the
+claim is kept. The template's `condense` service runs qwen/qwen4-35b-a3b through OpenRouter,
+pinned by `hosts` to zero-data-retention hosts in order: Modal fp8, then PrimeIntellect fp8 as the
+backup, then Crusoe fp8 for `fallback_model`, which answers when the model cannot. Its cost is
+the one OpenRouter bills.
+The composite service writes the story's one entry from those, in the layout: a headline, a
+summary, key points, a deep synthesis on rung 1 only, the central claims marked confirmed,
+reported, disputed or unconfirmed with who stands behind each, quotes, links and tools. A claim is
+confirmed only by the acting party's own statement; a source describing another party's action is
+reported. Code holds what the prompt cannot: every name in the entry, a claim's `by` included,
+must be in a source's text, or its sentence is cut or its claim dropped; a headline is under 110
+characters, cut at a space and marked "…" when a retry does not shorten it; "[unverified number]"
+never reaches the entry; and the links are every source's own URL, then at most 8 a source's text
+gives. A headline the checks leave empty is the story's title. The template's `writer` service
+runs deepseek/deepseek-v4.1-flash-1214 through OpenRouter, pinned to Crusoe fp8, then
+inference-net fp8 as the backup, then Parasail fp8 for `fallback_model` z-ai/glm-5.3-flash, and
+its cost is the one OpenRouter bills. The entry is stored on the story's
 lead, and the list, the TUI reader and the web panel show it in place of a single source's
 summary. A story whose sources are all flagged for text addressed to an AI reader, or not yet
 checked, is not written. A failed write keeps the story's old entry and is retried next cycle;
@@ -147,10 +171,10 @@ An openrouter.ai service can pin the hosts its model runs on and name a backup m
 ```toml
 [services.writer]
 base_url       = "https://openrouter.ai/api/v1"
-model          = "deepseek/deepseek-v4"
+model          = "deepseek/deepseek-v4.1-flash-1214"
 api_key        = "env:OPENROUTER_API_KEY"
-hosts          = ["deepinfra", "novita"]   # OpenRouter provider slugs, tried in order
-fallback_model = "qwen/qwen3.7"            # answers when the model cannot
+hosts          = ["crusoe/fp8", "inference-net/fp8", "parasail/fp8"]  # OpenRouter provider slugs, tried in order
+fallback_model = "z-ai/glm-5.3-flash"   # answers when the model cannot
 ```
 
 `hosts` sends the call only to the listed hosts, in order, and only to a host that supports

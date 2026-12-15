@@ -13,10 +13,16 @@ written; the retired deep pass's settings load with one warning each (C27).
 import logging
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
+
 import pytest
 
-from prismis_daemon.config import Config, load_services
-from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
+from prismis_daemon.config import CHAT_ADAPTER, Config, load_services
+from prismis_daemon.defaults import (
+    DEFAULT_CONFIG_TOML,
+    DEFAULT_CONTEXT_MD,
+    ensure_config,
+)
 from conftest import TEST_API_KEY, make_config
 
 
@@ -245,8 +251,73 @@ def test_config_default_values() -> None:
 
     # Verify LLM defaults
     assert config.llm_light_service == "openrouter"
-    assert config.llm_condense_service == "claude"
-    assert config.llm_composite_service == "claude-sonnet"
+    assert config.llm_condense_service == "condense"
+    assert config.llm_composite_service == "writer"
+
+
+def test_a_fresh_install_condenses_on_qwen_pinned_to_zdr_hosts(
+    isolated_xdg_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    condense-qwen C5: the config.toml a fresh install writes (ensure_config, from
+    DEFAULT_CONFIG_TOML) resolves condense_service to an openrouter.ai
+    chat-completions service on qwen/qwen4-35b-a3b, pinned to hosts modal/fp8,
+    primeintellect/fp8 and crusoe/fp8 with fallback_model
+    deepseek/deepseek-v4.1-flash-1214, and compile_service still to claude-haiku-5-5 on
+    the anthropic adapter.
+    BREAKS: a fresh install condenses on a model or host nobody measured, or on a host
+    that keeps the article text, or loses the compile the questions were measured on.
+    """
+    for child in isolated_xdg_env.iterdir():
+        child.unlink()
+    assert ensure_config() is False
+    capsys.readouterr()
+
+    config = Config.from_file()
+
+    condense = config.services[config.llm_condense_service]
+    assert urlparse(condense.base_url).hostname == "openrouter.ai"
+    assert condense.adapter == CHAT_ADAPTER
+    assert condense.model == "qwen/qwen4-35b-a3b"
+    assert condense.api_key == "env:OPENROUTER_API_KEY"
+    assert condense.hosts == ("modal/fp8", "primeintellect/fp8", "crusoe/fp8")
+    assert condense.fallback_model == "deepseek/deepseek-v4.1-flash-1214"
+    compile_service = config.services[config.llm_compile_service]
+    assert (compile_service.adapter, compile_service.model) == (
+        "anthropic",
+        "claude-haiku-5-5",
+    )
+
+
+def test_a_fresh_install_writes_stories_on_deepseek_pinned_to_zdr_hosts(
+    isolated_xdg_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    story-layout-writer C11: the config.toml a fresh install writes (ensure_config,
+    from DEFAULT_CONFIG_TOML) resolves composite_service to an openrouter.ai
+    chat-completions service on deepseek/deepseek-v4.1-flash-1214, pinned to hosts
+    crusoe/fp8, inference-net/fp8 and parasail/fp8 with fallback_model
+    z-ai/glm-5.3-flash, and writes no [services.claude-sonnet] table.
+    BREAKS: a fresh install writes stories on the model that lost the faithfulness
+    comparison, or on a host nobody measured or that keeps the extracts.
+    """
+    for child in isolated_xdg_env.iterdir():
+        child.unlink()
+    assert ensure_config() is False
+    capsys.readouterr()
+
+    config = Config.from_file()
+
+    writer = config.services[config.llm_composite_service]
+    assert urlparse(writer.base_url).hostname == "openrouter.ai"
+    assert writer.adapter == CHAT_ADAPTER
+    assert writer.model == "deepseek/deepseek-v4.1-flash-1214"
+    assert writer.api_key == "env:OPENROUTER_API_KEY"
+    assert writer.hosts == ("crusoe/fp8", "inference-net/fp8", "parasail/fp8")
+    assert writer.fallback_model == "z-ai/glm-5.3-flash"
+    assert "claude-sonnet" not in config.services
+    written = (isolated_xdg_env / "config.toml").read_text()
+    assert "[services.claude-sonnet]" not in written
 
 
 def test_a_leftover_notifications_section_is_ignored_with_one_warning(
@@ -421,7 +492,7 @@ def test_a_config_without_condense_service_is_refused_naming_it(tmp_path: Path) 
     """
     story-writing C26: the shipped template with its condense_service line removed is
     refused at load with an error naming llm.condense_service.
-    BREAKS: the daemon starts, every rung 1-2 story's condense call fails on a service
+    BREAKS: the daemon starts, every rung 1-3 story's condense call fails on a service
     with no name, and no story is ever written.
     """
     lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()

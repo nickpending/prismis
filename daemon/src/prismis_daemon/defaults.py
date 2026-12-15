@@ -28,11 +28,11 @@ kind_service = "kind"
 # bullets are compiled into yes/no questions whenever they change, and the kind service asks
 # every new item those questions; the answers place each story on its rung.
 compile_service = "claude"
-# Required: story writing (adapter = "anthropic"). Every story the ladder places on rung 1
-# or 2 is written once: condense_service condenses each of its sources, and
-# composite_service writes the one entry the list shows from those condensed sources.
-condense_service = "claude"
-composite_service = "claude-sonnet"
+# Required: story writing. Every story the ladder places on rung 1, 2 or 3 is written
+# once: condense_service condenses each of its sources, and composite_service writes the
+# one entry the list shows from those condensed sources.
+condense_service = "condense"
+composite_service = "writer"
 
 [services.openrouter]
 # A service speaks the OpenAI chat-completions API unless its adapter says otherwise
@@ -51,20 +51,34 @@ base_url = "https://openrouter.ai/api/alpha/decisions"
 model = "typesafe/jev-1.13"
 api_key = "env:OPENROUTER_API_KEY"
 
-# The interest-question compile service compile_service names, also the condense service
-# condense_service names. It calls Anthropic's Messages API directly; its cost comes
-# from prismis's own price table.
+# The story-writing service condense_service names: Qwen through OpenRouter, pinned to the
+# zero-data-retention hosts in `hosts`, in order, and no other: Modal fp8, then
+# PrimeIntellect fp8 as the backup, then Crusoe fp8 for fallback_model, which OpenRouter
+# answers with when the model cannot. Its cost is the one OpenRouter bills.
+[services.condense]
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen4-35b-a3b"
+api_key = "env:OPENROUTER_API_KEY"
+hosts = ["modal/fp8", "primeintellect/fp8", "crusoe/fp8"]
+fallback_model = "deepseek/deepseek-v4.1-flash-1214"
+
+# The story-writing service composite_service names: DeepSeek through OpenRouter, pinned
+# to the zero-data-retention hosts in `hosts`, in order, and no other: Crusoe fp8, then
+# inference-net fp8 as the backup, then Parasail fp8 for fallback_model, which OpenRouter
+# answers with when the model cannot. Its cost is the one OpenRouter bills.
+[services.writer]
+base_url = "https://openrouter.ai/api/v1"
+model = "deepseek/deepseek-v4.1-flash-1214"
+api_key = "env:OPENROUTER_API_KEY"
+hosts = ["crusoe/fp8", "inference-net/fp8", "parasail/fp8"]
+fallback_model = "z-ai/glm-5.3-flash"
+
+# The interest-question compile service compile_service names. It calls Anthropic's
+# Messages API directly; its cost comes from prismis's own price table.
 [services.claude]
 adapter = "anthropic"
 base_url = "https://api.anthropic.com"
 model = "claude-haiku-5-5"
-api_key = "env:ANTHROPIC_API_KEY"
-
-# The story-writing service composite_service names.
-[services.claude-sonnet]
-adapter = "anthropic"
-base_url = "https://api.anthropic.com"
-model = "claude-sonnet-5-5"
 api_key = "env:ANTHROPIC_API_KEY"
 
 [reddit]
@@ -187,9 +201,9 @@ Created default configuration at {config_dir}/
 
 Next steps:
   1. Set OPENROUTER_API_KEY in ~/.config/prismis/.env (OPENROUTER_API_KEY=your-key),
-     and ANTHROPIC_API_KEY for the [services.claude] and [services.claude-sonnet]
-     tables that compile context.md into interest questions and write each story the
-     list shows; until a compile succeeds, new items wait unlisted
+     which the services that write each story the list shows use too, and
+     ANTHROPIC_API_KEY for the [services.claude] table that compiles context.md into
+     interest questions; until a compile succeeds, new items wait unlisted
   2. Optionally point the [services.openrouter] table in config.toml at another provider
   3. Write your own context.md: run `prismis-cli context bootstrap`, paste its output
      into a chatbot, and save the context it returns to ~/.config/prismis/context.md

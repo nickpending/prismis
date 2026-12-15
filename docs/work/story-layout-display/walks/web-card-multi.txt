@@ -1,0 +1,11 @@
+OpenAI launches Skydive, a voice interface that drives a Mac at over 10× its existing computer use ×3
+👍
+👎
+Mark Read
+HIGH
+release
+Hacker News
+13h ago
+3 sources: Hacker News, r/OpenAI +1
+1 interest matched
+OpenAI released Skydive, a ChatGPT desktop app feature for macOS that watches a live video feed of the whole desktop and turns spoken or typed requests into clicks and typing, which OpenAI says runs over 10× faster than its previous computer use. It is rolling out to Pro users outside the European Economic Area, UK and Switzerland and to Business Premium seats globally, and it draws on the same ChatGPT and Codex allowance — leaving roughly 5 hours a week on Pro 100 if spent entirely on Skydive. The pitch is speed plus accessibility; the open questions are self-reported benchmarks with no outside test yet, a usage budget users are already calling thin, and privacy and safety terms that keep some screen-derived text when a check fires.

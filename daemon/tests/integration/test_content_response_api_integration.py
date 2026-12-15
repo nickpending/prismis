@@ -635,3 +635,238 @@ def test_members_refuse_a_request_without_the_api_key(
     assert response.status_code == 403
     assert lead not in response.text
     assert "items" not in response.text
+
+
+# The layout -------------------------------------------------------------------------
+
+
+def _entry(client: TestClient, content_id: str) -> dict[str, Any]:
+    response = client.get(
+        f"/api/entries/{content_id}", headers={"X-API-Key": TEST_API_KEY}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _legacy(storage: Storage, analysis: dict[str, Any]) -> str:
+    """A pre-story item from "Wire" at https://wire.example/a, summary "Short."."""
+    source = storage.add_source("https://wire.example/feed", "rss", "Wire")
+    return add_new_content(
+        storage,
+        ContentItem(
+            source_id=source,
+            external_id="legacy-1",
+            title="Wire story title",
+            url="https://wire.example/a",
+            content="body",
+            summary="Short.",
+            priority="high",
+            analysis=analysis,
+        ),
+    )
+
+
+def _written(
+    storage: Storage, name: str, composite: dict[str, Any], members: int
+) -> str:
+    """A lead of `members` rows from source `name` whose composite is `composite`,
+    its summary column `summary` as the writer stores it."""
+    source = storage.add_source(f"https://{name}.example.com/feed", "rss", name)
+    lead = _row(storage, source, f"{name} lead", minutes_ago=50)
+    ids = [lead]
+    assert storage.start_story(lead)
+    for n in range(1, members):
+        member = _row(storage, source, f"{name} member {n}", minutes_ago=n)
+        assert storage.join_story(member, lead)
+        ids.append(member)
+    assert storage.store_composite(
+        lead, composite.get("summary", ""), composite | {"members": ids}
+    )
+    return lead
+
+
+_LAYOUT_STORY = {
+    "headline": "Vendor ships the fix",
+    "summary": "The vendor shipped a fix on Monday.",
+    "key_points": ["Fix is 2.4.1", "CVE-2026-1 closed"],
+    "deep_synthesis": "The fix lands a week after disclosure.",
+    "confirmed_vs_reported": [
+        {"claim": "Fix shipped", "status": "confirmed", "by": "Vendor"},
+        {"claim": "Exploited in the wild", "status": "reported", "by": "Wire"},
+    ],
+    "quotes": [{"text": "We fixed it.", "source": "Vendor blog"}],
+    "links": ["https://vendor.example/advisory", "https://wire.example/b"],
+    "tools": ["patchctl"],
+    "model": "m",
+    "written_at": "2026-12-14T00:00:00+00:00",
+}
+
+
+def test_entry_serves_a_layout_storys_sections_and_headline(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C1: a lead whose layout composite was written from three members: its entry's
+    layout holds the headline as title, composite true and each section's stored
+    values, and its display_title is the headline.
+    BREAKS: a surface rendering the layout shows the article title or loses a section.
+    """
+    lead = _written(storage, "alpha", _LAYOUT_STORY, members=3)
+
+    entry = _entry(client, lead)
+
+    assert entry.get("display_title") == "Vendor ships the fix"
+    assert entry.get("layout") == {
+        "title": "Vendor ships the fix",
+        "composite": True,
+        "summary": "The vendor shipped a fix on Monday.",
+        "key_points": ["Fix is 2.4.1", "CVE-2026-1 closed"],
+        "deep_synthesis": "The fix lands a week after disclosure.",
+        "confirmed_vs_reported": [
+            {"claim": "Fix shipped", "status": "confirmed", "by": "Vendor"},
+            {"claim": "Exploited in the wild", "status": "reported", "by": "Wire"},
+        ],
+        "quotes": [{"text": "We fixed it.", "source": "Vendor blog"}],
+        "links": ["https://vendor.example/advisory", "https://wire.example/b"],
+        "tools": ["patchctl"],
+    }
+
+
+def test_entry_maps_a_pre_story_item_into_the_layout(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C2: a pre-story item with a summary, alpha_insights, a reading_summary opening
+    with a '# ' title heading, string quotes, urls (its own URL among them) and
+    tools, and no deep_extraction: its layout takes the row's title and summary, the
+    insights as key points, the reading summary less its heading as the deep
+    synthesis, the quotes each with the row's source name, the row's URL then its
+    other urls once each, its tools, no confirmed-vs-reported and composite false.
+    BREAKS: a legacy item shows its heading twice, a link twice, or nothing at all.
+    """
+    content_id = _legacy(
+        storage,
+        {
+            "alpha_insights": ["First insight", "Second insight"],
+            "reading_summary": "# Wire story title\n\n## Overview\nThe long read.",
+            "quotes": ["Said one", "Said two"],
+            "urls": ["https://wire.example/a", "https://other.example/x"],
+            "tools": ["toolA", "toolB"],
+        },
+    )
+
+    entry = _entry(client, content_id)
+
+    assert entry.get("display_title") == "Wire story title"
+    assert entry.get("layout") == {
+        "title": "Wire story title",
+        "composite": False,
+        "summary": "Short.",
+        "key_points": ["First insight", "Second insight"],
+        "deep_synthesis": "## Overview\nThe long read.",
+        "confirmed_vs_reported": [],
+        "quotes": [
+            {"text": "Said one", "source": "Wire"},
+            {"text": "Said two", "source": "Wire"},
+        ],
+        "links": ["https://wire.example/a", "https://other.example/x"],
+        "tools": ["toolA", "toolB"],
+    }
+
+
+def test_entry_prefers_the_deep_synthesis_and_adds_its_quotables_once(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C3: a pre-story item with a deep_extraction synthesis and quotables (one of them
+    also a light quote) beside a reading_summary: its layout's deep_synthesis is the
+    deep_extraction synthesis, and the quotables follow the quotes, each quote once.
+    BREAKS: a deep-extracted item shows its light reading summary as the synthesis,
+            or one quote twice.
+    """
+    content_id = _legacy(
+        storage,
+        {
+            "reading_summary": "# Wire story title\n\nThe light read.",
+            "quotes": ["Said one", "Shared line"],
+            "deep_extraction": {
+                "synthesis": "The deep read.",
+                "quotables": ["Shared line", "Deep line"],
+            },
+        },
+    )
+
+    layout = _entry(client, content_id).get("layout") or {}
+
+    assert layout.get("deep_synthesis") == "The deep read."
+    assert layout.get("quotes") == [
+        {"text": "Said one", "source": "Wire"},
+        {"text": "Shared line", "source": "Wire"},
+        {"text": "Deep line", "source": "Wire"},
+    ]
+
+
+def test_only_a_story_written_from_several_members_is_a_composite(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    C4: a written story whose composite lists one member, and one listing two: the
+    first's layout.composite is false and the second's true, for the layout shape
+    and for a v1 composite (no summary key) alike.
+    BREAKS: every surface marks a story of one source as a composite.
+    """
+    v1 = {"headline": "Old headline", "quotes": [], "urls": [], "tools": []}
+    one, two, v1_one, v1_two = (
+        _written(storage, "one", _LAYOUT_STORY, members=1),
+        _written(storage, "two", _LAYOUT_STORY, members=2),
+        _written(storage, "oldone", v1, members=1),
+        _written(storage, "oldtwo", v1, members=2),
+    )
+
+    flags = [
+        (_entry(client, i).get("layout") or {}).get("composite")
+        for i in (one, two, v1_one, v1_two)
+    ]
+
+    assert flags == [False, True, False, True]
+
+
+def test_entry_maps_a_v1_composite_into_the_layout(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    A v1 composite (no summary key): its layout takes the headline as title, the
+    summary column less its leading headline paragraph, the composite's quotes and
+    tools, and the lead's own URL ahead of the composite's urls.
+    BREAKS: a story written before the layout shows its headline twice or loses
+            the link to its own article.
+    """
+    v1 = {
+        "headline": "Old headline",
+        "quotes": [{"text": "Q", "source": "Alpha"}],
+        "urls": ["https://found.example/1"],
+        "tools": ["t1"],
+    }
+    lead = _written(storage, "old", v1, members=2)
+    storage.conn.execute(
+        "UPDATE content SET summary = ? WHERE id = ?",
+        ("Old headline\n\nThe prose of the story.", lead),
+    )
+    storage.conn.commit()
+    row = storage.get_content_by_id(lead)
+    assert row is not None
+    lead_url = row["url"]
+
+    layout = _entry(client, lead).get("layout")
+
+    assert layout == {
+        "title": "Old headline",
+        "composite": True,
+        "summary": "The prose of the story.",
+        "key_points": [],
+        "deep_synthesis": "",
+        "confirmed_vs_reported": [],
+        "quotes": [{"text": "Q", "source": "Alpha"}],
+        "links": [lead_url, "https://found.example/1"],
+        "tools": ["t1"],
+    }

@@ -110,6 +110,17 @@ STORY_OPEN_DAYS = 7
 # are listed nowhere. tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
+# The title a content row aliased `c` is listed and opened under: its written story's
+# headline (analysis.composite.headline) when that is non-empty text, else its title.
+# layout.py's layout() gives the same title. tui/internal/db/queries.go carries the
+# same text as displayTitle.
+DISPLAY_TITLE_SQL = (
+    "COALESCE(CASE WHEN json_valid(c.analysis) THEN"
+    " CASE WHEN json_type(c.analysis, '$.composite.headline') = 'text'"
+    " THEN NULLIF(json_extract(c.analysis, '$.composite.headline'), '') END END,"
+    " c.title)"
+)
+
 # When a content row aliased `c` is new, for every since window: a lead the ladder
 # raised into rung 1 or 2 (write_rungs) at its surfaced_at, every other row at its
 # fetched_at. fetched_at is stored in four historical string shapes (space or T
@@ -411,7 +422,11 @@ class Storage:
         }
 
     def _content_row_to_dict(
-        self, row: sqlite3.Row, *, omit: tuple[str, ...] = ()
+        self,
+        row: sqlite3.Row,
+        *,
+        omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Map a `content c JOIN/LEFT JOIN sources s` row to its canonical dict.
 
@@ -423,7 +438,10 @@ class Storage:
         return fields it never did -- get_latest_content_for_source is the
         one caller that takes the full set on purpose: it used to drop
         user_feedback, unlike every other read method here, which was a
-        latent bug, not a narrower contract.
+        latent bug, not a narrower contract. A query that selected
+        DISPLAY_TITLE_SQL as display_title (`_query_joined_content`,
+        `iter_content_list`) carries display_title too. `extra` names columns of the
+        row beyond that set for a caller that needs them (story_rows' rung).
         """
         full = {
             **self._content_row_common_fields(row),
@@ -432,19 +450,27 @@ class Storage:
             "source_name": row["source_name"],
             "source_type": row["source_type"],
         }
+        if "display_title" in row.keys():
+            full["display_title"] = row["display_title"]
         for key in omit:
             del full[key]
+        for key in extra:
+            full[key] = row[key]
         return full
 
     def _map_content_rows(
-        self, rows: list[sqlite3.Row], *, omit: tuple[str, ...] = ()
+        self,
+        rows: list[sqlite3.Row],
+        *,
+        omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> list[dict[str, Any]]:
         """Map every row in `rows` through `_content_row_to_dict`.
 
         Every content-list read shares this same mapping step over its own
         `cursor.fetchall()`.
         """
-        return [self._content_row_to_dict(row, omit=omit) for row in rows]
+        return [self._content_row_to_dict(row, omit=omit, extra=extra) for row in rows]
 
     def _query_joined_content(
         self,
@@ -452,6 +478,7 @@ class Storage:
         params: tuple[Any, ...] | list[Any] = (),
         *,
         omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> list[dict[str, Any]]:
         """Run the canonical `content c LEFT JOIN sources s` SELECT, ending in
         `where_sql`, and map every row.
@@ -459,7 +486,7 @@ class Storage:
         get_content_by_id, get_latest_content_for_source, get_content_without_
         embeddings, get_content_without_analysis, get_content_needing_kind,
         pending_story_rows, and search_content's lead lookup all run this exact
-        SELECT header and
+        SELECT header, which selects DISPLAY_TITLE_SQL as display_title, and
         differ only in their WHERE/ORDER BY/LIMIT clause, their param list, and
         which canonical fields they return.
         """
@@ -467,12 +494,13 @@ class Storage:
         # pattern for a hardcoded (never user-input) dynamic SQL fragment (see
         # PRUNE_EXCLUSION_WHERE and every `query +=` above).
         cursor = self.conn.execute(
-            "SELECT c.*, s.name as source_name, s.type as source_type"  # nosec B608 -- where_sql is a fixed fragment with ? placeholders
+            "SELECT c.*, s.name as source_name, s.type as source_type,"  # nosec B608 -- where_sql is a fixed fragment with ? placeholders
+            " " + DISPLAY_TITLE_SQL + " AS display_title"
             " FROM content c"
             " LEFT JOIN sources s ON c.source_id = s.id " + where_sql,
             tuple(params),
         )
-        return self._map_content_rows(cursor.fetchall(), omit=omit)
+        return self._map_content_rows(cursor.fetchall(), omit=omit, extra=extra)
 
     @staticmethod
     def _content_insert_values(item: ContentItem) -> tuple[str | None, str | None, str]:
@@ -1359,7 +1387,8 @@ class Storage:
                 its `analysis` holds only the list keys that are present (an empty
                 dict for NULL, invalid or non-object analysis JSON), and
                 `has_deep_extraction` and `has_composite` say whether analysis had
-                `deep_extraction` and `composite`.
+                `deep_extraction` and `composite`. Both views carry display_title
+                (DISPLAY_TITLE_SQL).
             sort_by: "priority" (high, medium, low, none), "date" or "unread";
                 each ties on recency newest first (RECENCY_SQL: surfaced_at when
                 set, else published_at).
@@ -1407,6 +1436,7 @@ class Storage:
                 )
             else:
                 columns = "c.*"
+            columns += f", {DISPLAY_TITLE_SQL} AS display_title"
             where, params = self._content_list_where(**options)
             query = (
                 f"SELECT {columns}, s.name as source_name, s.type as source_type"
@@ -1449,8 +1479,8 @@ class Storage:
     @staticmethod
     def _list_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         """Map a `view="list"` row: the joined content fields minus content and the
-        full analysis, plus the projected analysis, has_deep_extraction and
-        has_composite."""
+        full analysis, plus the projected analysis, has_deep_extraction,
+        has_composite and display_title."""
         projected = row["analysis_list"]
         analysis: dict[str, Any] = {}
         if projected:
@@ -1477,6 +1507,7 @@ class Storage:
             "source_type": row["source_type"],
             "has_deep_extraction": bool(row["has_deep_extraction"]),
             "has_composite": bool(row["has_composite"]),
+            "display_title": row["display_title"],
         }
 
     def get_distinct_kinds(self, since: datetime | None = None) -> list[str]:
@@ -2448,18 +2479,22 @@ class Storage:
 
     # --- Story writing ------------------------------------------------------------------
     # The writer (writer.py) is the one writer of a lead's analysis.composite and of a
-    # member's analysis.extract; a written lead's summary is its composite's headline
-    # and prose.
+    # member's analysis.extract; a written lead's summary is its layout's summary
+    # (analysis.composite.summary).
 
     def stories_to_write(self, story_ids: list[str] | None = None) -> list[str]:
         """The leads the writer has work on, oldest first: a lead with no composite,
         and a written lead whose story holds an unwithheld member (KEEP_SQL) its
         composite has not considered (not in analysis.composite.members).
 
-        Without `story_ids` a lead is eligible while it is unarchived and on rung 1 or
-        2, or leads a file source's story: an unwritten file lead only when it has no
-        summary either, so a file row stored before story writing is not written. With
-        `story_ids`, exactly those leads are eligible, whatever their rung.
+        Without `story_ids` a lead is eligible while it is unarchived and on rung 1, 2
+        or 3, or leads a file source's story: an unwritten file lead only when it has
+        no summary either, so a file row stored before story writing is not written.
+        Unscoped, two written leads are selected too, whether or not a newcomer
+        joined: a rung-1 lead whose layout (a composite with a summary key) has no
+        deep_synthesis, and any unarchived lead whose composite has no summary key,
+        written before the layout. With `story_ids`, exactly those leads are
+        eligible, whatever their rung.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2471,13 +2506,20 @@ class Storage:
             + " AND c.id NOT IN"
             " (SELECT value FROM json_each(l.analysis, '$.composite.members')))"
         )
+        no_summary = "json_type(l.analysis, '$.composite.summary') IS NULL"
+        stale = (
+            "(NOT " + unwritten + " AND (" + no_summary + " OR (l.rung = 1 AND"
+            " json_type(l.analysis, '$.composite.deep_synthesis') IS NULL)))"
+        )
         if story_ids is None:
             scope = (
-                "l.archived_at IS NULL AND ((l.rung BETWEEN 1 AND 2 AND ("
+                "l.archived_at IS NULL AND ((l.rung BETWEEN 1 AND 3 AND ("
                 + unwritten
                 + " OR "
                 + newcomer
-                + ")) OR (ls.type = 'file' AND (("
+                + ")) OR "
+                + stale
+                + " OR (ls.type = 'file' AND (("
                 + unwritten
                 + " AND COALESCE(l.summary, '') = '') OR (NOT "
                 + unwritten
@@ -2509,8 +2551,8 @@ class Storage:
         return [row["id"] for row in rows]
 
     def story_rows(self, story_id: str) -> list[dict[str, Any]]:
-        """Every row of the story `story_id` leads, whole, lead first and then by
-        fetched_at and id; empty when no row leads it.
+        """Every row of the story `story_id` leads, whole and with its rung, lead first
+        and then by fetched_at and id; empty when no row leads it.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2521,6 +2563,7 @@ class Storage:
             " ORDER BY c.id != c.story_id, datetime(c.fetched_at), c.id",
             (story_id,),
             omit=("interesting_override", "user_feedback"),
+            extra=("rung",),
         )
 
     def store_extract(

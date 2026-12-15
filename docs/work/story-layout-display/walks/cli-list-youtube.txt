@@ -1,0 +1,44 @@
+
+
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID         ┃ Title                                                        ┃ Priority ┃    Kind    ┃ Published           ┃ Note       ┃ Sources                        ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 595a1411   │ Debois: multiplayer agent factories hit merge conflicts, ... │  MEDIUM  │  analysis  │ 2026-12-14 20:00    │            │                                │
+│ ca666f2e   │ Do it All with Devin — Charlie Meyer & Giovanni D'Antonio... │  MEDIUM  │ experience │ 2026-12-14 14:00    │            │                                │
+│ 0326a5c7   │ Databricks workshop demos Omnigent agents reviewing and r... │  MEDIUM  │  tutorial  │ 2026-12-13 20:00    │            │                                │
+│ 6f0ff415   │ Baseten engineer demos 'Agentic API' running Codex and Cl... │  MEDIUM  │     -      │ 2026-12-13 14:00    │            │                                │
+│ f7e67d11   │ Composio CTO: company runs security and SRE agent swarms ... │  MEDIUM  │ experience │ 2026-12-12 20:00    │            │                                │
+│ 83ef5491   │ Factory says work streams now produce 52% of the PRs it s... │  MEDIUM  │     -      │ 2026-12-12 14:00    │            │                                │
+│ 5274a79c   │ Lucas Meijer: Skip AGI, use coding agents to fix problems... │  MEDIUM  │     -      │ 2026-12-11 20:00    │            │                                │
+│ bd691460   │ Ship More as a Team of One with Kiro Crew — Doug Clauson,... │  MEDIUM  │     -      │ 2026-12-11 14:00    │            │                                │
+│ 50dab697   │ What Your AI Doesn't Know: The Latest Trends in Agent Sea... │  MEDIUM  │  analysis  │ 2026-12-10 20:00    │            │                                │
+│ d614f25e   │ Building a Safe Software Factory — Andrew Finch, Sonar       │  MEDIUM  │  analysis  │ 2026-12-10 14:00    │            │                                │
+│ 166535ba   │ AFK Engineering (Part 3): Gemini Audio & Live API — Thor ... │  MEDIUM  │     -      │ 2026-12-09 20:00    │            │                                │
+│ eb76e417   │ Judgement Is the Last Job — Ishaan Dey, Google DeepMind      │  MEDIUM  │  analysis  │ 2026-12-05 14:00    │            │                                │
+│ b871915c   │ UPDATED: The New Job of the Data Team Is Providing Contex... │  MEDIUM  │  analysis  │ 2026-12-05 00:00    │            │                                │
+│ 35f87e45   │ Should This Merge? — Itamar Friedman, Qodo                   │  MEDIUM  │  analysis  │ 2026-12-04 01:00    │            │                                │
+│ 727d9a31   │ Build a Coding Agent Harness From an Empty Loop — Tejas K... │  MEDIUM  │  tutorial  │ 2026-12-03 20:00    │            │                                │
+│ f0e86ef9   │ Closing the Agentic Loop — Kent C. Dodds                     │  MEDIUM  │  tutorial  │ 2026-12-02 20:00    │            │                                │
+│ 6e85e4de   │ Building World-Class GTM into an Agent — Mihail Eric, Mon... │  MEDIUM  │     -      │ 2026-12-01 20:00    │            │                                │
+│ 99697b1e   │ The New Job of the Data Team Is Providing Context to AI —... │  MEDIUM  │  analysis  │ 2026-12-01 14:00    │            │                                │
+│ 60b961d2   │ Your Coding Agent Can't Undo Its Own Mistakes - Tanmay Sa... │  MEDIUM  │  analysis  │ 2026-11-08 08:00    │ title only │                                │
+│ a631579f   │ AI Engineer NYC Livestream | Bridgewater, Anthropic, Two ... │  MEDIUM  │     -      │ 2026-10-13 21:42    │ title only │                                │
+│ de515ec8   │ The State of AI in Software Development: Data from 400+ O... │  MEDIUM  │  research  │ 2026-09-30 14:30    │            │                                │
+│ e17580d6   │ The Chief AI Officer: Scientist, Architect, Coach — Rania... │  MEDIUM  │  analysis  │ 2026-09-30 14:00    │            │                                │
+│ dbb0548b   │ Your Agents Are in Solitary Confinement: Why MCP & A2A Ar... │  MEDIUM  │  analysis  │ 2026-09-30 13:00    │            │                                │
+│ 35a67670   │ AI-Generated Code Is Already Competing With Human Code — ... │  MEDIUM  │  analysis  │ 2026-09-27 18:30    │            │                                │
+│ be786ef0   │ Software Engineering Is Becoming Factory Engineering — Za... │  MEDIUM  │  analysis  │ 2026-09-27 17:30    │            │                                │
+│ c1c3d8d4   │ Orchestras, Not Factories: How the Fastest Builders Work ... │  MEDIUM  │  analysis  │ 2026-09-27 16:30    │            │                                │
+│ da36518b   │ No, That's Not a Software Factory — Ryan Cooke, WorkOS       │  MEDIUM  │  analysis  │ 2026-09-27 15:30    │            │                                │
+│ f462ebf0   │ What It Actually Takes to Build a Software Factory — Tere... │  MEDIUM  │  analysis  │ 2026-09-27 15:00    │            │                                │
+│ 6418205c   │ I Turned Coding Agents Into a Strategy Game — Ido Salomon... │  MEDIUM  │  analysis  │ 2026-09-27 14:30    │            │                                │
+│ 912c5667   │ We Let Claude Code and Codex Race Human Researchers — Eli... │  MEDIUM  │     -      │ 2026-09-26 17:30    │            │                                │
+│ 6f0edb19   │ Beating RL With Reflection: GEPA and Optimize Anything — ... │  MEDIUM  │  analysis  │ 2026-09-26 17:00    │            │                                │
+│ 6045993a   │ Long-Horizon Agents Need Experiments, Not Just Prompts — ... │  MEDIUM  │  analysis  │ 2026-09-26 16:30    │            │                                │
+│ 49f1fbee   │ The Loop Is the Product — Roland Gavrilescu, Introspectio... │  MEDIUM  │  analysis  │ 2026-09-26 14:00    │            │                                │
+│ 37405dcc   │ Building the Document Context Layer for AI Agents — Jerry... │  MEDIUM  │  analysis  │ 2026-09-23 13:00    │            │                                │
+│ 9c2d5ca6   │ Total Recall: Agent Memory and Harness Engineering — Igna... │  MEDIUM  │  tutorial  │ 2026-09-18 16:00    │            │                                │
+└────────────┴──────────────────────────────────────────────────────────────┴──────────┴────────────┴─────────────────────┴────────────┴────────────────────────────────┘
+
+Showing 35 entries
+

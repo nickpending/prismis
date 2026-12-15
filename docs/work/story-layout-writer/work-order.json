@@ -134,6 +134,17 @@
         "daemon/tests/integration/test_storage_deduplication_integration.py"
       ],
       "atBase": "At base a written story with no newcomer is not selected, so it keeps its v1 composite and no condense request is sent."
+    },
+    {
+      "id": "C13",
+      "given": "a reply, first and retried, whose summary has the sentence \"Revenue rose by [unverified number] percent.\" among others, whose one key point is that sentence alone, and whose one confirmed-vs-reported entry has `by` \"[unverified number] analysts\"",
+      "when": "the story is written",
+      "then": "the system prompt says a claim carrying \"[unverified number]\" is unverified and its number is never stated, the retry request carries a note naming the marker, and the stored composite holds no \"[unverified number]\" in any field: the summary keeps its other sentences, the key point and the confirmed-vs-reported entry are dropped; and when the reply's headline also holds the marker after the retry, the stored headline is the lead's title and the rest of the layout is stored",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the prompt says nothing of the marker, no retry fires for it, and the reply's headline, sentences, key point and entry are stored with the marker in them."
     }
   ],
   "issues": [],
@@ -185,10 +196,11 @@
     "Every written story stores the approved layout, with a deep synthesis exactly when its lead is on rung 1, and rung-3 stories are written.",
     "links holds every member's own URL once, then the model's grounded links, then the story's tools as their own field.",
     "Every name in a written field, a confirmed-vs-reported `by` included, is grounded in a member's text, or its sentence or entry is cut.",
-    "A stored headline is under 110 characters: one retry asks, then code cuts.",
+    "A stored headline is never empty and is under 110 characters: one retry asks, then code cuts, and an emptied headline becomes the lead's title.",
+    "The literal \"[unverified number]\" never reaches a stored field: one retry asks, then code cuts the sentence, drops the entry, or puts the lead's title in place of the headline.",
     "The confirmed rule is the report's: only the acting party's own statement is confirmed.",
     "A fresh install writes through deepseek/deepseek-v4.1-flash-1214 pinned to Crusoe fp8, with inference-net/fp8 as backup and z-ai/glm-5.3-flash as fallback model.",
-    "One ADR records the story-writing models and the layout and supersedes condense-qwen's.",
+    "One ADR records the story-writing models and the layout and supersedes adr-003, condense-qwen's.",
     "A composite written before this change is rewritten once in the layout from fresh extracts, so no v1 composite remains after the first cycle."
   ]
 }

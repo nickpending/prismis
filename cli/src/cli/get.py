@@ -9,7 +9,12 @@ from rich.panel import Panel
 from rich.table import Table
 
 from .api_client import APIClient
-from .format import composite_mark, format_published, story_sources_text
+from .format import (
+    composite_mark,
+    format_published,
+    layout_lines,
+    story_sources_text,
+)
 
 console = Console()
 
@@ -58,12 +63,16 @@ def get(
             table.add_column("Value")
 
             # Add entry fields; title, URL and source names are the publisher's,
-            # so each is escaped and prints as written
+            # so each is escaped and prints as written. The title is the layout's
+            # (a written story's headline); a daemon older than the layout sends
+            # none, and its entry prints its title and summary as before.
             item_id = entry.get("id", "N/A")
             count = entry.get("duplicate_count")
             sources = story_sources_text(count, entry.get("duplicate_sources"))
+            layout = entry.get("layout")
+            title = layout.get("title") if isinstance(layout, dict) else None
             table.add_row("ID", item_id)
-            table.add_row("Title", escape(entry.get("title") or "N/A"))
+            table.add_row("Title", escape(title or entry.get("title") or "N/A"))
             table.add_row("URL", escape(entry.get("url") or "N/A"))
             table.add_row("Priority", (entry.get("priority") or "N/A").upper())
             table.add_row("Source", escape(entry.get("source_name") or "N/A"))
@@ -92,7 +101,7 @@ def get(
 
             # A composite says what it was written from; a story of more than one
             # member points at the command that lists them
-            mark = composite_mark(analysis, count)
+            mark = composite_mark(layout, count)
             if mark:
                 console.print(mark)
                 story = analysis.get("story") if isinstance(analysis, dict) else None
@@ -102,14 +111,17 @@ def get(
                         f"List its sources with: prismis-cli members {escape(item_id)}"
                     )
 
-            # Display summary in panel if available
-            summary = entry.get("summary")
-            if summary:
+            # The layout's sections in a panel, or an older daemon's summary
+            if isinstance(layout, dict):
+                body, panel_title = "\n".join(layout_lines(layout)), None
+            else:
+                body, panel_title = entry.get("summary") or "", "Summary"
+            if body:
                 console.print("\n")
                 console.print(
                     Panel(
-                        escape(summary),
-                        title="Summary",
+                        escape(body),
+                        title=panel_title,
                         border_style="cyan",
                     )
                 )

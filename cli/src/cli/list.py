@@ -124,11 +124,13 @@ def list(
             entry_id = entry.get("id", "")[:8]
 
             # A story more than one source carried ends in ×N, inside the column's
-            # 57 characters; the title is the publisher's, so it is escaped
+            # 57 characters; the title is the display title (a written story's
+            # headline; a daemon older than it sends the title alone) and the
+            # publisher's, so it is escaped
             count = entry.get("duplicate_count")
             sources = story_sources_text(count, entry.get("duplicate_sources"))
             suffix = f" ×{count}" if sources else ""
-            title = entry.get("title", "N/A")
+            title = entry.get("display_title") or entry.get("title", "N/A")
             limit = 57 - len(suffix)
             if len(title) > limit:
                 title = title[:limit] + "..."

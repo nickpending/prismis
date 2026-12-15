@@ -54,6 +54,7 @@ from .config import Config
 from .context_analyzer import ContextAnalyzer
 from .interest import substantive_row
 from .kind_classifier import KINDS
+from .layout import layout
 from .observability import log as obs_log
 from .reports import ReportGenerator
 from .storage import ContentListFilters, Storage
@@ -904,6 +905,7 @@ _COMPACT_FIELDS = frozenset(
         "surfaced_at",
         "source_name",
         "summary",
+        "display_title",
     }
 )
 _ENTRIES_COMPACT_FIELDS = _COMPACT_FIELDS | {"duplicate_count", "duplicate_sources"}
@@ -1433,7 +1435,8 @@ async def get_entry_summary(
 
     Returns:
         JSON response with entry metadata (excludes content field by default)
-        or full entry when include=content
+        or full entry when include=content, carrying its display_title and the
+        layout every surface renders it in (layout.py)
 
     Raises:
         NotFoundError: If entry with given ID doesn't exist
@@ -1450,6 +1453,7 @@ async def get_entry_summary(
         _mirror_entry_fields(entry)
         entry["has_deep_extraction"] = _item_has_deep_extraction(entry)
         entry["has_composite"] = _item_has_composite(entry)
+        entry["layout"] = layout(entry)
 
         # INV-API-TS-4: route through ContentItemModel so @field_serializer emits RFC3339 datetimes
         if include == "content":
@@ -1588,7 +1592,10 @@ async def extract_entry(
         config: Config naming the writer's services, injected by FastAPI
 
     Returns:
-        JSON with `data.composite` ({headline, quotes, urls, tools, members, model,
+        JSON with `data.composite` (the layout: {headline, summary, key_points,
+        deep_synthesis on rung 1 only, confirmed_vs_reported, quotes, links, tools,
+        members, model, written_at}; a story written before the layout and not yet
+        rewritten returns its {headline, quotes, urls, tools, members, model,
         written_at}) and `data.summary` (the story's written summary), or
         `data.deep_extraction` for a row that has only that.
 

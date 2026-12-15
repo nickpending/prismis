@@ -1,0 +1,26 @@
+
+
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID         ┃ Title                                                        ┃ Priority ┃    Kind    ┃ Published           ┃ Note       ┃ Sources                        ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 23422f90   │ OpenAI launches GPT-6.3 Astra; Azure says more red tea... ×5 │   HIGH   │  release   │ 2026-12-11 18:57    │            │ 5 sources: Hacker News,        │
+│            │                                                              │          │            │                     │            │ r/OpenAI +3                    │
+│ a760ffdd   │ OpenAI launches Skydive, a voice interface that drives... ×3 │   HIGH   │  release   │ 2026-12-14 19:02    │            │ 3 sources: Hacker News,        │
+│            │                                                              │          │            │                     │            │ r/OpenAI +1                    │
+│ 4821abd3   │ Anthropic claims that their internal model can improve it... │   HIGH   │     -      │ 2026-12-11 09:13    │            │                                │
+│ 5402b070   │ Claude Code now reads AGENTS.md if there is no Claude.md     │   HIGH   │  release   │ 2026-09-18 21:00    │            │                                │
+│ f79cb105   │ Age Verification as Mass Surveillance Infrastructure         │   HIGH   │  analysis  │ 2026-04-06 10:33    │            │                                │
+│ b4f81f26   │ Google Chrome silently installs a 4 GB AI model on your d... │   HIGH   │  analysis  │ 2026-05-05 07:34    │            │                                │
+│ ca48f908   │ OpenAI models coming to Amazon Bedrock: Interview with Op... │   HIGH   │     -      │ 2026-04-28 19:24    │            │                                │
+│ b987fc45   │ Anthropic Economic Index economic primitives                 │   HIGH   │  research  │ 2026-01-22 21:54    │            │                                │
+│ 237447b0   │ Open-Source AI and Open Models Reading List                  │   HIGH   │  analysis  │ 2026-09-14 00:22    │            │                                │
+│ 5d739762   │ Ask HN: What Are You Working On? (July 2026)                 │   HIGH   │     -      │ 2026-07-12 21:26    │            │                                │
+│ 34063459   │ Better Auth is joining Vercel                                │   HIGH   │     -      │ 2026-07-07 15:52    │            │                                │
+│ 658e539b   │ Agentic coding notes from Galapogos Island                   │   HIGH   │ experience │ 2026-07-04 04:37    │            │                                │
+│ 2d65e54c   │ Sophon PFG-1: a monolithic-3D AI ASIC with 330 GB of on-d... │   HIGH   │  release   │ 2026-06-29 01:23    │            │                                │
+│ 88adba27   │ Show HN: The Mog Programming Language                        │   HIGH   │  release   │ 2026-03-09 17:57    │            │                                │
+│ 99766cdf   │ Python Workers are now generally available                   │   HIGH   │  release   │ 2026-09-21 13:38    │            │                                │
+└────────────┴──────────────────────────────────────────────────────────────┴──────────┴────────────┴─────────────────────┴────────────┴────────────────────────────────┘
+
+Showing 15 entries
+

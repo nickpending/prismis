@@ -521,9 +521,15 @@ _EXTRACT_REPLY: dict[str, Any] = {
 }
 _COMPOSITE_REPLY: dict[str, Any] = {
     "headline": "models now run on laptops",
-    "composite": "Models now run on laptops. Every source agrees on it.",
+    "summary": "Models now run on laptops. Every source agrees on it.",
+    "key_points": ["Models now run on laptops."],
+    # Read only for a story whose lead is on rung 1, the one rung written with it.
+    "deep_synthesis": "Every source agrees; none disputes it.",
+    "confirmed_vs_reported": [
+        {"claim": "models now run on laptops", "status": "reported", "by": "the author"}
+    ],
     "quotes": [],
-    "urls": [],
+    "links": [],
     "tools": [],
 }
 
@@ -751,7 +757,7 @@ def test_priority_dry_run_bounds_the_story_writes_beside_the_re_ask(
     story.write event: `analyze priority --since-days 1 --dry-run` prints an upper
     bound for writing the two stories at $0.1886 each beside the re-ask estimate, and
     makes no provider call.
-    BREAKS: a re-score that raises stories onto rung 1-2 writes them at up to $0.19
+    BREAKS: a re-score that raises stories onto rung 1-3 writes them at up to $0.19
             each while the estimate rudy approved priced only the Jev asks
     """
     recent = datetime.now(UTC) - timedelta(hours=1)
@@ -1080,17 +1086,18 @@ def test_priority_without_a_writer_key_refuses_before_asking_any_item(
     ids = _two_items(interest_db)
     _require_decisions_key(isolated_xdg_env)
     monkeypatch.setenv(_KEY_VAR, "prismis-cli-test-decisions-key")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     before = [_raw_analysis(interest_db, cid) for cid in ids]
 
     result = runner.invoke(app, ["analyze", "priority", "--since-days", "1", "--force"])
 
     assert result.exit_code == 1, result.output
-    named = _lines_naming(result.output, "ANTHROPIC_API_KEY")
+    named = _lines_naming(result.output, "OPENROUTER_API_KEY")
     assert len(named) == 1, result.output
     assert "analyze priority cannot run" in named[0], result.output
-    # The template's condense service, the first of the writer services it checks.
-    assert 'Service "claude"' in named[0], result.output
+    # The template's writer services, condense and writer, both read this variable;
+    # the check names the first it reaches, condense.
+    assert 'Service "condense"' in named[0], result.output
     for absent in ("items to re-score", "Estimated cost", "Re-score Complete", "Error"):
         assert absent not in result.output, result.output
     assert len(decisions.requests) == 0

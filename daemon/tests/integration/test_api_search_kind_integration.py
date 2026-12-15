@@ -236,6 +236,7 @@ def test_compact_search_carries_only_its_kept_fields(
     assert set(item) <= {
         "id",
         "title",
+        "display_title",
         "url",
         "priority",
         "kind",

@@ -606,7 +606,7 @@ def test_an_unreachable_condense_service_is_reported_by_name_beside_no_deep_serv
     name and the composite service ok, and reports no deep service. Every service is
     an anthropic service on a loopback Messages endpoint; nothing of prismis's is
     stood in for.
-    BREAKS: a broken writer service is found only when the first rung 1-2 story fails
+    BREAKS: a broken writer service is found only when the first rung 1-3 story fails
     to write, or startup still checks the retired deep service.
     """
     cfg_home = isolated_xdg_env.parent

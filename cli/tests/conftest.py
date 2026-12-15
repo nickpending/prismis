@@ -353,9 +353,15 @@ _EXTRACT = {
 }
 _COMPOSITE = {
     "headline": "the event happened as reported",
-    "composite": "The event happened. Every source agrees on it.",
+    "summary": "The event happened. Every source agrees on it.",
+    "key_points": ["The event happened."],
+    # Read only for a story whose lead is on rung 1, the one rung written with it.
+    "deep_synthesis": "Every source agrees; none disputes it.",
+    "confirmed_vs_reported": [
+        {"claim": "the event happened", "status": "reported", "by": "the author"}
+    ],
     "quotes": [],
-    "urls": [],
+    "links": [],
     "tools": [],
 }
 

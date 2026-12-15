@@ -16,6 +16,7 @@ import (
 type ContentItem struct {
 	ID                  string
 	Title               string
+	DisplayTitle        string // the title the list and reader show: a written story's headline, else Title
 	URL                 string
 	Summary             string
 	Priority            string
@@ -43,7 +44,8 @@ func queryContent(priorityFilter string, readFilter *bool) ([]ContentItem, error
 // schema s has.
 func contentSelect(s listSchema) string {
 	return `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
-	                 c.published_at, ` + s.surfaced + `, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id
+	                 c.published_at, ` + s.surfaced + `, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id,
+	                 ` + displayTitle + `
 	          FROM content c
 	          JOIN sources s ON c.source_id = s.id
 	          WHERE 1=1`
@@ -55,6 +57,14 @@ func contentSelect(s listSchema) string {
 // daemon's STORY_VISIBLE_SQL in daemon/src/prismis_daemon/storage.py, the same condition
 // every daemon reader of the list applies.
 const storyVisible = " AND c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+
+// displayTitle is the title a row of `content c` is listed and read under: its written
+// story's headline (analysis.composite.headline) when that is non-empty text, else its
+// title. It is the daemon's DISPLAY_TITLE_SQL in daemon/src/prismis_daemon/storage.py.
+const displayTitle = "COALESCE(CASE WHEN json_valid(c.analysis) THEN" +
+	" CASE WHEN json_type(c.analysis, '$.composite.headline') = 'text'" +
+	" THEN NULLIF(json_extract(c.analysis, '$.composite.headline'), '') END END," +
+	" c.title)"
 
 // recencyKey is where a row of `content c` sorts by recency: a lead the daemon's ladder
 // raised into rung 1 or 2 at its surfaced_at, every other row at its published_at, both
@@ -141,7 +151,7 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 }
 
 // scanContentRows reads every row from a content-JOIN-sources query built with the same
-// 16-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
+// 17-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
 // GetAllContent, and GetUnprioritizedContent all share it) into a []ContentItem,
 // applying the same nullable-field and RFC3339 timestamp handling every caller used to
 // repeat. Callers keep their own defer rows.Close() - this only consumes rows via
@@ -177,6 +187,7 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 			&sourceType,
 			&sourceName,
 			&item.SourceID,
+			&item.DisplayTitle,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
@@ -361,34 +372,6 @@ func GetAllContent(showArchived bool) ([]ContentItem, error) {
 	defer rows.Close()
 
 	return scanContentRows(rows)
-}
-
-// GetContentByID reads one content row by id, whether or not it is listed: a story's
-// member the list hides is read like its lead. A database without the story columns is
-// read by queryVisible's older schemas. An unknown id is an error wrapping
-// sql.ErrNoRows.
-func GetContentByID(id string) (*ContentItem, error) {
-	db, err := GetDB()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get database connection: %w", err)
-	}
-
-	rows, err := queryVisible(db, func(s listSchema) string {
-		return contentSelect(s) + " AND c.id = ?"
-	}, id)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read content %s: %w", id, err)
-	}
-	defer rows.Close()
-
-	items, err := scanContentRows(rows)
-	if err != nil {
-		return nil, err
-	}
-	if len(items) == 0 {
-		return nil, fmt.Errorf("content %s: %w", id, sql.ErrNoRows)
-	}
-	return &items[0], nil
 }
 
 // StoryMember is one row of a story, as the source list shows it: the row's id, title,

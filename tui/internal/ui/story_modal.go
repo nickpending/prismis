@@ -28,6 +28,7 @@ type memberLoadedMsg struct {
 	leadID string
 	index  int
 	item   *db.ContentItem
+	layout *api.Layout
 	err    error
 }
 
@@ -49,16 +50,12 @@ func loadStoryMembers(remoteURL, leadID string) tea.Cmd {
 	}
 }
 
-// loadStoryMember reads the full row of the member id at index of the source list
-// opened for leadID: FetchEntry in remote mode, a read by id on the local database
-// otherwise. Either reaches a member the list hides.
+// loadStoryMember reads the full row and the layout of the member id at index of the
+// source list opened for leadID: FetchEntry from the daemon, in local mode ("" resolves
+// it from config.toml) as in remote mode. It reaches a member the list hides.
 func loadStoryMember(remoteURL, leadID string, index int, id string) tea.Cmd {
 	return func() tea.Msg {
 		msg := memberLoadedMsg{leadID: leadID, index: index}
-		if remoteURL == "" {
-			msg.item, msg.err = db.GetContentByID(id)
-			return msg
-		}
 		client, err := api.NewClientWithURL(remoteURL)
 		if err != nil {
 			msg.err = err
@@ -71,6 +68,7 @@ func loadStoryMember(remoteURL, leadID string, index int, id string) tea.Cmd {
 		}
 		item := apiToDBItem(*full)
 		msg.item = &item
+		msg.layout = full.Layout
 		return msg
 	}
 }

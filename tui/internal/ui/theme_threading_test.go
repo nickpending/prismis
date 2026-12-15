@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
+	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/commands"
 	"github.com/nickpending/prismis/internal/db"
 )
@@ -22,6 +23,12 @@ func forceTrueColor(t *testing.T) {
 	prev := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(prev) })
+}
+
+// loadedLayout is a model's hydrated map holding layout as loaded for item id, so the
+// reader renders it without a request.
+func loadedLayout(id string, layout *api.Layout) map[string]hydratedFields {
+	return map[string]hydratedFields{id: {Layout: layout}}
 }
 
 // foreground is the SGR sequence lipgloss writes for c as a text colour.
@@ -54,10 +61,11 @@ func cyberColorsIn(t *testing.T, out string) []string {
 
 func TestReaderBodyRedrawsInTheNewThemeOnThemeSwitch(t *testing.T) {
 	forceTrueColor(t)
-	items := []db.ContentItem{{ID: "1", Title: "Article", Content: "## Summary\n- a point\nBody text."}}
+	items := []db.ContentItem{{ID: "1", Title: "Article"}}
 	m := Model{
 		items: items, view: "reader", width: 100, height: 30,
 		viewport: viewport.New(100, 30), theme: CleanCyberTheme,
+		hydrated: loadedLayout("1", &api.Layout{Summary: "Body text.", KeyPoints: []string{"a point"}}),
 	}
 	m.updateReaderContent()
 	if !strings.Contains(m.viewport.View(), foreground(t, CleanCyberTheme.Cyan)) {
@@ -81,9 +89,10 @@ func TestReaderBodyRedrawsInTheNewThemeOnThemeSwitch(t *testing.T) {
 
 func TestThemeSwitchKeepsAnEmptyReaderEmpty(t *testing.T) {
 	m := Model{
-		items: []db.ContentItem{{ID: "1", Title: "Gone", Content: "## Summary\nThe old article."}},
+		items: []db.ContentItem{{ID: "1", Title: "Gone"}},
 		view:  "reader", width: 100, height: 30,
 		viewport: viewport.New(100, 30), theme: CleanCyberTheme,
+		hydrated: loadedLayout("1", &api.Layout{Summary: "The old article."}),
 	}
 	m.updateReaderContent()
 	m.items = nil
@@ -98,10 +107,12 @@ func TestThemeSwitchKeepsAnEmptyReaderEmpty(t *testing.T) {
 
 func TestReaderBodyOpensInTheActiveTheme(t *testing.T) {
 	forceTrueColor(t)
-	items := []db.ContentItem{{ID: "1", Title: "Article", Content: "## Summary\n- a point\n> a quote"}}
+	items := []db.ContentItem{{ID: "1", Title: "Article"}}
 	m := Model{
 		items: items, view: "reader", width: 100, height: 30,
 		viewport: viewport.New(100, 30), theme: MonokaiProTheme,
+		hydrated: loadedLayout("1", &api.Layout{KeyPoints: []string{"a point"},
+			Quotes: []api.LayoutQuote{{Text: "a quote"}}}),
 	}
 	m.updateReaderContent()
 

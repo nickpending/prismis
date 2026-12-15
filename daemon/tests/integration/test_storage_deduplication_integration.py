@@ -34,6 +34,7 @@ import pytest
 
 from conftest import (
     A_COMPOSITE,
+    A_SYNTHESIS,
     DECISION_COST,
     DECISIONS_MODEL,
     LOCAL_DECISIONS_SERVICE,
@@ -41,6 +42,7 @@ from conftest import (
     DecisionsServer,
     MessagesAnswer,
     MessagesServer,
+    a_composite,
     add_pending_content,
     an_extract,
     clean_injection,
@@ -1880,8 +1882,8 @@ def test_a_rung_2_story_is_written_from_its_members_extracts(
     """
     story-writing C5: an open rung-2 story led by one of its three members from three
     sources, with no composite: each member's analysis.extract holds the condensed
-    claims, the lead's summary is the composite's headline, a blank line and its
-    prose, and analysis.composite lists the three member ids.
+    claims, the lead's summary is the layout's summary, and analysis.composite lists
+    the three member ids.
     BREAKS: a story the reader is shown carries no written entry, or one written from
     some of its sources.
     """
@@ -1897,9 +1899,7 @@ def test_a_rung_2_story_is_written_from_its_members_extracts(
         assert extract["claims"] == an_extract(title)["claims"]
         assert extract["model"] == "claude-haiku-5-5"
     lead = _stored(storage, rows[0])
-    assert lead["summary"] == (
-        f"{A_COMPOSITE['headline']}\n\n{A_COMPOSITE['composite']}"
-    )
+    assert lead["summary"] == A_COMPOSITE["summary"]
     assert lead["analysis"]["composite"]["members"] == rows
     assert lead["analysis"]["composite"]["headline"] == A_COMPOSITE["headline"]
 
@@ -1940,8 +1940,9 @@ def test_a_composite_keeps_only_grounded_quotes_urls_and_tools(
     """
     story-writing C8: a composite reply holding a quote no source contains, a URL no
     member's text contains, a member's own item URL and a tool no member names, beside
-    one grounded quote and URL: analysis.composite keeps the grounded quote and URL
-    and none of the four others.
+    one grounded quote and URL: analysis.composite keeps the grounded quote, and its
+    links are the member's own item URL once, then the grounded URL; none of the
+    others is kept.
     BREAKS: the reader is shown a quote nobody said, a link nobody gave, or a tool no
     source mentions.
     """
@@ -1958,7 +1959,7 @@ def test_a_composite_keeps_only_grounded_quotes_urls_and_tools(
             {"text": "begin the migration now", "source": 1},
             {"text": "quantum computers are already here", "source": 1},
         ],
-        "urls": [
+        "links": [
             grounded_url,
             "https://invented.example.org/report",
             "https://news.example.com/nsa-story",
@@ -1977,7 +1978,7 @@ def test_a_composite_keeps_only_grounded_quotes_urls_and_tools(
 
     composite = _stored(storage, rows[0])["analysis"]["composite"]
     assert [q["text"] for q in composite["quotes"]] == ["begin the migration now"]
-    assert composite["urls"] == [grounded_url]
+    assert composite["links"] == ["https://news.example.com/nsa-story", grounded_url]
     assert composite["tools"] == []
 
 
@@ -2027,7 +2028,7 @@ def _composite_naming(name: str | None) -> dict[str, Any]:
             "The agency set a deadline. "
             f"{name} called the plan overdue. Officials expect a slow migration."
         )
-    return {**A_COMPOSITE, "composite": prose}
+    return {**A_COMPOSITE, "summary": prose}
 
 
 def test_an_invented_name_is_sent_back_once_and_the_retry_is_kept(
@@ -2051,9 +2052,7 @@ def test_an_invented_name_is_sent_back_once_and_the_retry_is_kept(
     assert len(composites) == 2
     assert _INVENTED not in composites[0]["messages"][0]["content"]
     assert _INVENTED in composites[1]["messages"][0]["content"]
-    assert _stored(storage, rows[0])["summary"] == (
-        f"{A_COMPOSITE['headline']}\n\n{_composite_naming(None)['composite']}"
-    )
+    assert _stored(storage, rows[0])["summary"] == _composite_naming(None)["summary"]
 
 
 def test_a_name_still_invented_after_the_retry_loses_only_its_sentence(
@@ -2076,10 +2075,7 @@ def test_a_name_still_invented_after_the_retry_loses_only_its_sentence(
 
     summary = _stored(storage, rows[0])["summary"]
     assert _INVENTED not in summary
-    assert summary == (
-        f"{A_COMPOSITE['headline']}\n\n"
-        "The agency set a deadline. Officials expect a slow migration."
-    )
+    assert summary == "The agency set a deadline. Officials expect a slow migration."
 
 
 def test_a_name_only_a_members_url_carries_is_grounded(
@@ -2275,12 +2271,14 @@ def test_writer_calls_send_their_caps_thinking_effort_and_schema(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    story-writing C18: a rung-2 story with one member: the condense request carries
-    max_tokens 8000, thinking disabled, effort low and a JSON-schema format, and the
-    composite request max_tokens 4000, thinking between_tools, effort low and a
-    JSON-schema format.
-    BREAKS: a condense call thinks away its cap, or a call answers prose the writer
-    cannot read.
+    story-writing C18, condense-qwen C4, story-layout-writer C10: a rung-2 story with
+    one member: the condense request carries max_tokens 32000, thinking disabled,
+    effort low and a JSON-schema format, and the composite request max_tokens 8000,
+    thinking between_tools, effort low and a JSON-schema format.
+    BREAKS: a long member's extract is cut at a cap below the one the condense model
+    was measured at, the layout and the writer's reasoning are cut at a cap below the
+    one the writer experiment ran with, a condense call thinks away its cap, or a call
+    answers prose the writer cannot read.
     """
     storage = Storage(test_db)
     _members_story(storage, THREE_TEXTS[:1])
@@ -2290,8 +2288,8 @@ def test_writer_calls_send_their_caps_thinking_effort_and_schema(
     [condense] = [b for b in messages_server.requests if is_condense(b)]
     [composite] = [b for b in messages_server.requests if is_composite(b)]
     for body, cap, thinking in (
-        (condense, 8_000, "disabled"),
-        (composite, 4_000, "between_tools"),
+        (condense, 32_000, "disabled"),
+        (composite, 8_000, "between_tools"),
     ):
         assert body["max_tokens"] == cap
         assert body["thinking"] == {"type": thinking}
@@ -2410,7 +2408,8 @@ def test_a_written_lead_is_reclassified_from_its_composite(
 ) -> None:
     """
     story-writing C40: a rung-2 story and a kind provider recording its input: the
-    lead's kind is re-classified with the composite as its summary input.
+    lead's kind is re-classified with the written layout's summary and key points in
+    its summary input.
     BREAKS: a written lead keeps the kind guessed from its title and opening, the
     least accurate reading it has.
     """
@@ -2421,7 +2420,9 @@ def test_a_written_lead_is_reclassified_from_its_composite(
 
     lead = _stored(storage, rows[0])
     [kind] = decisions_server.kind_requests
-    assert kind["state"]["summary"] == lead["summary"]
+    assert lead["summary"] in kind["state"]["summary"]
+    for point in A_COMPOSITE["key_points"]:
+        assert point in kind["state"]["summary"]
     assert kind["state"]["title"] == lead["title"]
     assert lead["analysis"]["kind"] == "release"
 
@@ -2530,20 +2531,18 @@ def test_a_composite_the_name_check_empties_is_not_stored(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    INVARIANT: a composite reply whose every sentence carries a name no member holds,
-    on the first call and on its retry, leaves the lead with no composite and no
-    summary, and the pass reports one failed write.
+    INVARIANT: a composite reply whose summary's every sentence carries a name no
+    member holds, on the first call and on its retry, leaves the lead with no
+    composite and no summary, and the pass reports one failed write.
     BREAKS: an empty summary is stored as the written story, and the lead, now
             carrying a composite, is never selected again.
     """
     storage = Storage(test_db)
     rows = _members_story(storage, THREE_TEXTS[:1])
     invented = {
+        **A_COMPOSITE,
         "headline": "Zorblax Industries confirms it",
-        "composite": "Zorblax Industries confirmed the plan.",
-        "quotes": [],
-        "urls": [],
-        "tools": [],
+        "summary": "Zorblax Industries confirmed the plan.",
     }
     messages_server.answer = writer_answer(composite=lambda body: invented)
 
@@ -2597,17 +2596,17 @@ def test_an_adds_facts_request_carries_every_claim_of_a_newcomer_over_32000_byte
     decisions_server: DecisionsServer,
 ) -> None:
     """
-    whole-text-read C8: a written story whose composite prose is 12,000 characters and
-    a newcomer whose extract claims serialize to more than 32,000 bytes: the adds_facts
-    request's a carries the whole composite prose and its b every one of the
-    newcomer's claims, in order, and the pass records no failure.
+    whole-text-read C8: a written story whose summary is 12,000 characters and a
+    newcomer whose extract claims serialize to more than 32,000 bytes: the adds_facts
+    request's a carries the whole summary and its b every one of the newcomer's
+    claims, in order, and the pass records no failure.
     BREAKS: prismis keeps a size bound of its own that the route does not have, so a
     newcomer's later claims never reach the question and the fact they add is missed.
     """
     storage = Storage(test_db)
     prose = ("the event happened as every source reported it. " * 250)[:11_999] + "."
     messages_server.answer = writer_answer(
-        composite=lambda body: {**A_COMPOSITE, "composite": prose}
+        composite=lambda body: {**A_COMPOSITE, "summary": prose}
     )
     rows, newcomer = _write_then_join(
         storage, writer, "The agency repeated its earlier guidance at length."
@@ -2635,7 +2634,7 @@ def test_an_adds_facts_request_carries_every_claim_of_a_newcomer_over_32000_byte
 
     assert report.failed == []
     [ask] = _adds_facts_asks(decisions_server)
-    assert ask["state"]["a"]["lead"] == prose
+    assert prose in ask["state"]["a"]["lead"]
     assert ask["state"]["b"]["claims"] == claims
 
 
@@ -2656,7 +2655,8 @@ def test_a_number_the_member_never_writes_is_sent_back_once(
     story-writing C45: a member whose text says "the ban on encryption we had in the
     90s", a condense reply whose claim says 1990s, then a reply whose claim says 90s:
     a second condense request is sent listing 1990s as unsupported, and the member's
-    extract holds the second reply's claim.
+    extract holds the second reply's claim, then the first reply's (condense-qwen C2:
+    a retry merges with its first reply) with 1990s written as "[unverified number]".
     BREAKS: an extract re-renders a source's number into one it never wrote, and the
     story states it as that source's fact.
     """
@@ -2682,31 +2682,38 @@ def test_a_number_the_member_never_writes_is_sent_back_once(
     assert "1990s" in condensed[1]["messages"][0]["content"]
     assert "1990s" not in condensed[0]["messages"][0]["content"]
     claims = _stored(storage, rows[0])["analysis"]["extract"]["claims"]
-    assert [c["claim"] for c in claims] == [second]
+    assert [c["claim"] for c in claims] == [
+        second,
+        "the senator recalled the encryption ban of the [unverified number]",
+    ]
 
 
-def test_a_number_still_unwritten_after_the_retry_loses_only_its_claim(
+def test_a_number_still_unwritten_after_the_retry_is_marked_and_its_claim_kept(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    story-writing C46: a member whose text says "the ban on encryption we had in the
-    90s" and condense replies that both say 1990s in one claim among others: the
-    member's extract has no claim containing 1990s and keeps every other claim.
-    BREAKS: a number the source never wrote survives into the extract, or one bad
-    number throws away every fact the source gave.
+    condense-qwen C1: a member whose text writes "H.R.11301full", and condense
+    replies that both write "H.R.11301" in one claim among others: the member's
+    extract keeps that claim with the number written as "[unverified number]" and the
+    rest of its text, the grounded "310" included, unchanged, and keeps every other
+    claim.
+    BREAKS: a number the source never wrote reaches the writer as the source's fact,
+    or one bad number throws away the claim and every true fact it carried.
     """
     storage = Storage(test_db)
-    rows = _nineties_story(storage)
-    kept = [
-        "the senator spoke at the hearing",
-        "the senator said the agency should not repeat the ban",
+    rows = _members_story(
+        storage, ["The House passed H.R.11301full by 310 votes on the encryption bill."]
+    )
+    others = [
+        "the House voted on the encryption bill",
+        "the bill concerns encryption",
     ]
 
     def _condense(body: dict[str, Any]) -> dict[str, Any]:
         extract = an_extract(condensed_title(body))
         extract["claims"] = [
-            {"claim": c, "asserted_by": "the senator", "kind": "report"}
-            for c in [kept[0], "the encryption ban dates from the 1990s", kept[1]]
+            {"claim": c, "asserted_by": "the item's author", "kind": "report"}
+            for c in [others[0], "the House passed H.R.11301 by 310 votes", others[1]]
         ]
         return extract
 
@@ -2714,9 +2721,568 @@ def test_a_number_still_unwritten_after_the_retry_loses_only_its_claim(
 
     write_stories(storage, WRITTEN_AT, services=writer)
 
-    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    condensed = [b for b in messages_server.requests if is_condense(b)]
+    assert len(condensed) == 2
+    assert "11301" in condensed[1]["messages"][0]["content"].split("</item>")[1]
     claims = [
         c["claim"] for c in _stored(storage, rows[0])["analysis"]["extract"]["claims"]
     ]
-    assert not [c for c in claims if "1990s" in c]
-    assert claims == kept
+    assert claims == [
+        others[0],
+        "the House passed H.R.[unverified number] by 310 votes",
+        others[1],
+    ]
+
+
+_MERGE_URL = "https://www.nsa.gov/advisory/pqc"
+_MERGE_TEXT = (
+    f'The agency said "begin the migration now" in its advisory at {_MERGE_URL} and '
+    "named the openssl library. Federal agencies must finish the migration by 2030."
+)
+_CLAIM_A = "the agency told federal agencies to finish the migration by 2030"
+_CLAIM_B = "the agency named the openssl library in its advisory"
+
+
+def _claims(*texts: str, asserted_by: str = "the agency") -> list[dict[str, Any]]:
+    return [{"claim": t, "asserted_by": asserted_by, "kind": "primary"} for t in texts]
+
+
+def test_a_retried_condense_keeps_the_first_replys_grounded_content_it_lacks(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    condense-qwen C2: a first condense reply holding claims A and B, a claim naming
+    Kevin Morrison (in no member text), a grounded and an invented quote, URL and
+    tool, then a retry reply holding claim A alone: the member's extract holds A once
+    and B, and of the first reply's quotes, URLs and tools only the grounded ones.
+    BREAKS: a retry asked over one invented name throws away every true fact the first
+    reply gave, or the first reply's quotes, links and tools skip the checks the
+    retry's pass.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, [_MERGE_TEXT])
+    first: dict[str, Any] = {
+        "claims": _claims(_CLAIM_A, _CLAIM_B, f"{_INVENTED} called the plan overdue"),
+        "quotes": [
+            {"text": "begin the migration now", "speaker": "the agency"},
+            {"text": "quantum computers are already here", "speaker": "the agency"},
+        ],
+        "urls": [_MERGE_URL, "https://invented.example.org/report"],
+        "tools": ["openssl", "Kubernetes"],
+        "adds": "The agency's advisory.",
+    }
+    retry: dict[str, Any] = {
+        "claims": _claims(_CLAIM_A),
+        "quotes": [],
+        "urls": [],
+        "tools": [],
+        "adds": "The agency's advisory.",
+    }
+    replies = iter([first, retry])
+    messages_server.answer = writer_answer(condense=lambda body: next(replies))
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    extract = _stored(storage, rows[0])["analysis"]["extract"]
+    assert [c["claim"] for c in extract["claims"]] == [_CLAIM_A, _CLAIM_B]
+    assert [q["text"] for q in extract["quotes"]] == ["begin the migration now"]
+    assert extract["urls"] == [_MERGE_URL]
+    assert extract["tools"] == ["openssl"]
+
+
+def test_a_first_reply_name_the_retry_dropped_reaches_no_claim(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    condense-qwen C3: a first condense reply with one claim whose text names Kevin
+    Morrison and one he is said to assert, neither name in the member's text, then a
+    retry reply that drops both: no claim in the member's extract carries Kevin
+    Morrison, in its text or as its asserter.
+    BREAKS: merging the retry with the first reply brings back the invented name the
+    retry was asked to remove.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, [_MERGE_TEXT])
+    first = {
+        **an_extract(""),
+        "claims": [
+            *_claims(_CLAIM_A, f"{_INVENTED} called the plan overdue"),
+            *_claims(_CLAIM_B, asserted_by=_INVENTED),
+        ],
+    }
+    retry = {**an_extract(""), "claims": _claims(_CLAIM_A)}
+    replies = iter([first, retry])
+    messages_server.answer = writer_answer(condense=lambda body: next(replies))
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    claims = _stored(storage, rows[0])["analysis"]["extract"]["claims"]
+    assert _CLAIM_A in [c["claim"] for c in claims]
+    assert not [
+        c for c in claims if _INVENTED in c["claim"] or _INVENTED in c["asserted_by"]
+    ]
+
+
+# --- Story layout (story-layout-writer C1-C10, C12, C13) ------------------------------
+# The writer stores the approved layout. The request bodies the loopback Messages
+# endpoint records are read for the schema, system prompt, retry note and cap; the
+# stored rows for what the writer kept.
+
+LAYOUT_FIELDS = [
+    "headline",
+    "summary",
+    "key_points",
+    "deep_synthesis",
+    "confirmed_vs_reported",
+    "quotes",
+    "links",
+    "tools",
+]
+STATUSES = ["confirmed", "reported", "disputed", "unconfirmed"]
+MARKER = "[unverified number]"
+
+
+def _composites(server: MessagesServer) -> list[dict[str, Any]]:
+    return [b for b in server.requests if is_composite(b)]
+
+
+def _schema(body: dict[str, Any]) -> dict[str, Any]:
+    return body["output_config"]["format"]["schema"]
+
+
+def _user(body: dict[str, Any]) -> str:
+    return body["messages"][0]["content"]
+
+
+def _composite_of(storage: Storage, lead: str) -> dict[str, Any]:
+    return _stored(storage, lead)["analysis"]["composite"]
+
+
+def test_a_rung_1_story_is_written_in_the_layout_with_a_deep_synthesis(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C1: a two-member story whose lead is on rung 1: the composite
+    request's schema requires every layout field, deep_synthesis included, with status
+    an enum of confirmed, reported, disputed and unconfirmed; the stored
+    analysis.composite holds each field plus members, model and written_at, and the
+    lead's summary column equals the composite's summary.
+    BREAKS: a rung-1 story is stored without the sections every surface renders, or
+    the list shows a summary the composite does not hold.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2], rung=1)
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    [body] = _composites(messages_server)
+    schema = _schema(body)
+    assert set(schema["required"]) == set(LAYOUT_FIELDS)
+    cvr = schema["properties"]["confirmed_vs_reported"]["items"]
+    assert cvr["properties"]["status"]["enum"] == STATUSES
+    composite = _composite_of(storage, rows[0])
+    assert set(composite) == {*LAYOUT_FIELDS, "members", "model", "written_at"}
+    assert composite["deep_synthesis"] == A_SYNTHESIS
+    assert composite["key_points"] == A_COMPOSITE["key_points"]
+    assert composite["confirmed_vs_reported"] == A_COMPOSITE["confirmed_vs_reported"]
+    assert _stored(storage, rows[0])["summary"] == composite["summary"]
+    assert composite["summary"] == A_COMPOSITE["summary"]
+
+
+def test_rung_2_and_rung_3_stories_are_written_without_a_deep_synthesis(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C2: a story whose lead is on rung 2 and one on rung 3, both
+    written: neither request's schema nor system prompt holds deep_synthesis, and
+    neither stored composite has a deep_synthesis key, while both hold key_points and
+    confirmed_vs_reported.
+    BREAKS: a story below rung 1 pays for a synthesis nobody is shown, or loses the
+    key points and claims every written story carries.
+    """
+    storage = Storage(test_db)
+    leads = [
+        _members_story(storage, THREE_TEXTS[:1], rung=2)[0],
+        _members_story(storage, THREE_TEXTS[1:2], rung=3)[0],
+    ]
+
+    report = write_stories(storage, WRITTEN_AT, leads, services=writer)
+
+    assert sorted(report.written) == sorted(leads)
+    bodies = _composites(messages_server)
+    assert len(bodies) == 2
+    for body in bodies:
+        assert "deep_synthesis" not in _schema(body)["properties"]
+        assert "deep_synthesis" not in _schema(body)["required"]
+        assert "deep_synthesis" not in body["system"]
+        assert "key_points" in _schema(body)["required"]
+    for lead in leads:
+        composite = _composite_of(storage, lead)
+        assert "deep_synthesis" not in composite
+        assert composite["key_points"] == A_COMPOSITE["key_points"]
+        assert (
+            composite["confirmed_vs_reported"] == A_COMPOSITE["confirmed_vs_reported"]
+        )
+
+
+def test_an_unwritten_rung_3_lead_is_selected_and_a_rung_4_lead_is_not(
+    test_db: Path,
+) -> None:
+    """
+    story-layout-writer C3: an unarchived, unwritten story lead on rung 3 and one on
+    rung 4: stories_to_write without story_ids returns the rung-3 lead and not the
+    rung-4 one.
+    BREAKS: a visible rung-3 story shows nothing but its title, or a story the ladder
+    folded away is paid for.
+    """
+    storage = Storage(test_db)
+    rung_3 = _members_story(storage, THREE_TEXTS[:1], rung=3)[0]
+    rung_4 = _members_story(storage, THREE_TEXTS[1:2], rung=4)[0]
+
+    selected = storage.stories_to_write()
+
+    assert rung_3 in selected
+    assert rung_4 not in selected
+
+
+def test_links_are_every_members_own_url_once_then_the_grounded_links(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C4: a story of three members, two of whose URLs differ only by
+    a trailing slash, and a reply whose links hold one URL an extract and a member's
+    text both hold, a member's own URL, and one URL neither holds: the stored links are
+    the members' own URLs, lead first and that pair once, then the grounded URL alone.
+    BREAKS: the reader loses the link to a source the story was written from, sees one
+    source twice, or follows a link no source gave.
+    """
+    storage = Storage(test_db)
+    grounded = "https://www.nsa.gov/advisory/pqc"
+    urls = [
+        "https://news.example.com/lead-story",
+        "https://other.example.com/report",
+        "https://other.example.com/report/",
+    ]
+    texts = [
+        THREE_TEXTS[0],
+        f"The agency published its advisory at {grounded} on the same day.",
+        THREE_TEXTS[2],
+    ]
+    rows = _members_story(storage, texts, urls=urls)
+    messages_server.answer = writer_answer(
+        condense=lambda body: {**an_extract(condensed_title(body)), "urls": [grounded]},
+        composite=lambda body: {
+            **a_composite(body),
+            "links": [urls[1], grounded, "https://invented.example.org/report"],
+        },
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert _composite_of(storage, rows[0])["links"] == [urls[0], urls[1], grounded]
+
+
+def test_a_by_no_member_names_is_sent_back_and_its_entry_dropped(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C5: a reply, first and retried, whose one added
+    confirmed-vs-reported entry has `by` "Sky News", a name no member's text holds: the
+    retry request carries a note naming Sky News, and the stored
+    confirmed_vs_reported has no entry with that `by`, while the grounded entry stays.
+    BREAKS: the reader is told an outlet stands behind a claim when no source names it.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    invented = {"claim": "the agency set a deadline", "status": "reported"}
+    messages_server.answer = writer_answer(
+        composite=lambda body: {
+            **a_composite(body),
+            "confirmed_vs_reported": [
+                *A_COMPOSITE["confirmed_vs_reported"],
+                {**invented, "by": "Sky News"},
+            ],
+        }
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    bodies = _composites(messages_server)
+    assert len(bodies) == 2
+    assert "Sky News" not in _user(bodies[0])
+    assert "Sky News" in _user(bodies[1])
+    stored = _composite_of(storage, rows[0])["confirmed_vs_reported"]
+    assert stored == A_COMPOSITE["confirmed_vs_reported"]
+
+
+def test_a_headline_of_110_characters_or_more_is_asked_again_then_cut(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C6: a reply, first and retried, whose headline is 130
+    characters: the retry request asks for a headline under 110 characters, and the
+    stored headline is under 110 characters, ends with "…", and is a prefix of the
+    reply's headline cut at a space.
+    BREAKS: a headline overflows every surface's title line, or is cut mid-word.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    long = ("the agency set a firm deadline for the migration of federal systems " * 3)[
+        :130
+    ]
+    assert len(long) == 130
+    messages_server.answer = writer_answer(
+        composite=lambda body: {**a_composite(body), "headline": long}
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    bodies = _composites(messages_server)
+    assert len(bodies) == 2
+    assert "under 110 characters" not in _user(bodies[0])
+    assert "under 110 characters" in _user(bodies[1])
+    headline = _composite_of(storage, rows[0])["headline"]
+    assert len(headline) < 110
+    assert headline.endswith("…")
+    assert long.startswith(headline[:-1])
+    assert long[len(headline) - 1] == " "
+
+
+def test_the_composite_prompt_confirms_only_the_acting_partys_own_statement(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C7: any story: the composite request's system prompt defines
+    confirmed as the acting party's own statement about its own action, and says a
+    source describing another party's action is reported, even an authority.
+    BREAKS: a third party's account of someone else's action is shown as confirmed.
+    """
+    storage = Storage(test_db)
+    _members_story(storage, THREE_TEXTS[:1])
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    [body] = _composites(messages_server)
+    system = body["system"]
+    assert (
+        "confirmed: the party that acted says so itself, in its own statement about "
+        "its own action or work" in system
+    )
+    assert (
+        "A source describing another party's action is reported, even when that "
+        "source is an authority" in system
+    )
+
+
+@pytest.mark.parametrize("newcomer", [False, True], ids=["no-newcomer", "a-newcomer"])
+def test_a_layout_story_raised_to_rung_1_is_rewritten_with_its_synthesis(
+    test_db: Path,
+    writer: WriterServices,
+    messages_server: MessagesServer,
+    decisions_server: DecisionsServer,
+    newcomer: bool,
+) -> None:
+    """
+    story-layout-writer C8: a story written on rung 2 in the layout, so with no
+    deep_synthesis, whose lead is then on rung 1, once with no newcomer and once with
+    a newcomer adds_facts answers adds nothing: stories_to_write selects it, and the
+    pass rewrites it with a deep_synthesis.
+    BREAKS: a story promoted to rung 1 never gets the synthesis rung 1 shows.
+    """
+    storage = Storage(test_db)
+    if newcomer:
+        rows, _ = _write_then_join(
+            storage, writer, "The agency repeated its earlier guidance."
+        )
+        decisions_server.answer = _adds_facts(0.3)
+    else:
+        rows = _members_story(storage, THREE_TEXTS[:2])
+        assert write_stories(storage, WRITTEN_AT, services=writer).written == [rows[0]]
+    assert "deep_synthesis" not in _composite_of(storage, rows[0])
+    _rung(storage, rows[0], 1)
+
+    assert rows[0] in storage.stories_to_write()
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    assert _composite_of(storage, rows[0])["deep_synthesis"] == A_SYNTHESIS
+
+
+def test_adds_facts_kind_and_embedding_read_the_layouts_key_points(
+    test_db: Path,
+    writer: WriterServices,
+    messages_server: MessagesServer,
+    decisions_server: DecisionsServer,
+    embedder: Embedder,
+) -> None:
+    """
+    story-layout-writer C9: a story written in the layout and a newcomer adds_facts
+    answers adds facts: the adds_facts request's `a` lead holds the layout's key
+    points, and after the rewrite the kind request's summary holds them too and the
+    stored embedding is the one of that same text.
+    BREAKS: whether a newcomer adds facts, the story's kind and its similarity are
+    judged on the summary alone, blind to the facts the key points carry.
+    """
+    storage = Storage(test_db)
+    rows, _ = _write_then_join(
+        storage, writer, "The agency moved the deadline back by a year."
+    )
+    decisions_server.answer = _adds_facts(0.9)
+    [point] = A_COMPOSITE["key_points"]
+    assert point not in A_COMPOSITE["summary"]
+
+    report = write_stories(storage, WRITTEN_AT, services=writer, embedder=embedder)
+
+    assert report.written == [rows[0]]
+    [ask] = _adds_facts_asks(decisions_server)
+    assert point in ask["state"]["a"]["lead"]
+    kind_text = decisions_server.kind_requests[-1]["state"]["summary"]
+    assert point in kind_text
+    title = _stored(storage, rows[0])["title"]
+    blob = storage.conn.execute(
+        "SELECT embedding FROM embeddings WHERE content_id = ?", (rows[0],)
+    ).fetchone()["embedding"]
+    stored = Storage._unpack_vector(blob)
+    assert stored == pytest.approx(
+        embedder.generate_embedding(text=kind_text, title=title), abs=1e-5
+    )
+    assert stored != pytest.approx(
+        embedder.generate_embedding(text=A_COMPOSITE["summary"], title=title),
+        abs=1e-5,
+    )
+
+
+def test_a_v1_composite_is_rewritten_in_the_layout_from_fresh_extracts(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C12: a story written before the layout (a composite of
+    headline, quotes, urls, tools and members, with no summary key) on rung 2, with no
+    newcomer, whose members each hold a stored extract: stories_to_write selects it,
+    every member gets a condense request though it held an extract, and the stored
+    composite is in the layout.
+    BREAKS: a story written before the layout keeps its old shape on screen forever,
+    or is rewritten from extracts made under the old checks.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    titles = []
+    for row in rows:
+        stored = _stored(storage, row)
+        titles.append(stored["title"])
+        old = {**an_extract(stored["title"]), "model": "old", "condensed_at": "then"}
+        assert storage.store_extract(row, stored["content"], old)
+    v1 = {
+        "headline": "the old headline",
+        "quotes": [],
+        "urls": [],
+        "tools": [],
+        "members": rows,
+        "model": "claude-sonnet-5-5",
+        "written_at": WRITTEN_AT.isoformat(),
+    }
+    assert storage.store_composite(rows[0], "the old headline\n\nOld prose.", v1)
+
+    assert rows[0] in storage.stories_to_write()
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    condensed = [condensed_title(b) for b in messages_server.requests if is_condense(b)]
+    assert sorted(condensed) == sorted(titles)
+    composite = _composite_of(storage, rows[0])
+    assert composite["summary"] == A_COMPOSITE["summary"]
+    assert composite["key_points"] == A_COMPOSITE["key_points"]
+    assert composite["confirmed_vs_reported"] == A_COMPOSITE["confirmed_vs_reported"]
+    for row in rows:
+        assert _stored(storage, row)["analysis"]["extract"]["model"] != "old"
+
+
+def test_the_unverified_number_marker_is_asked_away_then_cut_from_every_field(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-layout-writer C13: a reply, first and retried, whose summary has the
+    sentence "Revenue rose by [unverified number] percent." among others, whose one
+    key point is that sentence alone, and whose one confirmed-vs-reported entry has
+    `by` "[unverified number] analysts": the system prompt says a claim carrying the
+    marker is unverified and its number is never stated, the retry request names the
+    marker, and the stored composite holds no marker: the summary keeps its other
+    sentences, and the key point and the entry are dropped.
+    BREAKS: the reader is shown condense's internal marker, or a number no source
+    wrote stands behind a claim.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    marked = f"Revenue rose by {MARKER} percent."
+    messages_server.answer = writer_answer(
+        composite=lambda body: {
+            **a_composite(body),
+            "summary": f"The agency set a deadline. {marked} Officials expect delays.",
+            "key_points": [marked],
+            "confirmed_vs_reported": [
+                {
+                    "claim": "the agency set a deadline",
+                    "status": "reported",
+                    "by": f"{MARKER} analysts",
+                }
+            ],
+        }
+    )
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    bodies = _composites(messages_server)
+    assert len(bodies) == 2
+    assert f'carries "{MARKER}" is unverified' in bodies[0]["system"]
+    assert "never state its number" in bodies[0]["system"]
+    assert MARKER not in _user(bodies[0])
+    assert MARKER in _user(bodies[1])
+    lead = _stored(storage, rows[0])
+    composite = lead["analysis"]["composite"]
+    assert MARKER not in json.dumps(composite)
+    assert composite["summary"] == "The agency set a deadline. Officials expect delays."
+    assert lead["summary"] == composite["summary"]
+    assert composite["key_points"] == []
+    assert composite["confirmed_vs_reported"] == []
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        f"Revenue rose sharply. Sales grew by {MARKER} percent",
+        f"{_INVENTED} resigns from the agency",
+    ],
+    ids=["marker", "ungrounded-name"],
+)
+def test_a_headline_the_checks_cannot_keep_becomes_the_leads_title(
+    test_db: Path,
+    writer: WriterServices,
+    messages_server: MessagesServer,
+    headline: str,
+) -> None:
+    """
+    story-layout-writer C13: a reply, first and retried, whose two-sentence headline
+    holds the marker in its second sentence, or whose one-sentence headline names
+    what no member's text holds: the stored headline is the lead's title, not the
+    sentence the cut would keep, and the rest of the layout is stored.
+    BREAKS: a story is shown under condense's marker or an invented name, under an
+    empty title, or loses its whole write over its headline.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS[:2])
+    messages_server.answer = writer_answer(
+        composite=lambda body: {**a_composite(body), "headline": headline}
+    )
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    assert len(_composites(messages_server)) == 2
+    lead = _stored(storage, rows[0])
+    composite = lead["analysis"]["composite"]
+    assert composite["headline"] == lead["title"]
+    assert composite["summary"] == A_COMPOSITE["summary"]
+    assert composite["key_points"] == A_COMPOSITE["key_points"]

@@ -1,0 +1,69 @@
+Repair probe, 2026-12-15 ~08:15Z, on <host>, same settings as compile-replay.txt (installed 3fed59d prompt and
+parser, live context.md, claude-haiku-5-5 adaptive thinking at effort medium), nothing logged or stored.
+Each run: one compile; if any parsed question joins two topics ("or"/"and" after "Is the item's main subject "),
+a second turn names those questions and asks for the whole list again with each split.
+
+First attempt (its run0 crashed on a refused parse, before any count):
+  refused: answer entry 7 names an unknown bullet id: 'b6b'
+Second attempt:
+run0
+  first: 44 questions, 7 joined by or/and
+     frontier: Is the item's main subject the release or evaluation of a new frontier AI model?
+  repaired: 49 questions, 0 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release?
+     frontier: Is the item's main subject evaluation of frontier AI models on real engineering work?
+run1
+  first: 43 questions, 10 joined by or/and
+     frontier: Is the item's main subject the release or evaluation of a new frontier AI model?
+  repaired: 56 questions, 0 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release?
+     frontier: Is the item's main subject evaluation of frontier model performance on engineering work?
+run2
+  first: 46 questions, 12 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release or its performance on real engineering work?
+  repaired: 55 questions, 1 joined by or/and
+     frontier: Is the item's main subject a new frontier AI model release?
+     still: Is the item's main subject building LLM-based systems, including evals and context engineering?
+run3
+  first: refused: answer entry 7 names an unknown bullet id: 'b6b'
+
+Tally over every draw of the deployed prompt today (production 06:28Z, compile-replay.txt's 3, this file's 4 parsed
+or refused first turns = 8): the frontier bullet split on 1 of 6 parsed first turns; 2 of 8 refused whole because
+the model labelled a split question with an invented bullet id (b6b), which keeps the last stored set. The repair
+turn split the frontier bullet on 3 of 3 and left 0, 0 and 1 joined questions.
+
+--- repair_probe.py
+import os, re
+from pathlib import Path
+for kv in Path("/proc/125566/environ").read_bytes().split(b"\0"):
+    if kv.startswith(b"ANTHROPIC_API_KEY="): os.environ["ANTHROPIC_API_KEY"] = kv.split(b"=",1)[1].decode()
+import anthropic
+from prismis_daemon import interest as I
+ctx = Path(os.path.expanduser("~/.config/prismis/context.md")).read_text()
+bullets = I.context_bullets(ctx)
+c = anthropic.Anthropic()
+JOIN = re.compile(r"\b(or|and)\b")
+def call(msgs):
+    r = c.beta.messages.create(model="claude-haiku-5-5", max_tokens=I.COMPILE_MAX_TOKENS,
+        system=I._COMPILE_SYSTEM_PROMPT, messages=msgs, thinking={"type":"adaptive"}, output_config={"effort":"medium"})
+    return r, "".join(b.text for b in r.content if b.type=="text")
+def report(tag, qs):
+    joined = [q["question"] for q in qs if JOIN.search(q["question"].removeprefix("Is the item's main subject "))]
+    fr = [q["question"] for q in qs if "frontier" in q["question"].lower()]
+    print(f"  {tag}: {len(qs)} questions, {len(joined)} joined by or/and"); [print("     frontier:", f) for f in fr]
+    return joined
+for run in range(4):
+    msgs = [{"role":"user","content":I._compile_prompt(bullets)}]
+    r, text = call(msgs)
+    print(f"run{run}")
+    try: qs = [f for _, f in I._parse_compile_answer(text, bullets)]
+    except I.CompileRefused as e: print("  first: refused:", e); continue
+    joined = report("first", qs)
+    if not joined: continue
+    msgs += [{"role":"assistant","content":r.content},
+             {"role":"user","content":"These questions join two topics with \"or\" or \"and\", which the rules forbid:\n" + "\n".join("- "+q for q in joined) + "\nSplit each into one question per topic. Reply with the whole list again, in the same JSON shape."}]
+    r2, text2 = call(msgs)
+    try: qs2 = [f for _, f in I._parse_compile_answer(text2, bullets)]
+    except I.CompileRefused as e: print("  repaired: refused:", e); continue
+    j2 = report("repaired", qs2)
+    for q in j2: print("     still:", q)

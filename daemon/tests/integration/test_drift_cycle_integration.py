@@ -21,7 +21,6 @@ from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     DECISION_COST,
@@ -112,7 +111,6 @@ def orchestrator(
         reddit_fetcher=_NoItems(),
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         interest=InterestServices(
             compile_service="unused-compile", ask_service=LOCAL_DECISIONS_SERVICE

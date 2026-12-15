@@ -38,8 +38,8 @@ def test_daemon_orchestration_with_test_database(
     This integration test:
     - Uses the test_db fixture for a clean database
     - Uses real Storage, Fetcher, Analyzer configured for testing
-    - Reads its feed from the local stub's /feed.xml; an RSS item is not summarized,
-      so no model is called
+    - Reads its feed from the local stub's /feed.xml; no item is summarized on
+      arrival, so no model is called
     - Runs the orchestration logic
     - Verifies it works end-to-end
 
@@ -54,7 +54,6 @@ def test_daemon_orchestration_with_test_database(
     from prismis_daemon.fetchers.reddit import RedditFetcher
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
-    from prismis_daemon.summarizer import ContentSummarizer
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -70,7 +69,6 @@ def test_daemon_orchestration_with_test_database(
     reddit_fetcher = RedditFetcher(max_items=1)
     youtube_fetcher = YouTubeFetcher(max_items=1)
     file_fetcher = FileFetcher()
-    summarizer = ContentSummarizer(config_obj.llm_light_service)
 
     # Capture console output
     output = StringIO()
@@ -88,7 +86,6 @@ def test_daemon_orchestration_with_test_database(
         reddit_fetcher=reddit_fetcher,
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
-        summarizer=summarizer,
         config=config_obj,
         console=test_console,
     )
@@ -175,7 +172,6 @@ def test_a_cycle_writes_the_story_its_ladder_places_on_rung_2(
     from prismis_daemon.kind_classifier import KindClassifier
     from prismis_daemon.models import ContentItem
     from prismis_daemon.orchestrator import DaemonOrchestrator
-    from prismis_daemon.summarizer import ContentSummarizer
     from prismis_daemon.writer import WriterServices
 
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
@@ -225,7 +221,6 @@ def test_a_cycle_writes_the_story_its_ladder_places_on_rung_2(
         reddit_fetcher=_NoItems(),
         youtube_fetcher=_NoItems(),
         file_fetcher=_NoItems(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         console=Console(file=StringIO()),
         kind_classifier=KindClassifier(config.llm_kind_service),
@@ -359,7 +354,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
     from prismis_daemon.fetchers.reddit import RedditFetcher
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
-    from prismis_daemon.summarizer import ContentSummarizer
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -374,7 +368,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
     reddit_fetcher = RedditFetcher()
     youtube_fetcher = YouTubeFetcher()
     file_fetcher = FileFetcher()
-    summarizer = ContentSummarizer(config_obj.llm_light_service)
 
     # Track execution times
     execution_times = []
@@ -397,7 +390,6 @@ def test_scheduler_runs_jobs_at_intervals(test_db) -> None:
         reddit_fetcher=reddit_fetcher,
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
-        summarizer=summarizer,
         config=config_obj,
         console=test_console,
     )
@@ -468,7 +460,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
     from prismis_daemon.fetchers.reddit import RedditFetcher
     from prismis_daemon.fetchers.youtube import YouTubeFetcher
     from prismis_daemon.fetchers.file import FileFetcher
-    from prismis_daemon.summarizer import ContentSummarizer
     from prismis_daemon.config import Config
     from io import StringIO
     from rich.console import Console
@@ -483,7 +474,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
     reddit_fetcher = RedditFetcher()
     youtube_fetcher = YouTubeFetcher()
     file_fetcher = FileFetcher()
-    summarizer = ContentSummarizer(config_obj.llm_light_service)
 
     # Capture output
     output = StringIO()
@@ -495,7 +485,6 @@ def test_scheduler_graceful_shutdown(test_db) -> None:
         reddit_fetcher=reddit_fetcher,
         youtube_fetcher=youtube_fetcher,
         file_fetcher=file_fetcher,
-        summarizer=summarizer,
         config=config_obj,
         console=test_console,
     )

@@ -476,6 +476,42 @@ def test_a_confirmed_copy_joins_the_open_story(
     assert (counts.joined, counts.started, counts.asked) == (1, 0, 1)
 
 
+def test_a_youtube_rows_same_story_lead_is_its_stored_summary(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    whole-text-read C7: an open story led by an RSS row, and a pending youtube row with
+    the same title whose content is a transcript and whose stored summary runs past
+    1,500 characters with runs of whitespace: the same_story request's b is the youtube
+    row's title, its source name and its summary whitespace-collapsed and cut to 1,500
+    characters, not its transcript.
+    BREAKS: same_story compares a video by its transcript's warm-up instead of the
+    summary every stored youtube story was grouped on.
+    """
+    storage = Storage(test_db)
+    _placed(storage, embedder, _source(storage, "FeedA"), NSA_TITLE, NSA_TEXT)
+    sentence = "The   agency told departments\nto move to post-quantum algorithms now. "
+    summary = sentence * 30
+    assert len(summary) > 1_500
+    _row(
+        storage,
+        _source(storage, "Tube", "youtube"),
+        NSA_TITLE,
+        "So, welcome back to the channel. " + NSA_TEXT,
+        summary=summary,
+    )
+    jev.answer = same_story(0.8)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    [request] = jev.requests
+    assert request["state"]["b"] == {
+        "title": NSA_TITLE,
+        "source": "Tube",
+        "lead": " ".join(summary.split())[:1_500],
+    }
+
+
 def test_a_copy_jev_rejects_leads_its_own_story(
     test_db: Path, embedder: Embedder, jev: DecisionsServer
 ) -> None:
@@ -2554,20 +2590,19 @@ def test_a_database_error_on_one_story_fails_it_and_the_pass_goes_on(
     assert writes[second[0]]["status"] == "success"
 
 
-def test_an_adds_facts_request_fits_jevs_limit_and_cuts_b_at_a_claim(
+def test_an_adds_facts_request_carries_every_claim_of_a_newcomer_over_32000_bytes(
     test_db: Path,
     writer: WriterServices,
     messages_server: MessagesServer,
     decisions_server: DecisionsServer,
 ) -> None:
     """
-    story-writing C44: a written story whose composite prose is 12,000 characters and
+    whole-text-read C8: a written story whose composite prose is 12,000 characters and
     a newcomer whose extract claims serialize to more than 32,000 bytes: the adds_facts
-    request's serialized questions and state are at most 32,000 bytes, its a carries
-    the whole composite prose, and its b carries the newcomer's claims cut at a claim
-    boundary, the first claim included.
-    BREAKS: a long story's question is sent over Jev's limit, where it is answered
-    slower and worse, or b is cut mid-claim into a fact nobody stated.
+    request's a carries the whole composite prose and its b every one of the
+    newcomer's claims, in order, and the pass records no failure.
+    BREAKS: prismis keeps a size bound of its own that the route does not have, so a
+    newcomer's later claims never reach the question and the fact they add is missed.
     """
     storage = Storage(test_db)
     prose = ("the event happened as every source reported it. " * 250)[:11_999] + "."
@@ -2596,17 +2631,12 @@ def test_an_adds_facts_request_fits_jevs_limit_and_cuts_b_at_a_claim(
     messages_server.answer = writer_answer(condense=_condense)
     decisions_server.answer = _adds_facts(0.3)
 
-    write_stories(storage, WRITTEN_AT, services=writer)
+    report = write_stories(storage, WRITTEN_AT, services=writer)
 
+    assert report.failed == []
     [ask] = _adds_facts_asks(decisions_server)
-    size = len(
-        json.dumps({"questions": ask["questions"], "state": ask["state"]}).encode()
-    )
-    assert size <= 32_000
     assert ask["state"]["a"]["lead"] == prose
-    sent = ask["state"]["b"].get("claims", [])
-    assert 1 <= len(sent) < len(claims)
-    assert sent == claims[: len(sent)]
+    assert ask["state"]["b"]["claims"] == claims
 
 
 def _nineties_story(storage: Storage) -> list[str]:

@@ -1,9 +1,9 @@
 """Unit tests for the title_only flag (SC-3) and its reason.
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
-database, the real ContentSummarizer driven through the real `complete()` against a
-local HTTP stub and Jev's interest batch against a loopback decisions endpoint (the
-collaborators the constitution permits faking), and a hand-written stand-in RSS
+database, the light service pointed at a local HTTP stub and Jev's interest batch
+against a loopback decisions endpoint (the collaborators the constitution permits
+faking), and a hand-written stand-in RSS
 fetcher passed through DaemonOrchestrator's own constructor seam -- not a patch of
 internal state.
 """
@@ -34,7 +34,6 @@ from prismis_daemon.readability import (
     format_reddit_link_only,
 )
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     LOCAL_DECISIONS_SERVICE,
@@ -182,7 +181,6 @@ def test_title_only_true_for_unreadable_false_for_readable(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 
@@ -406,15 +404,10 @@ def test_a_discussion_the_model_calls_not_substantive_keeps_its_basis() -> None:
 
 
 class _LLMStub:
-    """An OpenAI-shaped completion endpoint whose light reply carries a configurable
-    `substantive` verdict (omitted when None) and counts the requests it serves."""
+    """An OpenAI-shaped completion endpoint standing in for the light service; counts
+    the requests it serves."""
 
     def __init__(self) -> None:
-        self.substantive: bool | None = True
-        # When set, the summarize request's (system, user) prompts decide the verdict,
-        # standing in for a model that does what the prompt it was given asks.
-        self.verdict: Callable[[str, str], bool | None] | None = None
-        self.summarize_requests: list[tuple[str, str]] = []
         self.requests = 0
         outer = self
 
@@ -424,14 +417,8 @@ class _LLMStub:
 
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length", "0"))
-                request = _json.loads(self.rfile.read(length))
+                self.rfile.read(length)
                 outer.requests += 1
-                system, user = (m["content"] for m in request["messages"][:2])
-                verdict = outer.substantive
-                if "SUBSTANTIVE:" in system:
-                    outer.summarize_requests.append((system, user))
-                    if outer.verdict is not None:
-                        verdict = outer.verdict(system, user)
                 reply: dict[str, Any] = {
                     "summary": "A stubbed summary.",
                     "reading_summary": "A stubbed reading summary.",
@@ -444,8 +431,6 @@ class _LLMStub:
                     "matched_interests": [],
                     "reasoning": "stubbed",
                 }
-                if verdict is not None:
-                    reply["substantive"] = verdict
                 payload = {
                     "id": "stub",
                     "object": "chat.completion",
@@ -520,7 +505,6 @@ def _orchestrator(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
     )
 
@@ -660,8 +644,8 @@ def test_pipeline_stores_a_discussion_basis_item_with_its_basis_and_no_summary(
     test_db: Path, isolated_xdg_env: Path, llm_stub: _LLMStub
 ) -> None:
     """
-    SC-4: a discussion-basis RSS item is stored with content_basis = discussion and is
-    not summarized -- only a YouTube item is.
+    SC-4: a discussion-basis RSS item is stored with content_basis = discussion, and
+    no light call is made for it -- no item is summarized on arrival.
     BREAKS: a pipeline that drops the basis tells the reader the article is present
     when only its discussion was fetched.
     """
@@ -680,42 +664,10 @@ def test_pipeline_stores_a_discussion_basis_item_with_its_basis_and_no_summary(
     result = orchestrator.analyze_and_store_item(item, _source(source_id))
 
     assert result is not None
-    assert llm_stub.summarize_requests == []
+    assert llm_stub.requests == 0
     analysis = _stored_analysis(storage, "discussion-item")
     assert analysis["content_basis"] == "discussion"
     assert analysis["title_only_reason"] is None
-
-
-def test_pipeline_sends_an_item_with_its_article_the_piece_itself_wording(
-    test_db: Path, isolated_xdg_env: Path, llm_stub: _LLMStub
-) -> None:
-    """
-    A YouTube item, the one item summarized on arrival, is summarized with the
-    piece-itself wording.
-    BREAKS: sending the discussion note for every item tells the model its articles
-    are unavailable.
-    """
-    storage = Storage(test_db)
-    source_id = storage.add_source(
-        "https://www.youtube.com/@channel", "youtube", "A Channel"
-    )
-    orchestrator = _orchestrator(llm_stub.base_url, storage)
-    item = ContentItem(
-        source_id=source_id,
-        external_id="article-item",
-        title="Article Item",
-        url="https://www.youtube.com/watch?v=article",
-        content=_READABLE,
-    )
-
-    orchestrator.analyze_and_store_item(
-        item, {"id": source_id, "type": "youtube", "name": "A Channel"}
-    )
-
-    [(system, user)] = llm_stub.summarize_requests
-    assert "ARTICLE UNAVAILABLE" not in user
-    assert "contains the piece itself" in system
-    assert "content_basis" not in _stored_analysis(storage, "article-item")
 
 
 def test_pipeline_replaces_a_stored_discussion_basis_when_the_article_arrives(

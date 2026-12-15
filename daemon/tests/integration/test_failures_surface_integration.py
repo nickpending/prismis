@@ -10,10 +10,10 @@ Invariant protected:
     what failed
 
 Real collaborators throughout: real Storage over a sealed database that is broken by
-dropping a table, the real FastAPI app, the real orchestrator and summarizer.
-The only fakes are the LLM provider (the local stub) and hand-written fetchers and a
-hand-written summarizer passed through the orchestrator's constructor, as the other
-orchestrator tests do.
+dropping a table, the real FastAPI app, the real orchestrator. The only fakes are the
+LLM provider (the local stub) and hand-written fetchers passed through the
+orchestrator's constructor, as the other orchestrator tests do, one of which returns a
+hand-written item that raises when the pipeline reads it.
 """
 
 import logging
@@ -31,7 +31,6 @@ from prismis_daemon.config import Config
 from prismis_daemon.models import ContentItem
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     TEST_API_KEY,
@@ -115,17 +114,12 @@ class _FetcherRaising:
         raise RuntimeError("unexpected fetch defect")
 
 
-class _SummarizerRaisingFor:
-    """The real summarizer, except that one title's analysis hits an unexpected defect."""
+class _ItemRaising(ContentItem):
+    """An item whose analysis hits an unexpected defect when the pipeline reads it
+    for storage."""
 
-    def __init__(self, real: ContentSummarizer, title: str) -> None:
-        self.real = real
-        self.title = title
-
-    def summarize_with_analysis(self, **kwargs):
-        if kwargs["title"] == self.title:
-            raise RuntimeError("unexpected analysis defect")
-        return self.real.summarize_with_analysis(**kwargs)
+    def to_dict(self) -> dict:
+        raise RuntimeError("unexpected analysis defect")
 
 
 def _orchestrator(
@@ -135,7 +129,6 @@ def _orchestrator(
     rss=None,
     reddit=None,
     youtube=None,
-    summarizer=None,
     embedder=None,
 ) -> DaemonOrchestrator:
     return DaemonOrchestrator(
@@ -144,7 +137,6 @@ def _orchestrator(
         reddit_fetcher=reddit or _NullFetcher(),
         youtube_fetcher=youtube or _NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=summarizer or ContentSummarizer(config.llm_light_service),
         config=config,
         embedder=embedder,
     )
@@ -181,18 +173,23 @@ def test_a_cycle_isolates_a_failed_source_and_a_failed_item_and_logs_both(
     config = _config(local_pipeline_stub)
     storage = Storage(test_db)
     storage.add_source("https://broken.example.com/feed", "rss", "Broken")
-    # A YouTube source: the light service summarizes only YouTube items, and the item
-    # failure is planted in its summarize call.
-    youtube_id = storage.add_source("https://youtube.com/@fine", "youtube", "Fine")
+    reddit_id = storage.add_source("reddit://fine", "reddit", "Fine")
+    boom = _item(reddit_id, "boom")
     orchestrator = _orchestrator(
         config,
         storage,
         rss=_FetcherRaising(),
-        youtube=_FetcherReturning(
-            [_item(youtube_id, "boom"), _item(youtube_id, "fine")]
-        ),
-        summarizer=_SummarizerRaisingFor(
-            ContentSummarizer(config.llm_light_service), "boom"
+        reddit=_FetcherReturning(
+            [
+                _ItemRaising(
+                    source_id=boom.source_id,
+                    external_id=boom.external_id,
+                    title=boom.title,
+                    url=boom.url,
+                    content=boom.content,
+                ),
+                _item(reddit_id, "fine"),
+            ]
         ),
     )
 

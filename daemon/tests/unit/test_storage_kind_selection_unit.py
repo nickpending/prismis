@@ -17,7 +17,7 @@ from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
 # An analysis as the pipeline stores one for an item it analysed: an item is analysed
-# when it has an analysis, whatever its summary (only a YouTube video has one).
+# when it has an analysis, whatever its summary (no item is summarized on arrival).
 _ANALYSED: dict[str, Any] = {"interest": {"answers": {}}}
 
 
@@ -168,8 +168,8 @@ def test_selects_an_item_with_an_empty_summary_and_no_kind_confidence(
 ) -> None:
     """
     story-writing C24: an unarchived row with an empty summary and an analysis with
-    no kind_confidence is returned. Only a YouTube video is summarized on arrival, so
-    every other analysed item has no summary.
+    no kind_confidence is returned. No item is summarized on arrival, so an analysed
+    item has no summary.
     BREAKS: `analyze kinds` never classifies a non-YouTube item again.
     """
     storage = Storage(test_db)

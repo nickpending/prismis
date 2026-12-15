@@ -1,20 +1,21 @@
 """Interest questions: context.md's bullets compiled into tiered Jev yes/no questions,
-and that set asked of each item over its title and lead.
+and that set asked of each item over its title and whole text.
 
 Three steps, each its own function:
 
-- `lead` builds the text Jev reads: the item's raw content de-chromed by a fixed rule
-  per source type, whitespace collapsed, the first LEAD_CHARS characters kept. The rule
-  is the one the 463-item experiment measured (docs/work/context-interest-questions/
-  evidence/experiment-lead.py.txt). `piece_text` shares that de-chroming, uncut, as
-  the text an item's keyword search indexes.
+- `pieces` builds the text Jev reads: the item's raw content de-chromed by a fixed
+  rule per source type, whitespace collapsed, cut into consecutive pieces of at most
+  PIECE_CHARS characters. The rule is the one the 463-item experiment measured
+  (docs/work/context-interest-questions/evidence/experiment-lead.py.txt). `piece_text`
+  shares that de-chroming, uncut, as the text an item's keyword search indexes, and
+  `lead` its first LEAD_CHARS characters, as the text the same_story question reads.
 - `compile_questions` turns the counted bullets of context.md's four sections into a
   question set with one call on the compile service. The model writes the questions;
   code assigns each its key, its tier and its verbatim source bullet, and refuses the
   whole compile (CompileRefused) when the answer breaks any of those.
-- `ask` asks a set, plus the fixed substantive question, of one item through Jev,
-  packed into as few decisions requests as keep each under MAX_REQUEST_BYTES; `matched`
-  reads the matched bullets off the answers.
+- `ask` asks a set, plus the fixed substantive question, of one item through Jev, one
+  decisions request per piece carrying every question, each key scored at its highest
+  across the pieces; `matched` reads the matched bullets off the answers.
 
 `interest_fields` joins the last two for the callers that store an item -- the daemon
 pipeline, `analyze repair` and `analyze priority` -- so a failed ask is recorded the
@@ -43,6 +44,11 @@ logger = logging.getLogger(__name__)
 # The most characters of de-chromed text a lead keeps.
 LEAD_CHARS = 1_500
 
+# The most characters of de-chromed text one interest request's piece holds: whole-text
+# reading in pieces of this size, max across pieces, is the reading the experiment
+# measured (docs/explorations/story-pipeline.md, Revision after 0.6.0).
+PIECE_CHARS = 80_000
+
 # Each counted context.md heading's tier, in the order the sections are read.
 TIERS: dict[str, str] = dict(
     zip(
@@ -57,11 +63,6 @@ MATCHED_TIERS = ("high", "medium", "low")
 
 # A question answered at or above this is a yes.
 MATCH_THRESHOLD = 0.7
-
-# The most bytes one decisions request's serialized questions and state may reach:
-# TypeSafe runs requests over about 32,000 bytes of text in a slower, less accurate
-# long-context mode (evidence/experiment-compile-notes.md).
-MAX_REQUEST_BYTES = 32_000
 
 # The compile call: Haiku 5.5's adaptive thinking at medium effort split bundled
 # bullets where effort low did not (evidence/experiment-compile-notes.md), and a reply
@@ -121,8 +122,9 @@ class Question:
 
 @dataclass(frozen=True)
 class QuestionSet:
-    """A compiled set: its identity, the hash of the ordered (tier, bullet) list it was
-    compiled from, and its questions in context.md's bullet order."""
+    """A compiled set: its identity, the hash of the compile prompt and the ordered
+    (tier, bullet) list it was compiled from (context_hash), and its questions in
+    context.md's bullet order."""
 
     context_hash: str
     questions: tuple[Question, ...]
@@ -216,16 +218,41 @@ def _de_chromed(content: str | None, source_type: str) -> str:
 
 
 def lead(content: str | None, source_type: str, summary: str | None) -> str:
-    """The text Jev reads for an item, at most LEAD_CHARS characters.
+    """The text the same_story question (story.py) reads for a row, its one reader: at
+    most LEAD_CHARS characters.
 
     A reddit item's content is its post then its discussion, de-chromed by
     `_reddit_text`; a file item whose content is a diff (starting `--- `) is read as
-    its added text; a youtube item's summary stands in for its transcript, whose
-    opening is a talk's warm-up rather than its subject. Whitespace is collapsed.
+    its added text; a youtube row's stored summary stands in for its transcript, whose
+    opening is a talk's warm-up rather than its subject, and a youtube row stored with
+    no summary has an empty lead. Whitespace is collapsed.
     """
     if source_type == "youtube":
         return _WHITESPACE.sub(" ", summary or "").strip()[:LEAD_CHARS]
     return _de_chromed(content, source_type)[:LEAD_CHARS]
+
+
+def pieces(content: str | None, source_type: str) -> list[str]:
+    """The text the interest ask reads for an item: its content de-chromed as
+    `piece_text` de-chromes it, a youtube item's transcript included, cut into
+    consecutive pieces of at most PIECE_CHARS characters.
+
+    Each cut falls on the last space after half the limit, the space itself dropped,
+    so no word is split; text with no such space is cut at the limit. An item with no
+    text is one empty piece, so it is still asked once, over its title.
+    """
+    text = _de_chromed(content, source_type)
+    cut: list[str] = []
+    while len(text) > PIECE_CHARS:
+        space = text.rfind(" ", PIECE_CHARS // 2, PIECE_CHARS + 1)
+        if space == -1:
+            cut.append(text[:PIECE_CHARS])
+            text = text[PIECE_CHARS:]
+        else:
+            cut.append(text[:space])
+            text = text[space + 1 :]
+    cut.append(text)
+    return cut
 
 
 def piece_text(content: str | None, source_type: str, title: str) -> str:
@@ -251,9 +278,17 @@ def context_bullets(context_text: str) -> list[tuple[str, str]]:
 
 
 def context_hash(bullets: list[tuple[str, str]]) -> str:
-    """A set's identity: the SHA-256 of the ordered (tier, bullet) list, so an edit
-    outside the bullets -- prose, blank lines, a heading's comment -- keeps it."""
-    encoded = json.dumps([list(pair) for pair in bullets], ensure_ascii=False)
+    """A set's identity: the SHA-256 of the compile prompt (_COMPILE_SYSTEM_PROMPT) and
+    the ordered (tier, bullet) list. An edit outside the bullets -- prose, blank lines,
+    a heading's comment -- keeps it; a changed compile prompt does not, so the
+    orchestrator's compile check recompiles the stored set once under the new prompt."""
+    encoded = json.dumps(
+        {
+            "prompt": _COMPILE_SYSTEM_PROMPT,
+            "bullets": [list(pair) for pair in bullets],
+        },
+        ensure_ascii=False,
+    )
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
@@ -266,8 +301,10 @@ For every bullet write one or more questions, each with criteria:
 
 - "question" asks whether the item's main subject is the bullet's topic, phrased \
 positively, as "Is the item's main subject ...?".
-- One condition per question. A bullet that names several topics or alternatives \
-("A, B or C") becomes one question per topic.
+- Never join two topics, activities or alternatives with "or" (or "and") in one \
+question: "Is the item's main subject A or B?" is two questions, "Is the item's main \
+subject A?" and "Is the item's main subject B?". A bullet's examples go in the \
+criteria, never in the question.
 - Every question stands alone. Never mention another question, another bullet, any \
 bullet id or the tier; the classifier sees one question at a time and nothing else.
 - "true" describes an item whose main subject the question names, with the bullet's \
@@ -408,44 +445,6 @@ def question_map(questions: tuple[Question, ...]) -> dict[str, dict[str, Any]]:
     return rendered
 
 
-def request_bytes(questions: dict[str, Any], state: dict[str, Any]) -> int:
-    """The serialized size of one decisions request's questions and state."""
-    return len(json.dumps({"questions": questions, "state": state}).encode())
-
-
-def pack(
-    questions: dict[str, dict[str, Any]], state: dict[str, str]
-) -> list[dict[str, dict[str, Any]]]:
-    """The question map split, in order, into as few requests as keep each request's
-    serialized questions and state under MAX_REQUEST_BYTES.
-
-    Raises:
-        ValueError: when one question with the state alone does not fit
-    """
-    batches: list[dict[str, dict[str, Any]]] = []
-    current: dict[str, dict[str, Any]] = {}
-    for key, rendered in questions.items():
-        candidate = {**current, key: rendered}
-        if request_bytes(candidate, state) < MAX_REQUEST_BYTES:
-            current = candidate
-            continue
-        if not current:
-            raise ValueError(
-                f"question {key} with the item's state alone is "
-                f"{request_bytes(candidate, state)} bytes, over {MAX_REQUEST_BYTES}"
-            )
-        batches.append(current)
-        current = {key: rendered}
-        if request_bytes(current, state) >= MAX_REQUEST_BYTES:
-            raise ValueError(
-                f"question {key} with the item's state alone is "
-                f"{request_bytes(current, state)} bytes, over {MAX_REQUEST_BYTES}"
-            )
-    if current:
-        batches.append(current)
-    return batches
-
-
 def _score(answers: dict[str, Any], key: str) -> float:
     """One question's noul score; raises unless the answer is a noul in [0, 1]."""
     answer = answers.get(key)
@@ -464,35 +463,41 @@ def _score(answers: dict[str, Any], key: str) -> float:
 
 
 def ask(
-    title: str, lead_text: str, questions: tuple[Question, ...], service: str
+    title: str, text_pieces: list[str], questions: tuple[Question, ...], service: str
 ) -> dict[str, float]:
     """Ask every question of a set and the substantive question of one item, over its
-    `title` and `lead_text`, on the decisions `service`; return each key's score.
+    `title` and each of its `text_pieces`, on the decisions `service`; return each
+    key's highest score across the pieces.
 
-    The questions go out in as few kind_classifier.decide calls as `pack` allows. A
-    completed ask logs one `interest.ask` event with the summed cost of its calls (None
-    when none was priced) and its request count, as the injection check logs
+    One kind_classifier.decide call per piece, each carrying every question with the
+    state {title, lead: piece}. prismis keeps no size bound of its own on a request: a
+    request the route refuses fails the ask like any failed call. A completed ask logs
+    one `interest.ask` event with the summed cost of its calls (None when none was
+    priced) and its request count, one per piece, as the injection check logs
     `injection.check`.
 
     Raises when any call fails or any answer is not a noul score in [0, 1]: an ask
     missing an answer is no answer set.
     """
-    state = {"title": title, "lead": lead_text}
+    rendered = question_map(questions)
     answers: dict[str, float] = {}
     costs: list[float] = []
-    batches = pack(question_map(questions), state)
-    for batch in batches:
+    for piece in text_pieces:
         result = kind_classifier.decide(
-            state, service=service, action=ASK_ACTION, questions=batch
+            {"title": title, "lead": piece},
+            service=service,
+            action=ASK_ACTION,
+            questions=rendered,
         )
         if result.cost is not None:
             costs.append(result.cost)
-        for key in batch:
-            answers[key] = _score(result.answers, key)
+        for key in rendered:
+            score = _score(result.answers, key)
+            answers[key] = max(answers.get(key, score), score)
     obs_log(
         "interest.ask",
         status="success",
-        requests=len(batches),
+        requests=len(text_pieces),
         questions=len(answers),
         cost_usd=sum(costs) if costs else None,
     )
@@ -531,14 +536,14 @@ def interest_fields(
     title: str,
     content: str | None,
     source_type: str,
-    summary: str | None,
     service: str,
 ) -> tuple[dict[str, Any], str | None]:
     """The analysis keys the interest step writes for one item, and why it failed.
 
-    `stored_set` is `Storage.latest_interest_set()`'s answer. On success the keys are
-    `interest` {set, answers} and `matched_interests`, and the reason is None. On a
-    failure -- no stored set, a stored set whose rows do not fit, a failed call, a
+    The set is asked over the item's title and its whole de-chromed text in pieces
+    (`pieces`). `stored_set` is `Storage.latest_interest_set()`'s answer. On success the
+    keys are `interest` {set, answers} and `matched_interests`, and the reason is None.
+    On a failure -- no stored set, a stored set whose rows do not fit, a failed call, a
     malformed answer -- the one key is
     `interest` {set: the hash or None, failed: reason} and there is no
     matched_interests key, so a failed ask never reads as an ask that matched nothing.
@@ -554,7 +559,7 @@ def interest_fields(
         question_set = QuestionSet.from_stored(stored_set)
         answers = ask(
             title,
-            lead(content, source_type, summary),
+            pieces(content, source_type),
             question_set.questions,
             service,
         )

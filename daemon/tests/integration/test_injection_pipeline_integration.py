@@ -14,7 +14,7 @@ Invariants protected:
 
 Real collaborators throughout: the production orchestrator from `build_orchestrator`,
 real Storage over the sealed database, a real RSSFetcher reading a feed from a loopback
-server, the real summarizer against `local_pipeline_stub`, and the real
+server, the light service pointed at `local_pipeline_stub`, and the real
 submit_decision posting to `decisions`, a loopback endpoint answering as Jev
 does. The API is read through the real FastAPI app.
 """

@@ -44,16 +44,16 @@ def seeded_log(tmp_path: Path) -> tuple[Path, str]:
     run_id = str(uuid.uuid4())
 
     set_run_id("a-different-run")
-    logger.log("llm.call", action="summarize", model="foreign", cost_usd=99.0)
+    logger.log("llm.call", action="classify_kind", model="foreign", cost_usd=99.0)
 
     set_run_id(None)
-    logger.log("llm.call", action="summarize", model="daemon", cost_usd=77.0)
+    logger.log("llm.call", action="classify_kind", model="daemon", cost_usd=77.0)
 
     set_run_id(run_id)
     logger.log("fetcher.complete", source_id=_SOURCE_ID, items_count=1, duration_ms=5)
     logger.log(
         "llm.call",
-        action="summarize",
+        action="classify_kind",
         model="ours",
         cost_usd=1.0,
         duration_ms=10,
@@ -159,10 +159,13 @@ def test_a_foreign_runs_cost_never_reaches_the_report(seeded_log) -> None:
 
     events = read_run_events(base_dir, run_id)
     links = {
-        link.name: link for link in render_report(stats, events, _SOURCE_ID, full=False)
+        link.name: link
+        for link in render_report(
+            stats, events, _SOURCE_ID, full=False, kind_service="kind-service"
+        )
     }
 
-    assert links["summarize"].status == "ran"
-    assert links["summarize"].cost_usd == pytest.approx(1.0)
-    assert links["summarize"].model == "ours"
+    assert links["kind"].status == "ran"
+    assert links["kind"].cost_usd == pytest.approx(1.0)
+    assert links["kind"].model == "ours"
     assert links["fetch"].status == "ran"

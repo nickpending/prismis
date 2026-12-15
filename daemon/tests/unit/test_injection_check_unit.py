@@ -10,15 +10,18 @@ Invariants protected:
   - content past MAX_CONTENT_BYTES is asked over its first MAX_CONTENT_BYTES bytes only,
     with no cut note in any chunk, and its offsets still slice the stored content;
     content within the bound is asked whole and judged in the same six keys as before
-  - the interest ask on the same decisions service (context-interest-questions C10,
-    C23): a set is packed into requests each under 32,000 bytes, asked once per
-    question, logged as one interest.ask event with its summed cost, and failed whole
-    by one malformed answer
+  - the interest ask on the same decisions service (context-interest-questions C23,
+    whole-text-read C1 to C4): an item's whole de-chromed text is asked in pieces of at
+    most 80,000 characters cut at a space, every question with each piece and none
+    held back for size, each key scored at its highest across the pieces, logged as
+    one interest.ask event with its summed cost, and failed whole by one malformed
+    answer
 
 Real submit_decision over a real socket to `decisions_server`; nothing of prismis's is
 stood in for.
 """
 
+import inspect
 import json
 import uuid
 from collections.abc import Callable, Iterator
@@ -34,6 +37,7 @@ from conftest import (
     DecisionAnswer,
     DecisionsServer,
     configure_decisions_service,
+    interest_answers,
     jev_answer,
 )
 from prismis_daemon import injection_check
@@ -217,7 +221,7 @@ def test_content_past_the_bound_sends_exactly_its_leading_bytes_and_no_cut_note(
     """
     INVARIANT: the chunks sent, placed at their offsets, are exactly the content's
                first MAX_CONTENT_BYTES bytes, and none carries the bound's cut note
-    BREAKS: the check asks about text the summarizer never reads, or asks Jev about
+    BREAKS: the check asks about text the writer never reads, or asks Jev about
             prismis's own note instead of the publisher's text
     """
     content = _letters(1_000_000)
@@ -317,13 +321,30 @@ def test_a_whole_check_is_logged_once_with_its_summed_cost_and_chunk_count(
 
 
 # ---------------------------------------------------------------------------
-# The interest ask (context-interest-questions C10, C23): the same decisions service
-# asked a compiled question set over an item's title and lead, through the real
-# submit_decision to `decisions_server`.
+# The interest ask (context-interest-questions C23, whole-text-read C1 to C4): the same
+# decisions service asked a compiled question set over an item's title and its whole
+# de-chromed text in pieces, through the real submit_decision to `decisions_server`.
 # ---------------------------------------------------------------------------
 
-# The request size past which TypeSafe runs a request in its long-context mode.
+# The request size past which TypeSafe runs a request in its long-context mode, the
+# bound prismis no longer keeps.
 _LONG_CONTEXT_BYTES = 32_000
+
+
+def _prose(length: int) -> str:
+    """`length` characters of numbered words one space apart, ending in a word, so a
+    piece that loses or repeats a word, or is cut inside one, shows."""
+    text = " ".join(f"w{i}" for i in range(length))[:length]
+    return text[:-1] + "x" if text.endswith(" ") else text
+
+
+def _stored(questions: tuple[Question, ...]) -> dict[str, Any]:
+    """`questions` in the shape `Storage.latest_interest_set` returns."""
+    return {
+        "context_hash": "set-hash",
+        "compiled_at": "now",
+        "questions": [q.row() for q in questions],
+    }
 
 
 def _large_set(count: int = 20) -> tuple[Question, ...]:
@@ -368,55 +389,177 @@ def _priced_answers(
     return _answer
 
 
-def test_a_set_over_the_request_bound_is_packed_into_requests_each_under_it(
+def test_an_article_is_asked_over_its_whole_text_not_its_first_1500_characters(
     interest_service: DecisionsServer,
 ) -> None:
     """
-    C10: a set whose rendered questions serialize to more than 32,000 bytes is sent as
-    two or more requests, each request's serialized questions and state under 32,000
-    bytes as recorded at the endpoint, together asking every question and the
-    substantive question exactly once, and every question's score comes back.
-    BREAKS: sending the set as one request runs it in TypeSafe's long-context mode,
-    slower and less accurate; dropping or repeating a question across requests leaves
-    a score missing or paid twice.
+    whole-text-read C1: an article whose de-chromed text is 5,000 characters, asked by
+    interest_fields with a stored set: the one decisions request's lead is all 5,000
+    characters.
+    BREAKS: the ask reads only the opening 1,500 characters, and an article whose
+    subject is reached past its introduction is judged on the introduction.
     """
-    questions = _large_set()
-    state = {"title": "T", "lead": "L" * 1500}
-    assert len(json.dumps({"questions": question_map(questions), "state": state})) > (
-        _LONG_CONTEXT_BYTES
+    text = _prose(5_000)
+    assert len(text) == 5_000
+    interest_service.answer = interest_answers({}, default=0.5)
+
+    _fields, reason = interest_fields(
+        _stored(_large_set(2)),
+        title="T",
+        content=text,
+        source_type="rss",
+        service=LOCAL_DECISIONS_SERVICE,
     )
-    interest_service.answer = _priced_answers(interest_service, lambda n: 0.0001)
 
-    answers = ask("T", "L" * 1500, questions, LOCAL_DECISIONS_SERVICE)
+    assert reason is None
+    [request] = interest_service.requests
+    assert request["state"] == {"title": "T", "lead": text}
 
+
+def test_a_long_item_is_asked_every_question_per_piece_and_scored_at_its_highest(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    whole-text-read C2: an item whose de-chromed text is 170,000 characters, and a
+    provider scoring each question differently per piece: interest_fields sends 3
+    requests whose leads are consecutive pieces of at most 80,000 characters, each cut
+    at a space, together the whole text; each request asks every question of the set
+    and the substantive question; each stored score is that key's highest answer.
+    BREAKS: a piece is lost, repeated or cut inside a word; a question is asked of only
+    some pieces; or the stored score is one piece's rather than the highest, so a
+    subject reached late in a long item never matches.
+    """
+    text = _prose(170_000)
+    per_piece = {
+        "q1": [0.2, 0.9, 0.4],
+        "q2": [0.8, 0.1, 0.3],
+        SUBSTANTIVE_KEY: [0.5, 0.6, 0.75],
+    }
+
+    def _by_piece(body: dict[str, Any]) -> DecisionAnswer:
+        piece = len(interest_service.requests) - 1
+        return 200, {
+            "model": "typesafe/jev-1.13",
+            "answers": {
+                key: {"type": "noul", "noul": per_piece[key][piece], "confidence": 0.9}
+                for key in body["questions"]
+            },
+            "usage": {"cost": DECISION_COST},
+        }
+
+    interest_service.answer = _by_piece
+
+    fields, reason = interest_fields(
+        _stored(_large_set(2)),
+        title="T",
+        content=text,
+        source_type="rss",
+        service=LOCAL_DECISIONS_SERVICE,
+    )
+
+    assert reason is None
     requests = interest_service.requests
-    assert len(requests) >= 2
+    assert len(requests) == 3
+    leads = [request["state"]["lead"] for request in requests]
+    assert all(0 < len(lead) <= 80_000 for lead in leads), [len(x) for x in leads]
+    # The text is one space between words, so joining the pieces with one space gives
+    # it back only when every cut fell on a space and no word was lost or repeated.
+    assert " ".join(leads) == text
     for request in requests:
-        sent = json.dumps(
-            {"questions": request["questions"], "state": request["state"]}
-        )
-        assert len(sent.encode()) < _LONG_CONTEXT_BYTES
-        assert request["state"] == state
-    asked = [key for request in requests for key in request["questions"]]
-    expected = [q.key for q in questions] + [SUBSTANTIVE_KEY]
-    assert sorted(asked) == sorted(expected), "every question asked exactly once"
-    assert answers == dict.fromkeys(expected, 0.5)
+        assert request["state"]["title"] == "T"
+        assert set(request["questions"]) == {"q1", "q2", SUBSTANTIVE_KEY}
+    assert fields["interest"]["answers"] == {
+        "q1": 0.9,
+        "q2": 0.8,
+        SUBSTANTIVE_KEY: 0.75,
+    }
+
+
+def test_a_youtube_item_is_asked_over_its_transcript_and_no_summary_is_taken(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    whole-text-read C3: a youtube item whose content is its transcript, with no
+    summary: the request's lead is the transcript's de-chromed text, and
+    interest_fields takes no summary argument.
+    BREAKS: a video is asked over a summary no longer written, so its lead is empty
+    and every talk reads as not substantive.
+    """
+    transcript = (
+        "So, welcome back.\n\nToday   we look at\tquantized inference on a laptop."
+    )
+    interest_service.answer = interest_answers({}, default=0.5)
+
+    _fields, reason = interest_fields(
+        _stored(_large_set(2)),
+        title="A talk",
+        content=transcript,
+        source_type="youtube",
+        service=LOCAL_DECISIONS_SERVICE,
+    )
+
+    assert reason is None
+    [request] = interest_service.requests
+    assert request["state"]["lead"] == (
+        "So, welcome back. Today we look at quantized inference on a laptop."
+    )
+    assert "summary" not in inspect.signature(interest_fields).parameters
+
+
+def test_a_set_over_32000_bytes_goes_out_whole_with_its_piece(
+    interest_service: DecisionsServer,
+) -> None:
+    """
+    whole-text-read C4: a set whose questions with one 80,000-character piece serialize
+    to more than 32,000 bytes: every question goes out in the one request for that
+    piece, and no size refusal is raised or recorded -- the ask succeeds and its
+    interest.ask event says so.
+    BREAKS: prismis splits or refuses a request over a bound of its own, so a large
+    set fails the ask or pays for a request per slice of questions.
+    """
+    run_id = str(uuid.uuid4())
+    set_run_id(run_id)
+    questions = _large_set()
+    text = _prose(80_000)
+    sent = {"questions": question_map(questions), "state": {"title": "T", "lead": text}}
+    assert len(json.dumps(sent).encode()) > _LONG_CONTEXT_BYTES
+    interest_service.answer = interest_answers({}, default=0.5)
+
+    fields, reason = interest_fields(
+        _stored(questions),
+        title="T",
+        content=text,
+        source_type="rss",
+        service=LOCAL_DECISIONS_SERVICE,
+    )
+
+    assert reason is None
+    assert "failed" not in fields["interest"]
+    [request] = interest_service.requests
+    assert request["questions"] == question_map(questions)
+    assert request["state"] == {"title": "T", "lead": text}
+    events = [
+        e
+        for e in read_run_events(get_logger().base_dir, run_id)
+        if e.get("event") == "interest.ask"
+    ]
+    assert [(e["status"], e["requests"]) for e in events] == [("success", 1)]
 
 
 def test_an_ask_logs_one_event_with_its_summed_cost_and_request_count(
     interest_service: DecisionsServer,
 ) -> None:
     """
-    C23: a set asked of one item in two requests whose answers cost 0.0001 and 0.0002
+    C23: a set asked of one item in two pieces whose answers cost 0.0001 and 0.0002
     leaves one interest.ask event with cost 0.0003 and a request count of 2.
     BREAKS: without the summed event a cost estimate has only per-request costs to bound
-    an ask whose request count grows with the set.
+    an ask whose request count grows with the item.
     """
     run_id = str(uuid.uuid4())
     set_run_id(run_id)
     interest_service.answer = _priced_answers(interest_service, lambda n: 0.0001 * n)
 
-    ask("T", "L" * 1500, _large_set(), LOCAL_DECISIONS_SERVICE)
+    ask("T", ["first piece", "second piece"], _large_set(), LOCAL_DECISIONS_SERVICE)
 
     assert len(interest_service.requests) == 2
     events = [
@@ -448,7 +591,7 @@ def test_one_answer_out_of_range_fails_the_whole_ask(
     interest_service.answer = _one_bad
 
     with pytest.raises(ValueError, match="q3 answered with no score in"):
-        ask("T", "lead", _large_set(4), LOCAL_DECISIONS_SERVICE)
+        ask("T", ["lead"], _large_set(4), LOCAL_DECISIONS_SERVICE)
 
 
 def test_a_stored_set_whose_rows_do_not_fit_is_a_recorded_failure_not_a_raise(
@@ -472,7 +615,6 @@ def test_a_stored_set_whose_rows_do_not_fit_is_a_recorded_failure_not_a_raise(
         title="T",
         content="lead",
         source_type="rss",
-        summary=None,
         service=LOCAL_DECISIONS_SERVICE,
     )
 

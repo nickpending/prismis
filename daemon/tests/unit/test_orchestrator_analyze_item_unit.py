@@ -1,23 +1,22 @@
 """Unit tests for DaemonOrchestrator.analyze_and_store_item (SC-1).
 
-SC-1: the fetch loop's per-item work (a YouTube item's summary, the analysis
-build, merge with fetcher metrics, kind classification, the interest ask,
-create_or_update_content, embedding) lives in one method
+SC-1: the fetch loop's per-item work (the analysis build, merge with fetcher
+metrics, kind classification, the interest ask, create_or_update_content,
+embedding) lives in one method
 that takes an item and its source and returns what it stored. This file drives
 that method directly, not through fetch_source_content -- the seam job 2's
 refetch command reuses. C9 of context-interest-questions: the interest step asked
 there is the one producer of matched_interests. story-ladder C15: nothing evaluates
 an item any more; a new item is stored with no priority, and a file item keeps its
-'high'. story-writing C1, C2, C4: only a YouTube item is summarized on arrival, and the
-kind question reads the item's opening instead of a summary. piece-search C11: a stored
-row is findable by its words even when its row vector fails, since storage writes its
-search text with the row.
+'high'. story-writing C1, C4 and whole-text-read C5: no item, a YouTube item included,
+is summarized on arrival, and the kind question reads the item's opening instead of a
+summary. piece-search C11: a stored row is findable by its words even when its row
+vector fails, since storage writes its search text with the row.
 
 Real collaborators throughout, per tests-prove-logic: real Storage over a sealed test
-database, the real ContentSummarizer driven through llm-core's
-real `complete()` against a local HTTP stub (the one collaborator the
-constitution permits faking), and a hand-written stand-in kind classifier
-passed through the constructor seam for the INV-002 failure case -- not a
+database, the light service pointed at a local HTTP stub that records every call (the
+one collaborator the constitution permits faking), and a hand-written stand-in kind
+classifier passed through the constructor seam for the INV-002 failure case -- not a
 patch of internal state.
 """
 
@@ -35,7 +34,6 @@ from prismis_daemon.config import Config
 from prismis_daemon.interest import InterestServices
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     LOCAL_DECISIONS_SERVICE,
@@ -106,7 +104,6 @@ def _build_orchestrator(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         kind_classifier=kind_classifier,
         embedder=embedder,
@@ -325,7 +322,7 @@ def test_an_item_is_stored_unprioritized_and_a_file_item_high_without_evaluating
 ) -> None:
     """
     story-ladder C15: an RSS item and a file-source item, the light service answering
-    the summary (and a priority of 'high' an evaluator would have read): the RSS row's
+    any call with a priority of 'high' an evaluator would have read: the RSS row's
     priority is NULL, the file row's is 'high', and no request carries the evaluator's
     prompt.
     BREAKS: a second model call per item still sets a priority the ladder overwrites
@@ -406,18 +403,18 @@ def test_a_readable_rss_item_is_stored_with_no_summary_and_no_light_call(
     assert stored["summary"] is None
 
 
-def test_a_readable_youtube_item_is_summarized_once_and_stored_with_its_summary(
+def test_a_readable_youtube_item_is_stored_with_no_summary_and_no_light_call(
     test_db: Path,
     isolated_xdg_env: Path,
     local_pipeline_stub: str,
     stub_requests: list[dict[str, Any]],
 ) -> None:
     """
-    story-writing C2: a readable YouTube item, on a provider that records every call,
-    stored by analyze_and_store_item: the provider records one call, the light
-    summary, and the stored row's summary is its summary.
-    BREAKS: a video, whose transcript is no article, loses the summary its interest
-    ask and its kind question read.
+    whole-text-read C5: a readable YouTube item with content, on a light service that
+    records every call, stored by analyze_and_store_item: the item is stored, the
+    light service records no call, and the stored row's summary is NULL.
+    BREAKS: every video still pays for a light summary on arrival that nothing reads,
+    since the interest ask reads its whole transcript and the writer writes its story.
     """
     config = _real_config(local_pipeline_stub)
     storage = Storage(test_db)
@@ -440,8 +437,8 @@ def test_a_readable_youtube_item_is_summarized_once_and_stored_with_its_summary(
     assert result is not None
     stored = storage.get_content_by_id(result["content_id"])
     assert stored is not None
-    assert len(stub_requests) == 1
-    assert stored["summary"] == "A stubbed summary."
+    assert stub_requests == []
+    assert stored["summary"] is None
 
 
 def test_the_kind_question_reads_the_title_source_and_opening_with_no_summary(

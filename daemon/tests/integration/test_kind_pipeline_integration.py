@@ -2,15 +2,15 @@
 work order, job 2 (SC-3).
 
 SC-3: given a running orchestrator with the classifier configured, when a new item is
-summarised, the stored item's analysis carries kind (or null when unclassified) and
+stored, the stored item's analysis carries kind (or null when unclassified) and
 kind_confidence, and the call is logged as an llm.call observability event with action
-classify_kind and its billed cost, like the summarize call; when the classifier call
-fails, the item is still stored with its summary, the kind is absent, and the failure
-is recorded in the run's stats rather than raised (INV-002).
+classify_kind and its billed cost; when the classifier call fails, the item is still
+stored, the kind is absent, and the failure is recorded in the run's stats rather than
+raised (INV-002).
 
-Real collaborators throughout: the real Summarizer drives the real
-llm-core `complete()` against a local HTTP stub standing in for the LLM, real Storage
-over the sealed test database, and a real DaemonOrchestrator with a real KindClassifier.
+Real collaborators throughout: the light service pointed at a local HTTP stub standing
+in for the LLM, real Storage over the sealed test database, and a real
+DaemonOrchestrator with a real KindClassifier.
 Only submit_decision -- kind_classifier's own provider boundary, the decisions
 endpoint isn't chat-completions shaped so it never goes through llm_client.complete()
 -- is stood in for, per tests-prove-logic. What actually landed is read back through
@@ -37,7 +37,6 @@ from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 from prismis_daemon.verify_chain import read_run_events
 
 # The decisions-endpoint provider boundary itself (tests-prove-logic's one permitted fake).
@@ -105,11 +104,8 @@ def _configured_orchestrator(
         storage=storage,
         rss_fetcher=_NullFetcher(),
         reddit_fetcher=_NullFetcher(),
-        # A YouTube source: the light service summarizes only YouTube items, and these
-        # tests prove kind classification runs beside a light pass that ran.
         youtube_fetcher=_SingleItemFetcher(item),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         kind_classifier=KindClassifier(_KIND_SERVICE),
     )
@@ -132,7 +128,7 @@ def test_sc3_classified_item_stores_kind_and_logs_observability_event(
     """
     SC-3: a confident classification lands in the stored item's analysis as "kind" and
     "kind_confidence", and an llm.call event with action=classify_kind and its billed
-    cost is recorded, exactly like the summarize call.
+    cost is recorded.
 
     BREAKS: The orchestrator never calls the classifier, silently drops the result
     before storage, or the classify_kind observability event goes unlogged.
@@ -171,9 +167,6 @@ def test_sc3_classified_item_stores_kind_and_logs_observability_event(
     stored_analysis = stored.get("analysis") or {}
     assert stored_analysis.get("kind") == "release"
     assert stored_analysis.get("kind_confidence") == pytest.approx(0.92)
-    # The light pass itself must still have run -- SC-3's item is one that was
-    # summarised, not one where kind classification replaced it.
-    assert stored.get("summary")
 
     events = [
         e
@@ -230,7 +223,7 @@ def test_inv002_kind_classification_failure_does_not_block_storage(
 ) -> None:
     """
     INV-002 (SC-3): when the classifier call itself fails (network, auth, non-2xx),
-    the item is still stored with its light summary, "kind" is absent
+    the item is still stored, "kind" is absent
     from analysis, and the failure is recorded in the run's stats rather than raised
     or counted as a pipeline error.
 
@@ -262,7 +255,7 @@ def test_inv002_kind_classification_failure_does_not_block_storage(
     assert len(stats["kind_classify_failures"]) == 1, stats["kind_classify_failures"]
     assert "connection refused" in stats["kind_classify_failures"][0]
 
-    # INV-002 assertion 2: item was stored anyway, with its summary
+    # INV-002 assertion 2: item was stored anyway
     row = storage.conn.execute(
         "SELECT id FROM content WHERE external_id = ?", ("kind-fail-001",)
     ).fetchone()
@@ -270,7 +263,6 @@ def test_inv002_kind_classification_failure_does_not_block_storage(
 
     stored = storage.get_content_by_id(row["id"])
     assert stored is not None
-    assert stored.get("summary"), "item must keep its light summary despite the failure"
 
     # INV-002 assertion 3: no kind key at all -- absent, not null
     stored_analysis = stored.get("analysis") or {}

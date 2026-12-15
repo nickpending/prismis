@@ -2994,7 +2994,8 @@ class Storage:
         the hash an item's analysis records.
 
         Args:
-            context_hash: The set's identity, the hash of its ordered (tier, bullet) list
+            context_hash: The set's identity, the hash of the compile prompt and its
+                ordered (tier, bullet) list
             questions: In order, each with key, tier, bullet, question, true and false
 
         Raises:
@@ -3577,7 +3578,7 @@ class Storage:
         """Count content items without complete analysis.
 
         Checks for complete analysis failures, where analysis is NULL, whatever the
-        summary (only a YouTube video has one) and whatever the priority: the ladder
+        summary (no item is summarized on arrival) and whatever the priority: the ladder
         sets a priority on every member of a ranked story, a member whose analysis
         failed included.
 
@@ -3604,7 +3605,7 @@ class Storage:
         """Get content items that lack complete analysis.
 
         Returns items whose analysis is NULL, indicating complete analysis failure,
-        whatever the summary (only a YouTube video has one) and whatever the
+        whatever the summary (no item is summarized on arrival) and whatever the
         priority: the ladder sets a priority on every member of a ranked story, a
         member whose analysis failed included.
 
@@ -3705,7 +3706,7 @@ class Storage:
         """Unarchived items carrying an analysis, matching `condition` when given,
         fetched within the last `since_days` days when given, newest fetched_at
         first, at most `limit`. An analysed item is one with an analysis, whatever its
-        summary: only a YouTube video is summarized on arrival."""
+        summary: no item is summarized on arrival."""
         where_sql = """WHERE c.archived_at IS NULL
                          AND c.analysis IS NOT NULL"""
         if condition:

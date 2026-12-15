@@ -24,7 +24,6 @@ from prismis_daemon.config import Config
 from prismis_daemon.embeddings import Embedder
 from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.storage import Storage
-from prismis_daemon.summarizer import ContentSummarizer
 
 from conftest import (
     LOCAL_DECISIONS_SERVICE,
@@ -164,7 +163,6 @@ def test_a_cycle_with_new_high_items_sends_no_notification(
         reddit_fetcher=_NullFetcher(),
         youtube_fetcher=_NullFetcher(),
         file_fetcher=_NullFetcher(),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         embedder=_RecordingEmbedder(),
     )

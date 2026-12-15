@@ -1,16 +1,16 @@
 """Unit tests for the article-text bound (bounded-llm-content SC-1, SC-2, SC-5).
 
 Invariants protected:
-- SC-1: no prompt the summarizer or the writer's condense call builds carries more than
+- SC-1: no prompt the writer's condense call builds carries more than
   MAX_CONTENT_BYTES UTF-8 bytes of article text or splits a character; a cut prompt
   carries the leading bytes followed by one line stating the cut and the sizes
-- SC-2: content within the bound reaches each prompt unchanged, with no cut line
-- SC-5: both prompt builders go through the one `bound_content` helper in
+- SC-2: content within the bound reaches the prompt unchanged, with no cut line
+- SC-5: the prompt builder goes through the one `bound_content` helper in
   llm_call.py, and MAX_CONTENT_BYTES is defined once
 - `kept` is the leading text the bound keeps with no cut note, the whole content within
   the bound, while `text` is still `kept` followed by the note
 
-Nothing is faked: the real prompt builders run on real strings.
+Nothing is faked: the real prompt builder runs on real strings.
 """
 
 import re
@@ -20,21 +20,15 @@ import pytest
 
 import prismis_daemon
 from prismis_daemon.llm_call import MAX_CONTENT_BYTES, bound_content
-from prismis_daemon.summarizer import ContentSummarizer
 from prismis_daemon.writer import condense_prompt
 
 _CUT_LINE = "\n\n[The article text above was cut"
 
 
-def _prompts(content: str) -> dict[str, str]:
-    return {
-        "summarizer": ContentSummarizer("svc")._build_prompt(
-            content, "T", "http://u", "rss", "", {}
-        ),
-        "condense": condense_prompt(
-            {"content": content, "title": "T", "url": "http://u"}, "Story"
-        ),
-    }
+def _prompt(content: str) -> str:
+    return condense_prompt(
+        {"content": content, "title": "T", "url": "http://u"}, "Story"
+    )
 
 
 def _article_part(prompt: str, content: str) -> str:
@@ -45,9 +39,8 @@ def _article_part(prompt: str, content: str) -> str:
 
 
 @pytest.mark.parametrize("char", ["─", "⠿", "😀"])
-@pytest.mark.parametrize("builder", ["summarizer", "condense"])
 def test_oversized_content_is_cut_on_a_character_boundary_and_says_so(
-    builder: str, char: str
+    char: str,
 ) -> None:
     """
     SC-1: 1.1M characters, half multi-byte, never put more than the bound in a prompt.
@@ -57,7 +50,7 @@ def test_oversized_content_is_cut_on_a_character_boundary_and_says_so(
     content = char * 550_000 + "word " * 110_000
     assert len(content) > 1_000_000
 
-    prompt = _prompts(content)[builder]
+    prompt = _prompt(content)
 
     part = _article_part(prompt, content)
     sent = part.encode()
@@ -71,10 +64,7 @@ def test_oversized_content_is_cut_on_a_character_boundary_and_says_so(
     assert f"{len(sent):,} of {total:,}" in lines[0]
 
 
-@pytest.mark.parametrize("builder", ["summarizer", "condense"])
-def test_ascii_content_over_the_bound_is_cut_to_exactly_the_bound(
-    builder: str,
-) -> None:
+def test_ascii_content_over_the_bound_is_cut_to_exactly_the_bound() -> None:
     """
     SC-1: 400,000 bytes of ASCII prose carries exactly 350,000 of them.
     BREAKS: a bound counted in characters-per-token rather than bytes.
@@ -83,13 +73,12 @@ def test_ascii_content_over_the_bound_is_cut_to_exactly_the_bound(
     content = content[:400_000]
     assert len(content.encode()) == 400_000
 
-    part = _article_part(_prompts(content)[builder], content)
+    part = _article_part(_prompt(content), content)
 
     assert part == content[:MAX_CONTENT_BYTES]
 
 
-@pytest.mark.parametrize("builder", ["summarizer", "condense"])
-def test_content_within_the_bound_reaches_the_prompt_unchanged(builder: str) -> None:
+def test_content_within_the_bound_reaches_the_prompt_unchanged() -> None:
     """
     SC-2: a 2,000-byte article is in the prompt verbatim and no cut line appears.
     BREAKS: the helper reformatting or annotating content that fits.
@@ -97,7 +86,7 @@ def test_content_within_the_bound_reaches_the_prompt_unchanged(builder: str) -> 
     content = "Plain article text. " * 100
     assert len(content.encode()) == 2_000
 
-    prompt = _prompts(content)[builder]
+    prompt = _prompt(content)
 
     assert content in prompt
     assert "was cut" not in prompt
@@ -160,15 +149,14 @@ def test_kept_is_the_content_itself_within_the_bound() -> None:
 
 def test_every_prompt_builder_uses_the_one_helper() -> None:
     """
-    SC-5: the prompt builders interpolate bounded text and the bound is defined
+    SC-5: the prompt builder interpolates bounded text and the bound is defined
     once, in llm_call.py.
-    BREAKS: a fourth interpolation of raw `{content}` that bypasses the bound.
+    BREAKS: an interpolation of raw `{content}` that bypasses the bound.
     """
     src = Path(prismis_daemon.__file__).parent
-    for name in ("summarizer.py", "writer.py"):
-        text = (src / name).read_text()
-        assert "bound_content" in text, name
-        assert "{content}" not in text, name
+    text = (src / "writer.py").read_text()
+    assert "bound_content" in text
+    assert "{content}" not in text
     definitions = [
         p.name
         for p in src.rglob("*.py")

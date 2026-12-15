@@ -4,8 +4,8 @@ Drives the production orchestrator over one named source against a throwaway
 temp-XDG database and reports what each link did, mined from the observability
 JSONL the run itself writes.
 
-This module reimplements no link. Fetch, summarize, classify kind, ask interest,
-store and embed all happen inside `DaemonOrchestrator.fetch_source_content`, which is
+This module reimplements no link. Fetch, classify kind, ask interest, store and
+embed all happen inside `DaemonOrchestrator.fetch_source_content`, which is
 called once with a synthetic source dict; --full then writes the first stored row as a
 story of one through the writer's own `write_stories`.
 """
@@ -31,9 +31,8 @@ from .injection_check import InjectionChecker
 from .interest import InterestServices
 from .kind_classifier import KindClassifier
 from .observability import get_logger, set_run_id
-from .orchestrator import SUMMARIZED_SOURCE_TYPES, DaemonOrchestrator
+from .orchestrator import DaemonOrchestrator
 from .storage import Storage
-from .summarizer import ContentSummarizer
 from .writer import (
     ADDS_FACTS_ACTION,
     COMPOSITE_ACTION,
@@ -44,12 +43,6 @@ from .writer import (
 )
 
 VALID_SOURCE_TYPES = ("rss", "reddit", "youtube", "file")
-
-# The substring the summarizer raises when the shared circuit is open. The
-# orchestrator's per-item error entry carrying it is what the refusal count reads; the
-# llm.call event with status "circuit_open" each refusal also emits is left out of call
-# counts, since no call was made.
-CIRCUIT_OPEN_MARKER = "circuit breaker is open"
 
 # The two error prefixes the orchestrator itself writes into stats["errors"].
 FETCH_FAILURE_MARKER = "Failed to fetch from"
@@ -63,7 +56,7 @@ FAILING_STATUSES = ("error", "circuit-open")
 class LinkStatus:
     """One pipeline link's outcome in the rendered report.
 
-    name: "fetch" | "dedup" | "summarize" | "kind" | "write" | "store" | "embed"
+    name: "fetch" | "dedup" | "kind" | "store" | "embed" | "write"
     status: "ran" | "empty" | "never-reached" | "skipped-by-flag"
             | "skipped" | "circuit-open" | "error"
     """
@@ -147,39 +140,16 @@ def _errors_matching(stats: dict[str, Any], marker: str) -> list[str]:
 
 
 def _circuit_opened_during_run(events: list[dict[str, Any]]) -> bool:
-    """Whether the circuit crossed its threshold inside this run, rather than arriving
-    already open.
+    """Whether a circuit crossed its threshold inside this run.
 
     The breaker logs the transition itself at the moment it decides, and the event is
-    stamped with this run's id like every other. Both cases are real and the operator
-    acts on them differently — one says this run burned the quota, the other says it
-    was already gone — so this decides wording, never whether the circuit was open.
-    Classification is the refusal count below: an item that was actually turned away is
-    the fact that matters, and it is equally true either way.
+    stamped with this run's id like every other, so a link whose calls failed can say
+    their failures opened the circuit. This decides wording, never a link's status.
     """
     return any(
         e.get("event") == "circuit_breaker.state" and e.get("state") == "open"
         for e in events
     )
-
-
-def _circuit_open_refusals(stats: dict[str, Any]) -> int:
-    """How many items an open circuit turned away without attempting them.
-
-    The orchestrator's per-item error entry is the whole signal, and it is unambiguous
-    on its own. It cannot come from the writer's separate breakers, whose refusals
-    reach no item's error entry, and it cannot come from another process, because the
-    stats are this run's own return value.
-
-    Deliberately NOT also requiring this run to have logged the open transition. A
-    circuit that was already open when the run started refuses every item and logs no
-    transition, and reporting that as a plain error is precisely the collapse the
-    circuit-open state exists to prevent.
-
-    Zero means either the circuit was never open, or it opened on the run's last
-    failure and no item was ever refused because of it.
-    """
-    return len(_errors_matching(stats, CIRCUIT_OPEN_MARKER))
 
 
 def _llm_events(events: list[dict[str, Any]], action: str) -> list[dict[str, Any]]:
@@ -210,48 +180,19 @@ def _llm_link(
     events: list[dict[str, Any]],
     stats: dict[str, Any],
     action: str,
-    circuit_open_status: str,
-    circuit_open_detail: str,
-    circuit_preempts: bool = False,
 ) -> LinkStatus:
-    """Classify one LLM-backed link from its own llm.call events plus the stats.
-
-    circuit_preempts is set only for the link that raises when the circuit is open.
-    That link's own error events are the failures that opened the circuit, so it always
-    has some, and reporting them as a plain error would bury the fact that every
-    remaining item was then refused unattempted. A downstream link is different: if it
-    logged calls of its own they happened before the circuit opened and are worth
-    reporting on their own terms, so the circuit only explains a link that logged
-    nothing at all.
-    """
+    """Classify one LLM-backed link from its own llm.call events plus the stats. A
+    call an open breaker refused (status "circuit_open") made no request and is left
+    out; the caller reports a refusal before it reaches here."""
     if stats.get("items_processed", 0) == 0:
         return LinkStatus(name, "never-reached", None, "no items reached this link")
 
     matching = [
         e for e in _llm_events(events, action) if e.get("status") != "circuit_open"
     ]
-    refused = _circuit_open_refusals(stats)
     # A reply cut at its output cap ("cut") failed its item as surely as an error did.
     failures = [e for e in matching if e.get("status") in ("error", "cut")]
     successes = [e for e in matching if e.get("status") == "success"]
-
-    if refused and (circuit_preempts or not matching):
-        when = (
-            "opened during this run"
-            if _circuit_opened_during_run(events)
-            else "was already open when the run started"
-        )
-        detail = f"{circuit_open_detail} {when}; {refused} item(s) refused unattempted"
-        if failures:
-            detail += f"; {len(failures)} call(s) failed before it opened"
-        return LinkStatus(
-            name,
-            circuit_open_status,
-            _sum_durations(matching),
-            detail,
-            _sum_costs(successes),
-            _models_seen(matching),
-        )
 
     if not matching:
         item_errors = _errors_matching(stats, ITEM_FAILURE_MARKER)
@@ -267,7 +208,7 @@ def _llm_link(
             f"{failures[0].get('error', 'no error text')}"
         )
         if _circuit_opened_during_run(events):
-            detail += " (the circuit opened on the last failure; no item was refused)"
+            detail += " (the circuit opened on the last failure)"
         return LinkStatus(
             name,
             "error",
@@ -368,13 +309,6 @@ def _store_link(events: list[dict[str, Any]], stats: dict[str, Any]) -> LinkStat
         )
 
     item_errors = _errors_matching(stats, ITEM_FAILURE_MARKER)
-    if _circuit_open_refusals(stats):
-        return LinkStatus(
-            "store",
-            "never-reached",
-            None,
-            "every item failed before reaching storage (open circuit)",
-        )
     if item_errors:
         return LinkStatus("store", "error", None, item_errors[0])
     return LinkStatus(
@@ -405,13 +339,6 @@ def _embed_link(events: list[dict[str, Any]], stats: dict[str, Any]) -> LinkStat
             f"{len(matching)} embedding(s)",
             None,
             _models_seen(matching),
-        )
-    if _circuit_open_refusals(stats):
-        return LinkStatus(
-            "embed",
-            "never-reached",
-            None,
-            "every item failed before reaching embedding (open circuit)",
         )
     return LinkStatus(
         "embed", "empty", None, "items processed but no embedding was generated"
@@ -483,18 +410,15 @@ def render_report(
     full: bool,
     kind_service: str | None = None,
     probe_id: str | None = None,
-    summarizes: bool = True,
 ) -> list[LinkStatus]:
     """Turn the returned stats plus this run's events into one LinkStatus per link.
 
     Pure aggregation — no I/O and no collaborators. Link 8 (serve) is out of scope and
     is not reported. `probe_id` is the row --full wrote as a story of one, None when
-    no row was stored to write. `summarizes` is whether the source's items are
-    summarized at all (SUMMARIZED_SOURCE_TYPES); when not, the summarize link is
-    skipped rather than empty.
+    no row was stored to write.
     """
     # Kind classification (gh #77) is never gated by --full: the orchestrator calls
-    # it after the light pass whenever a classifier is configured, so its own report
+    # it for every item whenever a classifier is configured, so its own report
     # is None-gated on kind_service. Its own failures land in
     # stats["kind_classify_failures"] rather than stats["errors"] (INV-002), so a
     # circuit-open refusal has to be read from the classify_kind events directly
@@ -514,34 +438,11 @@ def render_report(
             "without a kind",
         )
     else:
-        kind = _llm_link(
-            "kind",
-            events,
-            stats,
-            "classify_kind",
-            "never-reached",
-            "kind classification never attempted, the kind circuit",
-        )
+        kind = _llm_link("kind", events, stats, "classify_kind")
 
-    summarize = (
-        _llm_link(
-            "summarize",
-            events,
-            stats,
-            "summarize",
-            "circuit-open",
-            "the shared LLM circuit",
-            circuit_preempts=True,
-        )
-        if summarizes
-        else LinkStatus(
-            "summarize", "skipped", None, "this source type's items are not summarized"
-        )
-    )
     return [
         _fetch_link(events, stats, source_id),
         _dedup_link(stats),
-        summarize,
         kind,
         _store_link(events, stats),
         _embed_link(events, stats),
@@ -613,7 +514,6 @@ def build_orchestrator(
         reddit_fetcher=RedditFetcher(config=config),
         youtube_fetcher=YouTubeFetcher(config=config),
         file_fetcher=FileFetcher(config=config, storage=storage),
-        summarizer=ContentSummarizer(config.llm_light_service),
         config=config,
         console=console,
         embedder=Embedder(),
@@ -652,7 +552,7 @@ def run_chain(source_url: str, source_type: str, full: bool, console: Console) -
 
     Returns the process exit code: 1 if any in-scope link errored or hit an open
     circuit, otherwise 0. Callers wanting the per-link outcomes — the end-to-end test
-    asserts on them rather than on the exit code alone, which collapses eight links
+    asserts on them rather than on the exit code alone, which collapses every link
     into one bit — use execute_chain.
     """
     return execute_chain(source_url, source_type, full, console)[0]
@@ -686,7 +586,6 @@ def execute_chain(
         full,
         kind_service=config.llm_kind_service,
         probe_id=probe_id,
-        summarizes=source_type in SUMMARIZED_SOURCE_TYPES,
     )
     print_report(console, links)
 

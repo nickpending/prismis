@@ -4,23 +4,14 @@ Invariants protected:
   - ran-and-produced-nothing, skipped-by-flag and
     never-reached-because-an-earlier-link-failed render as three different statuses,
     never one blank cell
-  - The circuit-open string the renderer counts refusals with is the one real code
-    raises, captured from a real forced-open circuit rather than written from memory
   - The chain module reimplements no link: it imports none of the libraries a link
     would need and never talks to an LLM itself (SC-1's mechanical check)
 
-SC-3's fourth state, skipped-because-the-circuit-was-open, is proven in
-tests/integration/test_verify_chain_circuit_open_integration.py against a real
-orchestrator run. It is not proven here because the input it needs cannot be
-assembled honestly by hand: an open circuit always leaves the failures that opened
-it behind in the same run, so an events list without them is one no run produces.
-
 Success criteria covered:
-  SC-1, SC-3, SC-6; story-ladder C19 (no evaluate link)
+  SC-1, SC-3, SC-6; story-ladder C19 (no evaluate link); whole-text-read (no summarize
+  link)
 
-Real collaborators: a real CircuitBreaker driven to open by real failure records, and a
-real ContentSummarizer call that raises against it. render_report itself is pure, so it
-is exercised directly.
+render_report is pure, so it is exercised directly.
 """
 
 import ast
@@ -29,12 +20,10 @@ from pathlib import Path
 import pytest
 
 from prismis_daemon import verify_chain
-from prismis_daemon.circuit_breaker import get_circuit_breaker, reset_circuit_breaker
-from prismis_daemon.summarizer import ContentSummarizer
-from prismis_daemon.verify_chain import CIRCUIT_OPEN_MARKER, LinkStatus, render_report
+from prismis_daemon.verify_chain import LinkStatus, render_report
 
 _SOURCE_ID = "source-under-test"
-_SERVICE = "verify-chain-test-service"
+_KIND_SERVICE = "kind-service"
 
 # Every absolute import the chain is allowed to hold. An allowlist rather than a list
 # of banned libraries, because a denylist only catches the reimplementations somebody
@@ -43,7 +32,7 @@ _SERVICE = "verify-chain-test-service"
 # complete" — the exact judgment call SC-1 says it must not rest on.
 #
 # The walk below skips relative imports, so every real collaborator the chain drives
-# (the orchestrator, storage, the fetchers, the summarizer, interest, embedder,
+# (the orchestrator, storage, the fetchers, interest, the kind classifier, embedder,
 # config, database, observability, writer) sits outside this set by
 # construction and needs no entry here.
 _ALLOWED_IMPORTS = {
@@ -94,48 +83,13 @@ def _llm_success(action: str, cost: float = 0.01) -> dict:
     }
 
 
-# --- The circuit-open string, captured from real code --------------------------------
-
-
-@pytest.fixture
-def real_circuit_open_error() -> str:
-    """The message a real summarizer raises when its circuit is open.
-
-    Driven through the real CircuitBreaker: three real quota failures open it, and the
-    real summarizer then raises before it ever reaches an LLM client or its own
-    observability call. Nothing is mocked and nothing goes over the network — which is
-    the whole reason this state leaves no event behind.
-    """
-    reset_circuit_breaker(_SERVICE)
-    circuit = get_circuit_breaker(_SERVICE)
-    for _ in range(3):
-        circuit.record_failure(RuntimeError("insufficient_quota"))
-    assert circuit.check_can_proceed() is False, "the circuit must actually be open"
-
-    summarizer = ContentSummarizer(_SERVICE)
-    with pytest.raises(RuntimeError) as exc_info:
-        summarizer.summarize_with_analysis(content="some real content", title="A title")
-
-    reset_circuit_breaker(_SERVICE)
-    return str(exc_info.value)
-
-
-def test_renderer_matches_the_string_real_code_raises(real_circuit_open_error) -> None:
-    """
-    SC-3: the substring the renderer keys on is the one production actually raises.
-    BREAKS: the renderer silently reports "empty" for every quota-exhausted run,
-    which is the state SC-3 exists to make visible.
-    """
-    assert CIRCUIT_OPEN_MARKER in real_circuit_open_error
-
-
 # --- Per-link states ------------------------------------------------------------------
 
 
 def test_fetch_error_leaves_every_later_link_never_reached() -> None:
     """
     SC-3: a link that never ran because an earlier one failed says so.
-    BREAKS: a fetch failure reads as "summarize produced nothing", hiding the cause.
+    BREAKS: a fetch failure reads as "kind produced nothing", hiding the cause.
     """
     events = [
         {
@@ -148,11 +102,13 @@ def test_fetch_error_leaves_every_later_link_never_reached() -> None:
     ]
     stats = _stats(errors=["Failed to fetch from not-a-real-url: boom"])
 
-    links = _by_name(render_report(stats, events, _SOURCE_ID, full=False))
+    links = _by_name(
+        render_report(stats, events, _SOURCE_ID, full=False, kind_service=_KIND_SERVICE)
+    )
 
     assert links["fetch"].status == "error"
     assert "protocol" in links["fetch"].detail
-    for name in ("dedup", "summarize", "store", "embed"):
+    for name in ("dedup", "kind", "store", "embed"):
         assert links[name].status == "never-reached", name
 
 
@@ -194,31 +150,41 @@ def test_llm_links_report_cost_and_model_from_their_own_events() -> None:
     """
     events = [
         _fetch_complete(2),
-        _llm_success("summarize", cost=0.02),
-        _llm_success("summarize", cost=0.03),
+        _llm_success("classify_kind", cost=0.02),
+        _llm_success("classify_kind", cost=0.03),
     ]
     stats = _stats(items_fetched=2, items_processed=2)
 
-    links = _by_name(render_report(stats, events, _SOURCE_ID, full=False))
+    links = _by_name(
+        render_report(stats, events, _SOURCE_ID, full=False, kind_service=_KIND_SERVICE)
+    )
 
-    assert links["summarize"].status == "ran"
-    assert links["summarize"].cost_usd == pytest.approx(0.05)
-    assert links["summarize"].model == "gpt-test"
-    assert links["summarize"].duration_ms == 200
+    assert links["kind"].status == "ran"
+    assert links["kind"].cost_usd == pytest.approx(0.05)
+    assert links["kind"].model == "gpt-test"
+    assert links["kind"].duration_ms == 200
 
 
 def test_llm_link_with_processed_items_but_no_call_is_empty() -> None:
     """
     SC-3: items were processed and this link still made no call — for instance every
-    item had blank content, which the summarizer returns None for before calling out.
+    item had blank content, which the orchestrator skips before any call.
 
     BREAKS: "ran and produced nothing" collapses into "never reached".
     """
     stats = _stats(items_fetched=1, items_processed=1)
 
-    links = _by_name(render_report(stats, [_fetch_complete(1)], _SOURCE_ID, full=False))
+    links = _by_name(
+        render_report(
+            stats,
+            [_fetch_complete(1)],
+            _SOURCE_ID,
+            full=False,
+            kind_service=_KIND_SERVICE,
+        )
+    )
 
-    assert links["summarize"].status == "empty"
+    assert links["kind"].status == "empty"
 
 
 @pytest.mark.parametrize("status", ["error", "cut"])
@@ -233,7 +199,7 @@ def test_llm_call_error_event_makes_the_link_an_error(status: str) -> None:
         _fetch_complete(1),
         {
             "event": "llm.call",
-            "action": "summarize",
+            "action": "classify_kind",
             "model": "gpt-test",
             "status": status,
             "error": "upstream refused",
@@ -241,10 +207,12 @@ def test_llm_call_error_event_makes_the_link_an_error(status: str) -> None:
     ]
     stats = _stats(items_fetched=1, items_processed=1)
 
-    links = _by_name(render_report(stats, events, _SOURCE_ID, full=False))
+    links = _by_name(
+        render_report(stats, events, _SOURCE_ID, full=False, kind_service=_KIND_SERVICE)
+    )
 
-    assert links["summarize"].status == "error"
-    assert "upstream refused" in links["summarize"].detail
+    assert links["kind"].status == "error"
+    assert "upstream refused" in links["kind"].detail
 
 
 def test_store_reports_created_and_updated_counts() -> None:
@@ -329,7 +297,6 @@ def test_embed_link_reports_its_own_events() -> None:
 _LINK_NAMES = [
     "fetch",
     "dedup",
-    "summarize",
     "kind",
     "store",
     "embed",
@@ -339,9 +306,10 @@ _LINK_NAMES = [
 
 def test_a_chain_run_reports_no_evaluate_link() -> None:
     """
-    story-ladder C19: a chain run over one item whose summarize and kind calls ran, and
-    whose log still holds an evaluate call: the report's links are fetch, dedup,
-    summarize, kind, store, embed and write, and none is an evaluate link.
+    story-ladder C19, whole-text-read: a chain run over one item whose kind call ran,
+    and whose log still holds an evaluate and a summarize call: the report's links are
+    fetch, dedup, kind, store, embed and write, and none is an evaluate or a summarize
+    link.
     BREAKS: the report shows a link for a step the pipeline no longer runs, as
     never-reached on every healthy run.
     """
@@ -354,11 +322,11 @@ def test_a_chain_run_reports_no_evaluate_link() -> None:
     stats = _stats(items_fetched=1, items_processed=1)
 
     links = render_report(
-        stats, events, _SOURCE_ID, full=False, kind_service="kind-service"
+        stats, events, _SOURCE_ID, full=False, kind_service=_KIND_SERVICE
     )
 
     assert [link.name for link in links] == _LINK_NAMES
-    assert "evaluate" not in {link.name for link in links}
+    assert {"evaluate", "summarize"}.isdisjoint(link.name for link in links)
 
 
 _PROBE = "probe-row"
@@ -534,7 +502,7 @@ def test_chain_module_imports_nothing_outside_the_allowlist() -> None:
 def test_chain_drives_the_orchestrator_through_fetch_source_content() -> None:
     """
     SC-1: the positive half — the whole pipeline is behind one orchestrator call.
-    BREAKS: the chain calls fetchers or the summarizer itself, link by link, and stops
+    BREAKS: the chain calls fetchers or a model itself, link by link, and stops
     exercising the composition the daemon actually runs.
     """
     source = Path(verify_chain.__file__).read_text()

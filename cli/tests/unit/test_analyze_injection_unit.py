@@ -162,7 +162,7 @@ def _judgement(flagged: bool) -> dict[str, Any]:
 
 
 # An analysed item with no judgement: the pipeline stores an analysis on every item it
-# analyses, summarized or not.
+# analyses.
 _ANALYSED: dict[str, Any] = {"title_only": False}
 
 
@@ -436,21 +436,12 @@ def test_another_backfill_never_writes_back_a_judgement_of_replaced_content(
 # ---------------------------------------------------------------------------
 # The interest step in `analyze priority` and `analyze repair`
 # (context-interest-questions C12, C13; story-ladder C18, C32). Jev is the loopback
-# decisions server; the light model's summarize call is stood in for at
-# llm_call.complete, the shared LLM-call boundary, as the other analyze tests do.
+# decisions server; any light-model call is recorded at llm_call.complete, the shared
+# LLM-call boundary, as the other analyze tests do.
 # ---------------------------------------------------------------------------
 
 _HIGH_BULLET = "Local model inference"
 _SET_HASH = "interest-set-hash"
-_SUMMARY_REPLY: dict[str, Any] = {
-    "summary": "A talk on running language models on a laptop.",
-    "reading_summary": "# Talk\n\nModels on laptops.",
-    "alpha_insights": [],
-    "patterns": [],
-    "quotes": [],
-    "tools": [],
-    "urls": [],
-}
 
 
 def _interest_jev(body: dict[str, Any]) -> Answer:
@@ -610,16 +601,17 @@ def test_priority_re_asks_the_latest_set_and_writes_its_answers(
     assert stored["analysis"]["reading_summary"] == "keep me"
 
 
-def test_repair_asks_the_latest_set_after_summarizing(
+def test_repair_asks_a_youtube_item_the_latest_set_over_its_transcript(
     interest_db: Path, decisions: _Decisions
 ) -> None:
     """
-    C13: `analyze repair` of an unanalysed item asks the latest stored set after its
-    summary is made -- a youtube item's lead is that fresh summary -- and stores the
+    C13 and whole-text-read: `analyze repair` of an unanalysed youtube item asks the
+    latest stored set over its transcript, makes no light-model call, and stores the
     answers and matched_interests with the repaired analysis.
-    BREAKS: a repaired item carries no interest answers, or is asked before it has the
-    summary its lead is made of.
+    BREAKS: a repaired item carries no interest answers, or a youtube item is still
+    summarized and asked over that summary.
     """
+    transcript = "Welcome back everyone, today we are talking about models. " * 10
     with Storage(interest_db) as storage:
         source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Talks")
         item_id = storage.add_content(
@@ -628,8 +620,7 @@ def test_repair_asks_the_latest_set_after_summarizing(
                 external_id="https://www.youtube.com/watch?v=laptop",
                 title="Laptop inference talk",
                 url="https://www.youtube.com/watch?v=laptop",
-                content="Welcome back everyone, today we are talking about models. "
-                * 10,
+                content=transcript,
             )
         )
     assert item_id is not None
@@ -645,15 +636,15 @@ def test_repair_asks_the_latest_set_after_summarizing(
 
     with patch(  # claudex-guard: allow-mock
         "prismis_daemon.llm_call.complete",
-        side_effect=_complete_replying([dict(_SUMMARY_REPLY)], calls),
+        side_effect=_complete_replying([], calls),
     ):
         result = runner.invoke(app, ["analyze", "repair", "--force", "--limit", "1"])
 
     assert result.exit_code == 0, result.output
-    assert calls == ["complete", "ask"]
+    assert calls == ["ask"]
     assert decisions.requests[0]["state"] == {
         "title": "Laptop inference talk",
-        "lead": _SUMMARY_REPLY["summary"],
+        "lead": transcript.strip(),
     }
     with Storage(interest_db) as storage:
         stored = storage.get_content_by_id(item_id)

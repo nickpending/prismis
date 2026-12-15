@@ -5,9 +5,10 @@ condense-service call per distinct member, keeping that member's claims, quotes,
 and tools as an extract (analysis.extract), and `compose` makes one composite-service
 call over the extracts of every member the injection check has not withheld, writing
 the lead's summary and analysis.composite. A newcomer joining a written story is
-condensed, then asked `adds_facts` against its extract's claims within Jev's request
-limit; a yes rewrites the composite over every member and surfaces the story again. `write_stories` is the pass: the end of each fetch cycle, `analyze priority` and
-the on-demand extract endpoint run it.
+condensed, then asked `adds_facts` against every one of its extract's claims; a yes
+rewrites the composite over every member and surfaces the story again. `write_stories`
+is the pass: the end of each fetch cycle, `analyze priority` and the on-demand extract
+endpoint run it.
 
 Everything a model returns is held to its sources' text before it is stored: an
 extract's quotes, links and tools to its own member, a composite's quotes to the source
@@ -39,7 +40,6 @@ from typing import TYPE_CHECKING, Any
 
 from . import kind_classifier
 from .config import Config
-from .interest import MAX_REQUEST_BYTES, request_bytes
 from .llm_call import CircuitOpenError, bound_content, call_llm_with_circuit_breaker
 from .llm_client import CompleteResult, ReplyCut, Thinking, extract_json
 from .observability import log as obs_log
@@ -899,36 +899,15 @@ def adds_facts_state(
     composite_summary: str, headline: str, title: str, claims: list[str]
 ) -> dict[str, Any]:
     """The adds_facts request's state: `a` the written story (its headline and its
-    whole prose), `b` the newcomer's title and the longest prefix of its `claims`
-    that keeps the serialized questions and state within MAX_REQUEST_BYTES, Jev's
-    limit, measured on the request as sent; a claim is never cut.
-
-    Raises:
-        WriteFailed: when not even the first claim fits.
-    """
+    whole prose), `b` the newcomer's title and every one of its `claims`. prismis keeps
+    no size bound of its own on the request: one the route refuses fails the call."""
     prose = composite_summary
     if headline and prose.startswith(headline):
         prose = prose[len(headline) :].strip()
-    questions = {ADDS_FACTS_QUESTION_NAME: ADDS_FACTS_QUESTION}
-
-    def state(n: int) -> dict[str, Any]:
-        return {
-            "a": {"title": headline, "lead": prose},
-            "b": {"title": title, "claims": claims[:n]},
-        }
-
-    fitting = 0
-    while (
-        fitting < len(claims)
-        and request_bytes(questions, state(fitting + 1)) <= MAX_REQUEST_BYTES
-    ):
-        fitting += 1
-    if claims and fitting == 0:
-        raise WriteFailed(
-            f"adds_facts request is over {MAX_REQUEST_BYTES} bytes with only the "
-            "newcomer's first claim"
-        )
-    return state(fitting)
+    return {
+        "a": {"title": headline, "lead": prose},
+        "b": {"title": title, "claims": claims},
+    }
 
 
 def adds_facts(
@@ -943,8 +922,7 @@ def adds_facts(
     ADDS_FACTS_THRESHOLD.
 
     Raises:
-        WriteFailed: when the request cannot fit Jev's limit, or the call fails or
-            answers no noul in [0, 1].
+        WriteFailed: when the call fails or answers no noul in [0, 1].
     """
     extract = (newcomer.get("analysis") or {}).get("extract") or {}
     state = adds_facts_state(

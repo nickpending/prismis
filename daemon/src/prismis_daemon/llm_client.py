@@ -357,7 +357,7 @@ def extract_json(text: str) -> dict[str, Any] | None:
     Strips a markdown code fence if present, then parses. Returns None (never raises)
     on unparseable input -- callers decide whether a bad reply is fatal. Values stay
     Any, same as json.loads() itself: callers already validate their own required
-    fields (summarizer.py, context_analyzer.py, ...) rather than trusting a schema here.
+    fields (context_analyzer.py, writer.py, ...) rather than trusting a schema here.
     """
     clean = text.strip()
     match = _JSON_FENCE.search(clean)

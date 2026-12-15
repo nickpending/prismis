@@ -9,6 +9,8 @@ Protects:
   unmodified — single value and comma-separated list alike.
 - INV: the rendered table shows each returned item's `kind` field, and shows a dash
   for an item that carries no kind (unclassified), never crashing on the missing key.
+- INV: a written lead's row shows its display title (its story's headline), not its
+  article title.
 
 Per the constitution's tests-prove-logic article ("Internal code ... never faked ... a test against a mock proves
 the mock, not the system"), every test here drives the real APIClient / the real
@@ -158,7 +160,8 @@ runner = CliRunner()
 class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
     """Serves /api/search: records the received query, returns fixed items.
 
-    One item carries a `kind`; one carries none (the unclassified case). Class
+    One item carries a `kind`; one carries none (the unclassified case); one is a
+    written lead, whose display title is its story's headline. Class
     attribute `received_query` is read by the test after invoking the command —
     there is only ever one request in flight per test here.
     """
@@ -190,6 +193,15 @@ class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
                         "priority": "low",
                         "relevance_score": 0.42,
                         "published_at": "2026-01-02 00:00",
+                    },
+                    {
+                        "id": "33333333-aaaa-bbbb-cccc-000000000003",
+                        "title": "One member's article title",
+                        "display_title": "The Written Story's Headline",
+                        "priority": "medium",
+                        "kind": "news",
+                        "relevance_score": 0.3,
+                        "published_at": "2026-01-03 00:00",
                     },
                 ]
             },
@@ -325,3 +337,20 @@ def test_search_command_shows_dash_for_unclassified_item(
         f"expected a standalone dash for the unclassified item's Kind cell, got: "
         f"{result.output!r}"
     )
+
+
+def test_search_command_titles_a_written_lead_by_its_headline(
+    search_results_probe: str,
+) -> None:
+    """
+    INVARIANT: a result carrying a display_title shows it in the Title cell, never its
+    article title; a result without one shows its title.
+    BREAKS: search names a written story by one member's article title while list,
+    get and every other surface name it by its headline.
+    """
+    result = runner.invoke(_app, ["prompt injection"])
+
+    assert result.exit_code == 0, result.output
+    assert "The Written Story's Headline" in result.output, result.output
+    assert "article title" not in result.output, result.output
+    assert "A Release Item" in result.output, result.output

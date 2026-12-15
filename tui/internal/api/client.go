@@ -112,6 +112,38 @@ type ContentItem struct {
 	SourceType          string          `json:"source_type"`
 	SourceName          string          `json:"source_name"`
 	HasDeepExtraction   bool            `json:"has_deep_extraction"`
+	DisplayTitle        string          `json:"display_title"` // a written story's headline, else the title; "" from an older daemon
+	Layout              *Layout         `json:"layout"`        // GET /api/entries/{id} only; nil on list rows and from an older daemon
+}
+
+// Layout is an item's sections as every surface shows them, in display order: the
+// daemon's layout() (daemon/src/prismis_daemon/layout.py) maps whatever the item stored
+// into it, so a reader renders these fields and reads no stored shape itself. A section
+// the item has nothing for is "" or empty.
+type Layout struct {
+	Title               string        `json:"title"`
+	Composite           bool          `json:"composite"` // written from more than one member
+	Summary             string        `json:"summary"`
+	KeyPoints           []string      `json:"key_points"`
+	DeepSynthesis       string        `json:"deep_synthesis"`
+	ConfirmedVsReported []LayoutClaim `json:"confirmed_vs_reported"`
+	Quotes              []LayoutQuote `json:"quotes"`
+	Links               []string      `json:"links"`
+	Tools               []string      `json:"tools"`
+}
+
+// LayoutClaim is one confirmed-vs-reported entry: the claim, its status (confirmed,
+// reported, disputed or unconfirmed) and who stands behind it.
+type LayoutClaim struct {
+	Claim  string `json:"claim"`
+	Status string `json:"status"`
+	By     string `json:"by"`
+}
+
+// LayoutQuote is one quote and the source it came from.
+type LayoutQuote struct {
+	Text   string `json:"text"`
+	Source string `json:"source"`
 }
 
 // apiTime wraps time.Time to handle the API's RFC3339 wire format
@@ -740,7 +772,7 @@ func (c *APIClient) FetchEntriesSince(since time.Time) ([]ContentItem, error) {
 	return c.fetchEntriesWithParams("limit=10000&view=list&changed_since=" + sinceParam)
 }
 
-// FetchEntry retrieves one item with its full content and full analysis
+// FetchEntry retrieves one item with its full content, full analysis and layout
 // (GET /api/entries/{id}?include=content), the counterpart of the slim list items
 // FetchEntries returns.
 func (c *APIClient) FetchEntry(id string) (*ContentItem, error) {

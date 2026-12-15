@@ -86,7 +86,9 @@ REWRITTEN_TITLE = "Prague reopens its restored medieval crossing"
 SEEDED_LINK = "https://example.com/md"
 
 # The 'm1' item is a written story: a summary that runs to twelve sentences, each long
-# enough to wrap on its own, and a composite holding one quote and one URL.
+# enough to wrap on its own, and a composite holding one quote and one URL. Its card and
+# panel are titled by the composite's headline.
+M1_HEADLINE = "Birds now migrate weeks earlier"
 WRITTEN_SUMMARY = "Birds now migrate weeks earlier.\n\n" + " ".join(
     f"Sentence {n} of the written story says the spring survey counted earlier "
     "arrivals at every one of the coastal and inland watch sites this year."
@@ -109,14 +111,6 @@ Plain paragraph with **bold**, inline `code` and a [link]({SEEDED_LINK}).
 
 1. numbered one
 2. numbered two
-"""
-
-MARKDOWN_SYNTHESIS = """### Why it matters
-Body paragraph.
-
-### Takeaways
-- a synthesis bullet
-- another synthesis bullet
 """
 
 TITLED_SUMMARY = f"""# {REWRITTEN_TITLE}
@@ -215,7 +209,7 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
         analysis={
             "reading_summary": LIGHT_READING_SUMMARY,
             "composite": {
-                "headline": "Birds now migrate weeks earlier",
+                "headline": M1_HEADLINE,
                 "quotes": [{"text": COMPOSITE_QUOTE, "source": "Browser Feed"}],
                 "urls": [COMPOSITE_URL],
                 "tools": [],
@@ -231,10 +225,7 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
         "markdown",
         "low",
         read=True,
-        analysis={
-            "reading_summary": MARKDOWN_SUMMARY,
-            "deep_extraction": {"synthesis": MARKDOWN_SYNTHESIS},
-        },
+        analysis={"reading_summary": MARKDOWN_SUMMARY},
     )
     add("titled", "low", read=True, analysis={"reading_summary": TITLED_SUMMARY})
     add("hostile", "low", read=True, analysis={"reading_summary": HOSTILE_SUMMARY})
@@ -865,18 +856,19 @@ def _open_detail(page: Page, item_id: str) -> None:
     expect(page.locator("#detailContent .detail-summary")).to_be_visible()
 
 
-def test_summary_and_synthesis_render_as_markdown_without_the_leading_title(
+def test_a_reading_summary_renders_as_markdown_without_the_leading_title(
     pages: PageFactory, seeded_ids: dict[str, str]
 ) -> None:
     """
-    INVARIANT: the reading summary and the deep synthesis render as markdown elements, the
-               summary's leading h1 is dropped and a later h1 stays, links open in a new tab
+    INVARIANT: an item with a reading summary and no deep synthesis shows the reading
+               summary as its deep synthesis, rendered as markdown elements; its leading
+               h1 is dropped and a later h1 stays, links open in a new tab
     BREAKS: readers see raw ##, ** and '- ', or the article title twice
     """
     page = pages.open()
     _open_detail(page, seeded_ids["markdown"])
 
-    summary = page.locator("#detailContent .detail-summary")
+    summary = page.locator("#detailContent .synthesis-body")
     expect(summary.locator("h1")).to_have_count(1)
     expect(summary.locator("h1")).to_have_text("Second part")
     assert "Seeded heading" not in summary.inner_text()
@@ -886,10 +878,6 @@ def test_summary_and_synthesis_render_as_markdown_without_the_leading_title(
     expect(link).to_have_attribute("href", SEEDED_LINK)
     expect(link).to_have_attribute("target", "_blank")
     assert "noopener" in (link.get_attribute("rel") or "")
-
-    synthesis = page.locator("#detailContent .synthesis-body")
-    assert synthesis.locator("h3").count() == 2
-    assert synthesis.locator("li").count() == 2
 
     text = page.locator("#detailContent").inner_text()
     assert "##" not in text
@@ -950,14 +938,15 @@ def test_leading_title_h1_is_dropped_even_when_rewritten(
     pages: PageFactory, seeded_ids: dict[str, str]
 ) -> None:
     """
-    INVARIANT: a summary opening with an h1 that rewrites the title shows neither that h1
-               nor its text; the stored title is shown once, in the panel title
+    INVARIANT: a reading summary opening with an h1 that rewrites the title shows
+               neither that h1 nor its text; the stored title is shown once, in the
+               panel title
     BREAKS: the panel shows two different headlines for one article
     """
     page = pages.open()
     _open_detail(page, seeded_ids["titled"])
 
-    summary = page.locator("#detailContent .detail-summary")
+    summary = page.locator("#detailContent .synthesis-body")
     expect(summary.locator("h1")).to_have_count(0)
     assert REWRITTEN_TITLE not in summary.inner_text()
     first_heading = summary.locator("h1, h2, h3, h4, h5, h6").first
@@ -980,7 +969,7 @@ def test_hostile_summary_is_sanitized_and_runs_nothing(
     page = pages.open()
     _open_detail(page, seeded_ids["hostile"])
 
-    summary = page.locator("#detailContent .detail-summary")
+    summary = page.locator("#detailContent .synthesis-body")
     expect(summary.locator("h2")).to_have_text("Safe heading")
     expect(summary.locator("a[href='https://example.com/ok']")).to_have_count(1)
 
@@ -1080,7 +1069,7 @@ def test_item_link_opens_that_items_detail_panel_at_load(
     """
     page = pages.open(fragment=f"#item={seeded_ids['titled']}")
     _expect_detail_title(page, TITLES["titled"])
-    summary = page.locator("#detailContent .detail-summary")
+    summary = page.locator("#detailContent .synthesis-body")
     expect(summary.locator("h2")).to_have_text("Overview")
     expect(summary).to_contain_text("A paragraph under the overview.")
     _loaded(page)
@@ -1103,7 +1092,7 @@ def test_hash_change_opens_each_linked_item_through_one_request(
     page.evaluate(f"location.hash = '#item={first}'")
     _expect_detail_title(page, TITLES["h3"])
     page.evaluate(f"location.hash = '#item={second}'")
-    _expect_detail_title(page, TITLES["m1"])
+    _expect_detail_title(page, M1_HEADLINE)
 
     assert _detail_requests(pages, first) == [f"/api/entries/{first}"]
     assert _detail_requests(pages, second) == [f"/api/entries/{second}"]
@@ -1196,8 +1185,9 @@ STORY_TITLES = {
     "late": "Wind terminal gets a green light from the port",
 }
 STORY_HOURS_AGO = {"lead": 0.2, "early": 72.0, "late": 26.0}
+STORY_HEADLINE = "Harbour board approves the terminal"
 STORY_SUMMARY = (
-    "Harbour board approves the terminal\n\n"
+    f"{STORY_HEADLINE}\n\n"
     "The board voted for the terminal after a year of public hearings."
 )
 EARLY_SUMMARY = "Beta Post's own account: the vote followed a year of hearings."
@@ -1256,7 +1246,7 @@ def stories(seeded_ids: dict[str, str], test_db: Path) -> Stories:
         ids["lead"],
         STORY_SUMMARY,
         {
-            "headline": "Harbour board approves the terminal",
+            "headline": STORY_HEADLINE,
             "quotes": [],
             "urls": [],
             "tools": [],
@@ -1352,39 +1342,131 @@ def test_a_single_source_row_shows_no_count_and_no_sources_badge(
     expect(single.locator(".item-meta")).not_to_contain_text("sources")
 
 
-def test_a_composite_panel_shows_its_mark_and_a_reading_summary_panel_none(
-    pages: PageFactory, seeded_ids: dict[str, str], stories: Stories
+# Two layout stories, as the writer stores them: one written from three members, each
+# from its own source, one from its lead alone. Each composite holds every section, so the panel shows all of them.
+LAYOUT_HEADLINES = {
+    "several": "Tidal turbines power the whole island for a week",
+    "single": "Island ferry timetable adds a winter sailing",
+}
+LAYOUT_TITLES = {
+    "several": "Island grid runs on tidal power",
+    "single": "Ferry operator publishes winter timetable",
+}
+LAYOUT_SECTIONS = [
+    "Summary",
+    "Key Points",
+    "Deep Synthesis",
+    "Confirmed vs Reported",
+    "Quotes",
+    "Links",
+]
+
+
+@pytest.fixture
+def layout_leads(seeded_ids: dict[str, str], test_db: Path) -> dict[str, str]:
+    """Seed both layout stories beside the shared feed; returns each lead's id. The
+    composite is written by Storage.store_composite and analysis.story by
+    Storage.refresh_story, as the writer and the grouping pass write them."""
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    leads: dict[str, str] = {}
+    for name, size in (("several", 3), ("single", 1)):
+        feeds = [
+            storage.add_source(
+                f"https://{name}{m}.example.com/rss", "rss", f"{name}{m}"
+            )
+            for m in range(size)
+        ]
+        lead = story_row(
+            storage,
+            feeds[0],
+            LAYOUT_TITLES[name],
+            story="lead",
+            summary=f"{LAYOUT_TITLES[name]}: a summary.",
+            priority="medium",
+            published_at=now,
+            fetched_at=now,
+        )
+        members = [lead] + [
+            story_row(
+                storage,
+                feeds[m],
+                f"{LAYOUT_TITLES[name]} ({m})",
+                story=lead,
+                priority="medium",
+                published_at=now,
+                fetched_at=now,
+            )
+            for m in range(1, size)
+        ]
+        assert storage.store_composite(
+            lead,
+            f"The {name} story's summary.",
+            {
+                "headline": LAYOUT_HEADLINES[name],
+                "summary": f"The {name} story's summary.",
+                "key_points": [f"A {name} key point"],
+                "deep_synthesis": f"The {name} story's deeper read.",
+                "confirmed_vs_reported": [
+                    {"claim": f"The {name} claim", "status": "confirmed", "by": "Port"}
+                ],
+                "quotes": [{"text": f"A {name} quote", "source": "Port"}],
+                "links": [f"https://{name}.example.org/report"],
+                "tools": ["tidemeter", "gridlog"],
+                "members": members,
+            },
+        )
+        storage.refresh_story(lead)
+        leads[name] = lead
+    return leads
+
+
+def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite(
+    pages: PageFactory, seeded_ids: dict[str, str], layout_leads: dict[str, str]
 ) -> None:
     """
-    web-story-view C3: the panel of a lead whose composite names three members and whose
-    story has three sources shows "composite · written from 3 articles, 3 sources" and
-    the composite's summary; the panel of an item with only a reading summary shows no
-    composite mark. A composite naming no members drops the articles clause.
-    BREAKS: a story written from several articles reads like any single article
+    story-layout-display C10: a three-member layout story and a single-member one: each
+    card's title link reads its headline, each detail shows the sections in the
+    approved order with a Tools line under Links, and only the three-member story's
+    detail carries "composite · written from 3 sources"; a pre-story item's carries none.
+    BREAKS: the web page shows one member's article title and the summary alone, or
+            marks a story written from one article as a composite
     """
     page = pages.open()
-    _stories_loaded(page)
-
-    _summary_of(page, stories.ids["lead"]).click()
-    _expect_detail_title(page, STORY_TITLES["lead"])
-    expect(page.locator("#detailContent .detail-composite")).to_have_text(
-        "composite · written from 3 articles, 3 sources"
+    expect(page.locator("#statusInfo .status-total")).to_have_text(
+        f"{TOTAL + len(layout_leads)} items"
     )
-    expect(page.locator("#detailContent .detail-summary")).to_contain_text(
-        "after a year of public hearings"
+    headers = (
+        "#detailContent .detail-section > h3, #detailContent .detail-synthesis > h3,"
+        " #detailContent .detail-quotes > h3, #detailContent .detail-urls > h3"
     )
 
-    page.locator("#detailClose").click()
+    for name, lead in layout_leads.items():
+        row = _row(page, lead)
+        expect(row.locator(".item-title a")).to_have_text(LAYOUT_HEADLINES[name])
+
+        _summary_of(page, lead).click()
+        _expect_detail_title(page, LAYOUT_HEADLINES[name])
+        expect(page.locator(headers)).to_have_text(LAYOUT_SECTIONS)
+        expect(page.locator("#detailContent .detail-key-points li")).to_have_text(
+            [f"A {name} key point"]
+        )
+        expect(page.locator("#detailContent .detail-claims li")).to_have_text(
+            [f"[confirmed] The {name} claim (Port)"]
+        )
+        expect(page.locator("#detailContent .detail-urls .detail-tools")).to_have_text(
+            "Tools: tidemeter, gridlog"
+        )
+        mark = page.locator("#detailContent .detail-composite")
+        if name == "several":
+            expect(mark).to_have_text("composite · written from 3 sources")
+        else:
+            expect(mark).to_have_count(0)
+        page.locator("#detailClose").click()
+
     _summary_of(page, seeded_ids["titled"]).click()
     _expect_detail_title(page, TITLES["titled"])
     expect(page.locator("#detailContent")).not_to_contain_text("composite")
-
-    page.locator("#detailClose").click()
-    _summary_of(page, seeded_ids["m1"]).click()
-    _expect_detail_title(page, TITLES["m1"])
-    expect(page.locator("#detailContent .detail-composite")).to_have_text(
-        "composite · written from 1 source"
-    )
 
 
 def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(
@@ -1438,7 +1520,7 @@ def test_a_source_opens_in_the_panel_and_back_returns_to_the_story(
     expect(back).to_have_text("← Back to story")
 
     back.click()
-    _expect_detail_title(page, STORY_TITLES["lead"])
+    _expect_detail_title(page, STORY_HEADLINE)
     expect(page.locator("#detailContent .detail-composite")).to_be_visible()
     expect(page.locator("#detailContent .detail-back")).to_have_count(0)
 
@@ -1508,7 +1590,7 @@ def test_a_failed_sources_fetch_shows_an_error_and_the_panel_still_closes(
         page.locator("#detailContent .detail-sources-list .detail-error")
     ).to_have_text("Failed to load sources: HTTP 404")
     expect(page.locator("#detailContent .story-member")).to_have_count(0)
-    _expect_detail_title(page, STORY_TITLES["lead"])
+    _expect_detail_title(page, STORY_HEADLINE)
     assert _members_requests(pages) == [f"/api/entries/{lead}/members"]
     page.locator("#detailClose").click()
     expect(page.locator("#detailPanel")).to_be_hidden()

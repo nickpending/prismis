@@ -203,6 +203,9 @@ class ContentItemModel(BaseModel):
     source_type: str | None = None
     external_id: str | None = None
     title: str
+    # The title every surface lists and opens the item under: its written story's
+    # headline, else its title (storage's DISPLAY_TITLE_SQL).
+    display_title: str | None = None
     url: str
     content: str | None = None
     summary: str | None = None
@@ -239,6 +242,9 @@ class ContentItemModel(BaseModel):
     # /api/entries/{content_id} (None on other paths)
     duplicate_count: int | None = None
     duplicate_sources: list[str] | None = None
+    # The item's sections as every surface shows them (layout.py), served by GET
+    # /api/entries/{content_id} only; None on every other path.
+    layout: dict[str, Any] | None = None
 
     @field_serializer("published_at", "fetched_at", "surfaced_at", "archived_at")
     def _serialize_published_fetched_archived(self, v: datetime | None) -> str | None:

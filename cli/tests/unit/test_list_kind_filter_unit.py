@@ -25,6 +25,7 @@ The story-view tests at the end run against `live_daemon`, the daemon's own app:
   them in the Sources cell; a single-source row shows neither.
 - INV: a publisher's title prints with its brackets as written, and its [link=…]
   tag never becomes a terminal hyperlink.
+- INV: a written lead's row shows its story's headline, not its article title.
 """
 
 import http.server
@@ -391,6 +392,37 @@ def test_list_marks_a_multi_source_story_and_names_its_sources(
     assert "×" not in lone_row, result.output
     assert "sources" not in lone_row, result.output
     assert "Sources" in result.output, "expected the Sources column header"
+
+
+def test_list_titles_a_written_lead_by_its_headline(
+    live_daemon: LiveDaemon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    C12: a written lead whose composite's headline is 'Rates rose this week' and an
+    unwritten item: the lead's row shows the headline, the other its title
+    BREAKS: `list` names a written story by one member's article title
+    """
+    monkeypatch.setenv("COLUMNS", "200")
+    storage = Storage(live_daemon.db_path)
+    (lead,) = seed_story(storage, [("Alpha", "Rates rise", "https://alpha.example/r")])
+    assert storage.store_composite(
+        lead,
+        "Rates went up.",
+        {
+            "headline": "Rates rose this week",
+            "summary": "Rates went up.",
+            "members": [lead],
+        },
+    )
+    lone_source = storage.add_source("https://lone.example.com/rss", "rss", "Lone")
+    seed_content(storage, lone_source, title="Lone item")
+
+    result = runner.invoke(_app, [])
+
+    assert result.exit_code == 0, result.output
+    assert "Rates rose this week" in result.output, result.output
+    assert "Rates rise" not in result.output, result.output
+    assert "Lone item" in result.output, result.output
 
 
 def test_list_prints_a_bracketed_title_as_written_and_links_nothing(

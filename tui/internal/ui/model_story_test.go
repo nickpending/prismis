@@ -54,10 +54,12 @@ func TestStory_LocalListShowsTheLeadWithItsSources(t *testing.T) {
 
 // TestStory_LocalXOpensAHiddenMemberInTheReader (tui-story-view C9): x on the local lead
 // lists both of its story's rows, and Enter on the member's row opens the reader on the
-// member, though the list does not hold it: its title in the header, its reading
-// summary as the text.
+// member, though the list does not hold it: its title in the header, its layout, loaded
+// from the daemon, as the text.
 func TestStory_LocalXOpensAHiddenMemberInTheReader(t *testing.T) {
 	m := storyLocal(t)
+	useDaemon(t, newLayoutDaemon(t, map[string]string{"member": `{"title":"Hidden member title",` +
+		`"summary":"THE HIDDEN MEMBER'S READING SUMMARY"}`}))
 
 	next, cmd := m.Update(key("x"))
 	if cmd == nil {

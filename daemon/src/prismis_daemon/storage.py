@@ -110,6 +110,17 @@ STORY_OPEN_DAYS = 7
 # are listed nowhere. tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
+# The title a content row aliased `c` is listed and opened under: its written story's
+# headline (analysis.composite.headline) when that is non-empty text, else its title.
+# layout.py's layout() gives the same title. tui/internal/db/queries.go carries the
+# same text as displayTitle.
+DISPLAY_TITLE_SQL = (
+    "COALESCE(CASE WHEN json_valid(c.analysis) THEN"
+    " CASE WHEN json_type(c.analysis, '$.composite.headline') = 'text'"
+    " THEN NULLIF(json_extract(c.analysis, '$.composite.headline'), '') END END,"
+    " c.title)"
+)
+
 # When a content row aliased `c` is new, for every since window: a lead the ladder
 # raised into rung 1 or 2 (write_rungs) at its surfaced_at, every other row at its
 # fetched_at. fetched_at is stored in four historical string shapes (space or T
@@ -423,7 +434,9 @@ class Storage:
         return fields it never did -- get_latest_content_for_source is the
         one caller that takes the full set on purpose: it used to drop
         user_feedback, unlike every other read method here, which was a
-        latent bug, not a narrower contract.
+        latent bug, not a narrower contract. A query that selected
+        DISPLAY_TITLE_SQL as display_title (`_query_joined_content`,
+        `iter_content_list`) carries display_title too.
         """
         full = {
             **self._content_row_common_fields(row),
@@ -432,6 +445,8 @@ class Storage:
             "source_name": row["source_name"],
             "source_type": row["source_type"],
         }
+        if "display_title" in row.keys():
+            full["display_title"] = row["display_title"]
         for key in omit:
             del full[key]
         return full
@@ -459,7 +474,7 @@ class Storage:
         get_content_by_id, get_latest_content_for_source, get_content_without_
         embeddings, get_content_without_analysis, get_content_needing_kind,
         pending_story_rows, and search_content's lead lookup all run this exact
-        SELECT header and
+        SELECT header, which selects DISPLAY_TITLE_SQL as display_title, and
         differ only in their WHERE/ORDER BY/LIMIT clause, their param list, and
         which canonical fields they return.
         """
@@ -467,7 +482,8 @@ class Storage:
         # pattern for a hardcoded (never user-input) dynamic SQL fragment (see
         # PRUNE_EXCLUSION_WHERE and every `query +=` above).
         cursor = self.conn.execute(
-            "SELECT c.*, s.name as source_name, s.type as source_type"  # nosec B608 -- where_sql is a fixed fragment with ? placeholders
+            "SELECT c.*, s.name as source_name, s.type as source_type,"  # nosec B608 -- where_sql is a fixed fragment with ? placeholders
+            " " + DISPLAY_TITLE_SQL + " AS display_title"
             " FROM content c"
             " LEFT JOIN sources s ON c.source_id = s.id " + where_sql,
             tuple(params),
@@ -1359,7 +1375,8 @@ class Storage:
                 its `analysis` holds only the list keys that are present (an empty
                 dict for NULL, invalid or non-object analysis JSON), and
                 `has_deep_extraction` and `has_composite` say whether analysis had
-                `deep_extraction` and `composite`.
+                `deep_extraction` and `composite`. Both views carry display_title
+                (DISPLAY_TITLE_SQL).
             sort_by: "priority" (high, medium, low, none), "date" or "unread";
                 each ties on recency newest first (RECENCY_SQL: surfaced_at when
                 set, else published_at).
@@ -1407,6 +1424,7 @@ class Storage:
                 )
             else:
                 columns = "c.*"
+            columns += f", {DISPLAY_TITLE_SQL} AS display_title"
             where, params = self._content_list_where(**options)
             query = (
                 f"SELECT {columns}, s.name as source_name, s.type as source_type"
@@ -1449,8 +1467,8 @@ class Storage:
     @staticmethod
     def _list_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         """Map a `view="list"` row: the joined content fields minus content and the
-        full analysis, plus the projected analysis, has_deep_extraction and
-        has_composite."""
+        full analysis, plus the projected analysis, has_deep_extraction,
+        has_composite and display_title."""
         projected = row["analysis_list"]
         analysis: dict[str, Any] = {}
         if projected:
@@ -1477,6 +1495,7 @@ class Storage:
             "source_type": row["source_type"],
             "has_deep_extraction": bool(row["has_deep_extraction"]),
             "has_composite": bool(row["has_composite"]),
+            "display_title": row["display_title"],
         }
 
     def get_distinct_kinds(self, since: datetime | None = None) -> list[str]:

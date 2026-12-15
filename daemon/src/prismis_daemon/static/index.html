@@ -850,6 +850,14 @@
         .md table { display: block; overflow-x: auto; border-collapse: collapse; margin: 10px 0; }
         .md th, .md td { border: 1px solid #333333; padding: 4px 8px; text-align: left; }
         .md hr { border: none; border-top: 1px solid #333333; margin: 14px 0; }
+        .detail-section { margin: 20px 0; overflow-wrap: anywhere; }
+        .detail-section h3 {
+            color: #9F4DFF; font-size: 13px; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px;
+        }
+        .detail-section ul { padding-left: 24px; list-style: disc; }
+        .detail-section li { font-size: 14px; color: #CCCCCC; line-height: 1.6; margin: 4px 0; }
+        .detail-tools { color: #999999; font-size: 13px; margin: 6px 0; overflow-wrap: anywhere; }
         .detail-quotes { margin: 20px 0; }
         .detail-quotes h3 {
             color: #9F4DFF; font-size: 13px; font-weight: 600;
@@ -1845,7 +1853,7 @@
                         <div class="item-header">
                             <div class="item-title">
                                 <a href="${this.escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
-                                    ${this.escapeHtml(item.title)}
+                                    ${this.escapeHtml(item.display_title || item.title)}
                                 </a>${storyCount}
                             </div>
                             <div class="item-actions">
@@ -2203,81 +2211,46 @@
 
                     const entry = data.data;
                     const analysis = (typeof entry.analysis === 'object' && entry.analysis) ? entry.analysis : {};
-                    const de = analysis.deep_extraction;
-
-                    let synthesisHtml = '';
-                    if (de && de.synthesis) {
-                        synthesisHtml = `
-                            <div class="detail-synthesis">
-                                <h3>Deep Synthesis</h3>
-                                <div class="synthesis-body md">${this.renderMarkdown(de.synthesis)}</div>
-                            </div>`;
-                    }
-
-                    // A written story shows its composite's quotes, each with its source, and
-                    // its links. A row with only an older deep extraction shows the light
-                    // article quotes and the deep quotables, deduped into one section.
-                    const composite = (analysis.composite && typeof analysis.composite === 'object')
-                        ? analysis.composite : null;
-                    let quotesHtml = '';
-                    let urlsHtml = '';
-                    if (composite) {
-                        const quotes = (Array.isArray(composite.quotes) ? composite.quotes : [])
-                            .filter(q => q && typeof q.text === 'string' && q.text.trim());
-                        if (quotes.length > 0) {
-                            quotesHtml = `
-                                <div class="detail-quotes">
-                                    <h3>Quotes</h3>
-                                    ${quotes.map(q => `<blockquote>${this.escapeHtml(q.text)}${q.source ? `<cite>${this.escapeHtml(q.source)}</cite>` : ''}</blockquote>`).join('')}
-                                </div>`;
-                        }
-                        // Only plain http(s) links are rendered: a composite's URLs come
-                        // from publisher text, and another scheme could run in the page.
-                        const urls = (Array.isArray(composite.urls) ? composite.urls : [])
-                            .filter(u => typeof u === 'string' && /^https?:\/\/[^\s"'<>`]+$/i.test(u));
-                        if (urls.length > 0) {
-                            urlsHtml = `
-                                <div class="detail-urls">
-                                    <h3>Links</h3>
-                                    ${urls.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join('')}
-                                </div>`;
-                        }
-                    } else {
-                        // Two separate "Key Quotes" / "Notable Lines" blocks read as jarring duplication.
-                        const lightQuotes = Array.isArray(analysis.quotes) ? analysis.quotes : [];
-                        const deepQuotes = (de && Array.isArray(de.quotables)) ? de.quotables : [];
-                        const seenQuotes = new Set();
-                        const allQuotes = [];
-                        for (const q of [...lightQuotes, ...deepQuotes]) {
-                            const k = (q || '').trim();
-                            if (k && !seenQuotes.has(k)) { seenQuotes.add(k); allQuotes.push(k); }
-                        }
-                        if (allQuotes.length > 0) {
-                            quotesHtml = `
-                                <div class="detail-quotes">
-                                    <h3>Quotes</h3>
-                                    ${allQuotes.map(q => `<blockquote>${this.escapeHtml(q)}</blockquote>`).join('')}
-                                </div>`;
-                        }
-                    }
-
-                    // A written story's summary is the story; a light reading summary
-                    // kept from arrival would show in its place.
-                    const summary = (composite ? entry.summary : analysis.reading_summary || entry.summary) || '';
-
-                    // A written story is marked with how many articles its composite was
-                    // written from and how many sources carried the story; a clause whose
-                    // number is missing or zero is left out.
                     const story = (analysis.story && typeof analysis.story === 'object') ? analysis.story : {};
+
+                    // The layout's sections in the approved order (the daemon's layout.py
+                    // maps every stored shape into them); a section with nothing is left out.
+                    const layout = (entry.layout && typeof entry.layout === 'object') ? entry.layout : {};
+                    const text = v => (typeof v === 'string' ? v.trim() : '');
+                    const texts = v => (Array.isArray(v) ? v : []).map(text).filter(Boolean);
+                    const objects = v => (Array.isArray(v) ? v : []).filter(o => o && typeof o === 'object');
+                    const section = (cls, header, body) => body
+                        ? `<div class="${cls}"><h3>${header}</h3>${body}</div>` : '';
+                    const bullets = items => items.length > 0
+                        ? `<ul>${items.map(item => `<li>${item}</li>`).join('')}</ul>` : '';
+                    const summaryHtml = section('detail-section', 'Summary', text(layout.summary)
+                        ? `<div class="detail-summary md">${this.renderMarkdown(text(layout.summary))}</div>` : '');
+                    const keyPointsHtml = section('detail-section detail-key-points', 'Key Points',
+                        bullets(texts(layout.key_points).map(p => this.escapeHtml(p))));
+                    const synthesisHtml = section('detail-synthesis', 'Deep Synthesis', text(layout.deep_synthesis)
+                        ? `<div class="synthesis-body md">${this.renderMarkdown(text(layout.deep_synthesis))}</div>` : '');
+                    const claimsHtml = section('detail-section detail-claims', 'Confirmed vs Reported',
+                        bullets(objects(layout.confirmed_vs_reported).filter(c => text(c.claim)).map(c =>
+                            `[${this.escapeHtml(text(c.status))}] ${this.escapeHtml(text(c.claim))}`
+                            + (text(c.by) ? ` (${this.escapeHtml(text(c.by))})` : ''))));
+                    const quotesHtml = section('detail-quotes', 'Quotes',
+                        objects(layout.quotes).filter(q => text(q.text)).map(q =>
+                            `<blockquote>${this.escapeHtml(text(q.text))}${text(q.source) ? `<cite>${this.escapeHtml(text(q.source))}</cite>` : ''}</blockquote>`
+                        ).join(''));
+                    // Only plain http(s) links are rendered: links come from publisher
+                    // text, and another scheme could run in the page.
+                    const links = texts(layout.links).filter(u => /^https?:\/\/[^\s"'<>`]+$/i.test(u));
+                    const tools = texts(layout.tools);
+                    const urlsHtml = section('detail-urls', 'Links',
+                        links.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join('')
+                        + (tools.length > 0 ? `<div class="detail-tools">Tools: ${this.escapeHtml(tools.join(', '))}</div>` : ''));
+
+                    // A story written from several members is marked with how many sources
+                    // carried it; a count the daemon does not send is left out.
                     let compositeHtml = '';
-                    if (composite) {
-                        const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-                        const articles = Array.isArray(composite.members) ? composite.members.length : 0;
-                        const sourceCount = Number.isInteger(story.source_count) ? story.source_count : 0;
-                        const clauses = [];
-                        if (articles > 0) clauses.push(plural(articles, 'article'));
-                        if (sourceCount > 0) clauses.push(plural(sourceCount, 'source'));
-                        const written = clauses.length > 0 ? ` · written from ${clauses.join(', ')}` : '';
+                    if (layout.composite === true) {
+                        const n = Number.isInteger(entry.duplicate_count) ? entry.duplicate_count : 0;
+                        const written = n > 0 ? ` · written from ${n} source${n === 1 ? '' : 's'}` : '';
                         compositeHtml = `<div class="detail-composite">composite${written}</div>`;
                     }
 
@@ -2300,12 +2273,14 @@
                         ${compositeHtml}
                         <div class="detail-title">
                             <a href="${this.escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer">
-                                ${this.escapeHtml(entry.title)}
+                                ${this.escapeHtml(text(layout.title) || entry.title)}
                             </a>
                         </div>
                         ${sourcesHtml}
-                        <div class="detail-summary md">${this.renderMarkdown(summary, { dropLeadingTitle: true })}</div>
+                        ${summaryHtml}
+                        ${keyPointsHtml}
                         ${synthesisHtml}
+                        ${claimsHtml}
                         ${quotesHtml}
                         ${urlsHtml}
                     `;
@@ -2387,19 +2362,10 @@
                 return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
             }
 
-            // Markdown to sanitized HTML. The summarizer opens every reading summary with
-            // '# <title>', which the panel already shows as its link, so dropLeadingTitle
-            // removes a leading depth-1 heading and leaves any later h1.
-            renderMarkdown(text, { dropLeadingTitle = false } = {}) {
+            // Markdown to sanitized HTML.
+            renderMarkdown(text) {
                 if (!text) return '';
-                const tokens = marked.lexer(text);
-                if (dropLeadingTitle) {
-                    const first = tokens.findIndex(t => t.type !== 'space');
-                    if (first !== -1 && tokens[first].type === 'heading' && tokens[first].depth === 1) {
-                        tokens.splice(first, 1);
-                    }
-                }
-                return DOMPurify.sanitize(marked.parser(tokens), MD_POLICY);
+                return DOMPurify.sanitize(marked.parser(marked.lexer(text)), MD_POLICY);
             }
 
             timeAgo(date) {

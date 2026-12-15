@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_new_content, unit_vector
 
 HEADERS = {"X-API-Key": TEST_API_KEY}
 LIST_ANALYSIS_KEYS = {
@@ -150,6 +150,35 @@ def test_list_items_say_whether_their_story_is_written(seeded) -> None:  # type:
             assert items[name].get("has_composite") is False, (query, name)
 
 
+def test_every_listing_titles_a_written_lead_by_its_headline(
+    seeded, test_db: Path
+) -> None:  # type: ignore[no-untyped-def]
+    """
+    C5: a lead whose composite has the headline "H" and an unwritten lead: every row
+    of GET /api/entries in the list view, the full view and compact form, and of GET
+    /api/search, carries display_title "H" for the written lead and its title for
+    the other.
+    BREAKS: a surface lists a written story under one member's article title.
+    """
+    client, ids = seeded
+    storage = Storage(test_db)
+    for name in ("written", "plain"):
+        storage.add_embedding(ids[name], unit_vector(0))
+    storage.close()
+    want = {"written": "H", "plain": "Item plain"}
+
+    paths = [
+        *(f"/api/entries?{query}" for query in ("view=list", "", "compact=true")),
+        *(f"/api/search?q=item&min_score=0&compact={c}" for c in ("false", "true")),
+    ]
+    for path in paths:
+        response = client.get(path, headers=HEADERS)
+        assert response.status_code == 200, response.text
+        rows = {i["id"]: i for i in response.json()["data"]["items"]}
+        got = {name: rows[ids[name]].get("display_title") for name in want}
+        assert got == want, path
+
+
 def test_view_list_datetimes_are_rfc3339_through_the_model(seeded) -> None:  # type: ignore[no-untyped-def]
     client, _ = seeded
     for item in _items(client, "view=list").values():
@@ -200,6 +229,7 @@ def test_compact_carries_only_its_kept_fields(seeded, test_db: Path) -> None:  #
         "surfaced_at",
         "source_name",
         "summary",
+        "display_title",
         "duplicate_count",
         "duplicate_sources",
     }, sorted(item)

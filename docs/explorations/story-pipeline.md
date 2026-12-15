@@ -343,6 +343,25 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
 - **Rung-3 stories are written too (rudy, 2026-12-14),** so nothing visible is title-only. They get the cheap form: headline, summary, key points, confirmed vs reported, quotes and links, with no deep synthesis. Over the 7 days before, leads per rung were: rung 1, 7; rung 2, 68; rung 3, 28.
 - **Model accounts.** Jev, condense and writer run on OpenRouter, about $10/month in all. The context.md question compile stays on Anthropic (Haiku), costing pennies. Public article text only goes to these providers, under the key's zero-data-retention guardrail.
 
+### Revision after 0.7.0 (2026-12-15): rudy's look at the real screens
+
+rudy read 0.7.0 in his own TUI and decided the following:
+
+- **Title.** The headline stands alone on its line, and the source line goes on the next. They never share a wrapped line.
+- **Tools** is its own section, placed after LINKS. It is no longer a line inside LINKS.
+- **LINKS** holds only links found inside the articles. Each source's own URL lives in the story's sources list, the `x` key, not in LINKS.
+- **QUOTES:** each quote is separated by a blank line, with its attribution on its own line.
+- **Metadata reaches the writer.** Each item's author or channel, and its engagement where stored (Reddit score and comments, YouTube views and duration), go into the condense and writer prompts as trusted metadata. The writer may name them, and the grounding checks count that metadata as source text. Before this, YouTube read as "a YouTube creator" and blogs as "the item's author", because the author was never passed and the condense rule allowed only names written in the text.
+- **YouTube descriptions** are stored at fetch time and passed as metadata.
+- **DEEP SYNTHESIS** restores the old deep pass's labeled lenses, applied across all of a story's sources. Each appears only when the sources support it:
+  - **Counterintuitive:** what is surprising.
+  - **Buried lede:** the detail most readers miss.
+  - **So what:** what it changes.
+  - **Pushback:** limits the sources themselves reveal; never manufactured.
+  - **Where sources disagree:** multi-source stories only.
+
+  The plain composite prose was judged "meh" next to the old deep extraction.
+
 ## Candidate features
 
 1. **Same-story copies are stored, paid for and shown as separate items.** The same event arrives from many sources: one story 45 times from 13 sources in a week. prismis summarizes and scores each copy, and every surface lists each one. Nothing persists that copies belong together. The only grouping is a display-time title match on the web page.

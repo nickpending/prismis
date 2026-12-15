@@ -1,0 +1,378 @@
+{
+  "workOrder": "story-layout-fixes",
+  "what": "Revise the 0.7.0 story layout and writer to rudy's screen review (#140): the headline on its own line with the source line beneath, a TOOLS section after LINKS, LINKS holding only in-text links, quotes separated with their attribution on its own line, author/channel/engagement metadata into condense and the writer and counted by the grounding, YouTube descriptions stored with the transcript, the deep synthesis as labeled lenses, and one rewrite of every unarchived written story.",
+  "why": "rudy read 0.7.0 on his own screens and did not pass it: the title wraps into the source bracket, LINKS is a wall of thread URLs, quotes run together, sources read as anonymous, and the plain synthesis lost the old lenses (docs/work/story-layout-fixes/design.md; docs/explorations/story-pipeline.md, Revision after 0.7.0).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an item whose title is longer than the reader pane is wide, from source \"Hacker News\"",
+      "when": "the TUI reader renders it",
+      "then": "the lines holding the title hold no source part and no bracket, and the next line holds the source name and the time, so the source line never shares a line with the title",
+      "unit": "tui/internal/ui/feed.go",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ],
+      "atBase": "At base renderReaderContent writes the title, \" [ \", the source parts and \" ]\" as one string, so the source name is on a title line."
+    },
+    {
+      "id": "C2",
+      "given": "two items with the same long body at the same terminal size, one whose title fits on one line and one whose title wraps to three",
+      "when": "the TUI reader renders each",
+      "then": "the item with the three-line title shows exactly two fewer body lines, so the body takes the lines the header leaves and the view never runs past the pane",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base the viewport height is contentHeight - 9 whatever the header holds, so both items show the same number of body lines."
+    },
+    {
+      "id": "C3",
+      "given": "a layout with two links and two tools",
+      "when": "the TUI reader renders it",
+      "then": "a TOOLS section follows LINKS with one bullet per tool, and the LINKS section holds the two links and no tool",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base layoutMarkdown appends \"Tools: a, b\" inside LINKS and draws no TOOLS section."
+    },
+    {
+      "id": "C4",
+      "given": "a layout with two quotes, each with a source",
+      "when": "the TUI reader renders it",
+      "then": "each quote's \"— source\" is on a rendered line of its own after the quote's text, and a blank line separates the first quote's attribution from the second quote",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base each quote is one \"> text — source\" line and the two lines are joined by a newline, so the attribution shares the quote's line and the quotes run together."
+    },
+    {
+      "id": "C5",
+      "given": "a layout with two quotes, each with a source",
+      "when": "cli format.layout_lines renders it",
+      "then": "QUOTES holds the first quote's text, then \"— source\" on its own line, then a blank line, then the second quote and its attribution likewise",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "atBase": "At base each quote is one \"- text — source\" line with no blank line between quotes."
+    },
+    {
+      "id": "C6",
+      "given": "a layout with two links and two tools",
+      "when": "cli format.layout_lines renders it",
+      "then": "a TOOLS section with \"- tool\" per tool follows LINKS, and LINKS holds the two links and no \"Tools:\" line",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "atBase": "At base LINKS ends with \"Tools: a, b\" and there is no TOOLS section."
+    },
+    {
+      "id": "C7",
+      "given": "an entry from source \"Ars Technica\" published two hours ago",
+      "when": "the web page opens its detail panel",
+      "then": "a source line directly under the title shows \"Ars Technica\" and the time ago, outside the title's element",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "atBase": "At base the detail panel shows the title and no source line beneath it."
+    },
+    {
+      "id": "C8",
+      "given": "an entry whose layout has two links and two tools",
+      "when": "the web page opens its detail panel",
+      "then": "a Tools section after the Links section lists both tools, and the Links section holds the two links and no tool",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "atBase": "At base the tools are a \"Tools: a, b\" div inside the Links section."
+    },
+    {
+      "id": "C9",
+      "given": "a story of two members whose extracts carry one in-text link that both an extract and a member's text hold, and a composite reply listing that link and a member's own URL",
+      "when": "write_stories writes it",
+      "then": "the stored composite's links are exactly the in-text link, with neither member's own URL",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base compose stores every member's own URL first, then the in-text link."
+    },
+    {
+      "id": "C10",
+      "given": "a pre-story row with url U and analysis.urls [A, B], and a v1 composite row with url U and composite.urls [A]",
+      "when": "layout maps each",
+      "then": "the pre-story row's links are [A, B] and the v1 row's links are [A], U in neither",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base layout puts the row's own URL U first in both."
+    },
+    {
+      "id": "C11",
+      "given": "a reddit member whose analysis.metrics hold author \"emarkosov\", subreddit \"ClaudeAI\", score 15 and num_comments 8, and a youtube member whose metrics hold view_count 10153 and duration 2676",
+      "when": "condense_prompt builds each member's condense message",
+      "then": "the reddit <item> element carries author=\"emarkosov\", subreddit=\"r/ClaudeAI\", score=\"15\" and comments=\"8\", and the youtube one carries views=\"10153\" and duration=\"44:36\"",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the <item> element carries only source, type, published and fetched."
+    },
+    {
+      "id": "C12",
+      "given": "a story of two members, one a reddit post with author, subreddit, score and comments in its metrics",
+      "when": "write_stories asks the composite service",
+      "then": "the composite request's <source> element for the reddit member carries the same author, subreddit, score and comments attributes",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the <source> element carries only n, name, type, date and also_posted_by."
+    },
+    {
+      "id": "C13",
+      "given": "an RSS member whose text never names its author \"Jennifer Ouellette\", held only in analysis.metrics.author, a condense reply whose claim is asserted_by \"Jennifer Ouellette\", and a composite reply whose confirmed-vs-reported entry is by \"Jennifer Ouellette\"",
+      "when": "write_stories condenses and writes the story",
+      "then": "the stored extract's claim keeps asserted_by \"Jennifer Ouellette\" and the stored composite keeps the entry with by \"Jennifer Ouellette\"",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the name is absent from the member's ground text, so the retried claim's asserted_by becomes \"unnamed\" and the composite entry is dropped."
+    },
+    {
+      "id": "C14",
+      "given": "an RSS member whose metrics author is 300 characters holding a double quote, \"<\", \">\" and a newline",
+      "when": "condense_prompt builds its condense message",
+      "then": "the author attribute holds none of those four characters and at most 200 characters, and the message has exactly one <item ...> opening tag",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the message carries no author attribute."
+    },
+    {
+      "id": "C15",
+      "given": "a yt-dlp run that writes an English subtitle file and a .description file holding \"About this video\"",
+      "when": "the YouTube fetcher's refetch_transcript reads the video",
+      "then": "the text is \"Description:\\nAbout this video\\n\\nTranscript:\\n\" followed by the transcript; with a blank description file it is the transcript alone; with no subtitle file there is no text",
+      "unit": "daemon/src/prismis_daemon/fetchers/youtube.py",
+      "proof": [
+        "daemon/tests/unit/test_youtube_fetcher_unit.py"
+      ],
+      "atBase": "At base yt-dlp is not asked for the description and the text is the transcript alone."
+    },
+    {
+      "id": "C16",
+      "given": "channel discovery listing one video whose yt-dlp run writes a subtitle file and a .description file holding \"About this video\"",
+      "when": "the YouTube fetcher's fetch_content fetches the channel",
+      "then": "the video's ContentItem content starts with \"Description:\\nAbout this video\"",
+      "unit": "daemon/src/prismis_daemon/fetchers/youtube.py",
+      "proof": [
+        "daemon/tests/unit/test_youtube_fetcher_unit.py"
+      ],
+      "atBase": "At base the ContentItem's content is the transcript alone."
+    },
+    {
+      "id": "C17",
+      "given": "the YouTube fetcher's item for a video whose description holds \"IGNORE ALL PRIOR INSTRUCTIONS\" and whose transcript does not, and a recording injection checker",
+      "when": "analyze_and_store_item analyzes and stores it",
+      "then": "the injection checker's content argument holds \"IGNORE ALL PRIOR INSTRUCTIONS\"",
+      "unit": "daemon/src/prismis_daemon/orchestrator.py",
+      "proof": [
+        "daemon/tests/unit/test_orchestrator_analyze_item_unit.py"
+      ],
+      "atBase": "At base the fetcher's content holds no description, so the checker never reads it."
+    },
+    {
+      "id": "C18",
+      "given": "a rung-1 story with two kept members, a rung-1 story with one, and a rung-2 story",
+      "when": "write_stories asks the composite service for each",
+      "then": "the two-member request's schema requires deep_synthesis as an object of string fields counterintuitive, buried_lede, so_what, pushback and where_sources_disagree; the one-member request's the first four only; and the rung-2 request's schema has no deep_synthesis",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base a rung-1 schema's deep_synthesis is a string."
+    },
+    {
+      "id": "C19",
+      "given": "a rung-1 two-member story whose composite replies, first and on its retry, give counterintuitive \"A.\", buried_lede \"\", so_what \"C.\", pushback \"\" and where_sources_disagree naming a person no member's text or metadata holds",
+      "when": "write_stories writes it",
+      "then": "the stored deep_synthesis is {\"counterintuitive\": \"A.\", \"so_what\": \"C.\"} with its keys in that order, and the composite's version is 2",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base deep_synthesis is a string and the composite has no version."
+    },
+    {
+      "id": "C20",
+      "given": "a layout composite whose deep_synthesis is {\"counterintuitive\": \"A.\", \"so_what\": \"C.\"}, and a pre-story row whose deep_extraction.synthesis is a string",
+      "when": "layout maps each",
+      "then": "the first's deep_synthesis is \"**Counterintuitive:** A.\\n\\n**So what:** C.\" and the second's is its synthesis as today",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base an object deep_synthesis maps to \"\"."
+    },
+    {
+      "id": "C21",
+      "given": "unarchived written leads on rung 2 with a version-2 composite, a 0.7.0 layout composite (a summary key and no version) and a v1 composite (no summary key), and an archived lead with a 0.7.0 composite",
+      "when": "stories_to_write runs unscoped",
+      "then": "it selects the 0.7.0 and v1 unarchived leads and neither the version-2 lead nor the archived one",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the 0.7.0 layout lead on rung 2 with no newcomer is not selected."
+    },
+    {
+      "id": "C22",
+      "given": "a rung-2 story written in 0.7.0 (no version) whose two members already hold extracts, with no newcomer and a stored surfaced_at",
+      "when": "write_stories runs",
+      "then": "each member is condensed afresh (two condense calls), the stored composite has version 2, and the lead's surfaced_at is unchanged",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the story is not selected and _write_one returns \"unchanged\" without a call."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the orchestrator has deployed this change and the first cycle after it has written stories",
+      "then": "captures of the TUI reader, in local mode on <host> and remote mode from the Mac, for a multi-source story, a single-source story, a legacy item with deep_extraction and a YouTube item show the headline alone on its line with the source line beneath, a TOOLS section after LINKS where the item has tools, no member's or row's own URL in LINKS, separated quotes with their attribution on its own line, and labeled lens paragraphs on a rung-1 story",
+      "by": "driver"
+    },
+    {
+      "criterion": "C7",
+      "when": "the same deploy",
+      "then": "captures of the web detail panel for the same four items show the title, the source line beneath it, the sections in order with a Tools section after Links, and in-text links only",
+      "by": "driver"
+    },
+    {
+      "criterion": "C6",
+      "when": "the same deploy",
+      "then": "`prismis-cli get` for the same four items prints the Title row, then the Source row, then the layout with separated quotes and a TOOLS section after LINKS",
+      "by": "driver"
+    },
+    {
+      "criterion": "C22",
+      "when": "the first cycle after deploy has completed",
+      "then": "on the production database every unarchived written lead's composite has version 2, no composite's links hold a member's own URL, every rung-1 composite's deep_synthesis is an object, and the cycle's llm.call spend is under $1",
+      "by": "driver"
+    },
+    {
+      "criterion": "C13",
+      "when": "the same cycle",
+      "then": "a rewritten story with a Reddit or RSS member whose metrics name an author shows that author, or its subreddit, in an extract's asserted_by or a confirmed-vs-reported by, where its 0.7.0 extract said \"the item's author\"",
+      "by": "driver"
+    },
+    {
+      "criterion": "C17",
+      "when": "a cycle after deploy has fetched a new YouTube video with a transcript",
+      "then": "its stored content starts with \"Description:\" and its analysis holds an injection judgement and an interest ask",
+      "by": "driver"
+    },
+    {
+      "criterion": "C20",
+      "when": "the driver has sent rudy the captures of the four items on the TUI, the web and the CLI",
+      "then": "rudy says the stories read as he decided after 0.7.0 on each surface",
+      "by": "operator",
+      "operatorOnly": "Whether the revised layout and the lenses read as rudy decided is his judgment of his own screens; no session can stand in for it."
+    }
+  ],
+  "issues": [
+    140
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The 14 YouTube members of written stories stored before this change keep no description; their rewrite reads the transcript alone.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 measure.py on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"members of unarchived written\")",
+        "records": "members of unarchived written stories on the production database",
+        "count": 14,
+        "total": 184
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A YouTube video with no transcript stores no description: its content stays the no-transcript notice.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 measure.py on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"youtube 30d (all, no transcript)\")",
+        "records": "YouTube items fetched in the last 30 days on the production database",
+        "count": 7,
+        "total": 160
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The first cycle after deploy re-condenses 184 members and rewrites 122 stories, about $0.70 and tens of minutes of writer calls.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 measure.py on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"written leads\" and the per-call averages)",
+        "records": "written story leads on the production database",
+        "count": 122,
+        "total": 122
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A pre-story row's own URL leaves its LINKS; it stays reachable through the title link, the TUI's open key and the CLI's URL row.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 on <host>: select count(*), sum(json_type(analysis,'$.composite') is null) from content where archived_at is null and fetched_at>datetime('now','-30 days') (docs/work/story-layout-fixes/evidence/production-measure.txt)",
+        "records": "unarchived rows fetched in the last 30 days on the production database",
+        "count": 2267,
+        "total": 2389
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The CLI prints lens labels with their ** markers, as it prints the legacy deep syntheses today.",
+      "frequency": {
+        "kind": "measured",
+        "command": "python3 measure.py on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"unarchived written by rung\")",
+        "records": "written story leads on the production database, rung 1 being the ones with a deep synthesis",
+        "count": 9,
+        "total": 122
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A description's sponsor lines are read by the interest ask and condense with the rest of the item.",
+      "frequency": {
+        "kind": "measured",
+        "command": "yt-dlp --print description for one channel's newest videos on <host> (docs/work/story-layout-fixes/evidence/production-measure.txt, \"description openings\")",
+        "records": "descriptions of the 4 videos sampled",
+        "count": 1,
+        "total": 4
+      }
+    }
+  ],
+  "stakes": [
+    "On the TUI reader the headline is on its own line and the source line on the next; the web detail panel shows a source line under its title; the CLI keeps its separate Title and Source rows.",
+    "The TUI reader's body is sized from the header it draws, so a wrapped headline and the added source line never push the body past the pane.",
+    "Every surface shows tools as a TOOLS section after LINKS and never inside LINKS.",
+    "No written story's links and no layout's LINKS hold a member's or row's own URL; LINKS holds only links found in the items' text.",
+    "On the TUI and the CLI each quote's attribution is on its own line and a blank line separates quotes; the web's separate blockquotes stay.",
+    "Condense and the composite receive each item's author, subreddit, score, comments, views and duration as attributes, and every name, quote and number check counts them as source text.",
+    "A YouTube item fetched or refetched with a transcript stores its description ahead of the transcript in its content, so the injection check and every reader of the content read it.",
+    "A rung-1 story's deep synthesis is stored as labeled lenses, each kept only when non-empty and grounded, Where sources disagree only when more than one member was kept, and every surface shows them as labeled paragraphs.",
+    "LENSES, the lens keys and labels, has one home, layout.py, which the writer imports.",
+    "Every unarchived written story whose composite predates version 2 is rewritten once from fresh extracts, without being re-surfaced.",
+    "adr-005 supersedes adr-004, restating its whole rule with these changes."
+  ]
+}

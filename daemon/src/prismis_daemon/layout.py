@@ -36,9 +36,10 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
-# An ATX heading line: up to three spaces, one to six '#', then text or nothing. Its
-# text excludes an optional closing run of '#'.
-_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+# An ATX heading line: up to three spaces, one to six '#', then text or nothing. The
+# pattern holds no lazy group, so a long run of spaces matches in linear time; the
+# heading text's closing run of '#' is removed in code (the _heading_text helper).
+_HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*))?$")
 _FENCE = re.compile(r"^ {0,3}(```|~~~)")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 
@@ -112,9 +113,21 @@ def _lines(text: str) -> Iterator[tuple[int, str]]:
             fenced = not fenced
         heading = None if fenced else _HEADING.match(line)
         if heading:
-            yield len(heading.group(1)), (heading.group(2) or "").strip()
+            yield len(heading.group(1)), _heading_text(heading.group(2) or "")
         else:
             yield 0, line
+
+
+def _heading_text(text: str) -> str:
+    """A heading's text less its optional closing run of '#', which counts only when
+    it is the whole text or follows a space or tab, so 'C#' keeps its '#'."""
+    text = text.strip()
+    bare = text.rstrip("#")
+    if not bare:
+        return ""
+    if bare != text and bare[-1] in " \t":
+        return bare.rstrip()
+    return text
 
 
 def _section_name(heading: str) -> str:

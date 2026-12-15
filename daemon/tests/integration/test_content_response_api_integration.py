@@ -15,6 +15,7 @@ Protects:
 """
 
 import re
+import time
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -878,6 +879,28 @@ def test_a_deep_synthesiss_headings_reach_the_layout_as_plain_lines(
     assert not [
         line for line in synthesis.splitlines() if line.lstrip().startswith("#")
     ], synthesis
+
+
+def test_a_whitespace_padded_heading_is_read_in_linear_time(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    INVARIANT: a deep_extraction synthesis holding a heading line padded with 40,000
+    spaces is served, its heading as a plain line, within 2 seconds. A backtracking
+    heading pattern takes about 9 seconds on this line, and a linear one takes
+    milliseconds, so the bound separates the two on any machine that runs the suite.
+    BREAKS: a feed whose summary carries one padded heading stalls the daemon's API
+            for seconds on every request for that entry.
+    """
+    padded = "a" + " " * 40_000 + "b"
+    content_id = _legacy(storage, {"deep_extraction": {"synthesis": f"# {padded}"}})
+
+    started = time.monotonic()
+    layout = _entry(client, content_id).get("layout") or {}
+    elapsed = time.monotonic() - started
+
+    assert layout.get("deep_synthesis") == padded
+    assert elapsed < 2.0, f"served in {elapsed:.2f}s"
 
 
 def test_entry_prefers_the_deep_synthesis_and_adds_its_quotables_once(

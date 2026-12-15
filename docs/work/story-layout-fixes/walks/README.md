@@ -4,8 +4,8 @@ These captures are from the live daemon on <host>. The rewrite cycle had finishe
 daemon was restarted at 21:42 UTC. Every unarchived written lead is now version 2. The TUI and
 CLI were built from main at 7e8c5bf. That build includes 7aa4268 (`get` builds bold as Rich
 Text) and 7e8c5bf (a line break inside a bullet, claim or quote prints as one line). The web
-page is the daemon's own page at 882dcc4. The web Links fix 70cbd1b is not deployed yet, so
-`web-detail-ytwritten` will be retaken after it is.
+page is the daemon's own page at 882dcc4. `web-detail-ytwritten` was retaken after 70cbd1b
+(the web Links fix) was deployed.
 
 ## Items
 

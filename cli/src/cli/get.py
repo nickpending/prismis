@@ -8,6 +8,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from .api_client import APIClient
 from .format import (
@@ -24,16 +25,22 @@ console = Console()
 DISCUSSION_BASIS_NOTICE = "from the discussion — article unavailable"
 
 # A paired **text** on one line: the layout's Markdown bold. Its text neither starts
-# with a space nor ends with a space or a backslash, which would escape the closing
-# tag. An unpaired ** matches nothing and prints as written.
-_BOLD = re.compile(r"\*\*(?=[^\s*])(.+?)(?<=[^\s\\*])\*\*")
+# nor ends with a space. An unpaired ** matches nothing and prints as written.
+_BOLD = re.compile(r"\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*")
 
 
-def _with_bold(escaped: str) -> str:
-    """`escaped`, publisher text already through Rich's escape, with each paired
-    **text** turned into Rich bold markup. Escaping first is what keeps a publisher's
-    own brackets printing as written."""
-    return _BOLD.sub(r"[bold]\1[/bold]", escaped)
+def _with_bold(text: str) -> Text:
+    """`text`, publisher prose, as a Rich Text with each paired **text** in bold and
+    everything else literal. No markup is parsed, so a publisher's brackets and
+    backslashes print as written and cannot open or close a tag."""
+    out = Text()
+    at = 0
+    for match in _BOLD.finditer(text):
+        out.append(text[at : match.start()])
+        out.append(match.group(1), style="bold")
+        at = match.end()
+    out.append(text[at:])
+    return out
 
 
 def get(
@@ -125,8 +132,8 @@ def get(
                     )
 
             # The layout's sections in a panel, or an older daemon's summary. The
-            # body is the publishers' text, so it is escaped and its brackets print
-            # as written; only then does its Markdown bold become bold.
+            # body is the publishers' text, built as Rich Text rather than markup so
+            # it prints as written apart from its Markdown bold.
             if isinstance(layout, dict):
                 body, panel_title = "\n".join(layout_lines(layout)), None
             else:
@@ -135,7 +142,7 @@ def get(
                 console.print("\n")
                 console.print(
                     Panel(
-                        _with_bold(escape(body)),
+                        _with_bold(body),
                         title=panel_title,
                         border_style="cyan",
                     )

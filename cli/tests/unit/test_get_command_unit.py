@@ -421,6 +421,43 @@ def test_get_prints_markdown_bold_as_bold_and_publisher_brackets_as_written(
     assert "A [x]." in _SGR.sub("", layout_out), layout_out
 
 
+def test_get_prints_publisher_backslashes_and_tags_beside_bold_as_written(
+    live_daemon: LiveDaemon, tmp_path: Path
+) -> None:
+    """
+    A synthesis whose publisher text puts a backslash before a bold pair
+    ("C:\\\\**zebra**") and writes its own tag ("[bold]y[/bold]") prints through
+    `prismis-cli get` with exit 0: "zebra" in bold, the backslash and the tag as written.
+    BREAKS: bold built as Rich markup over escaped text, where the publisher's
+    backslash escapes the inserted [bold] and the unmatched [/bold] raises MarkupError.
+    """
+    storage = Storage(live_daemon.db_path)
+    source_id = storage.add_source("https://legacy.example/rss", "rss", "Legacy")
+    legacy = seed_content(
+        storage,
+        source_id,
+        title="Legacy item",
+        analysis={
+            "deep_extraction": {
+                "synthesis": "Path C:\\**zebra** and [bold]y[/bold] end."
+            }
+        },
+    )
+
+    result = run_open(
+        ["get", legacy],
+        bin_dir=tmp_path,
+        cwd=tmp_path,
+        env={"FORCE_COLOR": "1", "COLUMNS": "200"},
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _bold(result.stdout, "zebra"), result.stdout
+    assert "Path C:\\zebra and [bold]y[/bold] end." in _SGR.sub("", result.stdout), (
+        result.stdout
+    )
+
+
 def _fetched(storage: Storage, content_id: str) -> str:
     """The row's fetched_at as `members` should print it: UTC, YYYY-MM-DD HH:MM."""
     row = storage.conn.execute(

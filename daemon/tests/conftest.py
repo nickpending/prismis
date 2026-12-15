@@ -1624,11 +1624,25 @@ def an_extract(title: str) -> dict[str, Any]:
 
 A_COMPOSITE: dict[str, Any] = {
     "headline": "the event happened as reported",
-    "composite": "The event happened. Every source agrees on it.",
+    "summary": "The event happened. Every source agrees on it.",
+    "key_points": ["Officials expect a slow migration."],
+    "confirmed_vs_reported": [
+        {"claim": "the event happened", "status": "reported", "by": "the item's author"}
+    ],
     "quotes": [],
-    "urls": [],
+    "links": [],
     "tools": [],
 }
+A_SYNTHESIS = "The coverage agrees on the event and adds no dissent."
+
+
+def a_composite(body: dict[str, Any]) -> dict[str, Any]:
+    """A composite reply in the layout: A_COMPOSITE, with A_SYNTHESIS as its
+    deep_synthesis when the request's schema asks for one, as it does on rung 1."""
+    schema = body.get("output_config", {}).get("format", {}).get("schema", {})
+    if "deep_synthesis" in schema.get("properties", {}):
+        return {**A_COMPOSITE, "deep_synthesis": A_SYNTHESIS}
+    return dict(A_COMPOSITE)
 
 
 def writer_answer(
@@ -1641,14 +1655,14 @@ def writer_answer(
 ) -> Callable[[dict[str, Any]], MessagesAnswer]:
     """What the two writer models answer: a condense request `condense(body)`, by
     default `an_extract` of its item, and a composite request `composite(body)`, by
-    default A_COMPOSITE. Either may answer a whole MessagesAnswer instead, to script a
-    failure. Every other request answers "{}"."""
+    default `a_composite`. Either may answer a whole MessagesAnswer instead, to script
+    a failure. Every other request answers "{}"."""
 
     def _answer(body: dict[str, Any]) -> MessagesAnswer:
         if is_condense(body):
             reply = (condense or (lambda b: an_extract(condensed_title(b))))(body)
         elif is_composite(body):
-            reply = (composite or (lambda b: A_COMPOSITE))(body)
+            reply = (composite or a_composite)(body)
         else:
             reply = {}
         if isinstance(reply, tuple):

@@ -252,7 +252,7 @@ def test_config_default_values() -> None:
     # Verify LLM defaults
     assert config.llm_light_service == "openrouter"
     assert config.llm_condense_service == "condense"
-    assert config.llm_composite_service == "claude-sonnet"
+    assert config.llm_composite_service == "writer"
 
 
 def test_a_fresh_install_condenses_on_qwen_pinned_to_zdr_hosts(
@@ -287,6 +287,37 @@ def test_a_fresh_install_condenses_on_qwen_pinned_to_zdr_hosts(
         "anthropic",
         "claude-haiku-5-5",
     )
+
+
+def test_a_fresh_install_writes_stories_on_deepseek_pinned_to_zdr_hosts(
+    isolated_xdg_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    story-layout-writer C11: the config.toml a fresh install writes (ensure_config,
+    from DEFAULT_CONFIG_TOML) resolves composite_service to an openrouter.ai
+    chat-completions service on deepseek/deepseek-v4.1-flash-1214, pinned to hosts
+    crusoe/fp8, inference-net/fp8 and parasail/fp8 with fallback_model
+    z-ai/glm-5.3-flash, and writes no [services.claude-sonnet] table.
+    BREAKS: a fresh install writes stories on the model that lost the faithfulness
+    comparison, or on a host nobody measured or that keeps the extracts.
+    """
+    for child in isolated_xdg_env.iterdir():
+        child.unlink()
+    assert ensure_config() is False
+    capsys.readouterr()
+
+    config = Config.from_file()
+
+    writer = config.services[config.llm_composite_service]
+    assert urlparse(writer.base_url).hostname == "openrouter.ai"
+    assert writer.adapter == CHAT_ADAPTER
+    assert writer.model == "deepseek/deepseek-v4.1-flash-1214"
+    assert writer.api_key == "env:OPENROUTER_API_KEY"
+    assert writer.hosts == ("crusoe/fp8", "inference-net/fp8", "parasail/fp8")
+    assert writer.fallback_model == "z-ai/glm-5.3-flash"
+    assert "claude-sonnet" not in config.services
+    written = (isolated_xdg_env / "config.toml").read_text()
+    assert "[services.claude-sonnet]" not in written
 
 
 def test_a_leftover_notifications_section_is_ignored_with_one_warning(

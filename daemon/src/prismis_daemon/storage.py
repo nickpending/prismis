@@ -422,7 +422,11 @@ class Storage:
         }
 
     def _content_row_to_dict(
-        self, row: sqlite3.Row, *, omit: tuple[str, ...] = ()
+        self,
+        row: sqlite3.Row,
+        *,
+        omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         """Map a `content c JOIN/LEFT JOIN sources s` row to its canonical dict.
 
@@ -436,7 +440,8 @@ class Storage:
         user_feedback, unlike every other read method here, which was a
         latent bug, not a narrower contract. A query that selected
         DISPLAY_TITLE_SQL as display_title (`_query_joined_content`,
-        `iter_content_list`) carries display_title too.
+        `iter_content_list`) carries display_title too. `extra` names columns of the
+        row beyond that set for a caller that needs them (story_rows' rung).
         """
         full = {
             **self._content_row_common_fields(row),
@@ -449,17 +454,23 @@ class Storage:
             full["display_title"] = row["display_title"]
         for key in omit:
             del full[key]
+        for key in extra:
+            full[key] = row[key]
         return full
 
     def _map_content_rows(
-        self, rows: list[sqlite3.Row], *, omit: tuple[str, ...] = ()
+        self,
+        rows: list[sqlite3.Row],
+        *,
+        omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> list[dict[str, Any]]:
         """Map every row in `rows` through `_content_row_to_dict`.
 
         Every content-list read shares this same mapping step over its own
         `cursor.fetchall()`.
         """
-        return [self._content_row_to_dict(row, omit=omit) for row in rows]
+        return [self._content_row_to_dict(row, omit=omit, extra=extra) for row in rows]
 
     def _query_joined_content(
         self,
@@ -467,6 +478,7 @@ class Storage:
         params: tuple[Any, ...] | list[Any] = (),
         *,
         omit: tuple[str, ...] = (),
+        extra: tuple[str, ...] = (),
     ) -> list[dict[str, Any]]:
         """Run the canonical `content c LEFT JOIN sources s` SELECT, ending in
         `where_sql`, and map every row.
@@ -488,7 +500,7 @@ class Storage:
             " LEFT JOIN sources s ON c.source_id = s.id " + where_sql,
             tuple(params),
         )
-        return self._map_content_rows(cursor.fetchall(), omit=omit)
+        return self._map_content_rows(cursor.fetchall(), omit=omit, extra=extra)
 
     @staticmethod
     def _content_insert_values(item: ContentItem) -> tuple[str | None, str | None, str]:
@@ -2467,18 +2479,22 @@ class Storage:
 
     # --- Story writing ------------------------------------------------------------------
     # The writer (writer.py) is the one writer of a lead's analysis.composite and of a
-    # member's analysis.extract; a written lead's summary is its composite's headline
-    # and prose.
+    # member's analysis.extract; a written lead's summary is its layout's summary
+    # (analysis.composite.summary).
 
     def stories_to_write(self, story_ids: list[str] | None = None) -> list[str]:
         """The leads the writer has work on, oldest first: a lead with no composite,
         and a written lead whose story holds an unwithheld member (KEEP_SQL) its
         composite has not considered (not in analysis.composite.members).
 
-        Without `story_ids` a lead is eligible while it is unarchived and on rung 1 or
-        2, or leads a file source's story: an unwritten file lead only when it has no
-        summary either, so a file row stored before story writing is not written. With
-        `story_ids`, exactly those leads are eligible, whatever their rung.
+        Without `story_ids` a lead is eligible while it is unarchived and on rung 1, 2
+        or 3, or leads a file source's story: an unwritten file lead only when it has
+        no summary either, so a file row stored before story writing is not written.
+        Unscoped, two written leads are selected too, whether or not a newcomer
+        joined: a rung-1 lead whose layout (a composite with a summary key) has no
+        deep_synthesis, and any unarchived lead whose composite has no summary key,
+        written before the layout. With `story_ids`, exactly those leads are
+        eligible, whatever their rung.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2490,13 +2506,20 @@ class Storage:
             + " AND c.id NOT IN"
             " (SELECT value FROM json_each(l.analysis, '$.composite.members')))"
         )
+        no_summary = "json_type(l.analysis, '$.composite.summary') IS NULL"
+        stale = (
+            "(NOT " + unwritten + " AND (" + no_summary + " OR (l.rung = 1 AND"
+            " json_type(l.analysis, '$.composite.deep_synthesis') IS NULL)))"
+        )
         if story_ids is None:
             scope = (
-                "l.archived_at IS NULL AND ((l.rung BETWEEN 1 AND 2 AND ("
+                "l.archived_at IS NULL AND ((l.rung BETWEEN 1 AND 3 AND ("
                 + unwritten
                 + " OR "
                 + newcomer
-                + ")) OR (ls.type = 'file' AND (("
+                + ")) OR "
+                + stale
+                + " OR (ls.type = 'file' AND (("
                 + unwritten
                 + " AND COALESCE(l.summary, '') = '') OR (NOT "
                 + unwritten
@@ -2528,8 +2551,8 @@ class Storage:
         return [row["id"] for row in rows]
 
     def story_rows(self, story_id: str) -> list[dict[str, Any]]:
-        """Every row of the story `story_id` leads, whole, lead first and then by
-        fetched_at and id; empty when no row leads it.
+        """Every row of the story `story_id` leads, whole and with its rung, lead first
+        and then by fetched_at and id; empty when no row leads it.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2540,6 +2563,7 @@ class Storage:
             " ORDER BY c.id != c.story_id, datetime(c.fetched_at), c.id",
             (story_id,),
             omit=("interesting_override", "user_feedback"),
+            extra=("rung",),
         )
 
     def store_extract(

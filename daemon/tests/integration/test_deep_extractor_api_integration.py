@@ -168,7 +168,7 @@ def test_an_unwritten_story_of_one_is_written_and_returned(
     assert stored is not None
     composite = stored["analysis"]["composite"]
     assert composite["members"] == [row]
-    assert stored["summary"].startswith(composite["headline"])
+    assert stored["summary"] == composite["summary"]
     assert response.json()["data"]["composite"] == composite
     assert response.json()["data"]["summary"] == stored["summary"]
 

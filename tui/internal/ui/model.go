@@ -79,8 +79,8 @@ type Model struct {
 	itemsCache []db.ContentItem // Cached items for remote mode
 	// hydrated holds, by item ID, the full content, analysis and layout loaded from
 	// the daemon for an item the reader opened, in either mode. An ID present here is
-	// hydrated; a later sync that re-merges the item, any local reload, and a story
-	// write on it drop it from the map.
+	// hydrated; a later sync that re-merges the item, any local reload (except for the
+	// story member the reader shows), and a story write on it drop it from the map.
 	hydrated map[string]hydratedFields
 	// Persisted view: viewPath is empty for a model not built by newModel, which never saves
 	viewPath      string
@@ -932,9 +932,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.applyHydrated(msg.items)
 				m.applyHydrated(msg.allItems)
 			} else {
-				// A local load reads every row afresh, so every loaded layout may be
-				// stale: the next open loads it again.
+				// A local load reads every row afresh, so every listed item's loaded
+				// layout may be stale: the next open loads it again. A story member the
+				// reader shows keeps its own, since hydrateShown never loads a member.
+				shown, ok := hydratedFields{}, false
+				if m.member != nil {
+					shown, ok = m.hydrated[m.member.ID]
+				}
 				m.hydrated = nil
+				if ok {
+					m.storeHydrated(m.member.ID, shown)
+				}
 			}
 			previousCount := len(m.items)
 			m.items = msg.items

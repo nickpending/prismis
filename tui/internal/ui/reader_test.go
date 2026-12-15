@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nickpending/prismis/internal/api"
+	"github.com/nickpending/prismis/internal/commands"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -226,6 +227,36 @@ func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
 		"LINKS", "https://vendor.example/advisory", "Tools: patchctl, scanr")
 	if strings.Contains(view, "RAW-") {
 		t.Errorf("the reader shows the row's own text:\n%s", view)
+	}
+}
+
+// TestReaderKeepsAShownMembersLayoutThroughALocalReload (story-layout-display C6): a
+// story member opened in local mode keeps the layout the daemon served it when the list
+// reloads from the database under the reader, so :copy summary still copies that
+// layout's summary.
+// BREAKS: a local reload drops the member's layout, which is never loaded again while
+// the member is shown, and :copy reports no summary for it.
+func TestReaderKeepsAShownMembersLayoutThroughALocalReload(t *testing.T) {
+	m := storyLocal(t)
+	useDaemon(t, newLayoutDaemon(t, map[string]string{"member": `{"title":"Hidden member title",` +
+		`"summary":"THE MEMBER'S LAYOUT SUMMARY"}`}))
+	clipboardFile, _ := recordingTools(t)
+
+	m, cmd := update(t, m, key("x"))
+	m, _ = update(t, m, cmd())
+	m, _ = update(t, m, key("j"))
+	m, cmd = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m, _ = update(t, m, cmd())
+	if m.member == nil || m.member.ID != "member" {
+		t.Fatalf("Enter did not open the member, shown member = %v", m.member)
+	}
+
+	m, _ = update(t, m, fetchItemsWithState(m, true)())
+	m, _ = update(t, m, commands.CopyMsg{Target: "summary"})
+
+	if got, _ := readRecorded(t, clipboardFile); !strings.Contains(got, "THE MEMBER'S LAYOUT SUMMARY") {
+		t.Errorf("after a local reload :copy summary copied %q (status %q), want the member's layout summary",
+			got, m.statusMessage)
 	}
 }
 

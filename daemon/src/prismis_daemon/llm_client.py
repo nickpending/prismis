@@ -25,27 +25,35 @@ import logging
 import os
 import re
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+import openai
 from anthropic import Anthropic
 from anthropic import omit as anthropic_omit
-from anthropic.types import OutputConfigParam, ThinkingConfigParam
+from anthropic.types import AnthropicBetaParam
+from anthropic.types.beta import BetaOutputConfigParam, BetaThinkingConfigParam
 from openai import Omit, OpenAI, omit
 from openai.types.chat import (
+    ChatCompletion,
     ChatCompletionMessageParam,
     ChatCompletionSystemMessageParam,
     ChatCompletionUserMessageParam,
 )
+from openai.types.chat.chat_completion import Choice
 from openai.types.shared_params.response_format_json_object import (
     ResponseFormatJSONObject,
 )
+from openai.types.shared_params.response_format_json_schema import (
+    ResponseFormatJSONSchema,
+)
 
-from .config import ServiceConfig, load_services
+from .config import ServiceConfig, is_openrouter, load_services
+from .observability import log as obs_log
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +76,12 @@ class CompleteResult:
 
     Field names are the original client's (text, model, provider, tokens.input/output,
     duration_ms, cost); callers were built against that shape and this migration does
-    not rename it. A returned result is always a reply the provider ended on its own:
-    a reply ended at the caller's max_tokens raises ReplyCut instead.
+    not rename it. `model` is the model the provider says answered, which a fallback can
+    make other than the one requested. `stop_reason` is the provider's own reason the
+    reply stopped: Anthropic's stop_reason, or a chat completion's native_finish_reason
+    when the provider sends one (OpenRouter does), else its finish_reason. A returned
+    result is always a reply the provider ended on its own and did not refuse: a reply
+    ended at the caller's max_tokens raises ReplyCut instead, and a refused one Refused.
     """
 
     text: str
@@ -78,6 +90,27 @@ class CompleteResult:
     tokens: TokenUsage
     duration_ms: int
     cost: float | None
+    stop_reason: str
+
+
+class Refused(Exception):
+    """The provider refused the call: its stop reason says the model declined to answer.
+
+    Raised by complete() after the call's cost is on the spend meter, before the cut
+    check. `stop_reason` is the provider's reason (Anthropic's "refusal"; a chat
+    completion's native_finish_reason, else its finish_reason); `result` is the refused
+    call's CompleteResult -- its model, tokens, cost and duration -- for the caller's
+    failure record; `refusal` is the refusal's own text when the provider sends one.
+    """
+
+    def __init__(
+        self, stop_reason: str, result: CompleteResult, *, refusal: str | None = None
+    ) -> None:
+        message = f"{result.model} refused the call (stop reason {stop_reason!r})"
+        super().__init__(f"{message}: {refusal}" if refusal else message)
+        self.stop_reason = stop_reason
+        self.result = result
+        self.refusal = refusal
 
 
 class ReplyCut(Exception):
@@ -205,21 +238,30 @@ def _client_for(service: ServiceConfig, api_key: str | None) -> OpenAI:
     Sync, not AsyncOpenAI: api.py's FastAPI handlers call complete() synchronously from
     inside a running event loop, and the orchestrator runs it from APScheduler's
     threadpool. A sync httpx-based client needs no bridge for either caller (F-ASYNC).
-    max_retries=3 plus a request timeout stands in for a 3-attempt, 1/2/4s retry.
+    The client's own max_retries=3 retries a failed request inside each of complete()'s
+    rate-limit attempts (RATE_LIMIT_ATTEMPTS), under that loop.
     """
     return _shared_client(service.base_url, api_key or "not-required")
 
 
 @functools.cache
 def _shared_client(base_url: str, api_key: str) -> OpenAI:
-    return OpenAI(base_url=base_url, api_key=api_key, max_retries=3, timeout=60.0)
+    """The OpenAI client for one base_url and key. The 600 s timeout is the Anthropic
+    client's: a reasoning model's long reply ran 537 s, past the 60 s it replaced."""
+    return OpenAI(base_url=base_url, api_key=api_key, max_retries=3, timeout=600.0)
 
 
-def _is_openrouter(base_url: str) -> bool:
-    return "openrouter.ai" in base_url
-
+# complete()'s backoff on a chat-completions 429: up to this many attempts, waiting
+# RATE_LIMIT_WAIT_SECONDS times the attempt number after each rate-limited one. Read at
+# call time, so a test can set the wait to 0.
+RATE_LIMIT_ATTEMPTS = 8
+RATE_LIMIT_WAIT_SECONDS = 5
 
 ANTHROPIC_ADAPTER = "anthropic"
+
+# The beta that lets a Messages call name `fallbacks`, the models Anthropic answers a
+# refusal with on its side.
+SERVER_SIDE_FALLBACK_BETA: AnthropicBetaParam = "server-side-fallback-2026-07-01"
 
 # A request whose prompt is over this many input tokens is billed at a model's long-
 # prompt rate, where the model has one.
@@ -268,8 +310,8 @@ def anthropic_cost(model: str, input_tokens: int, output_tokens: int) -> float |
 @functools.cache
 def _shared_anthropic_client(base_url: str, api_key: str) -> Anthropic:
     """The Anthropic client for one base_url and key, shared by every call, for the
-    reason `_client_for` shares the OpenAI one. The timeout is set explicitly: a
-    thinking compile ran 75 s in the experiment, past the OpenAI client's 60 s."""
+    reason `_client_for` shares the OpenAI one. The 600 s timeout is set explicitly,
+    as the OpenAI client's is: a thinking compile ran 75 s in the experiment."""
     return Anthropic(base_url=base_url, api_key=api_key, max_retries=3, timeout=600.0)
 
 
@@ -281,7 +323,7 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 Thinking = Literal["adaptive", "disabled", "between_tools"]
 
 
-def _thinking_config(thinking: Thinking) -> ThinkingConfigParam:
+def _thinking_config(thinking: Thinking) -> BetaThinkingConfigParam:
     if thinking == "disabled":
         return {"type": "disabled"}
     if thinking == "between_tools":
@@ -304,37 +346,45 @@ def _complete_anthropic(
 ) -> CompleteResult:
     """One Messages call through the anthropic SDK, with `thinking` as its thinking.
 
-    max_tokens is sent as Messages' max_tokens, which bounds thinking and text
-    together. `effort` and `schema` go out as output_config's effort and its
-    json_schema format; with a schema the reply's text is JSON in that shape, and
-    without one a caller wanting JSON asks for it in the prompt and reads it with
-    extract_json. The answer is the reply's text blocks joined; its thinking blocks
-    are not the answer. Raises the anthropic SDK's typed exceptions on provider
-    failure, and ReplyCut, after metering its cost, for a reply that stopped at
-    max_tokens.
+    Sent on the beta Messages endpoint with the server-side-fallback beta and
+    fallbacks "default", so a model with a default fallback has Anthropic answer a
+    refusal on that model, and one without runs alone. max_tokens is sent as Messages'
+    max_tokens, which bounds thinking and text together. `effort` and `schema` go out
+    as output_config's effort and its json_schema format; with a schema the reply's
+    text is JSON in that shape, and without one a caller wanting JSON asks for it in
+    the prompt and reads it with extract_json. The answer is the reply's text blocks
+    joined; its thinking blocks are not the answer. Raises the anthropic SDK's typed
+    exceptions on provider failure; after metering the call's cost, Refused for a
+    reply that stopped with stop_reason "refusal", and ReplyCut for one that stopped
+    at max_tokens.
     """
     client = _shared_anthropic_client(svc.base_url, api_key or "not-required")
-    output_config: OutputConfigParam = {}
+    output_config: BetaOutputConfigParam = {}
     if effort is not None:
         output_config["effort"] = effort
     if schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": schema}
-    response = client.messages.create(
+    response = client.beta.messages.create(
         model=model,
         max_tokens=max_tokens,
         messages=[{"role": "user", "content": prompt}],
         system=system_prompt if system_prompt is not None else anthropic_omit,
         thinking=_thinking_config(thinking),
         output_config=output_config or anthropic_omit,
+        fallbacks="default",
+        betas=[SERVER_SIDE_FALLBACK_BETA],
     )
     text = "".join(block.text for block in response.content if block.type == "text")
     tokens = TokenUsage(
         input=response.usage.input_tokens, output=response.usage.output_tokens
     )
     # Priced by the model the call requested, the id the price table and the bill are
-    # keyed on; the API may echo a dated id, kept only as the result's model.
+    # keyed on; the model that answered -- a dated id, or the fallback's -- is kept as
+    # the result's model.
     cost = anthropic_cost(model, tokens.input, tokens.output)
     record_cost(cost)
+    # A non-streaming reply always carries a stop_reason; the SDK types it optional.
+    stop_reason = response.stop_reason or ""
     result = CompleteResult(
         text=text,
         model=response.model,
@@ -342,8 +392,11 @@ def _complete_anthropic(
         tokens=tokens,
         duration_ms=int((time.monotonic() - start) * 1000),
         cost=cost,
+        stop_reason=stop_reason,
     )
-    if response.stop_reason == "max_tokens":
+    if stop_reason == "refusal":
+        raise Refused(stop_reason, result)
+    if stop_reason == "max_tokens":
         raise ReplyCut(max_tokens, result)
     return result
 
@@ -370,6 +423,52 @@ def extract_json(text: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _chat_stop_reason(choice: Choice) -> str:
+    """The provider's own reason a chat completion stopped: its native_finish_reason
+    when it sends one (OpenRouter passes the upstream provider's through), else the
+    normalized finish_reason. The openai SDK does not model native_finish_reason, so it
+    is read from the choice's extra fields."""
+    native = (choice.model_extra or {}).get("native_finish_reason")
+    return native if isinstance(native, str) and native else choice.finish_reason
+
+
+def _create_with_rate_limit_backoff(
+    create: Callable[[], ChatCompletion], *, service: str, model: str
+) -> ChatCompletion:
+    """Make one chat-completions call, retrying it while the provider answers 429.
+
+    Up to RATE_LIMIT_ATTEMPTS attempts, waiting RATE_LIMIT_WAIT_SECONDS times the
+    attempt number after each rate-limited one; both are read at call time. Each
+    attempt is one SDK call, whose own max_retries=3 sits under this loop. Every
+    decision -- retry after a wait, or give up -- is logged as an llm.rate_limited
+    event when it is made. Only openai.RateLimitError is retried: once every attempt
+    has been rate-limited it propagates, so the circuit breaker sees a rate limit only
+    after the backoff is spent, and any other failure, a 402 included, propagates at
+    once.
+    """
+    attempt = 1
+    while True:
+        try:
+            return create()
+        except openai.RateLimitError as e:
+            give_up = attempt >= RATE_LIMIT_ATTEMPTS
+            wait = 0 if give_up else RATE_LIMIT_WAIT_SECONDS * attempt
+            obs_log(
+                "llm.rate_limited",
+                service=service,
+                model=model,
+                attempt=attempt,
+                attempts=RATE_LIMIT_ATTEMPTS,
+                decision="give_up" if give_up else "retry",
+                wait_seconds=wait,
+                error=str(e),
+            )
+            if give_up:
+                raise
+            time.sleep(wait)
+            attempt += 1
+
+
 def complete(
     prompt: str,
     *,
@@ -391,15 +490,22 @@ def complete(
     unless the caller says otherwise), `effort` (when given) as its
     output_config.effort and `schema` (when given) as its output_config.format, a
     json_schema the reply's JSON follows; `json` asks for nothing there (Messages has
-    no JSON-object mode). Every other service goes through chat completions, where
-    `effort`, `thinking` and `schema` are not sent.
+    no JSON-object mode), and every call asks for Anthropic's default server-side
+    fallback. Every other service goes through chat completions: `schema` (when given)
+    is sent as a strict json_schema response_format, else `json` asks for a JSON
+    object; `thinking` is not sent. To an openrouter.ai service only, `effort` (when
+    given) is sent as reasoning.effort, the service's `hosts` as a pinned provider
+    order with no other host allowed, and its `fallback_model` as the model OpenRouter
+    answers with when the service's model cannot. A chat-completions call the provider
+    answers 429 is retried with a backoff (`_create_with_rate_limit_backoff`).
 
     Raises ValueError, before the service is resolved or anything is sent, when
-    max_tokens is not a positive int. Raises ReplyCut, after the call's cost is on the
-    spend meter, when the provider ended the reply at the cap. Raises the SDK's typed
-    exceptions (RateLimitError, APIStatusError, ...) on provider failure. Never catches
-    and returns empty text -- a swallowed failure here would look like real output
-    everywhere downstream.
+    max_tokens is not a positive int. After the call's cost is on the spend meter,
+    raises Refused when the provider refused the reply, and ReplyCut when it ended the
+    reply at the cap. Raises the SDK's typed exceptions (RateLimitError once the backoff
+    is spent, APIStatusError, ...) on provider failure. Never catches and returns empty
+    text -- a swallowed failure here would look like real output everywhere
+    downstream.
     """
     if (
         isinstance(max_tokens, bool)
@@ -445,9 +551,14 @@ def complete(
         )
     messages.append(ChatCompletionUserMessageParam(role="user", content=prompt))
 
-    response_format: ResponseFormatJSONObject | Omit = (
-        ResponseFormatJSONObject(type="json_object") if json else omit
-    )
+    response_format: ResponseFormatJSONSchema | ResponseFormatJSONObject | Omit = omit
+    if schema is not None:
+        response_format = ResponseFormatJSONSchema(
+            type="json_schema",
+            json_schema={"name": "reply", "strict": True, "schema": schema},
+        )
+    elif json:
+        response_format = ResponseFormatJSONObject(type="json_object")
 
     extra_headers: dict[str, str] = {}
     if svc.app_title is not None:
@@ -468,19 +579,36 @@ def complete(
     # reintroducing a local estimate for one host only would resurrect the same
     # staleness problem for half the fleet. The anthropic adapter is the one recorded
     # exception (ANTHROPIC_PRICES, docs/architecture/decisions.md): Anthropic returns no
-    # cost at all, and the compile its one model runs must be priced.
-    extra_body: dict[str, object] | None = (
-        {"usage": {"include": True}} if _is_openrouter(svc.base_url) else None
-    )
+    # cost at all, and the compile its one model runs must be priced. OpenRouter's
+    # reasoning, provider and models fields are its own request extensions too, so they
+    # go only to openrouter.ai; parse_services refuses hosts or fallback_model on any
+    # other service.
+    extra_body: dict[str, object] | None = None
+    if is_openrouter(svc.base_url):
+        extra_body = {"usage": {"include": True}}
+        if effort is not None:
+            extra_body["reasoning"] = {"effort": effort}
+        if svc.hosts is not None:
+            extra_body["provider"] = {
+                "order": list(svc.hosts),
+                "allow_fallbacks": False,
+                "require_parameters": True,
+            }
+        if svc.fallback_model is not None:
+            extra_body["models"] = [resolved_model, svc.fallback_model]
 
     client = _client_for(svc, api_key)
-    response = client.chat.completions.create(
+    response = _create_with_rate_limit_backoff(
+        lambda: client.chat.completions.create(
+            model=resolved_model,
+            messages=messages,
+            max_completion_tokens=max_tokens,
+            response_format=response_format,
+            extra_headers=extra_headers or None,
+            extra_body=extra_body,
+        ),
+        service=service,
         model=resolved_model,
-        messages=messages,
-        max_completion_tokens=max_tokens,
-        response_format=response_format,
-        extra_headers=extra_headers or None,
-        extra_body=extra_body,
     )
 
     choice = response.choices[0]
@@ -496,6 +624,7 @@ def complete(
 
     duration_ms = int((time.monotonic() - start) * 1000)
 
+    stop_reason = _chat_stop_reason(choice)
     result = CompleteResult(
         text=text,
         model=response.model,
@@ -503,7 +632,10 @@ def complete(
         tokens=tokens,
         duration_ms=duration_ms,
         cost=cost,
+        stop_reason=stop_reason,
     )
+    if choice.finish_reason == "content_filter" or choice.message.refusal:
+        raise Refused(stop_reason, result, refusal=choice.message.refusal)
     if choice.finish_reason == "length":
         raise ReplyCut(max_tokens, result)
     return result

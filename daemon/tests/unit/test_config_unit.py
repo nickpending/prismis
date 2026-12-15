@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 import pytest
 
-from prismis_daemon.config import Config
+from prismis_daemon.config import Config, load_services
 from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
 from conftest import TEST_API_KEY, make_config
 
@@ -497,3 +497,100 @@ def test_retired_deep_settings_load_with_one_warning_each(
         assert len(naming) == 1, (key, warnings)
         assert "retired" in naming[0]
     assert config.llm_condense_service == "claude"
+
+
+_OPENROUTER_URL = "https://openrouter.ai/api/v1"
+
+
+def _services_file(tmp_path: Path, table: str) -> Path:
+    """A config.toml holding one [services.writer] table, `table` its body."""
+    path = tmp_path / "config.toml"
+    path.write_text(f"[services.writer]\n{table}")
+    return path
+
+
+def test_an_openrouter_table_parses_its_hosts_and_fallback_model(
+    tmp_path: Path,
+) -> None:
+    """
+    provider-controls C7: an openrouter.ai table naming hosts ["deepinfra", "novita"]
+    and a fallback_model loads both onto its ServiceConfig; a table naming neither
+    loads None for each.
+    BREAKS: a host pin or fallback model written in config.toml never reaches the
+    request, and the call runs on whichever host OpenRouter picks.
+    """
+    path = _services_file(
+        tmp_path,
+        f'base_url = "{_OPENROUTER_URL}"\nmodel = "deepseek/deepseek-v4"\n'
+        'hosts = ["deepinfra", "novita"]\nfallback_model = "qwen/qwen3.7"\n'
+        f'\n[services.plain]\nbase_url = "{_OPENROUTER_URL}"\n',
+    )
+
+    services = load_services(path)
+
+    assert services["writer"].hosts == ("deepinfra", "novita")
+    assert services["writer"].fallback_model == "qwen/qwen3.7"
+    assert services["plain"].hosts is None
+    assert services["plain"].fallback_model is None
+
+
+@pytest.mark.parametrize(
+    ("table", "key"),
+    [
+        (f'base_url = "{_OPENROUTER_URL}"\nhosts = []\n', "hosts"),
+        (f'base_url = "{_OPENROUTER_URL}"\nhosts = "deepinfra"\n', "hosts"),
+        (f'base_url = "{_OPENROUTER_URL}"\nhosts = ["deepinfra", ""]\n', "hosts"),
+        (f'base_url = "{_OPENROUTER_URL}"\nhosts = ["deepinfra", 3]\n', "hosts"),
+        (f'base_url = "{_OPENROUTER_URL}"\nfallback_model = ""\n', "fallback_model"),
+        (f'base_url = "{_OPENROUTER_URL}"\nfallback_model = 3\n', "fallback_model"),
+        (
+            'adapter = "anthropic"\nbase_url = "https://api.anthropic.com"\n'
+            'hosts = ["deepinfra"]\n',
+            "hosts",
+        ),
+        (
+            'adapter = "anthropic"\nbase_url = "https://api.anthropic.com"\n'
+            'fallback_model = "claude-opus-5"\n',
+            "fallback_model",
+        ),
+        ('base_url = "https://api.openai.com/v1"\nhosts = ["azure"]\n', "hosts"),
+        (
+            'base_url = "https://api.openai.com/v1"\nfallback_model = "gpt-5-mini"\n',
+            "fallback_model",
+        ),
+        (
+            'adapter = "decisions"\n'
+            'base_url = "https://openrouter.ai/api/alpha/decisions"\n'
+            'hosts = ["deepinfra"]\n',
+            "hosts",
+        ),
+    ],
+    ids=[
+        "empty-hosts",
+        "hosts-not-a-list",
+        "empty-host-slug",
+        "non-string-host-slug",
+        "empty-fallback-model",
+        "non-string-fallback-model",
+        "hosts-on-anthropic",
+        "fallback-model-on-anthropic",
+        "hosts-on-api-openai-com",
+        "fallback-model-on-api-openai-com",
+        "hosts-on-a-decisions-service",
+    ],
+)
+def test_a_table_with_bad_or_misplaced_hosts_or_fallback_model_is_refused(
+    tmp_path: Path, table: str, key: str
+) -> None:
+    """
+    provider-controls C7: a table whose hosts is empty or not a list of non-empty
+    strings, whose fallback_model is not a non-empty string, or that names either key
+    on a service that is not an openrouter.ai chat-completions service, is refused at
+    load with a ValueError naming the service and the key.
+    BREAKS: a misspelled or misplaced host pin loads and is silently never sent, so
+    the call runs unpinned on a host nobody measured.
+    """
+    path = _services_file(tmp_path, table)
+
+    with pytest.raises(ValueError, match=rf'service "writer".*"{key}"'):
+        load_services(path)

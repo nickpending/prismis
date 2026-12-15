@@ -337,9 +337,10 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
   4. **DEEP SYNTHESIS:** composite prose, sources named inline only for a distinct angle. Rung 1 stories only.
   5. **CONFIRMED vs REPORTED.**
   6. **QUOTES:** verbatim, with source.
-  7. **LINKS:** every source's URL, plus links found inside the text.
+  7. **LINKS:** every source's URL, plus links found inside the text. When the story names any tools (software a reader can go and get), a short "Tools:" line ends the section (rudy, 2026-12-14: 40 of the 71 stories written by then carried tools).
 
   Single-source and legacy items fill the same sections from what they have: their old summary, insights and deep synthesis map in. A single-source story is never labelled a composite. There is no backfill.
+- **Rung-3 stories are written too (rudy, 2026-12-14),** so nothing visible is title-only. They get the cheap form: headline, summary, key points, confirmed vs reported, quotes and links, with no deep synthesis. Over the 7 days before, leads per rung were: rung 1, 7; rung 2, 68; rung 3, 28.
 - **Model accounts.** Jev, condense and writer run on OpenRouter, about $10/month in all. The context.md question compile stays on Anthropic (Haiku), costing pennies. Public article text only goes to these providers, under the key's zero-data-retention guardrail.
 
 ## Candidate features

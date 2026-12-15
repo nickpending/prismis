@@ -2235,6 +2235,105 @@ def test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once(
     assert len(_adds_facts_asks(decisions_server)) == 1
 
 
+class _TextGroupArray:
+    """json_group_array as SQLite 3.55.0 hands it out of a scalar subquery: the
+    array's text, carrying no JSON subtype."""
+
+    def __init__(self) -> None:
+        self.values: list[object] = []
+
+    def step(self, value: object) -> None:
+        self.values.append(value)
+
+    def finalize(self) -> str:
+        return json.dumps(self.values)
+
+
+def _text_group_array(storage: Storage) -> None:
+    """Make json_group_array on `storage`'s connection return plain text, the
+    condition SQLite 3.55.0 creates where a subquery's array reaches json_set."""
+    # typeshed types an aggregate's finalize as returning int; SQLite takes any value.
+    storage.conn.create_aggregate(
+        "json_group_array",
+        1,
+        _TextGroupArray,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    )
+
+
+def _written_with_members(storage: Storage) -> list[str]:
+    """A story of three rows whose lead is written with composite.members its first
+    two."""
+    rows = _members_story(storage, THREE_TEXTS)
+    assert storage.store_composite(
+        rows[0], "A headline\n\nProse.", {"headline": "A headline", "members": rows[:2]}
+    )
+    return rows
+
+
+def test_added_members_are_stored_as_an_array_on_the_interpreters_sqlite(
+    test_db: Path,
+) -> None:
+    """
+    composite-members-json C3: a written lead whose composite.members is [A, B], on
+    the interpreter's own SQLite with no override; add_composite_members adds [C]:
+    the call returns True and members reads back as the JSON array [A, B, C].
+    BREAKS: the members a composite has considered are lost or stored out of order,
+    so the writer re-asks about a member it already judged.
+    """
+    storage = Storage(test_db)
+    rows = _written_with_members(storage)
+
+    assert storage.add_composite_members(rows[0], rows[2:]) is True
+
+    assert _stored(storage, rows[0])["analysis"]["composite"]["members"] == rows
+
+
+def test_added_members_are_stored_as_an_array_when_the_subquery_yields_text(
+    test_db: Path,
+) -> None:
+    """
+    composite-members-json C1: a written lead whose composite.members is [A, B], on a
+    connection where json_group_array's result reaches json_set as plain text with no
+    JSON subtype; add_composite_members adds [C]: members reads back as the JSON array
+    [A, B, C].
+    BREAKS: on SQLite 3.55.0 members is stored as one JSON string, and every later
+    pass takes its characters for the considered members.
+    """
+    storage = Storage(test_db)
+    rows = _written_with_members(storage)
+    _text_group_array(storage)
+
+    assert storage.add_composite_members(rows[0], rows[2:]) is True
+
+    assert _stored(storage, rows[0])["analysis"]["composite"]["members"] == rows
+
+
+def test_a_newcomer_that_adds_nothing_is_asked_once_when_the_subquery_yields_text(
+    test_db: Path,
+    writer: WriterServices,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    composite-members-json C2: a written rung-2 story with a newcomer that adds
+    nothing (Jev answering adds_facts 0.3), on a connection where json_group_array's
+    result reaches json_set as plain text, written twice: adds_facts is asked once in
+    all, on the first pass.
+    BREAKS: on SQLite 3.55.0 every member of such a story, lead included, is asked
+    adds_facts again every cycle, paid for each time.
+    """
+    storage = Storage(test_db)
+    _write_then_join(storage, writer, "The agency repeated its earlier guidance.")
+    _text_group_array(storage)
+    decisions_server.answer = _adds_facts(0.3)
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+    asks_first = len(_adds_facts_asks(decisions_server))
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert asks_first == 1
+    assert len(_adds_facts_asks(decisions_server)) == 1
+
+
 def test_a_failed_composite_leaves_the_story_for_the_next_pass(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:

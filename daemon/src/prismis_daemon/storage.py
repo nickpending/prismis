@@ -2644,6 +2644,10 @@ class Storage:
         """Append `member_ids` to the lead's analysis.composite.members, the members
         its composite has considered, leaving the composite's text as it is.
 
+        The subquery's array is wrapped in json(): SQLite 3.55.0 drops the JSON
+        subtype where a scalar subquery's value leaves it, and json_set stores a value
+        without that subtype as a string.
+
         Returns:
             True if written; False when the row has no composite or leads no story.
 
@@ -2653,9 +2657,9 @@ class Storage:
         try:
             cursor = self.conn.execute(
                 "UPDATE content SET analysis = json_set(analysis, '$.composite.members',"
-                " (SELECT json_group_array(value) FROM (SELECT value FROM"
+                " json((SELECT json_group_array(value) FROM (SELECT value FROM"
                 " json_each(content.analysis, '$.composite.members') UNION ALL"
-                " SELECT value FROM json_each(?))))"
+                " SELECT value FROM json_each(?)))))"
                 " WHERE id = ? AND story_id = id"
                 " AND json_type(analysis, '$.composite') IS NOT NULL",
                 (json.dumps(member_ids), story_id),

@@ -1,0 +1,73 @@
+{
+  "workOrder": "composite-members-json",
+  "what": "Storage.add_composite_members wraps its subquery's json_group_array in json(), so json_set stores composite.members as a JSON array whatever SQLite version runs it.",
+  "why": "On SQLite 3.55.0 (Homebrew python@3.14, the macos-latest runner) the statement stores members as one JSON string, so the writer treats every member as a newcomer and re-asks adds_facts each pass; macOS CI has failed on it since the story-writing build (docs/work/composite-members-json/shape/problem.json).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a written lead whose composite.members is [A, B], on a connection where json_group_array's result reaches json_set as plain text with no JSON subtype (the condition SQLite 3.55.0 creates at a scalar subquery's boundary)",
+      "when": "add_composite_members adds [C]",
+      "then": "the lead's analysis.composite.members reads back as the JSON array [A, B, C]",
+      "reproduces": true,
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base json_set receives the array's text unwrapped, so members reads back as the string '[\"A\", \"B\", \"C\"]'; wrapping the subquery in json() is the change whose absence fails it."
+    },
+    {
+      "id": "C2",
+      "given": "a written rung-2 story with a newcomer that adds nothing (Jev answering adds_facts 0.3), on a connection where json_group_array's result reaches json_set as plain text",
+      "when": "write_stories runs twice",
+      "then": "adds_facts is asked once in all, on the first pass",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the first pass stores members as a string, so the second pass takes the string's characters as the considered set and asks adds_facts for all three members: 4 asks in all, as macOS CI shows."
+    },
+    {
+      "id": "C3",
+      "given": "a written lead whose composite.members is [A, B], on the interpreter's own SQLite with no override",
+      "when": "add_composite_members adds [C]",
+      "then": "the lead's analysis.composite.members reads back as the JSON array [A, B, C], and the call returns True",
+      "holds": true,
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "Base already stores an array on SQLite 3.53.1, the gate's interpreter; the job keeps that."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C2",
+      "when": "after merge, test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once runs in a venv on Homebrew python@3.14 (SQLite 3.55.0), and the merge's CI run finishes",
+      "then": "the test passes under SQLite 3.55.0, and the macos-latest CI job reports no failure in test_storage_deduplication_integration.py",
+      "by": "driver"
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Composites already stored with a string members value by a daemon on an affected SQLite are not repaired; the fixed statement would append to them as text.",
+      "frequency": {
+        "kind": "measured",
+        "command": "json_type(analysis, '$.composite.members') counted over content rows with a composite, read-only on <host>'s prismis.db (docs/work/composite-members-json/evidence/<host>-members.txt)",
+        "records": "<host>'s production prismis.db, whose daemon links SQLite 3.50.4",
+        "count": 0,
+        "total": 129
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The local gate's interpreter (uv's standalone CPython, SQLite 3.53.1) does not show the subtype loss itself; C1 and C2 reproduce it with a connection-level json_group_array that returns plain text, and the real SQLite 3.55.0 is exercised only by the walk and macOS CI.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "A property of the test environment, not a usage case: no user path depends on which SQLite the gate links."
+      }
+    }
+  ],
+  "stakes": [],
+  "issues": []
+}

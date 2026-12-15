@@ -99,11 +99,17 @@ def composite_mark(layout: object, count: int | None) -> str:
     return f"composite · written from {_counted(count, 'source')}"
 
 
+def _one_line(text: str) -> str:
+    """`text` as one line: a bullet, claim or quote prints on a line of its own, so a
+    line break inside one (a page's inline code split across lines) reads as a space."""
+    return " ".join(text.split())
+
+
 def _texts(value: object) -> list[str]:
-    """The non-blank strings of a layout list, trimmed, in order."""
+    """The non-blank strings of a layout list, each as one line, in order."""
     if not isinstance(value, list):
         return []
-    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    return [_one_line(item) for item in value if isinstance(item, str) and item.strip()]
 
 
 def _prose(value: object) -> list[str]:
@@ -121,8 +127,8 @@ def layout_lines(layout: object) -> list[str]:
         Each section with something in it, a blank line between sections: SUMMARY,
         KEY POINTS ("- point"), DEEP SYNTHESIS, CONFIRMED vs REPORTED ("- [status]
         claim (by)"), QUOTES (each quote's text, then "— source" on a line of its
-        own, a blank line between quotes), LINKS ("- url") and TOOLS ("- tool"). A
-        prose section is one line, which may hold newlines and the layout's
+        own, a blank line between quotes), LINKS ("- url") and TOOLS ("- tool"), each
+        bullet, claim and quote on one line. A prose section is one line, which may hold newlines and the layout's
         Markdown bold (**text**). [] when the layout is absent. Plain text: a caller
         printing through Rich escapes it, since the text is the publishers'.
     """
@@ -131,16 +137,16 @@ def layout_lines(layout: object) -> list[str]:
     claims = []
     for entry in layout.get("confirmed_vs_reported") or []:
         if isinstance(entry, dict) and _prose(entry.get("claim")):
-            by = entry.get("by")
-            claim = f"[{entry.get('status') or ''}] {entry['claim'].strip()}"
-            claims.append(f"{claim} ({by})" if isinstance(by, str) and by else claim)
+            by = _one_line(entry["by"]) if isinstance(entry.get("by"), str) else ""
+            claim = f"[{entry.get('status') or ''}] {_one_line(entry['claim'])}"
+            claims.append(f"{claim} ({by})" if by else claim)
     quotes: list[str] = []
     for quote in layout.get("quotes") or []:
         if isinstance(quote, dict) and _prose(quote.get("text")):
             source = quote.get("source")
-            quotes += [*([""] if quotes else []), quote["text"].strip()]
+            quotes += [*([""] if quotes else []), _one_line(quote["text"])]
             if isinstance(source, str) and source.strip():
-                quotes.append(f"— {source.strip()}")
+                quotes.append(f"— {_one_line(source)}")
     sections = [
         ("SUMMARY", _prose(layout.get("summary"))),
         ("KEY POINTS", [f"- {point}" for point in _texts(layout.get("key_points"))]),

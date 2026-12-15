@@ -327,6 +327,35 @@ def test_layout_lines_puts_each_quotes_source_on_its_own_line() -> None:
     assert lines == ["QUOTES", "We did it.", "— Vendor", "", "Not yet.", "— Wire"]
 
 
+def test_layout_lines_joins_a_line_break_inside_a_quote_point_or_claim() -> None:
+    """
+    A quote, a key point and a claim whose text holds a line break (a page's inline
+    code split across lines) each print as one line, the break read as a space.
+    BREAKS: the quote prints as two lines, its second half looking like a new entry.
+    """
+    lines = layout_lines(
+        {
+            "key_points": ["first half\nsecond half"],
+            "confirmed_vs_reported": [
+                {"claim": "claim head\nclaim tail", "status": "reported", "by": "Wire"}
+            ],
+            "quotes": [{"text": "Confirm\nopens the exploit", "source": "Vendor"}],
+        }
+    )
+
+    assert lines == [
+        "KEY POINTS",
+        "- first half second half",
+        "",
+        "CONFIRMED vs REPORTED",
+        "- [reported] claim head claim tail (Wire)",
+        "",
+        "QUOTES",
+        "Confirm opens the exploit",
+        "— Vendor",
+    ]
+
+
 def test_layout_lines_lists_tools_in_their_own_section_after_links() -> None:
     """
     story-layout-fixes C6: a layout with two links and two tools: a TOOLS section with

@@ -152,10 +152,13 @@ func layoutMarkdown(l *api.Layout) string {
 		}
 		return []string{strings.TrimSpace(text)}
 	}
+	// A bullet, claim or quote is one line of markdown, so a line break inside one (a
+	// page's inline code split across lines) is read as a space.
+	oneLine := func(text string) string { return strings.Join(strings.Fields(text), " ") }
 	bullets := func(items []string) []string {
 		var lines []string
 		for _, item := range items {
-			if text := strings.TrimSpace(item); text != "" {
+			if text := oneLine(item); text != "" {
 				lines = append(lines, "- "+text)
 			}
 		}
@@ -167,16 +170,16 @@ func layoutMarkdown(l *api.Layout) string {
 	section("DEEP SYNTHESIS", prose(l.DeepSynthesis))
 	var claims []string
 	for _, c := range l.ConfirmedVsReported {
-		claim := fmt.Sprintf("[%s] %s", c.Status, strings.TrimSpace(c.Claim))
-		if c.By != "" {
-			claim += fmt.Sprintf(" (%s)", c.By)
+		claim := fmt.Sprintf("[%s] %s", c.Status, oneLine(c.Claim))
+		if by := oneLine(c.By); by != "" {
+			claim += fmt.Sprintf(" (%s)", by)
 		}
 		claims = append(claims, claim)
 	}
 	section("CONFIRMED vs REPORTED", bullets(claims))
 	var quotes []string
 	for _, q := range l.Quotes {
-		text := strings.TrimSpace(q.Text)
+		text := oneLine(q.Text)
 		if text == "" {
 			continue
 		}
@@ -185,7 +188,7 @@ func layoutMarkdown(l *api.Layout) string {
 		}
 		// renderSimpleMarkdown draws each "> " line as a line of its own.
 		quotes = append(quotes, "> "+text)
-		if source := strings.TrimSpace(q.Source); source != "" {
+		if source := oneLine(q.Source); source != "" {
 			quotes = append(quotes, "> — "+source)
 		}
 	}

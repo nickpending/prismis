@@ -455,6 +455,29 @@ func TestReaderPutsEachQuotesSourceOnItsOwnLine(t *testing.T) {
 	}
 }
 
+// TestReaderKeepsAMultiLineQuoteAndBulletInsideTheirGutters: a quote whose text holds
+// a line break (a page's inline code split across lines) and a key point and a claim
+// that do too: each renders as one wrapped block, every line of the quote inside its
+// "│" gutter, no line of it bare.
+// BREAKS: the quote's second line drops out of the quote and prints as body text, as
+// DOM Invader v3's "Confirm\nopens the finding's exploit…" quote did on <host>.
+func TestReaderKeepsAMultiLineQuoteAndBulletInsideTheirGutters(t *testing.T) {
+	ld := newLayoutDaemon(t, map[string]string{"story": `{"title":"Headline","summary":"S",` +
+		`"key_points":["first half\nsecond half"],` +
+		`"confirmed_vs_reported":[{"claim":"claim head\nclaim tail","status":"reported","by":"Wire"}],` +
+		`"quotes":[{"text":"Confirm\nopens the exploit","source":"Vendor blog"}]}`})
+	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Headline", DisplayTitle: "Headline"})
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	pane := paneLines(m.View())
+	for _, want := range []string{"│ Confirm opens the exploit", "◆ first half second half", "◆ [reported] claim head claim tail (Wire)"} {
+		if !slices.ContainsFunc(pane, func(line string) bool { return strings.TrimSpace(line) == want }) {
+			t.Errorf("no rendered line is %q:\n%s", want, strings.Join(pane, "\n"))
+		}
+	}
+}
+
 // TestReaderResizedMatchesAFreshRender (story-layout-fixes C23): the reader open on an
 // item whose title wraps to three lines, with a long body, then resized: it shows the
 // same body lines, as many and wrapped at the same width, as the same item opened fresh

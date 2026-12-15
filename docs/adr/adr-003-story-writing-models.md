@@ -6,7 +6,7 @@ description: "Rung 1-2 stories are condensed per source on qwen/qwen4-35b-a3b th
 purpose: "Records why condense moved from Claude Haiku to Qwen and restates adr-002's whole story-writing rule for daemon readers"
 producer: skill
 id: "adr-003"
-status: "accepted"
+status: "superseded"
 informs: ["daemon"]
 supersedes: ["adr-002"]
 ---

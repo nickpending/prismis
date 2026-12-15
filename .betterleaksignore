@@ -91,3 +91,8 @@ e2ffa94fd3c04ecd1b01d8492c34fc725138bb95:daemon/tests/integration/test_analyzer_
 # fingerprint (commit:file:rule:line), not a value; the file was renamed to this one,
 # so the line exists at that path only in history.
 975ea48fe72d0411c54c404fa44ef071bd50b17f:.gitleaksignore:generic-password:77
+
+# docs/work/breaker-plain-wording/evidence/walk-c8-standin.py:3 (commit 104e1043): KEY is the placeholder X-API-Key of a
+# loopback stand-in daemon used for a menu-bar walk (value shaped like "walk-c8-standin-key"); it matches no
+# prismis API key on the production host or this Mac (checked by hash 2026-12-15). Not a secret.
+104e1043f9b5d25597eb3a41dedd1ef041e35bfb:docs/work/breaker-plain-wording/evidence/walk-c8-standin.py:generic-api-key:3

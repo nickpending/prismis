@@ -88,6 +88,7 @@ def format_source_row(
     name = source["name"] or "Unnamed"
     if len(name) > 25:
         name = name[:22] + "..."
+    name = escape(name)
 
     record = source.get("record")
     record_str = (
@@ -246,9 +247,9 @@ def remove(
 
         # Show what we're about to remove
         console.print("[yellow]Source to remove:[/yellow]")
-        console.print(f"  Name: {source_to_remove['name'] or 'Unnamed'}")
-        console.print(f"  Type: {source_to_remove['type']}")
-        console.print(f"  URL: {source_to_remove['url']}")
+        console.print(f"  Name: {escape(str(source_to_remove['name'] or 'Unnamed'))}")
+        console.print(f"  Type: {escape(str(source_to_remove['type']))}")
+        console.print(f"  URL: {escape(str(source_to_remove['url']))}")
         console.print(
             "[dim]  Note: This will also delete all content from this source[/dim]"
         )

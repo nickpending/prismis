@@ -757,7 +757,7 @@ def test_priority_dry_run_bounds_the_story_writes_beside_the_re_ask(
     story.write event: `analyze priority --since-days 1 --dry-run` prints an upper
     bound for writing the two stories at $0.1886 each beside the re-ask estimate, and
     makes no provider call.
-    BREAKS: a re-score that raises stories onto rung 1-2 writes them at up to $0.19
+    BREAKS: a re-score that raises stories onto rung 1-3 writes them at up to $0.19
             each while the estimate rudy approved priced only the Jev asks
     """
     recent = datetime.now(UTC) - timedelta(hours=1)

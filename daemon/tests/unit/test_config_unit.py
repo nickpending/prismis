@@ -492,7 +492,7 @@ def test_a_config_without_condense_service_is_refused_naming_it(tmp_path: Path) 
     """
     story-writing C26: the shipped template with its condense_service line removed is
     refused at load with an error naming llm.condense_service.
-    BREAKS: the daemon starts, every rung 1-2 story's condense call fails on a service
+    BREAKS: the daemon starts, every rung 1-3 story's condense call fails on a service
     with no name, and no story is ever written.
     """
     lines = DEFAULT_CONFIG_TOML.format(api_key="k").splitlines()

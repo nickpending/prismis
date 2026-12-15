@@ -7,6 +7,7 @@ import os
 import signal
 import sqlite3
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -70,7 +71,8 @@ def build_scheduler(
         interval_trigger = IntervalTrigger(minutes=config.fetch_interval)
         interval_msg = f"{config.fetch_interval} minutes"
 
-    # Add job to run periodically
+    # One job runs the startup fetch and every later one, so max_instances, which
+    # counts runs per job, keeps a fire from starting while the startup fetch runs.
     scheduler.add_job(
         func=run_orchestrator_sync,
         args=(orchestrator,),
@@ -78,16 +80,8 @@ def build_scheduler(
         id="fetch_and_analyze",
         name="Fetch and analyze content",
         replace_existing=True,
-        max_instances=1,  # Prevent overlapping runs
-    )
-
-    # Also run immediately on startup
-    scheduler.add_job(
-        func=run_orchestrator_sync,
-        args=(orchestrator,),
-        trigger="date",  # Run once immediately
-        id="initial_run",
-        name="Initial fetch on startup",
+        max_instances=1,
+        next_run_time=datetime.now(),
     )
 
     # Add archival policy job (runs every 6 hours)
@@ -259,8 +253,6 @@ async def run_scheduler(config: Config, test_mode: bool = False) -> None:
 
 def run_orchestrator_sync(orchestrator: DaemonOrchestrator) -> None:
     """Synchronous wrapper to run orchestrator for scheduler."""
-    from datetime import datetime
-
     console.print(
         f"\n[blue]⏰ Running scheduled fetch at {escape(str(datetime.now().strftime('%H:%M:%S')))}[/blue]"
     )
@@ -275,8 +267,6 @@ def run_orchestrator_sync(orchestrator: DaemonOrchestrator) -> None:
 
 def run_archival_job_sync(orchestrator: DaemonOrchestrator) -> None:
     """Synchronous wrapper for archival job."""
-    from datetime import datetime
-
     console.print(
         f"\n[blue]📦 Running archival policy at {escape(str(datetime.now().strftime('%H:%M:%S')))}[/blue]"
     )
@@ -289,8 +279,6 @@ def run_archival_job_sync(orchestrator: DaemonOrchestrator) -> None:
 
 def run_embedding_backfill_sync(orchestrator: DaemonOrchestrator) -> None:
     """Synchronous wrapper for embedding backfill job."""
-    from datetime import datetime
-
     console.print(
         f"\n[blue]🔗 Running embedding backfill at {escape(str(datetime.now().strftime('%H:%M:%S')))}[/blue]"
     )
@@ -305,8 +293,6 @@ def run_embedding_backfill_sync(orchestrator: DaemonOrchestrator) -> None:
 
 def run_observability_cleanup_sync() -> None:
     """Synchronous wrapper for observability cleanup job."""
-    from datetime import datetime
-
     console.print(
         f"\n[blue]🗑️  Running observability cleanup at {escape(str(datetime.now().strftime('%H:%M:%S')))}[/blue]"
     )
@@ -543,7 +529,6 @@ def _write_migrated(
     leaves the old config or the new one, never half of either.
     """
     import shutil
-    from datetime import datetime
 
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
     backup = config_path.with_name(f"{config_path.name}.bak-{stamp}")

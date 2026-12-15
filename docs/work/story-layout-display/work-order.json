@@ -161,12 +161,23 @@
       "id": "C15",
       "given": "a pre-story item with alpha_insights and no deep_extraction, whose reading_summary holds a '# ' title line, then '## Overview' prose, '## Key Points' bullets (one an exact duplicate of an alpha insight, one continued on a second line with no marker), '## Summary' prose holding a '- ' bullet line, '## Takeaways' prose, and an unrecognised '## Impact' heading over a '### Detail' subheading and prose",
       "when": "GET /api/entries/{id} serves it",
-      "then": "layout.key_points are the alpha_insights then the Key Points bullets without their markers, the duplicate once and the continued bullet as one item; layout.deep_synthesis holds the Overview, Summary (its bullet line kept), Takeaways and Impact text in that order, no line of it a Markdown heading and no Key Points bullet in it",
+      "then": "layout.key_points are the alpha_insights then the Key Points bullets without their markers, the duplicate once and the continued bullet as one item; layout.deep_synthesis holds the Overview, Summary (its bullet line kept), Takeaways and Impact text in that order with 'Impact' and 'Detail' as plain lines, no line of it a Markdown heading, no Overview, Key Points, Summary or Takeaways heading text and no Key Points bullet in it",
       "unit": "daemon/src/prismis_daemon/layout.py",
       "atBase": "At base deep_synthesis is the reading_summary less only its '# ' title, so it carries the '## Overview', '## Key Points', '## Summary', '## Takeaways', '## Impact' and '### Detail' lines and the Key Points bullets, and key_points holds the alpha_insights alone.",
       "proof": [
         "daemon/tests/integration/test_content_response_api_integration.py"
       ]
+    },
+    {
+      "id": "C16",
+      "given": "a pre-story item whose deep_extraction synthesis holds a '## **Buried lede:**' line between two paragraphs",
+      "when": "GET /api/entries/{id} serves it",
+      "then": "layout.deep_synthesis holds both paragraphs and the line '**Buried lede:**' with no '#' marker, and no line of it is a Markdown heading",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base deep_synthesis is the stored synthesis verbatim, so it carries the '## **Buried lede:**' heading line."
     }
   ],
   "issues": [],
@@ -238,6 +249,6 @@
     "A written story's headline is its displayed title on every surface that lists or opens it.",
     "Only a story written from several members is marked a composite.",
     "The TUI reader loads the layout from the daemon in local mode as in remote mode.",
-    "No layout section repeats inside another: a legacy reading summary's own headings never reach a surface, its Key Points bullets land in KEY POINTS, and every line of its body text appears in KEY POINTS or DEEP SYNTHESIS."
+    "No layout section repeats inside another: no Markdown heading line reaches a surface, a legacy reading summary's Key Points bullets land in KEY POINTS, and every line of its body text, the text of a heading that names no layout section included, appears in KEY POINTS or DEEP SYNTHESIS."
   ]
 }

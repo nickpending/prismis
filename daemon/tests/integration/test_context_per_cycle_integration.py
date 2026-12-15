@@ -10,8 +10,10 @@ start of the cycle that first sees its bullets change, and kept when that compil
 (context-interest-questions C7, C8, C11).
 """
 
+import json
 import logging
 import os
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -23,14 +25,17 @@ from prismis_daemon.config import Config
 from prismis_daemon.defaults import DEFAULT_CONTEXT_MD
 from prismis_daemon.interest import InterestServices, context_bullets, context_hash
 from prismis_daemon.models import ContentItem
+from prismis_daemon.observability import get_logger, set_run_id
 from prismis_daemon.orchestrator import DaemonOrchestrator
 from prismis_daemon.storage import Storage
+from prismis_daemon.verify_chain import read_run_events
 
 from conftest import (
     clean_injection,
     add_new_content,
     TEST_API_KEY,
     DecisionsServer,
+    MessagesAnswer,
     MessagesServer,
     compile_every_bullet,
     configure_compile_service,
@@ -39,6 +44,7 @@ from conftest import (
     interest_answers,
     message_text,
     messages_error,
+    messages_reply,
 )
 
 _READABLE = (
@@ -307,6 +313,49 @@ def test_a_failed_ask_stores_the_item_with_the_failure_and_no_matched_interests(
     assert "500" in interest["failed"]
     assert "answers" not in interest
     assert "matched_interests" not in stored["analysis"]
+
+
+def test_a_compile_still_joined_after_its_repair_records_it_on_its_event(
+    interest_env: tuple[DaemonOrchestrator, Path, str],
+    messages_server: MessagesServer,
+) -> None:
+    """
+    whole-text-read C14: with context.md's bullets edited and the compile model joining
+    one bullet's question in its first reply and again in its repair, the orchestrator's
+    compile check stores the set and its interest.compile event records that a repair
+    ran and lists the question still joined as joined_after_repair.
+    BREAKS: a set stored with a joined question leaves no trace on the unattended
+    compile's record, so the residue is found only by reading the stored questions.
+    """
+    orchestrator, context_path, _first_hash = interest_env
+    context_path.write_text(_SECOND_CONTEXT)
+    orchestrator.refresh_context()
+    joined = "Is the item's main subject quantum widgets or quantum gadgets?"
+
+    def _joining(body: dict[str, Any]) -> MessagesAnswer:
+        reply = json.loads(compile_every_bullet(body)[1]["content"][-1]["text"])
+        reply["questions"][0]["question"] = joined
+        return messages_reply(json.dumps(reply), model=body["model"])
+
+    messages_server.answer = _joining
+    run_id = str(uuid.uuid4())
+    set_run_id(run_id)
+
+    assert orchestrator.refresh_interest_set() is None
+
+    assert len(messages_server.requests) == 2
+    latest = orchestrator.storage.latest_interest_set()
+    assert latest is not None
+    assert joined in [q["question"] for q in latest["questions"]]
+    events = [
+        e
+        for e in read_run_events(get_logger().base_dir, run_id)
+        if e.get("event") == "interest.compile"
+    ]
+    assert [
+        (e["status"], e["repaired"], e["joined_after_repair"], e["context_hash"])
+        for e in events
+    ] == [("success", True, [joined], latest["context_hash"])]
 
 
 def test_an_edit_to_context_md_reaches_the_next_cycle_without_a_restart(

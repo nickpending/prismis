@@ -6,8 +6,10 @@ topic lists equal what the regex parser it replaced returned, check_context_md's
 and counts equal what the earlier line walk returned), and C4-C6 of
 context-interest-questions (the interest compile reads the counted bullets through the
 same walk, assigns keys, tiers and source bullets by code, and refuses a set that
-leaves a bullet uncovered or names a bullet id), and C6 of whole-text-read (a set's
-identity covers the compile prompt, so a prompt change recompiles the stored set once).
+leaves a bullet uncovered or names a bullet id), and C6 and C9 to C13 of whole-text-read
+(a set's identity covers the compile and repair prompts, so a prompt change recompiles
+the stored set once; a question joining two topics gets one repair call, what is still
+joined after it is named, never refused; a split bullet id is read as its parent's).
 """
 
 import hashlib
@@ -32,6 +34,7 @@ from prismis_daemon.context_parser import (
     parse_context,
 )
 from prismis_daemon.interest import (
+    _COMPILE_SYSTEM_PROMPT,
     CompileRefused,
     InterestServices,
     compile_questions,
@@ -47,6 +50,7 @@ from conftest import (
     MessagesServer,
     configure_compile_service,
     configure_local_services,
+    messages_error,
     messages_reply,
 )
 
@@ -545,17 +549,19 @@ def test_a_compile_that_leaves_a_bullet_uncovered_is_refused(
     assert "Conference announcements" in str(exc_info.value)
 
 
+@pytest.mark.parametrize("named_id", ["b3", "b3b"])
 def test_a_compile_whose_question_names_a_bullet_id_is_refused(
-    compile_service: MessagesServer,
+    compile_service: MessagesServer, named_id: str
 ) -> None:
     """
     C6: an answer covering every bullet whose one false criterion says "covered by b3"
-    raises a refusal naming that question, and no set is returned.
+    -- or by 'b3b', an id split from b3 -- raises a refusal naming that question, and
+    no set is returned.
     BREAKS: Jev never sees the bullet ids, so a criterion pointing at one reads as
     nonsense and skews that question's answers.
     """
     entries = [dict(e) for e in _FULL_ANSWER]
-    entries[4] = _entry("b5", "crypto", false="Anything covered by b3.")
+    entries[4] = _entry("b5", "crypto", false=f"Anything covered by {named_id}.")
     _answering(compile_service, entries)
 
     with pytest.raises(CompileRefused) as exc_info:
@@ -606,6 +612,198 @@ def test_a_compile_answer_breaking_a_rule_is_refused_naming_the_rule(
 
     with pytest.raises(CompileRefused, match=re.escape(named)):
         compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+
+# ---------------------------------------------------------------------------
+# The compile's one repair (whole-text-read C9 to C13): a question joining two topics
+# with "or" or "and" is found by code after the first reply, and one more call on the
+# same service asks for the whole list again with those questions named.
+# ---------------------------------------------------------------------------
+
+_JOINED = "Is the item's main subject Rust or Zig systems programming?"
+
+
+def _with_b2(*subjects: str) -> list[dict[str, str]]:
+    """_FULL_ANSWER with its one b2 question replaced by one question per subject."""
+    b2 = [_entry("b2", subject) for subject in subjects]
+    return [*b2, *(e for e in _FULL_ANSWER if e["bullet"] != "b2")]
+
+
+def _replying(server: MessagesServer, *replies: MessagesAnswer) -> None:
+    """Answer the n-th request with the n-th reply."""
+    server.answer = lambda body: replies[len(server.requests) - 1]
+
+
+def _reply(entries: list[dict[str, str]]) -> MessagesAnswer:
+    return messages_reply(json.dumps({"questions": entries}))
+
+
+def test_a_joined_question_is_split_by_one_repair_call(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    whole-text-read C9: a first reply whose b2 question joins two topics and a second
+    reply splitting it: compile_questions makes exactly two calls, the second call's
+    prompt names the joined question, and the set holds the two split questions and
+    not the joined one, with nothing still joined.
+    BREAKS: a joined question is stored as is, and Jev's answer to "A or B" is a vague
+    average of two interests that matches neither well.
+    """
+    _replying(
+        compile_service,
+        _reply(_with_b2("Rust or Zig systems programming")),
+        _reply(_with_b2("Rust systems programming", "Zig systems programming")),
+    )
+
+    compiled = compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert len(compile_service.requests) == 2
+    first, repair = (r["messages"][0]["content"] for r in compile_service.requests)
+    assert _JOINED not in first
+    assert _JOINED in repair
+    assert "b5 [not_interested]: Crypto and web3" in repair
+    questions = [q.question for q in compiled.questions]
+    assert "Is the item's main subject Rust systems programming?" in questions
+    assert "Is the item's main subject Zig systems programming?" in questions
+    assert _JOINED not in questions
+    assert compiled.repaired is True
+    assert compiled.joined == ()
+
+
+def test_a_question_still_joined_after_the_repair_is_named_not_refused(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    whole-text-read C10: first and second replies each hold a joined question: exactly
+    two calls, the second reply's set is returned without a raise, and it names the
+    question still joined.
+    BREAKS: the compile loops on a model that keeps joining near-synonyms, or refuses
+    the compile and leaves no new set, or stores the residue with no trace of it.
+    """
+    still = "Is the item's main subject Rust or Go systems programming?"
+    _replying(
+        compile_service,
+        _reply(_with_b2("Rust or Zig systems programming")),
+        _reply(_with_b2("Rust or Go systems programming")),
+    )
+
+    compiled = compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert len(compile_service.requests) == 2
+    questions = [q.question for q in compiled.questions]
+    assert still in questions and _JOINED not in questions
+    assert compiled.repaired is True
+    assert compiled.joined == (still,)
+
+
+def test_a_failed_repair_call_returns_the_first_set_naming_its_joined_question(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    whole-text-read C11: a first reply holding a joined question and a repair call the
+    provider fails: the first reply's set comes back without a raise, naming the
+    joined question as still joined.
+    BREAKS: a failed repair fails the whole compile, so a join the code could have
+    stored with a record of it leaves the stale set in place.
+    """
+    _replying(
+        compile_service,
+        _reply(_with_b2("Rust or Zig systems programming")),
+        messages_error(500, "api_error"),
+    )
+
+    compiled = compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert len(compile_service.requests) == 2
+    assert _JOINED in [q.question for q in compiled.questions]
+    assert compiled.repaired is True
+    assert compiled.joined == (_JOINED,)
+
+
+def test_a_split_bullet_id_is_read_as_its_parent_bullet(
+    compile_service: MessagesServer,
+) -> None:
+    """
+    whole-text-read C12: a reply whose b2 bullet's second question carries the id
+    'b2b': the question is kept under b2, with b2's tier and verbatim bullet, and no
+    CompileRefused is raised; an id with no issued parent ('b99', 'b9b') still refuses
+    the compile naming it.
+    BREAKS: a model that labels a split question 'b2b' refuses the whole compile, as
+    'b6b' refused 2 of 8 production compiles.
+    """
+    entries = [*_FULL_ANSWER, _entry("b2b", "Rust performance work")]
+    _replying(compile_service, _reply(entries))
+
+    compiled = compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+    assert [
+        (q.tier, q.bullet)
+        for q in compiled.questions
+        if q.question == "Is the item's main subject Rust performance work?"
+    ] == [("high", "Rust systems programming")]
+
+    for unknown in ("b99", "b9b"):
+        compile_service.requests.clear()
+        _replying(compile_service, _reply([*_FULL_ANSWER, _entry(unknown, "x")]))
+        with pytest.raises(CompileRefused, match=f"unknown bullet id: '{unknown}'"):
+            compile_questions(_INTEREST_CONTEXT, LOCAL_COMPILE_SERVICE)
+
+
+def test_a_set_stored_before_the_repair_prompt_is_recompiled(
+    test_db: Path, isolated_xdg_env: Path, compile_service: MessagesServer
+) -> None:
+    """
+    whole-text-read C13: a set stored under the identity that hashed the compile prompt
+    and bullets alone: the orchestrator's compile check compiles and stores a new set
+    under the identity that also covers the repair prompt.
+    BREAKS: the deploy that adds the repair never recompiles the stored set, so its
+    joined questions stay until context.md is edited.
+    """
+    (isolated_xdg_env / "context.md").write_text(_INTEREST_CONTEXT)
+    storage = Storage(test_db)
+    bullets = context_bullets(_INTEREST_CONTEXT)
+    before_repair = hashlib.sha256(
+        json.dumps(
+            {
+                "prompt": _COMPILE_SYSTEM_PROMPT,
+                "bullets": [list(pair) for pair in bullets],
+            },
+            ensure_ascii=False,
+        ).encode()
+    ).hexdigest()
+    storage.store_interest_set(
+        before_repair,
+        [
+            {
+                "key": "q1",
+                "tier": "high",
+                "bullet": bullets[0][1],
+                "question": "Is the item's main subject local inference?",
+                "true": "The item is about local inference.",
+                "false": "The item's main subject is a different topic.",
+            }
+        ],
+    )
+    _answering(compile_service, _FULL_ANSWER)
+    orchestrator = DaemonOrchestrator(
+        storage=storage,
+        rss_fetcher=_NoItems(),
+        reddit_fetcher=_NoItems(),
+        youtube_fetcher=_NoItems(),
+        file_fetcher=_NoItems(),
+        config=Config.from_file(),
+        interest=InterestServices(
+            compile_service=LOCAL_COMPILE_SERVICE, ask_service="unused"
+        ),
+    )
+
+    assert orchestrator.refresh_interest_set() is None
+
+    assert len(compile_service.requests) == 1
+    latest = storage.latest_interest_set()
+    assert latest is not None
+    assert latest["context_hash"] == context_hash(bullets) != before_repair
+    assert len(latest["questions"]) == len(_FULL_ANSWER)
 
 
 def test_a_compile_cut_at_its_cap_raises_reply_cut_not_a_refusal(

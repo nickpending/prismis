@@ -92,6 +92,73 @@
         "daemon/tests/integration/test_storage_deduplication_integration.py"
       ],
       "atBase": "At base adds_facts_state keeps only the longest prefix of claims within MAX_REQUEST_BYTES."
+    },
+    {
+      "id": "C9",
+      "given": "a compile service whose first reply holds one question joining two topics ('Is the item's main subject A or B?') and whose second reply holds that bullet split into 'A' and 'B' questions",
+      "when": "compile_questions runs",
+      "then": "it makes exactly two calls, the second call's prompt names the joined question, and the returned set holds the 'A' and 'B' questions and not the joined one, with nothing recorded as still joined",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base compile_questions makes one call and returns the joined question as the set's question for that bullet.",
+      "reproduces": true
+    },
+    {
+      "id": "C10",
+      "given": "a compile service whose first and second replies each hold a question joining two topics",
+      "when": "compile_questions runs",
+      "then": "it makes exactly two calls, returns the second reply's set without raising, and the set names the question still joined after the repair",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base one call is made and no question is named as joined."
+    },
+    {
+      "id": "C11",
+      "given": "a compile service whose first reply holds a joined question and whose repair call raises",
+      "when": "compile_questions runs",
+      "then": "it returns the first reply's set without raising, and the set names the joined question as still joined",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base no repair call is made, so the service's second behaviour is never reached and the set names nothing as joined."
+    },
+    {
+      "id": "C12",
+      "given": "a compile reply in which one bullet's second question carries the bullet id 'b2b'",
+      "when": "compile_questions parses it",
+      "then": "the question is kept under bullet b2 with b2's tier and verbatim bullet, and no CompileRefused is raised",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base the parser raises CompileRefused naming the unknown bullet id 'b2b'."
+    },
+    {
+      "id": "C13",
+      "given": "a context.md and a set stored under the identity that hashes the compile prompt and bullets alone",
+      "when": "the orchestrator's compile check runs",
+      "then": "it compiles and stores a new set, since the identity now also covers the repair prompt",
+      "unit": "daemon/src/prismis_daemon/interest.py",
+      "proof": [
+        "daemon/tests/unit/test_validate_context_md_unit.py"
+      ],
+      "atBase": "At base the identity is the compile prompt and bullets alone, so the stored set is current and nothing is compiled."
+    },
+    {
+      "id": "C14",
+      "given": "a compile whose first reply holds a joined question and whose repair still joins one",
+      "when": "the orchestrator's compile check stores the set",
+      "then": "its interest.compile event records that a repair ran and lists the question still joined as joined_after_repair",
+      "unit": "daemon/src/prismis_daemon/orchestrator.py",
+      "proof": [
+        "daemon/tests/integration/test_context_per_cycle_integration.py"
+      ],
+      "atBase": "At base the interest.compile event carries status, context_hash, previous and questions only."
     }
   ],
   "issues": [],
@@ -136,13 +203,24 @@
         "kind": "not-a-case",
         "reason": "A price paid on every ask rather than a case that sometimes occurs: the experiment priced whole-text reading at about $0.035/day for 120 items/day, and the tested compile's 67 questions against 48 add question tokens to each request."
       }
+    },
+    {
+      "kind": "cost",
+      "summary": "A set can still hold near-synonym questions joined after the one repair, such as 'WSDL or API endpoint reconnaissance'; they are stored and named on the interest.compile event, not split.",
+      "frequency": {
+        "kind": "measured",
+        "command": "the repair probes saved in docs/work/whole-text-read/walks/repair-probe.txt and repair-probe-single.txt",
+        "records": "the 6 repaired compiles of the live context.md",
+        "count": 5,
+        "total": 6
+      }
     }
   ],
   "walks": [
     {
       "criterion": "C6",
       "when": "the orchestrator has deployed this change and the next fetch cycle has run",
-      "then": "the newest interest_questions set on the production database was compiled after the deploy, and no question in it joins a frontier model release with an evaluation",
+      "then": "the newest interest_questions set on the production database was compiled after the deploy, its interest.compile event records the repair, and no question in it joins a frontier model release with an evaluation",
       "by": "driver"
     },
     {
@@ -157,7 +235,8 @@
     "No size bound of prismis's own on a decisions request: the measured route answered about 120k tokens, and an over-limit request would surface as a recorded failed ask, never a cut.",
     "No item is summarized on arrival; the summarizer and every path only it used are deleted, while the light service stays for audio and the context analyzer.",
     "story.py's same_story text is lead() exactly as it is today.",
-    "The compile's one-condition rule is the tested prompt rule, not a code refusal, which would refuse the tested compile's three near-synonym questions and leave no new set.",
-    "A set's identity covers the compile prompt as well as the bullets, so a prompt change recompiles the stored set once without an edit to context.md."
+    "The compile's one-condition rule is enforced in code with one repair call naming the joined questions; a join never refuses the compile, and what is still joined after the repair is stored and recorded on the interest.compile event.",
+    "A set's identity covers the compile prompt and the repair prompt as well as the bullets, so a change to either recompiles the stored set once without an edit to context.md.",
+    "A split question's bullet id with a trailing letter is its parent bullet's, never a refused compile."
   ]
 }

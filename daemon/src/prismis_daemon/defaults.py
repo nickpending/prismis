@@ -52,9 +52,9 @@ model = "typesafe/jev-1.13"
 api_key = "env:OPENROUTER_API_KEY"
 
 # The story-writing service condense_service names: Qwen through OpenRouter, pinned to the
-# zero-data-retention hosts in `hosts`, in order (Modal fp8 first, PrimeIntellect fp8 its
-# backup), and no other. OpenRouter answers with fallback_model, on those hosts, when the
-# model cannot. Its cost is the one OpenRouter bills.
+# zero-data-retention hosts in `hosts`, in order, and no other: Modal fp8, then
+# PrimeIntellect fp8 as the backup, then Crusoe fp8 for fallback_model, which OpenRouter
+# answers with when the model cannot. Its cost is the one OpenRouter bills.
 [services.condense]
 base_url = "https://openrouter.ai/api/v1"
 model = "qwen/qwen4-35b-a3b"

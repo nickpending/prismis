@@ -134,8 +134,9 @@ has a source its entry has not read. The condense service reads each source once
 it adds: its claims with who asserts them, and the quotes, links and tools its own text holds.
 A number a claim writes that its source never writes is shown as "[unverified number]", and the
 claim is kept. The template's `condense` service runs qwen/qwen4-35b-a3b through OpenRouter,
-pinned by `hosts` to zero-data-retention hosts (Modal fp8 first, PrimeIntellect fp8 its backup),
-with `fallback_model` answering when the model cannot; its cost is the one OpenRouter bills.
+pinned by `hosts` to zero-data-retention hosts in order: Modal fp8, then PrimeIntellect fp8 as the
+backup, then Crusoe fp8 for `fallback_model`, which answers when the model cannot. Its cost is
+the one OpenRouter bills.
 The composite service writes the story's one entry from those: a headline and a summary, and the
 quotes and links kept because a source's text holds them. The entry is stored on the story's
 lead, and the list, the TUI reader and the web panel show it in place of a single source's

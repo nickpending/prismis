@@ -1562,6 +1562,39 @@ def test_the_detail_lists_tools_in_their_own_section_after_links(
     expect(tools.locator("li")).to_have_text(["tidemeter", "gridlog"])
 
 
+def test_the_detail_shows_a_link_without_a_scheme_as_text_and_never_as_an_anchor(
+    pages: PageFactory, test_db: Path
+) -> None:
+    """
+    An entry whose layout links are an https URL, a bare domain a speaker named and a
+    javascript: URL: Links shows all three, the https one alone as an anchor, the
+    other two as plain text.
+    BREAKS: the bare domain is dropped from Links, so the web shows fewer links than
+    the TUI and CLI print for the same entry ("concurrent.cd" on a talk's story).
+    """
+    lead = _written_story(
+        test_db,
+        "Wire",
+        datetime.now(UTC),
+        {
+            "links": [
+                "https://a.example.org/1",
+                "concurrent.cd",
+                "javascript:alert(1)",
+            ]
+        },
+    )
+    page = pages.open()
+
+    _summary_of(page, lead).click()
+
+    _expect_detail_title(page, "A written story")
+    links = page.locator("#detailContent .detail-urls")
+    expect(links.locator("a")).to_have_text(["https://a.example.org/1"])
+    expect(links.locator("span")).to_have_text(["concurrent.cd", "javascript:alert(1)"])
+    expect(links.locator("a[href^='javascript']")).to_have_count(0)
+
+
 def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(
     pages: PageFactory, stories: Stories
 ) -> None:

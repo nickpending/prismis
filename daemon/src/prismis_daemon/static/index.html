@@ -874,10 +874,11 @@
             color: #9F4DFF; font-size: 13px; font-weight: 600;
             text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px;
         }
-        .detail-urls a {
+        .detail-urls a, .detail-urls span {
             display: block; color: #00D9FF; font-size: 13px; margin: 6px 0;
             overflow-wrap: anywhere;
         }
+        .detail-urls span { color: #CCCCCC; }
         .detail-loading { color: #666666; font-size: 13px; padding: 20px 0; }
         .detail-error {
             color: #FF0066; font-size: 13px; padding: 12px;
@@ -2237,11 +2238,14 @@
                         objects(layout.quotes).filter(q => text(q.text)).map(q =>
                             `<blockquote>${this.escapeHtml(text(q.text))}${text(q.source) ? `<cite>${this.escapeHtml(text(q.source))}</cite>` : ''}</blockquote>`
                         ).join(''));
-                    // Only plain http(s) links are rendered: links come from publisher
-                    // text, and another scheme could run in the page.
-                    const links = texts(layout.links).filter(u => /^https?:\/\/[^\s"'<>`]+$/i.test(u));
+                    // Only a plain http(s) link becomes an anchor: links come from
+                    // publisher text, and another scheme could run in the page. Any
+                    // other link (a bare domain a speaker named) shows as text, as the
+                    // TUI and CLI show it.
                     const urlsHtml = section('detail-urls', 'Links',
-                        links.map(u => `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`).join(''));
+                        texts(layout.links).map(u => /^https?:\/\/[^\s"'<>`]+$/i.test(u)
+                            ? `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`
+                            : `<span>${this.escapeHtml(u)}</span>`).join(''));
                     const toolsHtml = section('detail-section detail-tools', 'Tools',
                         bullets(texts(layout.tools).map(t => this.escapeHtml(t))));
 

@@ -660,7 +660,9 @@ def test_a_joined_question_is_split_by_one_repair_call(
     assert len(compile_service.requests) == 2
     first, repair = (r["messages"][0]["content"] for r in compile_service.requests)
     assert _JOINED not in first
-    assert _JOINED in repair
+    # The named list only the joined questions produce, not the first reply's JSON
+    # the repair prompt also carries.
+    assert f"\n- {_JOINED}\n" in repair
     assert "b5 [not_interested]: Crypto and web3" in repair
     questions = [q.question for q in compiled.questions]
     assert "Is the item's main subject Rust systems programming?" in questions

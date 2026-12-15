@@ -1,0 +1,242 @@
+# C22 / C13 / C17 production walk on <host>, 2026-12-15T22:00:33Z, after deploy 1b90f70 and the daemon restart at 21:42
+
+## C22 composites and whole deploy-to-quiet window (scripts below)
+## C22 production measure, cycle 2026-12-15T19:10:59.672518 .. 2026-12-15T21:48:54.373173
+cycle llm.call spend: $1.207956
+  composite: $0.598517
+  condense: $0.583179
+  classify_kind: $0.012482
+  ask_interest: $0.008764
+  check_injection: $0.002882
+  same_story: $0.001293
+  adds_facts: $0.000839
+llm.call counts (action,status): {('ask_interest', 'success'): 27, ('classify_kind', 'success'): 195, ('check_injection', 'success'): 55, ('same_story', 'success'): 27, ('condense', 'success'): 344, ('composite', 'success'): 214, ('composite', 'cut'): 1, ('adds_facts', 'success'): 7}
+story.write outcomes: {'success': 167, 'failed': 1, 'withheld': 9, 'unchanged': 5}
+non-success writes: [('failed', '1e3c97b1-ea71-4490-8316-cae7ae51d475', 'composite reply cut: reply cut at its output cap of 8000 tokens (8000 output tokens from deepseek/deepseek-v4.1-flash-1214)', 0.011238), ('withheld', '2b911683-3832-4b55-aa6a-60c835e71895', '', 0.0), ('withheld', '7a53a50b-f5e0-447c-8e8b-13d30e9aa844', '', 0.0), ('withheld', '2b911683-3832-4b55-aa6a-60c835e71895', '', 0.0), ('withheld', '7a53a50b-f5e0-447c-8e8b-13d30e9aa844', '', 0.0), ('unchanged', 'ba68dafa-dd1e-471f-8f8d-d6f7a46aad05', '', 0.0), ('unchanged', 'c04be58e-ab6e-45f2-8036-c9184cb4e624', '', 0.0), ('unchanged', 'd606ba62-ca6a-4a66-a26c-b9b3e9e8b9fc', '', 0.0), ('withheld', 'ca7ed637-6334-4448-bc74-21999f89908e', '', 0.0), ('withheld', 'ca7ed637-6334-4448-bc74-21999f89908e', '', 0.0), ('unchanged', '6c44de3e-6aa8-4ee3-bb3a-bab7cf61ccde', '', 0.0), ('unchanged', 'b3012785-c47a-4356-abb8-164015c2e74f', '', 0.0), ('withheld', '2b911683-3832-4b55-aa6a-60c835e71895', '', 0.0), ('withheld', '7a53a50b-f5e0-447c-8e8b-13d30e9aa844', '', 0.0), ('withheld', 'ca7ed637-6334-4448-bc74-21999f89908e', '', 0.0)]
+story.write success cost: n=167 sum=$1.168717 mean=$0.006998
+unarchived written leads: 140 by composite.version: {2: 140}
+leads whose links hold a member's own URL: 0 []
+rung-1 deep_synthesis types: {'dict': 11}
+
+## spend split by window
+A deploy..cycle2 start (cycle 1 alone): llm.call $0.795416 (condense $0.405462, composite $0.378992, other $0.010962); story.write {'success': 96, 'failed': 1, 'withheld': 2}; success cost $0.773285
+B overlap cycle2 start..restart: llm.call $0.381572 (condense $0.164020, composite $0.204093, other $0.013459); story.write {'success': 68, 'withheld': 4, 'unchanged': 5}; success cost $0.366150
+C restart startup cycle..quiet: llm.call $0.030968 (condense $0.013697, composite $0.015432, other $0.001839); story.write {'withheld': 3, 'success': 3}; success cost $0.029282
+distinct stories written successfully: 140
+
+Overlap duplicates (from the time-ordered count below): 26 second writes in window B, $0.155133 (= $0.163218 all second writes - $0.008085 for the one in window C).
+Deploy..quiet $1.207956; less the 26 overlap duplicates $1.052823. Both are over C22's $1.
+The orchestrator raised its approval for this one-time rewrite from $1 to $1.25 mid-cycle, after the 20:41 UTC projection.
+Window C's split.py line above counts only window-local re-writes; the time-ordered count is the one to read.
+
+## duplicate (second) writes, in time order
+second writes: 27 cost $0.163218
+by window of the second write: Counter({'overlap': 26, 'restart': 1})
+first-write window: Counter({'B': 27})
+[('21:14:39', '21:14:54', 0.003242), ('21:15:46', '21:16:04', 0.006115), ('21:17:07', '21:17:11', 0.007918), ('21:17:29', '21:17:40', 0.002771), ('21:17:53', '21:17:56', 0.00159)]
+
+## cycle events
+{"ts": "2026-12-15T19:10:59.674263+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+{"ts": "2026-12-15T21:10:59.445581+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+{"ts": "2026-12-15T21:38:26.516758+00:00", "event": "daemon.cycle.complete", "duration_ms": 8846844, "items_fetched": 24
+{"ts": "2026-12-15T21:42:17.318336+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+{"ts": "2026-12-15T21:48:54.373173+00:00", "event": "daemon.cycle.complete", "duration_ms": 397058, "items_fetched": 243
+
+## C13 / C17
+## C13: written leads' members with an author or subreddit in metrics, named in asserted_by / by
+members with author/subreddit: 140 members whose name appears in asserted_by/by: 128 extract claims still 'the item's author': 31
+   ('bba7d8ea', 'rss', 'Simon Willison', [('Simon Willison', 'Simon Willison'), ('Simon Willison', 'Simon Willison')])
+   ('bba7d8ea', 'reddit', 'r/netsec', [('CarrionCall', 'CarrionCall'), ('CarrionCall', 'CarrionCall')])
+   ('bba7d8ea', 'rss', 'Bleepingcomputer', [('Bill Toulas', 'BleepingComputer (Bill Toulas)')])
+   ('1e3c97b1', 'rss', 'Bleepingcomputer', [('Sergiu Gatlan', 'Sergiu Gatlan, BleepingComputer'), ('Sergiu Gatlan', 'Sergiu Gatlan, BleepingComputer')])
+   ('1e3c97b1', 'reddit', 'r/cybersecurity', [('DerpiDanger', 'DerpiDanger (r/cybersecurity post)'), ('DerpiDanger', 'DerpiDanger (r/cybersecurity post)')])
+   ('e592cc21', 'rss', 'Ars Tecnica', [('Lily Hay Newman, WIRED.com', 'Lily Hay Newman, WIRED.com (item carried by Ars Technica)'), ('Lily Hay Newman, WIRED.com', 'Lily Hay Newman, WIRED.com (item carried by Ars Technica)')])
+   ('40519823', 'reddit', 'r/netsec', [('moviuro', 'moviuro (r/netsec post)'), ('moviuro', 'moviuro (r/netsec post)')])
+   ('40519823', 'reddit', 'r/cybersecurity', [('r/cybersecurity', 'r/cybersecurity commenter kickbass'), ('r/cybersecurity', 'r/cybersecurity commenter Tenebraxis')])
+## C17: youtube rows fetched since deploy
+   8d87b0ee 2026-12-15T21:13:25.917301+00:00 'Description:\nYour product data can tell an agent what to fix' injection: object interest: object notes: None | Our Agents Shipped 6,000 PRs. Now They Build Features — Alex
+
+## c22.py
+import sqlite3, json, os, collections
+H=os.path.expanduser("~/.local/share/prismis")
+db=sqlite3.connect("file:"+H+"/prismis.db?mode=ro",uri=True); db.row_factory=sqlite3.Row
+START,END="2026-12-15T19:10:59.672518","2026-12-15T21:48:54.373173"
+print("## C22 production measure, cycle",START,"..",END)
+spend=collections.defaultdict(float); calls=collections.Counter(); writes=collections.Counter(); wcost=[]; failed=[]
+for l in open(H+"/observability/2026-12-15_events.jsonl"):
+    e=json.loads(l); t=e["ts"]
+    if not (START<=t<=END+"z"): continue
+    if e["event"]=="llm.call":
+        spend[e.get("action")]+=e.get("cost_usd") or 0; calls[(e.get("action"),e.get("status"))]+=1
+    if e["event"]=="story.write":
+        writes[e["status"]]+=1
+        if e["status"]=="success": wcost.append(e.get("cost_usd") or 0)
+        else: failed.append((e["status"],e["story_id"],(e.get("error") or "")[:200],e.get("cost_usd")))
+tot=sum(spend.values())
+print(f"cycle llm.call spend: ${tot:.6f}")
+for k,v in sorted(spend.items(),key=lambda x:-x[1]): print(f"  {k}: ${v:.6f}")
+print("llm.call counts (action,status):",dict(calls))
+print("story.write outcomes:",dict(writes)); print("non-success writes:",failed)
+print(f"story.write success cost: n={len(wcost)} sum=${sum(wcost):.6f} mean=${sum(wcost)/len(wcost):.6f}")
+W="json_type(l.analysis,'$.composite') is not null"
+leads=db.execute(f"select l.id,l.rung,l.url,l.analysis from content l where l.story_id=l.id and l.archived_at is null and {W}").fetchall()
+ver=collections.Counter(); own=[]; r1=collections.Counter()
+for r in leads:
+    a=json.loads(r["analysis"]); c=a["composite"]; ver[c.get("version")]+=1
+    urls={(m["url"] or "").strip().rstrip("/") for m in db.execute("select url from content where story_id=?",(r["id"],))}
+    hit=[u for u in (c.get("links") or []) if isinstance(u,str) and u.strip().rstrip("/") in urls]
+    if hit: own.append((r["id"],hit))
+    if r["rung"]==1: r1[type(c.get("deep_synthesis")).__name__]+=1
+print("unarchived written leads:",len(leads),"by composite.version:",dict(ver))
+print("leads whose links hold a member's own URL:",len(own),own[:5])
+print("rung-1 deep_synthesis types:",dict(r1))
+
+## split.py
+import json, os, collections
+H=os.path.expanduser("~/.local/share/prismis")
+D="2026-12-15T19:10:59.672518"; C2="2026-12-15T21:10:59.444836"; R="2026-12-15T21:42:17"; Q="2026-12-15T21:48:54.373173"
+def win(a,b):
+    sp=collections.defaultdict(float); w=[]
+    for l in open(H+"/observability/2026-12-15_events.jsonl"):
+        e=json.loads(l)
+        if not (a<=e["ts"]<b): continue
+        if e["event"]=="llm.call": sp[e.get("action")]+=e.get("cost_usd") or 0
+        if e["event"]=="story.write": w.append(e)
+    return sp,w
+seen=set(); dup_cost=0.0; dup_n=0
+for name,a,b in [("A deploy..cycle2 start (cycle 1 alone)",D,C2),("B overlap cycle2 start..restart",C2,R),("C restart startup cycle..quiet",R,Q+"z")]:
+    sp,w=win(a,b); tot=sum(sp.values())
+    succ=[e for e in w if e["status"]=="success"]
+    d=[e for e in succ if e["story_id"] in seen]
+    for e in succ: seen.add(e["story_id"])
+    dup_n+=len(d); dup_cost+=sum(e.get("cost_usd") or 0 for e in d)
+    st=collections.Counter(e["status"] for e in w)
+    print(f"{name}: llm.call ${tot:.6f} (condense ${sp['condense']:.6f}, composite ${sp['composite']:.6f}, other ${tot-sp['condense']-sp['composite']:.6f}); story.write {dict(st)}; success cost ${sum(e.get('cost_usd') or 0 for e in succ):.6f}; second writes of a story {len(d)} costing ${sum(e.get('cost_usd') or 0 for e in d):.6f}")
+spall,wall=win(D,Q+"z")
+print(f"deploy..quiet total llm.call ${sum(spall.values()):.6f}; duplicate second writes {dup_n} costing ${dup_cost:.6f}; total less duplicates ${sum(spall.values())-dup_cost:.6f}")
+succ=[e for e in wall if e["status"]=="success"]
+print(f"distinct stories written successfully: {len(set(e['story_id'] for e in succ))}")
+
+## dup2.py
+import json, os
+H=os.path.expanduser("~/.local/share/prismis")
+D="2026-12-15T19:10:59.672518"; Q="2026-12-15T21:48:54.4"
+seen={}; dups=[]
+for l in open(H+"/observability/2026-12-15_events.jsonl"):
+    e=json.loads(l)
+    if not (D<=e["ts"]<Q) or e["event"]!="story.write" or e["status"]!="success": continue
+    if e["story_id"] in seen: dups.append((seen[e["story_id"]][11:19],e["ts"][11:19],e.get("cost_usd") or 0))
+    else: seen[e["story_id"]]=e["ts"]
+print("second writes:",len(dups),"cost $%.6f"%sum(d[2] for d in dups))
+import collections
+print("by window of the second write:",collections.Counter(("overlap" if d[1]<"21:42:17" else "restart") for d in dups))
+print("first-write window:",collections.Counter(("A" if d[0]<"21:10:59" else "B") for d in dups))
+print(dups[:5])
+
+## c13c17.py
+import sqlite3, json, os
+H=os.path.expanduser("~/.local/share/prismis")
+db=sqlite3.connect("file:"+H+"/prismis.db?mode=ro",uri=True); db.row_factory=sqlite3.Row
+print("## C13: written leads' members with an author or subreddit in metrics, named in asserted_by / by")
+rows=db.execute("""select l.id lead, l.title ltitle, l.analysis la, m.id mid, m.analysis ma, s.type stype, s.name sname
+ from content l join content m on m.story_id=l.id join sources s on s.id=m.source_id
+ where l.story_id=l.id and l.archived_at is null and json_extract(l.analysis,'$.composite.version')=2 and s.type in ('reddit','rss')""").fetchall()
+withauthor=0; named=[]; generic=0
+for r in rows:
+    ma=json.loads(r["ma"] or "{}"); met=ma.get("metrics") or {}
+    names=[v for v in (met.get("author"), ("r/"+met["subreddit"]) if met.get("subreddit") else None) if v and v!="[deleted]"]
+    if not names: continue
+    withauthor+=1
+    ex=(ma.get("extract") or {}).get("claims") or []
+    by=[c.get("asserted_by","") for c in ex]
+    comp=(json.loads(r["la"]).get("composite") or {})
+    cby=[c.get("by","") for c in comp.get("confirmed_vs_reported") or []]
+    hits=[(n,b) for n in names for b in by+cby if n.lower() in b.lower()]
+    generic+=sum("the item's author" in b for b in by)
+    if hits: named.append((r["lead"][:8],r["stype"],r["sname"],hits[:2]))
+print("members with author/subreddit:",withauthor,"members whose name appears in asserted_by/by:",len(named),"extract claims still 'the item's author':",generic)
+for n in named[:8]: print("  ",n)
+print("## C17: youtube rows fetched since deploy")
+for r in db.execute("""select c.id,c.title,c.fetched_at,substr(c.content,1,60) head, json_type(c.analysis,'$.injection') inj, json_type(c.analysis,'$.interest') intr, c.notes
+ from content c join sources s on s.id=c.source_id where s.type='youtube' and c.fetched_at>='2026-12-15T19:10:59' order by c.fetched_at""").fetchall():
+    print("  ",r["id"][:8],r["fetched_at"],repr(r["head"]),"injection:",r["inj"],"interest:",r["intr"],"notes:",r["notes"],"|",r["title"][:60])
+
+## C13 residue: claims still asserted by "the item's author", by member type and author metric
+[(('rss', 'author=None'), 507), (('reddit', "author='mawcopolow'"), 31)]
+('Hacker News', None, "the item's author (identified as Matthew Green by Hacker News commenter ygjb)", 'The post is a slightly expanded version of a Twitter/Bluesky thread that reads l')
+('Hacker News', None, "the item's author", 'Representatives in Congress managed, while people were distracted, to sneak the ')
+('Hacker News', None, "the item's author", 'The bill imposes a liability regime that will likely require scanning of all enc')
+('Hacker News', None, "the item's author", 'Today it is illegal for the US government to require providers to search their c')
+Read: 507 are RSS members with no author metric (the rule's case for that wording); 31 are one Reddit member (author mawcopolow) whose extract ignored its author attribute: 1 of 139 members with an author or subreddit.
+
+## steady state (per-cycle counts from daemon.cycle.complete, 12-13..12-15)
+2026-12-13T00:31 written 28 started 4 joined 1
+2026-12-13T02:19 written 1 started 4 joined 2
+2026-12-13T04:19 written 2 started 2 joined 1
+2026-12-13T06:19 written 1 started 4 joined 0
+2026-12-13T08:18 written 0 started 3 joined 0
+2026-12-13T10:18 written 1 started 2 joined 0
+2026-12-13T12:19 written 3 started 5 joined 2
+2026-12-13T14:20 written 5 started 6 joined 2
+2026-12-13T16:19 written 2 started 9 joined 0
+2026-12-13T18:19 written 3 started 5 joined 1
+2026-12-13T18:53 written 1 started 4 joined 0
+2026-12-13T20:55 written 2 started 10 joined 2
+2026-12-13T22:53 written 1 started 6 joined 2
+2026-12-14T00:53 written 1 started 6 joined 0
+2026-12-14T02:53 written 0 started 5 joined 1
+2026-12-14T04:54 written 3 started 3 joined 3
+2026-12-14T06:53 written 1 started 3 joined 0
+2026-12-14T08:53 written 1 started 3 joined 1
+2026-12-14T10:53 written 2 started 6 joined 1
+2026-12-14T12:55 written 5 started 14 joined 1
+2026-12-14T14:55 written 4 started 8 joined 4
+2026-12-14T16:55 written 5 started 16 joined 1
+2026-12-14T18:55 written 5 started 14 joined 2
+2026-12-14T20:55 written 5 started 12 joined 5
+2026-12-14T22:54 written 2 started 12 joined 4
+2026-12-15T00:22 written 5 started 2 joined 2
+2026-12-15T02:22 written 4 started 5 joined 1
+2026-12-15T04:22 written 1 started 7 joined 1
+2026-12-15T06:21 written 1 started 3 joined 1
+2026-12-15T07:56 written 108 started 1 joined 0
+2026-12-15T08:35 written 5 started 6 joined 1
+2026-12-15T10:14 written 3 started 6 joined 2
+2026-12-15T12:13 written 1 started 9 joined 0
+2026-12-15T14:18 written 3 started 8 joined 2
+2026-12-15T16:14 written 6 started 10 joined 2
+2026-12-15T18:20 written 8 started 14 joined 3
+2026-12-15T21:38 written 129 started 6 joined 2
+2026-12-15T21:48 written 3 started 1 joined 1
+2026-12-10  cycles=12 writes=0 condense_calls=0 composite_calls=0 total=$1.0887 writer=$0.0000 other=$1.0887
+2026-12-11  cycles=13 writes=0 condense_calls=0 composite_calls=0 total=$0.5585 writer=$0.0000 other=$0.5585
+2026-12-12  cycles=12 writes=0 condense_calls=0 composite_calls=0 total=$0.4130 writer=$0.0000 other=$0.4130
+2026-12-13  cycles=13 writes=50 condense_calls=103 composite_calls=73 total=$1.6425 writer=$1.5756 other=$0.0668
+2026-12-14  cycles=12 writes=34 condense_calls=66 composite_calls=72 total=$1.3699 writer=$1.2895 other=$0.0804
+2026-12-15 (to deploy) cycles=11 writes=145 condense_calls=294 composite_calls=179 total=$1.4226 writer=$1.3507 other=$0.0719
+## generic.py
+import sqlite3, json, os, collections
+db=sqlite3.connect("file:"+os.path.expanduser("~/.local/share/prismis/prismis.db")+"?mode=ro",uri=True); db.row_factory=sqlite3.Row
+c=collections.Counter(); ex=[]
+for r in db.execute("""select m.analysis ma, s.type t, s.name n from content l join content m on m.story_id=l.id join sources s on s.id=m.source_id
+ where l.story_id=l.id and l.archived_at is null and json_extract(l.analysis,'$.composite.version')=2 and s.type in ('reddit','rss')"""):
+    ma=json.loads(r["ma"] or "{}"); met=ma.get("metrics") or {}
+    a=met.get("author")
+    for cl in (ma.get("extract") or {}).get("claims") or []:
+        if "the item's author" in cl.get("asserted_by",""):
+            c[(r["t"], "author="+repr(a))]+=1
+            if len(ex)<4: ex.append((r["n"],a,cl["asserted_by"][:80],cl["claim"][:80]))
+print(c.most_common(10)); [print(e) for e in ex]
+## daily.py
+import json, os, glob, collections
+H=os.path.expanduser("~/.local/share/prismis/observability/")
+for f in sorted(glob.glob(H+"2026-12-1[0-5]_events.jsonl")):
+    d=os.path.basename(f)[:10]; sp=collections.defaultdict(float); n=collections.Counter(); w=0; cyc=0
+    for l in open(f):
+        e=json.loads(l)
+        if d=="2026-12-15" and e["ts"]>="2026-12-15T19:10:59": break
+        if e["event"]=="llm.call": sp[e.get("action")]+=e.get("cost_usd") or 0; n[e.get("action")]+=1
+        if e["event"]=="story.write" and e["status"]=="success": w+=1
+        if e["event"]=="daemon.cycle.complete": cyc+=1
+    tot=sum(sp.values())
+    print(d,"(to deploy)" if d=="2026-12-15" else "", f"cycles={cyc} writes={w} condense_calls={n['condense']} composite_calls={n['composite']} total=${tot:.4f} writer=${sp['condense']+sp['composite']:.4f} other=${tot-sp['condense']-sp['composite']:.4f}")

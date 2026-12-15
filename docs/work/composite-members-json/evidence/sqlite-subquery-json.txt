@@ -1,0 +1,25 @@
+$ python3.14 (Homebrew, the macos-latest runner interpreter) -I q.py   # the json_set statement of Storage.add_composite_members, members ["a","b"] plus ["c"]
+/opt/homebrew/opt/python@3.14/bin/python3.14 3.55.0
+{"composite":{"members":"[\"a\",\"b\",\"c\"]"}}
+
+$ daemon/.venv python (uv python-build-standalone, the local gate interpreter) -I q.py
+~/development/projects/prismis/daemon/.venv/bin/python3 3.53.1
+{"composite":{"members":["a","b","c"]}}
+
+$ pytest test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once, venv on Homebrew python@3.14 (SQLite 3.55.0), at 3e897aa
+tests/integration/test_storage_deduplication_integration.py:2235: in test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once
+E   assert 4 == 1
+1 failed in 1.11s
+
+$ CI macos-latest, run 49623919015 (1b90f70): gh run view 49623919015 --log-failed
+make test on macos-latest (every unit)	make test	2026-12-15T19:26:08.0266730Z tests/integration/test_storage_deduplication_integration.py:2235: in test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once
+make test on macos-latest (every unit)	make test	2026-12-15T19:26:08.0274790Z E   assert 4 == 1
+
+# q.py, the script run above:
+import sqlite3, json, sys
+print(sys.executable, sqlite3.sqlite_version)
+c = sqlite3.connect(':memory:')
+a = json.dumps({'composite': {'members': ['a', 'b']}})
+q = ("select json_set(?, '$.composite.members', (SELECT json_group_array(value) FROM "
+     "(SELECT value FROM json_each(?, '$.composite.members') UNION ALL SELECT value FROM json_each(?))))")
+print(c.execute(q, (a, a, json.dumps(['c']))).fetchone()[0])

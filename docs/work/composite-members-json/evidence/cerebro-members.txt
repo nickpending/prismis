@@ -1,0 +1,5 @@
+# 2026-12-15, <host>, read-only (mode=ro), with the daemon's own interpreter
+$ ~/.local/share/uv/python/cpython-3.14.3-linux-x86_64-gnu/bin/python3.14 -c "import sqlite3; print(sqlite3.sqlite_version)"
+3.50.4
+$ ... select json_type(analysis, '$.composite.members') t, count(*) from content where json_valid(analysis) and json_type(analysis, '$.composite') is not null group by t
+[('array', 129)]

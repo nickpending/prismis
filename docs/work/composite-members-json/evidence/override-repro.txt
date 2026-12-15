@@ -1,0 +1,5 @@
+# A connection-level json_group_array returning plain text (no JSON subtype), the condition SQLite 3.55.0 creates at the subquery boundary, on the local gate interpreter
+$ daemon/.venv/bin/python3 -I q3.py
+3.53.1
+base {"composite":{"members":"[\"a\", \"b\", \"c\"]"}}
+fix  {"composite":{"members":["a","b","c"]}}

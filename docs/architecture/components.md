@@ -34,12 +34,6 @@ Registry of all system components. Each entry links to a detail doc when the com
 **Key files:** `daemon/src/prismis_daemon/analysis.py` (`build_item_analysis`), `interest.py` (`pieces`, `ask`), `llm_call.py` (shared `call_llm_with_circuit_breaker`/`build_messages`)
 **Connections:** `analysis.build_item_analysis` is the single analysis-dict builder for the orchestrator and `prismis-cli analyze repair`, and stamps `title_only` from `readability.is_readable` and the interest ask's substantive answer. The interest ask reads an item's whole de-chromed text in pieces of at most `PIECE_CHARS` characters, asks every question of each piece, and keeps each question's highest score. `llm_call.call_llm_with_circuit_breaker` is the one home for the breaker check, cost extraction and obs logging that the writer, the interest compile and the Context System share. Uses circuit_breaker for quota protection. Logs via observability.
 
-## Evaluator
-
-**Purpose:** LLM-powered content prioritization — scores items by relevance to user interests defined in context.md.
-**Key files:** `daemon/src/prismis_daemon/evaluator.py`
-**Connections:** Same pattern as Summarizer, including the shared `llm_call.call_llm_with_circuit_breaker`. Receives service_name, calls llm_client.complete(), uses circuit_breaker.
-
 ## Writer
 
 **Purpose:** Story writing — every story the ladder places on rung 1 or 2 is written once from all its sources, and rewritten when a newcomer joins: one condense call per member, then one composite call for the entry the list shows.

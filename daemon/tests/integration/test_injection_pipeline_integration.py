@@ -249,7 +249,7 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
     local_http_server: LocalHttpServer,
 ) -> None:
     """
-    INVARIANT: after the light pass and the kind question, the whole content is asked
+    INVARIANT: after the interest ask and the kind question, the whole content is asked
                the injection question in order, chunk by chunk, and the highest chunk's
                score is stored with where that chunk sits
     BREAKS: an instruction past the first chunk goes unseen, or the check never runs

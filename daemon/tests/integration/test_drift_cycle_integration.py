@@ -249,9 +249,9 @@ def test_a_cycle_ranks_its_new_story_on_the_ladder(
     orchestrator: DaemonOrchestrator, decisions_server: DecisionsServer
 ) -> None:
     """
-    story-ladder C30: one RSS source serving one new item, the light service answering
-    the summary, and Jev answering the set's High question 0.9 and every same_story
-    0.1: after one run_once the item's row leads its story with rung 2 and priority
+    story-ladder C30: one RSS source serving one new item, no item summarized on
+    arrival, and Jev answering the set's High question 0.9 and every same_story 0.1:
+    after one run_once the item's row leads its story with rung 2 and priority
     'medium'.
     BREAKS: a new item's priority waits for nothing to set it, and the list never shows
     the story the reader asked for.

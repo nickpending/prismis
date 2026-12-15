@@ -1089,8 +1089,9 @@ def test_priority_without_a_writer_key_refuses_before_asking_any_item(
     named = _lines_naming(result.output, "ANTHROPIC_API_KEY")
     assert len(named) == 1, result.output
     assert "analyze priority cannot run" in named[0], result.output
-    # The template's condense service, the first of the writer services it checks.
-    assert 'Service "claude"' in named[0], result.output
+    # The template's composite service, the one writer service that reads this variable:
+    # its condense service reads OPENROUTER_API_KEY.
+    assert 'Service "claude-sonnet"' in named[0], result.output
     for absent in ("items to re-score", "Estimated cost", "Re-score Complete", "Error"):
         assert absent not in result.output, result.output
     assert len(decisions.requests) == 0

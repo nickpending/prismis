@@ -209,10 +209,10 @@
       "summary": "A set can still hold near-synonym questions joined after the one repair, such as 'WSDL or API endpoint reconnaissance'; they are stored and named on the interest.compile event, not split.",
       "frequency": {
         "kind": "measured",
-        "command": "the repair probes saved in docs/work/whole-text-read/walks/repair-probe.txt and repair-probe-single.txt",
-        "records": "the 6 repaired compiles of the live context.md",
-        "count": 5,
-        "total": 6
+        "command": "the single-call repair probe saved in docs/work/whole-text-read/walks/repair-probe-single.txt",
+        "records": "the 3 repaired compiles of the live context.md in that probe",
+        "count": 2,
+        "total": 3
       }
     }
   ],

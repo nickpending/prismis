@@ -1,0 +1,11 @@
+# C2 walk, merged main 51930ca, venv on Homebrew python@3.14
+sqlite 3.55.0
+........................................................................ [ 75%]
+.......................                                                  [100%]
+95 passed in 61.96s (0:01:01)
+
+# CI run 49638875214 on 51930ca: gh run view 49638875214
+conclusion=success
+make test on macos-latest (every unit): success
+make test on ubuntu-latest (every unit): success
+macos-latest daemon tests: 1848 passed, 6 skipped in 1032.75s (0:17:12)

@@ -34,13 +34,6 @@
 │ - Shipping is continuous: merge is not the endpoint, and release gates plus ongoing security validation are necessary to keep speed from turning into        │
 │ regressions.                                                                                                                                                 │
 │ - Guard rails become more important as orchestration scales (orchestrators collaborating increases governance complexity).                                   │
-│                                                                                                                                                              │
-│ DEEP SYNTHESIS                                                                                                                                               │
-│ ## Overview                                                                                                                                                  │
-│ The talk addresses a gap between the promise of AI development agents and the outcomes teams actually achieve. Doug Clausen shares Amazon’s experience       │
-│ moving from modest gains to high shipping velocity by changing process, not just “bolting AI onto” existing workflows.                                       │
-│                                                                                                                                                              │
-│ ## Key Points                                                                                                                                                │
 │ - Bolting AI onto existing processes often yields only small gains (about 1.1x–1.2x) and shrinks only code-generation time.                                  │
 │ - In an Amazon Stores study, changing how teams work produced a median 4.5x productivity return, with some teams exceeding 10x.                              │
 │ - Kiro Crew is an agentic development system extension built to run many Kiro agents in parallel; it’s open source and shipped externally on August 4.       │
@@ -49,7 +42,10 @@
 │ - Quality hinges on “test everything” and a review system that prioritizes fast feedback and triages issues into blocking vs non-blocking.                   │
 │ - Shipping doesn’t end at merge: release gates and continuous security checks (including AppSec review and pen-test agents) are required.                    │
 │                                                                                                                                                              │
-│ ## Summary                                                                                                                                                   │
+│ DEEP SYNTHESIS                                                                                                                                               │
+│ The talk addresses a gap between the promise of AI development agents and the outcomes teams actually achieve. Doug Clausen shares Amazon’s experience       │
+│ moving from modest gains to high shipping velocity by changing process, not just “bolting AI onto” existing workflows.                                       │
+│                                                                                                                                                              │
 │ The session begins by challenging the audience with a hands-raise question: how many people feel they are getting everything they could from their agents    │
 │ today? Doug notes that this sentiment is uncommon, and he describes a similar reality at Amazon. Early AI adoption produced relatively small gains—between   │
 │ 10% and 20%—often around 1.1x to 1.2x. The teams behind these gains were primarily bolting AI onto an already-existing process: they took their established  │
@@ -139,7 +135,6 @@
 │ system evolves. To help the audience try the approach, he invites them to scan a QR code for a workshop and offers a free trial of Kiro that works across    │
 │ IDE, CLI, web, and mobile.                                                                                                                                   │
 │                                                                                                                                                              │
-│ ## Takeaways                                                                                                                                                 │
 │ AI productivity gains are often capped when teams merely “bolt agents onto” existing workflows; larger multipliers come from redesigning the development     │
 │ system—especially orchestration, parallelism, and quality gates. Speed only matters if it’s sustained by test-driven validation, review triage, and          │
 │ post-merge release/security checks, turning “ship faster” into a repeatable software factory rather than an unpredictable collection of agent runs.          │

@@ -1,31 +1,36 @@
-# Display walks after the v2 deploy (2026-12-15)
+# Display walks after the heading fix (2026-12-15)
 
-Run against the live daemon at 3fed59d after the first post-deploy cycle (108 stories written, 0 failed).
+These captures were taken from the live daemon at 8586ed2. That build carries story-layout-display's reading-summary mapping and the linear heading regex. They replace the captures from 3fed59d, which showed a legacy reading summary's own section headings inside DEEP SYNTHESIS. Those captures stay in this folder's git history at c9c26d0.
 
 ## Items
 
 | Case | Id | What it is |
 |---|---|---|
-| multi | a760ffdd | rung-1 story written from 8 members across 3 sources (Skydive) |
+| multi | a760ffdd | rung-1 story written from 4 sources (Skydive) |
 | single | 10fd6b3a | rung-2 story written from one member (r/netsec, Dropbox) |
 | legacy | 865dc7b3 | unwritten pre-story item with deep_extraction (DOM Invader v3) |
-| youtube | bd691460 | unwritten pre-story YouTube item, reading_summary, no deep_extraction (Kiro Crew) |
+| youtube | bd691460 | unwritten pre-story YouTube item, with a reading_summary and no deep_extraction (Kiro Crew) |
 | youtube-written | 595a1411 | written single-source YouTube story (web card only: the web page lists the last 24 h) |
 
 ## How each surface was captured
 
-- TUI remote (`tui-remote-*`): the TUI built from main on the Mac, `--remote` to the live daemon, in a 200x220 tmux pane, driven with j/Enter, captured with `tmux capture-pane -p` (and `-e` for `.ansi`).
-- TUI local (`tui-local-*`): the TUI built from main on <host>, in local mode against the live database and the daemon on localhost:8989, same pane size and driver. The walk names local mode on the Mac; the Mac runs no daemon and its database is empty (the Mac TUI runs `--remote`), so local mode was run where the live database is.
-- CLI (`cli-get-*`, `cli-list-*`): `prismis-cli --remote <live url> get <id>` and `list --unread [--priority medium] --source <name>` from main's cli/.
-- Web (`web-card-*`, `web-detail-*`): headless Chromium on the live page, the key set in localStorage from the Mac config, the card screenshotted where the 24 h list holds it, the detail opened with openDetail and screenshotted with the panel expanded to its full height. Legacy and the unwritten YouTube item have no card: the web page lists the last 24 h only.
-- Menu bar (`menubar-panel-*.png`): PanelView and StatusModel from main compiled into a scratch harness whose last-looked store is a temporary file, polled against the live daemon and rendered with SwiftUI ImageRenderer. ImageRenderer cannot draw AppKit-backed controls, so the footer's buttons and toggle show as yellow placeholders; the rows are the real render. Rows: a760ffdd, 23422f90, d606ba62, 8732d454, caadae2b, each titled by its headline.
+- **TUI remote** (`tui-remote-*`): the TUI was built from main on the Mac and run with `--remote` against the live daemon. It ran in a 200x220 tmux pane, was driven with j/Enter, and was captured with `tmux capture-pane -p`, adding `-e` for the `.ansi` files.
+- **TUI local** (`tui-local-*`): the TUI was built from 8586ed2 on <host> and run in local mode against the live database and the daemon on localhost:8989, with the same pane size and driver. The Mac runs no daemon and its database is empty, so local mode was run where the live database is.
+- **CLI** (`cli-get-*`, `cli-list-*`): from main's cli/, `prismis-cli --remote <live url> get <id>` and `list --unread [--priority medium] --source <name>`.
+- **Web** (`web-card-*`, `web-detail-*`): headless Chromium on the live page, with the key set in localStorage from the Mac config. Each card was screenshotted where the 24 h list holds it. Each detail was opened with openDetail and screenshotted with the panel expanded to its full height.
+- **Menu bar** (`menubar-panel-*.png`): PanelView and StatusModel from main were compiled into a scratch harness, polled against the live daemon, and rendered with SwiftUI ImageRenderer. The footer controls are AppKit-backed and show as yellow placeholders. Rows: a74615c5, 668c9319, a760ffdd, 23422f90, d606ba62, each titled by its headline.
 
 ## Self-check
 
-- Double titles: none. Each item's title appears once in the reader, the detail and `get`.
-- Empty section shown: none. Single-source and the YouTube-written story omit DEEP SYNTHESIS; legacy items omit CONFIRMED vs REPORTED.
-- "[unverified number]" marker: 0 hits across every capture, and 0 of the 108 stored composites contain it.
-- Composite mark: only the multi-source story carries "composite · written from 3 sources", on TUI (both modes), web and CLI.
-- Section order: the approved order on every surface for multi, single and legacy.
-- **Mixed layout (defect):** the unwritten YouTube item's DEEP SYNTHESIS is its reading_summary less only the leading heading, so it still carries the old summary's own "## Overview", "## Key Points", "## Summary" and "## Takeaways". The TUI (both modes) draws them as "▸ Overview / ▸ Key Points / ▸ Summary / ▸ Takeaways", the same style as the layout's sections; the web draws them as OVERVIEW / KEY POINTS / SUMMARY / TAKEAWAYS headers; the CLI prints the raw "## ..." lines. KEY POINTS and SUMMARY therefore appear twice, and after DEEP SYNTHESIS. Frequency, production database read-only: 5,264 of the 7,760 unwritten items listed unread at medium or above have no deep_extraction and a reading_summary with inner headings; of all 43,359 unwritten items with a reading_summary and no deep_extraction, 43,152 carry "## Summary", 43,157 "## Overview", 43,153 "## Key Points", 42,736 "## Takeaways".
-- Note, not a defect: the web detail's header reads "composite · written from 3 sources" above a "Sources (8)" button: 3 distinct sources, 8 member items.
+- **Section headers:** none is repeated. Every TUI reader, in both modes, shows exactly these `▸` markers:
+  - multi: SUMMARY, KEY POINTS, DEEP SYNTHESIS, CONFIRMED vs REPORTED, QUOTES, LINKS
+  - single: SUMMARY, KEY POINTS, CONFIRMED vs REPORTED, QUOTES, LINKS
+  - legacy and youtube: SUMMARY, KEY POINTS, DEEP SYNTHESIS, QUOTES, LINKS
+
+  The web detail and `get` show the same lists in the same order. No surface shows an Overview, Summary, Key Points or Takeaways heading of a reading summary.
+- **Markdown heading lines:** 0 lines containing `#` across all TUI readers, `get` outputs and web detail texts. The legacy item's deep synthesis headings are now plain lines: "Counterintuitive:", "Buried lede:", "So what:" and "Pushback:" in the TUI and on the web. `get` prints the raw `**Counterintuitive:**`, as it prints all Markdown.
+- **YouTube Key Points:** the item's 16 alpha_insights come first, then its reading summary's 6 Key Points bullets, for 22 bullets in KEY POINTS. No two bullets are exactly the same text, but some overlap in meaning. One example: "Bolting AI onto existing processes often yields only small gains (about 1.1x–1.2x)…" and "Productivity gains from AI development are frequently constrained by workflow structure…". The rule drops exact duplicates only. The Overview, Summary and Takeaways text reads as DEEP SYNTHESIS prose with no headings.
+- **Double titles:** none. Each title appears once in the reader, the detail and `get`.
+- **Empty sections shown:** none.
+- **"[unverified number]" marker:** 0 hits across every capture.
+- **Composite mark:** only the multi-source story is marked "composite · written from 4 sources", in the TUI (both modes), on the web and in the CLI.

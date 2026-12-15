@@ -1,109 +1,109 @@
-[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13638  ◆ 08[48;5;135m:12
+[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13638  ◆ 10[48;5;135m:14
 [0m
- [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 1 of 7888[0m
+ [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 3 of 7894[0m
                                                   [38;5;232m│[39m
- Sources:     52 active                           [38;5;232m│[39m [38;5;197m●[39m [1m[38;5;231mOpenAI launches Skydive, a voice interface that drives a Mac at over 10× its existing computer use[38;5;59m [ [0m[38;5;59mHacker News • openai.com • 13h • [38;5;45mrelease[1m[38;5;59m ][0m
- Total:       7888 items                          [38;5;232m│[39m [38;5;45mcomposite · written from 3 sources[39m
- Priority:    [38;5;197m▲[39m 7398 high                         [38;5;232m│[39m
+ Sources:     52 active                           [38;5;232m│[39m [38;5;197m●[39m [1m[38;5;231mOpenAI launches Skydive for real-time computer control on macOS ChatGPT[38;5;59m [ [0m[38;5;59mHacker News • openai.com • 15h • [38;5;45mrelease[1m[38;5;59m ][0m
+ Total:       7894 items                          [38;5;232m│[39m [38;5;45mcomposite · written from 4 sources[39m
+ Priority:    [38;5;197m▲[39m 7400 high                         [38;5;232m│[39m
  Feed Health: [38;5;48m●[39m Online                            [38;5;232m│[39m [38;5;59m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
- Memory:      716 MB                              [38;5;232m│[39m
+ Memory:      373 MB                              [38;5;232m│[39m
  Updates:     [38;5;59m1h ago[39m                              [38;5;232m│[39m [1m[38;5;45m▸ SUMMARY[0m
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
-                                                  [38;5;232m│[39m   OpenAI released Skydive, a ChatGPT desktop app feature for macOS that watches a live video feed of the whole desktop and turns spoken or typed
-                                                  [38;5;232m│[39m   requests into clicks and typing, which OpenAI says runs over 10× faster than its previous computer use. It is rolling out to Pro users outside
-                                                  [38;5;232m│[39m   the European Economic Area, UK and Switzerland and to Business Premium seats globally, and it draws on the same ChatGPT and Codex allowance —
-                                                  [38;5;232m│[39m   leaving roughly 5 hours a week on Pro 100 if spent entirely on Skydive. The pitch is speed plus accessibility; the open questions are
-                                                  [38;5;232m│[39m   self-reported benchmarks with no outside test yet, a usage budget users are already calling thin, and privacy and safety terms that keep some
-                                                  [38;5;232m│[39m   screen-derived text when a check fires.
+                                                  [38;5;232m│[39m   OpenAI launched Skydive on Dec. 14, 2026, a ChatGPT desktop feature for macOS that watches a live video feed of the screen and takes spoken or
+                                                  [38;5;232m│[39m   typed commands to click, type and navigate apps. OpenAI says it is over 10× faster than its earlier computer use and cuts an OSWorld 2.1 task
+                                                  [38;5;232m│[39m   from 11 minutes to about 2, but the rollout excludes Pro users in the EEA, UK and Switzerland, Windows, and draws on shared ChatGPT/Codex usage
+                                                  [38;5;232m│[39m   limits.
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m [1m[38;5;45m▸ KEY POINTS[0m
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI launched Skydive on December 14, 2026, in the ChatGPT desktop app for macOS: it sees the screen, then clicks, types and
-                                                  [38;5;232m│[39m     navigates apps while the user watches and redirects.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says Skydive's reaction time is 17× faster on its Default tier and 26× faster on Fastest, compared with the same model
-                                                  [38;5;232m│[39m     (GPT‑6.1 Terra) in existing ChatGPT computer use.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m On the OSWorld 2.1 desktop benchmark, OpenAI reports similar accuracy but around 2 minutes per task versus 11 minutes before, against a
-                                                  [38;5;232m│[39m     reported human median of 1.6 hours per task.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Access at launch: all Pro users outside the European Economic Area, United Kingdom and Switzerland, and all Business Premium users
-                                                  [38;5;232m│[39m     globally; Windows and Pro access in those excluded regions are promised soon.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Usage is capped by the shared ChatGPT and Codex allowance — if all of it went to Skydive: Pro 100 5 hours/week, Pro 200 10, Pro 500
-                                                  [38;5;232m│[39m     (Default) 25, Pro 500 (Fastest) 2.7, Business Premium 5.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says it never saves screen images, video or microphone audio from Skydive, but may retain a transcript of what was said, a
-                                                  [38;5;232m│[39m     text-based summary of what was on screen and a record of its actions if a safety check flags a concern.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI's Skydive appendix records 31 initial red-team findings; after safeguards were updated, 24 were retested — 6 still reproduced
-                                                  [38;5;232m│[39m     the harm, 2 partly, 16 not at all.
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says it does not train on Skydive data, though a chat Skydive opens in ChatGPT or Codex follows the same training settings as
-                                                  [38;5;232m│[39m     regular ChatGPT (reported, citing OpenAI).
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI launched Skydive on Dec. 14, 2026, in the ChatGPT desktop app for macOS.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Skydive is available to Pro users outside the EEA, UK and Switzerland and to Business Premium users globally; Windows and Pro access in
+                                                  [38;5;232m│[39m     those regions are promised soon.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says Skydive is over 10× faster than ChatGPT's existing computer use, with response time 17× faster on Default and 26× faster
+                                                  [38;5;232m│[39m     on Fastest.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m On OSWorld 2.1, OpenAI says Skydive took around 2 minutes per task versus 11 minutes before at similar accuracy, against a reported
+                                                  [38;5;232m│[39m     median human time of 1.6 hours.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Skydive draws from existing ChatGPT and Codex usage limits even while listening; a full allowance lasts about 5 hours/week on Pro 100,
+                                                  [38;5;232m│[39m     10 on Pro 200, 25 on Pro 500, 2.7 on Pro 500 Fastest, and 5 on Business Premium.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says it does not save screen images, video or microphone audio, but may retain a transcript, a text-based screen summary and an
+                                                  [38;5;232m│[39m     action record if safety checks flag a concern.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI's system-card appendix says initial red teaming found 31 findings; after retesting 24, the harm was still reproduced in 6,
+                                                  [38;5;232m│[39m     partly in 2, and not at all in 16.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m OpenAI says its new safeguards match or beat old ones except the first-tier biology probe, at 90.3% recall versus 94.6%.
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m [1m[38;5;45m▸ DEEP SYNTHESIS[0m
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
-                                                  [38;5;232m│[39m   The architecture is the whole story: earlier computer use ran a screenshot-send-act-rescreenshot loop, while Skydive streams live video of the
-                                                  [38;5;232m│[39m   entire desktop and pipes speech straight into the model as a stream of audio tokens, so it can begin the first step while the request is still
-                                                  [38;5;232m│[39m   being spoken — a behaviour at least one user already dislikes as 'trying to be too fast without comprehending what I'm saying entirely.' That
-                                                  [38;5;232m│[39m   same always-on feed is why the privacy wording matters more than the headline claim that images, videos and audio are never stored: OpenAI
-                                                  [38;5;232m│[39m   reserves the right to keep a transcript, a text-based summary of what was on screen and an action record when a safety check flags a concern,
-                                                  [38;5;232m│[39m   which readers on r/OpenAI read as storing everything the screen shows. The safety appendix is the most informative document here and the least
-                                                  [38;5;232m│[39m   promoted: of 31 initial red-team findings, the 24 retested left 6 still reproducing the harm and 2 partly, and OpenAI's own safeguards table
-                                                  [38;5;232m│[39m   shows the new first-tier biology probe at 90.3% recall against 94.6% for the existing safeguard — a small regression acknowledged in the
-                                                  [38;5;232m│[39m   numbers rather than the prose. Everything on speed is OpenAI measuring itself, and no independent benchmark has yet been published; the figures
-                                                  [38;5;232m│[39m   compare against OpenAI's own previous feature, not against rivals. Two structural details shape who actually gets this: Europe gets Skydive
-                                                  [38;5;232m│[39m   first through Business Premium seats rather than Pro subscriptions, and the allowance is shared with ChatGPT and Codex while Skydive listens,
-                                                  [38;5;232m│[39m   so the headline 25 hours on Pro 500 shrinks to 2.7 at Fastest and the $100 Pro 100 tier offers about 5 hours a week, a figure that recurs as
-                                                  [38;5;232m│[39m   the loudest complaint across threads. The alternative stack is already named on the same day — an Apache 2.0 voice loop (OpenLive),
-                                                  [38;5;232m│[39m   MIT-licensed macOS tools (jev-use, jev-voice), an MCP-packaged open-computer-use project and DeepSeek's MIT-licensed V4.1 Flash weights —
-                                                  [38;5;232m│[39m   which is why the launch thread's reflex was to wait for open weights. One thread also carries a claim that Skydive 'reportedly is shutting down
-                                                  [38;5;232m│[39m   next month,' sourced only to a review link posted by a commenter (unconfirmed), a reminder of how quickly launch-day speculation outruns
-                                                  [38;5;232m│[39m   anything OpenAI has said.
+                                                  [38;5;232m│[39m   The architecture change is the story under the speed claim: OpenAI replaced the screenshot-send-act loop with a live desktop video stream and
+                                                  [38;5;232m│[39m   streamed audio tokens, and says this also gives the model a sense of elapsed time. But the headline numbers remain OpenAI's own: no independent
+                                                  [38;5;232m│[39m   benchmark of speed or accuracy has been published yet. A Latent Space roundup records mixed ThursdAI live results—asked to flag filler words,
+                                                  [38;5;232m│[39m   Skydive first picked the wrong speaker and 13 minutes later was still catching the other's filler words—so staff claims that computer use is
+                                                  [38;5;232m│[39m   "effectively solved" are enthusiasm, not a finding. The privacy wording carries the tension Reddit picked up: no images, video or audio are
+                                                  [38;5;232m│[39m   retained, but safety flags can preserve a screen summary, transcript and action record; OpenAI also says it does not train on Skydive data,
+                                                  [38;5;232m│[39m   while a chat opened in ChatGPT or Codex follows normal settings.
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m [1m[38;5;45m▸ CONFIRMED vs REPORTED[0m
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] OpenAI launched Skydive in the ChatGPT desktop app for macOS on December 14, 2026, to all Pro users outside the EEA, UK and
-                                                  [38;5;232m│[39m     Switzerland and to Business Premium users globally, with Windows and those regions to follow. (OpenAI announcement)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive's response time is 17× faster on the Default tier and 26× faster on Fastest versus the same model (GPT‑6.1
-                                                  [38;5;232m│[39m     Terra) in existing computer use, and it took around 2 minutes per task on OSWorld 2.1 versus 11 minutes before. (OpenAI announcement)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive sends a live video feed of the entire desktop and streams voice as audio tokens, and the images, videos and audio
-                                                  [38;5;232m│[39m     from the app are never stored or retained — though OpenAI may retain a transcript, a text-based summary of what was on screen and a
-                                                  [38;5;232m│[39m     record of actions if safety checks flag a concern. (OpenAI announcement)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Initial red teaming (18 people, about 400 hours) found 31 findings; after safeguards were updated, 24 were retested with 6
-                                                  [38;5;232m│[39m     still reproducing the harm, 2 partly and 16 not at all. (OpenAI's Skydive appendix to the GPT-6.1 Terra system card)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive often starts the first step of a task while the user is still describing the request, and can be stopped with an
-                                                  [38;5;232m│[39m     on-screen button, Escape twice, or the start shortcut. (OpenAI announcement)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] The new safeguards match or beat the old ones everywhere except the first-tier biology probe, at 90.3% recall against 94.6%
-                                                  [38;5;232m│[39m     for the existing safeguard. (OpenAI's safeguards table, as reported in a linked write-up)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] OpenAI says it does not train on Skydive data, but a chat Skydive opens in ChatGPT or Codex follows the same training
- [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m     settings as regular ChatGPT. (maccus.fr write-up citing OpenAI)
-                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] The Free, Go and Plus plans do not include Skydive, and no independent test of its speed or accuracy had been published at
- [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m     launch. (maccus.fr write-up)
- [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] Skydive is reportedly shutting down next month, sourced to a review link posted in an r/ChatGPT comment thread. (Reddit
- [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m     commenter Responsible-Lie3624)
- [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m
- [38;5;48m●[39m Anthropic News [38;5;231m[132][39m                           [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
- [38;5;48m●[39m Anthropic Res... [38;5;231m[96][39m                          [38;5;232m│[39m
- [38;5;48m●[39m Ars Tecnica [38;5;231m[3709][39m                             [38;5;232m│[39m
- [38;5;48m●[39m Bleepingcomputer [38;5;231m[3039][39m                        [38;5;232m│[39m [38;5;59m  │ Just tell it what you want, by speaking or typing, and watch it happen in real-time at speeds over 10× faster than ChatGPT's existing[39m
- [38;5;48m●[39m Claude Blog [38;5;231m[269][39m                              [38;5;232m│[39m [38;5;59m  │ computer use capabilities. — Hacker News[39m
- [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m [38;5;59m  │ Initial red teaming found 31 findings across the above categories. These same findings had broad parity with 6.1 Terra in Codex,[39m
- [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m [38;5;59m  │ indicating the vulnerabilities largely come from the model itself rather than Skydive presenting residual risk. — r/OpenAI[39m
- [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m [38;5;59m  │ lol, so they are storing everything you see on your screen — r/OpenAI[39m
- [38;5;48m●[39m Hacker News [38;5;231m[12914][39m                            [38;5;232m│[39m
- [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive launched on Dec. 14, 2026, in the ChatGPT desktop app for macOS, for Pro users outside the EEA, UK and Switzerland
+                                                  [38;5;232m│[39m     and Business Premium users globally. (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive is over 10× faster than ChatGPT's existing computer use, with response time 17× faster on Default and 26× faster
+                                                  [38;5;232m│[39m     on Fastest. (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] On OSWorld 2.1, Skydive took around 2 minutes per task versus 11 minutes before at similar accuracy, with a reported median
+                                                  [38;5;232m│[39m     human time of 1.6 hours per task. (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Skydive draws on existing ChatGPT and Codex usage limits; a full allowance lasts 5 hours/week on Pro 100, 10 on Pro 200, 25
+                                                  [38;5;232m│[39m     on Pro 500, 2.7 on Pro 500 Fastest, and 5 on Business Premium. (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] OpenAI does not save screen images, video or microphone audio, but may retain a transcript, a text-based screen summary and
+                                                  [38;5;232m│[39m     a record of actions if safety checks flag a concern. (OpenAI announcement)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [confirmed] Initial red teaming found 31 findings; of 24 retested, 6 still reproduced the harm, 2 partly, and 16 not at all. (OpenAI's
+                                                  [38;5;232m│[39m     Skydive appendix to the GPT-6.1 Terra system card)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] ThursdAI live tests produced mixed results, including flagging the wrong speaker for filler words before later transcribing
+                                                  [38;5;232m│[39m     the other while still catching filler words. (Latent Space AINews newsletter)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] Any kind of white-collar computer task can now be automated by voice commands without MCPs or skills. (r/OpenAI post
+                                                  [38;5;232m│[39m     author)
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ Just tell it what you want, by speaking or typing, and watch it happen in real-time at speeds over 10× faster than ChatGPT's existing[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ computer use capabilities. — Hacker News[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ Initial red teaming found 31 findings across the above categories. These same findings had broad parity with 6.1 Terra in Codex,[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ indicating the vulnerabilities largely come from the model itself rather than Skydive presenting residual risk. — r/OpenAI[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ Every demo looks unbeatable until it hits a login wall and a modal that won't close. — r/OpenAI[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+                                                  [38;5;232m│[39m
+ [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m https://openai.com/index/meet-skydive/
+ [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykvcc8/meet_skydive_use_your_computer_at_the_speed_of/
+ [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykw803/the_implications_of_skydive_are_truly_scary/
+ [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykwjwy/introducing_skydive_interact_with_your_computer/
+ [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/ChatGPT/comments/1ykvfgi/so_excited_for_skydive_this_is_exactly_what_i/
+ [38;5;48m●[39m Anthropic News [38;5;231m[132][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/ChatGPT/comments/1yl10bz/im_pretty_blown_away_by_skydive_in_chatgpt/
+ [38;5;48m●[39m Anthropic Res... [38;5;231m[96][39m                          [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1yl2aei/so_wait_a_second_within_few_years_skydive_will/
+ [38;5;48m●[39m Ars Tecnica [38;5;231m[3709][39m                             [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykxsr7/chatgpts_skydive_clicks_on_your_mac_before_you/
+ [38;5;48m●[39m Bleepingcomputer [38;5;231m[3040][39m                        [38;5;232m│[39m [38;5;45m  ◆[39m https://latent.space/p/ainews-template-substack-style-6ccd999f58f86e89/
+ [38;5;48m●[39m Claude Blog [38;5;231m[269][39m                              [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/jamesstringer90/appsandbox
+ [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/Ayushmaniar/jev-voice-computer-use
+ [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m   Tools: ChatGPT desktop app for macOS, appsandbox, OpenLive, open-computer-use, jev-use
+ [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Hacker News [38;5;231m[12916][39m                            [38;5;232m│[39m
+ [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m
  [38;5;48m●[39m Hysun Chung [38;5;231m[11][39m                               [38;5;232m│[39m
- [38;5;48m●[39m Latent Space [38;5;231m[380][39m                             [38;5;232m│[39m
- [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m [38;5;45m  ◆[39m https://openai.com/index/meet-skydive/
- [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykvcc8/meet_skydive_use_your_computer_at_the_speed_of/
- [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykw803/the_implications_of_skydive_are_truly_scary/
- [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykwjwy/introducing_skydive_interact_with_your_computer/
- [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/ChatGPT/comments/1ykvfgi/so_excited_for_skydive_this_is_exactly_what_i/
- [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/ChatGPT/comments/1yl10bz/im_pretty_blown_away_by_skydive_in_chatgpt/
- [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1yl2aei/so_wait_a_second_within_few_years_skydive_will/
- [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/OpenAI/comments/1ykxsr7/chatgpts_skydive_clicks_on_your_mac_before_you/
- [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/Ayushmaniar/jev-voice-computer-use
- [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m [38;5;45m  ◆[39m https://github.com/jamesstringer90/appsandbox
- [38;5;48m●[39m Simon Willison [38;5;231m[1178][39m                          [38;5;232m│[39m   Tools: Skydive, ChatGPT desktop app for macOS, Codex, OpenLive, jev-use
+ [38;5;48m●[39m Latent Space [38;5;231m[381][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m
+ [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m
+ [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m
+ [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Simon Willison [38;5;231m[1178][39m                          [38;5;232m│[39m
  [38;5;48m●[39m Spaceraccoon [38;5;231m[8][39m                               [38;5;232m│[39m
  [38;5;208m◇[39m Specterops [38;5;231m[0][39m                                 [38;5;232m│[39m
  [38;5;208m◐[39m Steipete Blog [38;5;231m[9][39m                              [38;5;232m│[39m
@@ -113,9 +113,9 @@
                                                   [38;5;232m│[39m
  [1m[38;5;45mREDDIT [6][0m                                       [38;5;232m│[39m
  [38;5;48m●[39m r/ChatGPT [38;5;231m[4589][39m                               [38;5;232m│[39m
- [38;5;48m●[39m r/ClaudeAI [38;5;231m[4446][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m r/ClaudeAI [38;5;231m[4447][39m                              [38;5;232m│[39m
  [38;5;48m●[39m r/OpenAI [38;5;231m[4874][39m                                [38;5;232m│[39m
- [38;5;48m●[39m r/cybersecurity [38;5;231m[4505][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m r/cybersecurity [38;5;231m[4506][39m                         [38;5;232m│[39m
  [38;5;48m●[39m r/hacking [38;5;231m[1831][39m                               [38;5;232m│[39m
  [38;5;48m●[39m r/netsec [38;5;231m[1808][39m                                [38;5;232m│[39m
                                                   [38;5;232m│[39m
@@ -129,7 +129,7 @@
  [38;5;48m●[39m @aiDotEngineer [38;5;231m[389][39m                           [38;5;232m│[39m
  [38;5;48m●[39m @indydevdan [38;5;231m[61][39m                               [38;5;232m│[39m
  [38;5;48m●[39m @lexfridman [38;5;231m[7][39m                                [38;5;232m│[39m
- [38;5;48m●[39m @matthew_berman [38;5;231m[144][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @matthew_berman [38;5;231m[145][39m                          [38;5;232m│[39m
  [38;5;48m●[39m @networkchuck [38;5;231m[49][39m                             [38;5;232m│[39m
  [38;5;48m●[39m @unsupervised... [38;5;231m[73][39m                          [38;5;232m│[39m
                                                   [38;5;232m│[39m
@@ -216,5 +216,5 @@
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
                                                   [38;5;232m│[39m
-[48;5;232m [38;5;59mHIGH: 7398  MED: 440  LOW: 50  ★: 47  |  Press ? for help[39m
+[48;5;232m [38;5;59mHIGH: 7400  MED: 444  LOW: 50  ★: 47  |  Press ? for help[39m
 [49m

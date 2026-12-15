@@ -5,8 +5,8 @@
 ┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
 │ 23422f90   │ OpenAI launches GPT-6.3 Astra; Azure says more red tea... ×5 │   HIGH   │  release   │ 2026-12-11 18:57    │            │ 5 sources: Hacker News,        │
 │            │                                                              │          │            │                     │            │ r/OpenAI +3                    │
-│ a760ffdd   │ OpenAI launches Skydive, a voice interface that drives... ×3 │   HIGH   │  release   │ 2026-12-14 19:02    │            │ 3 sources: Hacker News,        │
-│            │                                                              │          │            │                     │            │ r/OpenAI +1                    │
+│ a760ffdd   │ OpenAI launches Skydive for real-time computer control... ×4 │   HIGH   │  release   │ 2026-12-14 19:02    │            │ 4 sources: Hacker News,        │
+│            │                                                              │          │            │                     │            │ r/OpenAI +2                    │
 │ 4821abd3   │ Anthropic claims that their internal model can improve it... │   HIGH   │     -      │ 2026-12-11 09:13    │            │                                │
 │ 5402b070   │ Claude Code now reads AGENTS.md if there is no Claude.md     │   HIGH   │  release   │ 2026-09-18 21:00    │            │                                │
 │ f79cb105   │ Age Verification as Mass Surveillance Infrastructure         │   HIGH   │  analysis  │ 2026-04-06 10:33    │            │                                │
@@ -20,7 +20,32 @@
 │ 2d65e54c   │ Sophon PFG-1: a monolithic-3D AI ASIC with 330 GB of on-d... │   HIGH   │  release   │ 2026-06-29 01:23    │            │                                │
 │ 88adba27   │ Show HN: The Mog Programming Language                        │   HIGH   │  release   │ 2026-03-09 17:57    │            │                                │
 │ 99766cdf   │ Python Workers are now generally available                   │   HIGH   │  release   │ 2026-09-21 13:38    │            │                                │
+│ bc8ae479   │ AI researchers debate how close we are to recursive self-... │   HIGH   │  analysis  │ 2026-09-11 21:35    │            │                                │
+│ 22ee6ff9   │ Ask HN: What Are You Working On? (April 2026)                │   HIGH   │     -      │ 2026-04-12 16:24    │            │                                │
+│ de58d93c   │ EmDash: A spiritual successor to WordPress and plugin sec... │   HIGH   │  release   │ 2026-04-01 16:14    │            │                                │
+│ 33560847   │ NemoClaw – Nvidia's upcoming open-source AI agent platfor... │   HIGH   │  release   │ 2026-03-11 22:26    │            │                                │
+│ f3f3ba4b   │ Claude Code, Claude Cowork and Codex #5                      │   HIGH   │  analysis  │ 2026-03-10 05:12    │            │                                │
+│ 1b83a20a   │ AI is dramatically accelerating AI research                  │   HIGH   │  analysis  │ 2026-11-06 20:27    │            │                                │
+│ 5da7f51d   │ Revealing the details of how OpenAI agents hacked Hugging... │   HIGH   │  incident  │ 2026-09-25 21:09    │            │                                │
+│ f5a82371   │ There Is No AI (It's Just People) with Jaron Lanier          │   HIGH   │  analysis  │ 2026-09-13 19:41    │            │                                │
+│ 3a494c9d   │ Claude Fable 5.1 and Claude Mythos 5.1                       │   HIGH   │  release   │ 2026-09-01 17:53    │            │                                │
+│ faee386c   │ Incident CVE-2026-LGTM                                       │   HIGH   │  incident  │ 2026-06-26 12:58    │            │                                │
+│ 89dd9621   │ Ask HN: What are you working on? (June 2026)                 │   HIGH   │  question  │ 2026-06-14 16:05    │            │                                │
+│ 5acf18db   │ Introducing GPT-5.5                                          │   HIGH   │  release   │ 2026-04-23 18:01    │            │                                │
+│ 8066940f   │ Was the Iran War Caused by AI Psychosis?                     │   HIGH   │  analysis  │ 2026-03-27 20:16    │            │                                │
+│ 3fa71013   │ OpenClaw Is a Security Nightmare Dressed Up as a Daydream    │   HIGH   │  analysis  │ 2026-03-22 17:35    │            │                                │
+│ c912220e   │ How Kernel Anti-Cheats Work: A Deep Dive into Modern Game... │   HIGH   │  analysis  │ 2026-03-15 00:15    │            │                                │
+│ 6406f9c9   │ State of AI: An Empirical 100T Token Study with OpenRoute... │   HIGH   │  research  │ 2025-12-04 22:26    │            │                                │
+│ ed398db2   │ .NET 10                                                      │   HIGH   │  release   │ 2025-11-11 15:44    │            │                                │
+│ e01b2641   │ Datamimic – don't let your coding agent invent its own te... │   HIGH   │  release   │ 2026-09-16 04:58    │            │                                │
+│ bff2c751   │ GPT-6 Astra                                                  │   HIGH   │  release   │ 2026-09-03 18:41    │            │                                │
+│ a1d9fafc   │ METR Report on OpenAI / Hugging Face Hacking Incident        │   HIGH   │  incident  │ 2026-09-02 23:08    │            │                                │
+│ 30b894ac   │ I Left Google DeepMind                                       │   HIGH   │     -      │ 2026-07-15 18:40    │            │                                │
+│ d791b5d5   │ Tokenmaxxing is dead, long live tokenmaxxing                 │   HIGH   │  analysis  │ 2026-06-28 16:24    │            │                                │
+│ 547b55cb   │ Claude Fable 5                                               │   HIGH   │  release   │ 2026-06-09 16:58    │            │                                │
+│ de18b98c   │ Ask HN: Who is using OpenClaw?                               │   HIGH   │     -      │ 2026-04-15 19:22    │            │                                │
+│ 26164774   │ The Future of Everything Is Lies, I Guess: Safety            │   HIGH   │  analysis  │ 2026-04-13 16:23    │            │                                │
 └────────────┴──────────────────────────────────────────────────────────────┴──────────┴────────────┴─────────────────────┴────────────┴────────────────────────────────┘
 
-Showing 15 entries
+Showing 40 entries
 

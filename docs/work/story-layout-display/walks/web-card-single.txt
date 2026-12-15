@@ -5,6 +5,6 @@ Mark Read
 MEDIUM
 question
 r/netsec
-5h ago
+7h ago
 1 interest matched
 An r/netsec poster says a Malwarebytes newsletter has them rethinking years of Dropbox use, and asks whether Sync.com — the newsletter's pick — is really the better option. The newsletter reproduces a May 2022 Malwarebytes/Lock and Code piece in which cybersecurity evangelist Carey Parker argues major providers like Box and Dropbox hold the keys to your files and recommends client-side-encrypted Sync.com instead. It is recycled security advice and one user's reaction, not new reporting or a new finding about any provider.

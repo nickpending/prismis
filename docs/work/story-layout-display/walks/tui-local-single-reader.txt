@@ -1,12 +1,12 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24411 | Archived: 13638  ◆ 08:12
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24411 | Archived: 13638  ◆ 10:14
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 4 of 7888
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 10 of 7894
                                                   │
- Sources:     52 active                           │ ● r/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com [ r/netsec • 6h • question ]
- Total:       7888 items                          │
- Priority:    ▲ 7398 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Sources:     52 active                           │ ● r/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com [ r/netsec • 8h • question ]
+ Total:       7894 items                          │
+ Priority:    ▲ 7400 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Feed Health: ● Online                            │
- Memory:      337 MB                              │ ▸ SUMMARY
+ Memory:      426 MB                              │ ▸ SUMMARY
  Updates:     1h ago                              │
                                                   │
                                                   │   An r/netsec poster says a Malwarebytes newsletter has them rethinking years of Dropbox use, and asks whether Sync.com — the newsletter's pick
@@ -84,15 +84,15 @@
  ● Anthropic News [132]                           │
  ● Anthropic Res... [96]                          │
  ● Ars Tecnica [3709]                             │
- ● Bleepingcomputer [3039]                        │
+ ● Bleepingcomputer [3040]                        │
  ● Claude Blog [269]                              │
  ● Daniel Stenberg [39]                           │
  ◐ Evilsocket [2]                                 │
  ● HF speech-to-... [1]                           │
- ● Hacker News [12914]                            │
+ ● Hacker News [12916]                            │
  ◇ Hnsecurity [0]                                 │
  ● Hysun Chung [11]                               │
- ● Latent Space [380]                             │
+ ● Latent Space [381]                             │
  ● Lcamtuf [66]                                   │
  ✗ NCC Group [145]                                │
  ◐ Nahamsec [0]                                   │
@@ -113,9 +113,9 @@
                                                   │
  REDDIT [6]                                       │
  ● r/ChatGPT [4589]                               │
- ● r/ClaudeAI [4446]                              │
+ ● r/ClaudeAI [4447]                              │
  ● r/OpenAI [4874]                                │
- ● r/cybersecurity [4505]                         │
+ ● r/cybersecurity [4506]                         │
  ● r/hacking [1831]                               │
  ● r/netsec [1808]                                │
                                                   │
@@ -129,7 +129,7 @@
  ● @aiDotEngineer [389]                           │
  ● @indydevdan [61]                               │
  ● @lexfridman [7]                                │
- ● @matthew_berman [144]                          │
+ ● @matthew_berman [145]                          │
  ● @networkchuck [49]                             │
  ● @unsupervised... [73]                          │
                                                   │
@@ -216,5 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 7398  MED: 440  LOW: 50  ★: 47  |  Press ? for help
+ HIGH: 7400  MED: 444  LOW: 50  ★: 47  |  Press ? for help
 

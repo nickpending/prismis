@@ -1,13 +1,13 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                               Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2111  ◆ 00:08
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                               Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2107  ◆ 02:13
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 4 of 7838
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 9 of 7844
                                                   │
- Sources:     52 active                           │ ● r/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com [ r/netsec • 5h • question ]
- Total:       7838 items                          │
- Priority:    ▲ 7398 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Sources:     52 active                           │ ● r/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com [ r/netsec • 8h • question ]
+ Total:       7844 items                          │
+ Priority:    ▲ 7400 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Feed Health: ● Online                            │
  Memory:      20 MB                               │ ▸ SUMMARY
- Updates:     1h ago                              │
+ Updates:     4m ago                              │
                                                   │
                                                   │   An r/netsec poster says a Malwarebytes newsletter has them rethinking years of Dropbox use, and asks whether Sync.com — the newsletter's pick
                                                   │   — is really the better option. The newsletter reproduces a May 2022 Malwarebytes/Lock and Code piece in which cybersecurity evangelist Carey
@@ -78,20 +78,20 @@
  ── SOURCES ───────────────────────────────────── │
                                                   │
  RSS [32]                                         │
- ● HF speech-to-speech releases [0]               │
- ● Pollen Reachy Mini SDK releases [10]           │
- ● Pollen conversation app releases [3]           │
+ ● HF speech-to-... [0]                           │
+ ● Pollen Reachy... [10]                          │
+ ● Pollen conver... [3]                           │
  ◇ Hnsecurity [0]                                 │
  ◇ Specterops [0]                                 │
  ● Daniel Stenberg [10]                           │
  ● Hysun Chung [8]                                │
  ◐ Sean Heelan [1]                                │
  ● Claude Blog [149]                              │
- ● Anthropic Engineering [11]                     │
+ ● Anthropic Eng... [11]                          │
  ● Thurston Ball [16]                             │
  ◐ Paul Graham [0]                                │
- ● Anthropic Frontier Red Team [22]               │
- ● Anthropic Research [56]                        │
+ ● Anthropic Fro... [22]                          │
+ ● Anthropic Res... [57]                          │
  ● Anthropic News [62]                            │
  ● Latent Space [264]                             │
  ● AI Village [8]                                 │
@@ -100,7 +100,7 @@
  ● Portswigger [20]                               │
  ● Hacker News [2326]                             │
  ● Lcamtuf [10]                                   │
- ● Bleepingcomputer [669]                         │
+ ● Bleepingcomputer [670]                         │
  ● Simon Willison [291]                           │
  ● rez0 [11]                                      │
  ● OWASP GenAI [13]                               │
@@ -112,11 +112,11 @@
  ◐ Steipete Blog [6]                              │
                                                   │
  REDDIT [6]                                       │
- ● r/netsec [697]                                 │
- ● r/ClaudeAI [1288]                              │
- ● r/hacking [263]                                │
- ● r/cybersecurity [775]                          │
- ● r/ChatGPT [490]                                │
+ ● r/netsec [698]                                 │
+ ● r/ClaudeAI [1289]                              │
+ ● r/hacking [262]                                │
+ ● r/cybersecurity [776]                          │
+ ● r/ChatGPT [487]                                │
  ● r/OpenAI [579]                                 │
                                                   │
  YOUTUBE [12]                                     │
@@ -124,18 +124,18 @@
  ● @IBMTechnology [29]                            │
  ● @DwarkeshPatel [8]                             │
  ● @aiDotEngineer [209]                           │
- ● @matthew_berman [98]                           │
+ ● @matthew_berman [99]                           │
  ● @LatentSpacePod [91]                           │
  ● @NateBJones [235]                              │
  ● @LiveOverflow [14]                             │
  ● @indydevdan [58]                               │
  ● @LowLevelTV [88]                               │
  ● @networkchuck [26]                             │
- ● @unsupervised-learning [54]                    │
+ ● @unsupervised... [54]                          │
                                                   │
  FILES [2]                                        │
- ● Claude Developer Platform [175]                │
- ● Claude Code Changelog [340]                    │
+ ● Claude Develo... [175]                         │
+ ● Claude Code C... [340]                         │
                                                   │
                                                   │
                                                   │
@@ -216,5 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 7398  MED: 440  LOW: 0  ★: 46  |  Press ? for help
+ HIGH: 7400  MED: 444  LOW: 0  ★: 46  |  Press ? for help
 

@@ -1,13 +1,13 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                               Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2111  ◆ 00:08
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                               Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2107  ◆ 02:13
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 85 of 7838
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 91 of 7844
                                                   │
  Sources:     52 active                           │ ● DOM Invader v3 [ Portswigger • portswigger.net • 3d • release ]
- Total:       7838 items                          │
- Priority:    ▲ 7398 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Total:       7844 items                          │
+ Priority:    ▲ 7400 high                         │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Feed Health: ● Online                            │
- Memory:      19 MB                               │ ▸ SUMMARY
- Updates:     1h ago                              │
+ Memory:      30 MB                               │ ▸ SUMMARY
+ Updates:     4m ago                              │
                                                   │
                                                   │   DOM Invader v3 is a rewritten Burp extension (TypeScript) that confirms DOM XSS and prototype pollution using automated scans, sink defenses
                                                   │   verdicts (CSP/Trusted Types), JSON/XML recording, memory inspection, message interception, and a Chrome-debugger-backed engine. It can be
@@ -91,7 +91,7 @@
  ● Thurston Ball [16]                             │
  ◐ Paul Graham [0]                                │
  ● Anthropic Frontier Red Team [22]               │
- ● Anthropic Research [56]                        │
+ ● Anthropic Research [57]                        │
  ● Anthropic News [62]                            │
  ● Latent Space [264]                             │
  ● AI Village [8]                                 │
@@ -100,7 +100,7 @@
  ● Portswigger [20]                               │
  ● Hacker News [2326]                             │
  ● Lcamtuf [10]                                   │
- ● Bleepingcomputer [669]                         │
+ ● Bleepingcomputer [670]                         │
  ● Simon Willison [291]                           │
  ● rez0 [11]                                      │
  ● OWASP GenAI [13]                               │
@@ -112,11 +112,11 @@
  ◐ Steipete Blog [6]                              │
                                                   │
  REDDIT [6]                                       │
- ● r/netsec [697]                                 │
- ● r/ClaudeAI [1288]                              │
- ● r/hacking [263]                                │
- ● r/cybersecurity [775]                          │
- ● r/ChatGPT [490]                                │
+ ● r/netsec [698]                                 │
+ ● r/ClaudeAI [1289]                              │
+ ● r/hacking [262]                                │
+ ● r/cybersecurity [776]                          │
+ ● r/ChatGPT [487]                                │
  ● r/OpenAI [579]                                 │
                                                   │
  YOUTUBE [12]                                     │
@@ -124,7 +124,7 @@
  ● @IBMTechnology [29]                            │
  ● @DwarkeshPatel [8]                             │
  ● @aiDotEngineer [209]                           │
- ● @matthew_berman [98]                           │
+ ● @matthew_berman [99]                           │
  ● @LatentSpacePod [91]                           │
  ● @NateBJones [235]                              │
  ● @LiveOverflow [14]                             │
@@ -216,5 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 7398  MED: 440  LOW: 0  ★: 46  |  Press ? for help
+ HIGH: 7400  MED: 444  LOW: 0  ★: 46  |  Press ? for help
 

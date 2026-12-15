@@ -1,0 +1,34 @@
+Source: observability/2026-12-15_events.jsonl on <host>, deploy 8586ed2 (services started ~10:08Z).
+interest.ask carries questions = set size + 1 (the fixed substantive question); set b5fba459 has 59.
+
+== cycle 1 (first after deploy) 2026-12-15T10:09:29 -> 2026-12-15T10:14:05
+{"ts": "2026-12-15T10:09:29.105869+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+{"ts": "2026-12-15T10:14:04.364404+00:00", "event": "daemon.cycle.complete", "duration_ms": 317047, "items_fetched": 242, "items_new": 9, "items_updated": 0, "errors": 0, "kind_classify_failures": 0, "injection_check_failures": 0, "interest_failures": 0, "interest_compile_failure": null, "stories_joined": 2, "stories_started": 6, "stories_pending": {"title_only": 20}, "story_group_failure": null, "stories_ranked": 323, "ladder_failure": null, "stories_written": 3, "stories_write_failed": 0, "story_write_failure": null}
+{"ts": "2026-12-15T10:09:46.935534+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.00029757}
+{"ts": "2026-12-15T10:09:48.916778+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.00033579}
+{"ts": "2026-12-15T10:10:12.333647+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000299838}
+{"ts": "2026-12-15T10:10:12.849937+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000304164}
+{"ts": "2026-12-15T10:10:13.463976+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000293412}
+{"ts": "2026-12-15T10:10:15.393514+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000287238}
+{"ts": "2026-12-15T10:10:45.403709+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000287742}
+{"ts": "2026-12-15T10:11:29.194756+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.00052962}
+{"ts": "2026-12-15T10:11:51.929280+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000362418}
+summary: {('success', 1): 9} of 9 asks; other interest.* events: []
+llm.call spend by action: {'interest_compile': (1, 0.0042), 'ask_interest': (9, 0.003), 'classify_kind': (12, 0.0006), 'check_injection': (20, 0.0011), 'same_story': (7, 0.0003), 'condense': (4, 0.0091), 'adds_facts': (1, 0.0001), 'composite': (4, 0.0205)} total 0.0388 
+
+== cycle 2 2026-12-15T12:08:47 -> 2026-12-15T12:13:11
+{"ts": "2026-12-15T12:08:47.086606+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+{"ts": "2026-12-15T12:13:10.866575+00:00", "event": "daemon.cycle.complete", "duration_ms": 263780, "items_fetched": 242, "items_new": 9, "items_updated": 0, "errors": 0, "kind_classify_failures": 0, "injection_check_failures": 1, "interest_failures": 0, "interest_compile_failure": null, "stories_joined": 0, "stories_started": 9, "stories_pending": {"title_only": 20}, "story_group_failure": null, "stories_ranked": 332, "ladder_failure": null, "stories_written": 1, "stories_write_failed": 0, "story_write_failure": null}
+{"ts": "2026-12-15T12:09:00.204695+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000406392}
+{"ts": "2026-12-15T12:09:25.773814+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000296058}
+{"ts": "2026-12-15T12:10:52.505437+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000269724}
+{"ts": "2026-12-15T12:11:27.498107+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000366996}
+{"ts": "2026-12-15T12:11:51.470428+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000869064}
+{"ts": "2026-12-15T12:11:54.314961+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000318948}
+{"ts": "2026-12-15T12:11:56.282719+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000268716}
+{"ts": "2026-12-15T12:12:15.700362+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000311304}
+{"ts": "2026-12-15T12:12:16.468312+00:00", "event": "interest.ask", "status": "success", "requests": 1, "questions": 60, "cost_usd": 0.000279132}
+summary: {('success', 1): 9} of 9 asks; other interest.* events: []
+llm.call spend by action: {'ask_interest': (9, 0.0034), 'classify_kind': (10, 0.0004), 'check_injection': (32, 0.0017), 'same_story': (15, 0.0006), 'condense': (1, 0.0033), 'composite': (1, 0.0022)} total 0.0116 
+
+llm.call between service start and cycle 1 start: [('2026-12-15T10:08:39.231798+00:00', 'classify_kind', 2.4696e-05), ('2026-12-15T10:09:05.703801+00:00', 'interest_compile', 0.002339)]

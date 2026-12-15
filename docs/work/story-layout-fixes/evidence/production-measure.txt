@@ -1,0 +1,50 @@
+# Production measurement on <host>, 2026-12-15T17:11:08Z (script: measure.py below)
+written leads (all, unarchived, archived): [(122, 122, 0)]
+unarchived written by rung: [(None, 3), (1, 9), (2, 78), (3, 32)]
+members of unarchived written (all, youtube): [(184, 14)]
+multi-member unarchived written: [(21,)]
+unarchived written with layout (summary key): [(122,)]
+archived written layout stories: [(0,)]
+youtube 30d (all, no transcript): [(160, 7)]
+unarchived pre-story rows 30d by type: [('file', 35), ('reddit', 893), ('rss', 1227), ('youtube', 112)]
+('condense', 'claude-haiku-5-5') 180 avg 0.00146 max 0.00458
+('composite', 'claude-sonnet-5-5') 153 avg 0.01862 max 0.09046
+('composite', 'claude-sonnet-5') 5 avg 0.01926 max 0.02692
+('condense', 'qwen/qwen4-35b-a3b') 269 avg 0.00164 max 0.00804
+('composite', 'deepseek/deepseek-v4.1-flash-1214') 156 avg 0.00318 max 0.0172
+
+## measure.py
+import sqlite3,json,glob,collections,os
+db=sqlite3.connect("file:"+os.path.expanduser("~/.local/share/prismis/prismis.db")+"?mode=ro",uri=True)
+q=lambda s:db.execute(s).fetchall()
+W="json_type(l.analysis,'$.composite') is not null"
+print("written leads (all, unarchived, archived):",q(f"select count(*), sum(archived_at is null), sum(archived_at is not null) from content l where story_id=id and {W}"))
+print("unarchived written by rung:",q(f"select rung,count(*) from content l where story_id=id and archived_at is null and {W} group by rung"))
+print("members of unarchived written (all, youtube):",q(f"select count(*), sum(s.type='youtube') from content m join content l on m.story_id=l.id join sources s on s.id=m.source_id where l.story_id=l.id and l.archived_at is null and {W}"))
+print("multi-member unarchived written:",q(f"select count(*) from content l where l.story_id=l.id and l.archived_at is null and {W} and (select count(*) from content m where m.story_id=l.id)>1"))
+print("unarchived written with layout (summary key):",q(f"select count(*) from content l where story_id=id and archived_at is null and json_type(l.analysis,'$.composite.summary') is not null"))
+print("archived written layout stories:",q(f"select count(*) from content l where story_id=id and archived_at is not null and json_type(l.analysis,'$.composite.summary') is not null"))
+print("youtube 30d (all, no transcript):",q("select count(*), sum(c.notes='No transcript available') from content c join sources s on s.id=c.source_id where s.type='youtube' and c.fetched_at>datetime('now','-30 days')"))
+print("unarchived pre-story rows 30d by type:",q("select s.type,count(*) from content c join sources s on s.id=c.source_id where c.archived_at is null and json_type(c.analysis,'$.composite') is null and c.fetched_at>datetime('now','-30 days') group by s.type"))
+cost=collections.defaultdict(list)
+for f in sorted(glob.glob(os.path.expanduser("~/.local/share/prismis/observability/2026-12-1[3-5]_events.jsonl"))):
+  for l in open(f):
+    e=json.loads(l)
+    if e.get("event")=="llm.call" and e.get("action") in ("condense","composite"):
+      cost[(e["action"],e.get("model"))].append(e.get("cost_usd") or 0)
+for k,v in cost.items(): print(k,len(v),"avg",round(sum(v)/len(v),5),"max",round(max(v),5))
+
+## yt-dlp description sample on <host> (yt-dlp --ignore-config --simulate --playlist-end 2 --print '%(.{id,title,duration,view_count,channel,uploader,description})j' -- https://www.youtube.com/@unsupervised-learning)
+5Koxwsct0Tw channel= Unsupervised Learning duration= 140 views= 10153 description_chars= 4775
+zfcw3lzCMqg channel= Unsupervised Learning duration= 2676 views= 5459 description_chars= 1858
+a3Jc-DoFdDI channel= Unsupervised Learning duration= 145 views= 4022 description_chars= 249
+RpOJCHu8F9g channel= Unsupervised Learning duration= 151 views= 2508 description_chars= 252
+
+## description openings (first 90 chars), same 4 videos
+5Koxwsct0Tw '📝 A short animated version of my post on the harness vs. models debate, read in my own (cl'
+zfcw3lzCMqg '🤝 See how Pretxt supervises agents at runtime: https://ul.live/pretxt_yt\n\n📝 I sat down wit'
+a3Jc-DoFdDI 'Standalone software is evolving into APIs. Tools like Excalidraw are offering AI-powered d'
+RpOJCHu8F9g 'Forget steak dinners and vague promises. The new AI business model demands vendors prove t'
+
+## unarchived rows fetched in the last 30 days (all, pre-story = no composite)
+2389|2267

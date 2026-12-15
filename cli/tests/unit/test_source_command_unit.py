@@ -197,3 +197,23 @@ def test_demote_strong_and_unmark_set_the_standing_list_shows_with_the_record(
     assert listed["standing"] == "strong"
     assert listed["record"] == {"led": 3, "up": 2, "down": 0}
     assert _cells(source_id)[-2:] == ["strong", "3 led, 2↑ 0↓"]
+
+
+def test_a_bracketed_source_name_prints_as_written(live_daemon: LiveDaemon) -> None:
+    """
+    INVARIANT: `source list` and `source remove` print a source's name and URL as
+               written, brackets included
+    BREAKS: Rich reads a name holding "[/x]" as a closing tag and aborts the command
+            with a MarkupError, so the operator can neither list nor remove the source
+    """
+    added = _json(_invoke("add", "--json", "https://example.com/CHANGE[LOG].md"))
+    assert isinstance(added, dict), added
+    source_id = added["id"]
+    _invoke("edit", source_id, "[b]Sec[/b] [/x]")
+
+    assert _cells(source_id)[2] == "[b]Sec[/b] [/x]"
+
+    removed = _invoke("remove", "--force", source_id)
+    assert "Name: [b]Sec[/b] [/x]" in removed
+    assert "URL: https://example.com/CHANGE[LOG].md" in removed
+    assert "Removed source: [b]Sec[/b] [/x]" in removed

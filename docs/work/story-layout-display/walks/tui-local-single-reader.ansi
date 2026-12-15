@@ -1,0 +1,220 @@
+[1m[38;5;231m[48;5;45m PRISMIS  ⚠ Sources: 1 broken, 2[48;5;39m empty, 5 dormant            [48;5;75m                            [48;5;69m       Priority: LOW+ | View: UNREAD | Sort: NEWEST | F[48;5;105mi[48;5;99mlter: ALL | Hidden: 24411 | Archived: 13638  ◆ 08[48;5;135m:12
+[0m
+ [38;5;59m── SYSTEM ──────────────────────────────────────[39m [38;5;232m│[39m [1m[38;5;45mARTICLE 4 of 7888[0m
+                                                  [38;5;232m│[39m
+ Sources:     52 active                           [38;5;232m│[39m [38;5;208m●[39m [1m[38;5;231mr/netsec user questions Dropbox use after Malwarebytes newsletter recommends Sync.com[38;5;59m [ [0m[38;5;59mr/netsec • 6h • [38;5;45mquestion[1m[38;5;59m ][0m
+ Total:       7888 items                          [38;5;232m│[39m
+ Priority:    [38;5;197m▲[39m 7398 high                         [38;5;232m│[39m [38;5;59m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+ Feed Health: [38;5;48m●[39m Online                            [38;5;232m│[39m
+ Memory:      337 MB                              [38;5;232m│[39m [1m[38;5;45m▸ SUMMARY[0m
+ Updates:     [38;5;59m1h ago[39m                              [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m   An r/netsec poster says a Malwarebytes newsletter has them rethinking years of Dropbox use, and asks whether Sync.com — the newsletter's pick
+                                                  [38;5;232m│[39m   — is really the better option. The newsletter reproduces a May 2022 Malwarebytes/Lock and Code piece in which cybersecurity evangelist Carey
+                                                  [38;5;232m│[39m   Parker argues major providers like Box and Dropbox hold the keys to your files and recommends client-side-encrypted Sync.com instead. It is
+                                                  [38;5;232m│[39m   recycled security advice and one user's reaction, not new reporting or a new finding about any provider.
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ KEY POINTS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m The r/netsec post reproduces a Malwarebytes newsletter item recommending Sync.com as a Dropbox alternative, and asks whether readers
+                                                  [38;5;232m│[39m     agree or know better.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Malwarebytes quotes Carey Parker saying major players such as Box and Dropbox do not provide meaningful encryption that would stop the
+                                                  [38;5;232m│[39m     companies from scanning user files.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Parker recommends Sync.com for storage because of its client-side encryption, which he says the company cannot work around.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Parker says that even if Sync.com uses Amazon Web Services behind the scenes, Amazon cannot see his files because the service is
+                                                  [38;5;232m│[39m     end-to-end encrypted.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Parker's other picks: Swiss Transfer and Mega for sending private files, Fastmail and ProtonMail for email, DuckDuckGo and Startpage
+                                                  [38;5;232m│[39m     for search, and Skiff as a Google Docs replacement.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m The poster notes the linked Malwarebytes article dates to May 2022, based on its URL path.
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m Parker says users should assume that 'at any moment, any Google product unfortunately can and probably will, somehow, monetize your
+                                                  [38;5;232m│[39m     data.'
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ CONFIRMED vs REPORTED[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Malwarebytes published a newsletter item recommending Sync.com as an alternative cloud storage provider and quoting Carey
+                                                  [38;5;232m│[39m     Parker on Box and Dropbox encryption. (Malwarebytes newsletter, as quoted in the r/netsec item)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Box and Dropbox do not provide meaningful encryption that would prevent the companies from scanning and gleaning information
+                                                  [38;5;232m│[39m     from user files. (Carey Parker, via the Malwarebytes article)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Sync.com uses end-to-end encryption such that Amazon Web Services cannot see files stored there, even if it hosts them
+                                                  [38;5;232m│[39m     behind the scenes. (Carey Parker, via the Malwarebytes article)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] Many cloud storage providers promise security but hold the decryption keys to what users store on their servers. (Carey
+                                                  [38;5;232m│[39m     Parker, via the Malwarebytes article)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [unconfirmed] The poster has used Malwarebytes for IT security and Dropbox for years, and is now questioning Dropbox use. (unnamed
+                                                  [38;5;232m│[39m     r/netsec poster)
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m [reported] The linked Malwarebytes article is from May 2022, per its URL path. (unnamed r/netsec poster)
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ QUOTES[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ “Machines will review the files that you have stored on these drives, either for advertising purposes or, a lot of times it’s for[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ copyright violations,” Parker said. “They’ll look and see—are you trading movies or music with other people? And they’ll flag[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ that and give you grief.” — r/netsec[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ “[Sync.com is] end-to-end encrypted,” Parker said, “meaning that, even if behind the scenes, Sync.com uses Amazon Web Services,[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ Amazon can’t see what my files are.” — r/netsec[39m
+                                                  [38;5;232m│[39m [38;5;59m  │ “if the product is free, then you are probably the product.” — r/netsec[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [1m[38;5;45m▸ LINKS[0m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m https://reddit.com/r/netsec/comments/1yl4vbv/cloud_storage_platforms_security/
+                                                  [38;5;232m│[39m [38;5;45m  ◆[39m http://Sync.com
+                                                  [38;5;232m│[39m   Tools: Sync.com, Dropbox, ProtonMail, Fastmail, Mega
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [38;5;59m── SOURCES ─────────────────────────────────────[39m [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mRSS [32][0m                                         [38;5;232m│[39m
+ [38;5;48m●[39m AI Village [38;5;231m[9][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Eng... [38;5;231m[12][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Fro... [38;5;231m[24][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic News [38;5;231m[132][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Anthropic Res... [38;5;231m[96][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Ars Tecnica [38;5;231m[3709][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Bleepingcomputer [38;5;231m[3039][39m                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Blog [38;5;231m[269][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Daniel Stenberg [38;5;231m[39][39m                           [38;5;232m│[39m
+ [38;5;208m◐[39m Evilsocket [38;5;231m[2][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m HF speech-to-... [38;5;231m[1][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Hacker News [38;5;231m[12914][39m                            [38;5;232m│[39m
+ [38;5;208m◇[39m Hnsecurity [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;48m●[39m Hysun Chung [38;5;231m[11][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Latent Space [38;5;231m[380][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Lcamtuf [38;5;231m[66][39m                                   [38;5;232m│[39m
+ [38;5;197m✗[39m NCC Group [38;5;231m[145][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Nahamsec [38;5;231m[0][39m                                   [38;5;232m│[39m
+ [38;5;48m●[39m OWASP GenAI [38;5;231m[13][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m Orange Tsai [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;208m◐[39m Paul Graham [38;5;231m[2][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Pollen Reachy... [38;5;231m[11][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Pollen conver... [38;5;231m[5][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m Portswigger [38;5;231m[21][39m                               [38;5;232m│[39m
+ [38;5;208m◐[39m Sean Heelan [38;5;231m[1][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m Simon Willison [38;5;231m[1178][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m Spaceraccoon [38;5;231m[8][39m                               [38;5;232m│[39m
+ [38;5;208m◇[39m Specterops [38;5;231m[0][39m                                 [38;5;232m│[39m
+ [38;5;208m◐[39m Steipete Blog [38;5;231m[9][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m Thurston Ball [38;5;231m[46][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m Trail of Bits [38;5;231m[63][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m rez0 [38;5;231m[18][39m                                      [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mREDDIT [6][0m                                       [38;5;232m│[39m
+ [38;5;48m●[39m r/ChatGPT [38;5;231m[4589][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/ClaudeAI [38;5;231m[4446][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m r/OpenAI [38;5;231m[4874][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m r/cybersecurity [38;5;231m[4505][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m r/hacking [38;5;231m[1831][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m r/netsec [38;5;231m[1808][39m                                [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mYOUTUBE [12][0m                                     [38;5;232m│[39m
+ [38;5;48m●[39m @DwarkeshPatel [38;5;231m[14][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @IBMTechnology [38;5;231m[56][39m                            [38;5;232m│[39m
+ [38;5;48m●[39m @LatentSpacePod [38;5;231m[140][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @LiveOverflow [38;5;231m[18][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @LowLevelTV [38;5;231m[101][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @NateBJones [38;5;231m[295][39m                              [38;5;232m│[39m
+ [38;5;48m●[39m @aiDotEngineer [38;5;231m[389][39m                           [38;5;232m│[39m
+ [38;5;48m●[39m @indydevdan [38;5;231m[61][39m                               [38;5;232m│[39m
+ [38;5;48m●[39m @lexfridman [38;5;231m[7][39m                                [38;5;232m│[39m
+ [38;5;48m●[39m @matthew_berman [38;5;231m[144][39m                          [38;5;232m│[39m
+ [38;5;48m●[39m @networkchuck [38;5;231m[49][39m                             [38;5;232m│[39m
+ [38;5;48m●[39m @unsupervised... [38;5;231m[73][39m                          [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+ [1m[38;5;45mFILES [2][0m                                        [38;5;232m│[39m
+ [38;5;48m●[39m Claude Code C... [38;5;231m[354][39m                         [38;5;232m│[39m
+ [38;5;48m●[39m Claude Develo... [38;5;231m[185][39m                         [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+                                                  [38;5;232m│[39m
+[48;5;232m [38;5;59mHIGH: 7398  MED: 440  LOW: 50  ★: 47  |  Press ? for help[39m
+[49m

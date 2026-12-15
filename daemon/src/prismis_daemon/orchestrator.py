@@ -83,7 +83,8 @@ class DaemonOrchestrator:
                 context.md into a question set when its bullets change and asks each
                 item that set. None disables the step.
             writer: Optional services of story writing (writer.py), which writes
-                every story the ladder places on rung 1 or 2 at the end of the cycle.
+                every story the ladder places on rung 1, 2 or 3 at the end of the
+                cycle.
                 None disables it.
         """
         self.storage = storage
@@ -186,7 +187,7 @@ class DaemonOrchestrator:
         substantive answer, merge with fetcher metrics, kind classification, the
         injection check, create_or_update_content, embedding. No item is summarized on
         arrival: the writer (writer.py) writes a story once the ladder places it on
-        rung 1 or 2.
+        rung 1, 2 or 3.
 
         A new item is stored with no priority -- the ladder (ladder.py) ranks its
         story at the end of the cycle -- except a file item, which keeps the 'high'

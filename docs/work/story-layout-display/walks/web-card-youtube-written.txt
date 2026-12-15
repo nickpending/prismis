@@ -1,0 +1,10 @@
+Debois: multiplayer agent factories hit merge conflicts, review bottlenecks and agent turf wars
+👍
+👎
+Mark Read
+MEDIUM
+analysis
+@aiDotEngineer
+12h ago
+1 interest matched
+In a conference talk, Patrick Debois of Tessl described what changes when an agent "factory" is shared across a team rather than run solo on one laptop: far more pull requests, agents colliding over conflicting changes, and a pipeline that becomes the new bottleneck. He framed concurrency as the new normal rather than solved, and said teams underestimate the added testing and CI spend. Debois grounded it in his own team's factory, which runs through Slack-driven requests and generates repair tickets about the factory itself.

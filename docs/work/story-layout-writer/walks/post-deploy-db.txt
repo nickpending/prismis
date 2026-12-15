@@ -1,0 +1,135 @@
+Post-deploy walk, 2026-12-15T08:00:05Z, run read-only on <host> against ~/.local/share/prismis/prismis.db (mode=ro) and the 2026-12-15 observability log, after the first cycle following the 3fed59d deploy (started 06:28:21Z, completed 07:56:41Z).
+Command: ssh <host> python3 - < db_walks.py (script below)
+
+--- output
+cycle.complete: [('2026-12-15T07:56:41.701161+00:00', 108, 0)]
+story.write failed ids: []
+
+== writer C1: rung-1 leads written after deploy
+40519823-66d9-4ca9-92c6-4cfcbd08b3b5 written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 84 deep_len 992 | Researcher extracts HDCP 2.x private keys of 303 monitor models from public firmware
+23422f90-e1fd-4d01-91d0-01c5a6217bcb written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 85 deep_len 557 | OpenAI launches GPT-6.3 Astra; Azure says more red teaming needed before day-0 access
+b57b82a4-40a1-43b0-85cc-f592d2f1db2f written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 100 deep_len 1010 | Author releases open-source 3D reference on Android 14–16 security, with 48 modules and a 6-case CTF
+7eae22da-5cf1-4bd6-b3ae-6e3bb4b1768e written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 90 deep_len 1504 | Researcher: Cisco's mcp-scanner reported scans SAFE when analyzers crashed, fixed in 4.8.5
+6e1ee7b8-c490-43f4-85ad-9320a00a9e7e written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 76 deep_len 871 | Creator publishes free post-quantum crypto migrating skill for coding agents
+a760ffdd-c6dc-455a-9f1c-aa0e16054152 written_at 2026-12-15T06:30:39.710220+00:00 model deepseek/deepseek-v4.1-flash-1214 missing [] headline_len 98 deep_len 2273 | OpenAI launches Skydive, a voice interface that drives a Mac at over 10× its existing computer use
+
+== writer C3: unarchived rung-3 leads without a composite
+count 0 excluding failed: 0
+rung-3 unarchived leads total 30
+
+== writer C12: composites without a summary key
+count 0 excluding failed: 0
+composites total 108
+composite models [('deepseek/deepseek-v4.1-flash-1214', 108)]
+
+== condense C5
+condense events Counter({('qwen/qwen4-35b-a3b', 'success'): 241})
+extracts condensed after deploy by model [('qwen/qwen4-35b-a3b', 157)]
+first post-deploy extract ('bba7d8ea-3172-4fbc-a703-7b42e3eb0c35', 'qwen/qwen4-35b-a3b', '2026-12-15T06:30:39.710220+00:00')
+
+== whole-text C6: newest interest_questions set
+newest set ('8a027faa53c3b8ad3e8f579a8d16bb7b3670c5e4b94e228ebf352e269203b778', '2026-12-15T06:28:21.114992+00:00')
+  q1 high | LLM-driven security tools (HTTP honeypots, vulnerability analysis) => Is the item's main subject the use of LLM-driven security tools such as HTTP honeypots or LLM-assisted vulnerability analysis?
+  q2 high | Prompt engineering and test-driven prompting for security operations => Is the item's main subject prompt engineering or test-driven prompting for security operations?
+  q3 high | MCP applications in security (Memory, Context, Persona integrations) => Is the item's main subject an MCP (Model Context Protocol) application in security, such as memory, context, or persona integrations?
+  q4 high | Human-in-the-loop & human-AI capability arbitrage => Is the item's main subject human-in-the-loop work or the capability arbitrage between humans and AI?
+  q5 high | AI-driven features in security tooling (e.g. Burp Suite AI) => Is the item's main subject AI-driven features in security tooling, such as AI assistants built into Burp Suite?
+  q6 high | AI-driven cryptanalysis and post-quantum cryptography migration => Is the item's main subject AI-driven cryptanalysis or the migration to post-quantum cryptography?
+  q7 high | Coding agents, agent harnesses and agentic engineering practice (Claude Code, Pi, Codex, C => Is the item's main subject coding agents, agent harnesses, or agentic engineering practice, such as Claude Code, Codex, Cursor, or Pi?
+  q8 high | New frontier model releases and how they perform on real engineering work => Is the item's main subject a new frontier model release or an evaluation of how frontier models perform on real engineering work?
+  q9 high | Building with LLMs: evals, context engineering, agent sandboxes, multi-agent orchestration => Is the item's main subject building with LLMs, such as evals, context engineering, agent sandboxes, or multi-agent orchestration?
+  q10 high | OSINT tooling integration and automation (Katana, httpx, Burp, Censys API) => Is the item's main subject OSINT tooling integration or automation, such as Katana, httpx, or the Censys API?
+  q11 high | Origin-server and API exposure detection methods => Is the item's main subject detecting origin servers or exposed APIs behind CDNs or proxies?
+  q12 high | Automated vulnerability-discovery techniques (including DOM-based detection) => Is the item's main subject automated vulnerability-discovery techniques, including DOM-based detection?
+  q13 high | Hidden attack-surface mapping => Is the item's main subject mapping hidden attack surface, such as forgotten subdomains, shadow assets, or undocumented endpoints?
+  q14 high | Bug-bounty strategies: bug-class reduction and complex-vulnerability remediation => Is the item's main subject bug-bounty strategy, such as reducing bug classes or remediating complex vulnerabilities?
+  q15 high | Security architecture and cognitive-domain mapping => Is the item's main subject security architecture or mapping security concepts onto cognitive domains?
+  q16 medium | Software-security engineering principles and problem-management methodologies => Is the item's main subject software-security engineering principles or problem-management methodologies?
+  q17 medium | Empirical testing and disciplined vulnerability-reduction programs => Is the item's main subject empirical testing of security or disciplined programs for reducing vulnerabilities?
+  q18 medium | Automation-first security processes and DevSecOps integration => Is the item's main subject automation-first security processes or DevSecOps integration?
+  q19 medium | Security-operations workflow improvements => Is the item's main subject improving security-operations workflows?
+  q20 medium | Tool design and integration (Docker-based tools) => Is the item's main subject the design and integration of tools, particularly Docker-based tools?
+  q21 medium | HTTP scanning and WSDL/API endpoint reconnaissance => Is the item's main subject HTTP scanning or WSDL/API endpoint reconnaissance?
+  q22 medium | Security data handling and democratization => Is the item's main subject security data handling or the democratization of security data?
+  q23 medium | Evasion-robustness measurement techniques => Is the item's main subject techniques for measuring the robustness of systems against evasion?
+  q24 medium | Finance and retirement => Is the item's main subject personal finance, investing, or retirement planning?
+  q25 low | Cyber-industry trends, notable breach analyses, regulatory developments => Is the item's main subject cyber-industry trends, notable breach analyses, or cybersecurity regulation?
+  q26 low | Emerging security tools and platforms => Is the item's main subject a new or emerging security tool or platform?
+  q27 low | Learning methodologies for security professionals => Is the item's main subject learning methodologies for security professionals?
+  q28 low | Notes systems and knowledge-management frameworks => Is the item's main subject note-taking systems or knowledge-management frameworks?
+  q29 low | Philosophical frameworks applied to security => Is the item's main subject philosophical frameworks applied to security?
+  q30 low | Brazilian Jiu-Jitsu training approaches => Is the item's main subject Brazilian Jiu-Jitsu training approaches?
+  q31 low | Music production and synthesis techniques => Is the item's main subject music production or synthesis techniques?
+  q32 low | Programming techniques for security => Is the item's main subject programming techniques applied to security?
+  q33 low | Git workflows and general IT hardening methods => Is the item's main subject Git workflows or general IT hardening methods?
+  q34 not_interested | Home-network basics, consumer-IoT vulnerabilities, password management => Is the item's main subject home-network basics, consumer IoT vulnerabilities, or password management?
+  q35 not_interested | Antivirus reviews and other introductory content => Is the item's main subject antivirus reviews or other introductory consumer security content?
+  q36 not_interested | Vendor marketing materials lacking technical depth => Is the item's main subject vendor marketing material lacking technical depth?
+  q37 not_interested | Generic security-awareness training and certification marketing => Is the item's main subject generic security-awareness training or certification marketing?
+  q38 not_interested | Basic explanations of common vulnerability types and OWASP Top 10 => Is the item's main subject a basic explanation of common vulnerability types or the OWASP Top 10?
+  q39 not_interested | Introductory-level cybersecurity content => Is the item's main subject introductory-level cybersecurity content?
+compile events [('2026-12-15T06:28:21.122675+00:00', {'status': 'success', 'context_hash': '8a027faa53c3b8ad3e8f579a8d16bb7b3670c5e4b94e228ebf352e269203b778', 'previous': '39b3ac90c14ea855800a8a119c9c421c408b566ff6d33c25cd913876097aeccb', 'questions': 39})]
+
+== whole-text C2: interest.ask after deploy
+  {'ts': '2026-12-15T06:30:36.127144+00:00', 'event': 'interest.ask', 'status': 'success', 'requests': 1, 'questions': 40, 'cost_usd': 0.000235326}
+ask llm.calls Counter({('success',): 1})
+ask failures (any non-success) []
+
+--- db_walks.py
+import json, sqlite3, os, glob
+DEPLOY = "2026-12-15T06:28"
+db = sqlite3.connect("file:" + os.path.expanduser("~/.local/share/prismis/prismis.db") + "?mode=ro", uri=True)
+db.row_factory = sqlite3.Row
+ev = []
+for f in sorted(glob.glob(os.path.expanduser("~/.local/share/prismis/observability/2026-12-15_events.jsonl"))):
+    ev += [json.loads(l) for l in open(f)]
+post = [e for e in ev if e["ts"] >= DEPLOY]
+failed_writes = {e["story_id"] for e in post if e["event"] == "story.write" and e["status"] == "failed"}
+print("cycle.complete:", [ (e["ts"], e["stories_written"], e["stories_write_failed"]) for e in post if e["event"]=="daemon.cycle.complete"])
+print("story.write failed ids:", sorted(failed_writes))
+
+print("\n== writer C1: rung-1 leads written after deploy")
+rows = db.execute("select id, rung, analysis from content where id = story_id and rung = 1 and json_type(analysis,'$.composite') is not null").fetchall()
+keys = ["headline","summary","key_points","deep_synthesis","confirmed_vs_reported","quotes","links"]
+for r in rows:
+    c = json.loads(r["analysis"])["composite"]
+    if c.get("written_at","") < DEPLOY: 
+        print(r["id"], "written before deploy", c.get("written_at")); continue
+    missing = [k for k in keys if k not in c]
+    print(r["id"], "written_at", c["written_at"], "model", c.get("model"), "missing", missing,
+          "headline_len", len(c["headline"]), "deep_len", len(c.get("deep_synthesis") or ""), "|", c["headline"])
+
+print("\n== writer C3: unarchived rung-3 leads without a composite")
+rows = db.execute("select id, title from content where id = story_id and rung = 3 and archived_at is null and json_type(analysis,'$.composite') is null").fetchall()
+print("count", len(rows), "excluding failed:", len([r for r in rows if r["id"] not in failed_writes]))
+for r in rows: print(" ", r["id"], r["title"][:80])
+print("rung-3 unarchived leads total", db.execute("select count(*) from content where id=story_id and rung=3 and archived_at is null").fetchone()[0])
+
+print("\n== writer C12: composites without a summary key")
+rows = db.execute("select id, rung, archived_at from content where json_type(analysis,'$.composite') is not null and json_type(analysis,'$.composite.summary') is null").fetchall()
+print("count", len(rows), "excluding failed:", len([r for r in rows if r["id"] not in failed_writes]))
+for r in rows: print(" ", r["id"], r["rung"], r["archived_at"])
+print("composites total", db.execute("select count(*) from content where json_type(analysis,'$.composite') is not null").fetchone()[0])
+print("composite models", db.execute("select json_extract(analysis,'$.composite.model') m, count(*) from content where json_type(analysis,'$.composite') is not null group by m").fetchall() and [tuple(r) for r in db.execute("select json_extract(analysis,'$.composite.model') m, count(*) from content where json_type(analysis,'$.composite') is not null group by m")])
+
+print("\n== condense C5")
+cond = [e for e in post if e["event"]=="llm.call" and e.get("action")=="condense"]
+from collections import Counter
+print("condense events", Counter((e["model"], e["status"]) for e in cond))
+rows = [tuple(r) for r in db.execute("select json_extract(analysis,'$.extract.model') m, count(*) from content where json_extract(analysis,'$.extract.condensed_at') >= ? group by m", (DEPLOY,))]
+print("extracts condensed after deploy by model", rows)
+r = db.execute("select id, json_extract(analysis,'$.extract.model'), json_extract(analysis,'$.extract.condensed_at') from content where json_extract(analysis,'$.extract.condensed_at') >= ? order by json_extract(analysis,'$.extract.condensed_at') limit 1", (DEPLOY,)).fetchone()
+print("first post-deploy extract", tuple(r) if r else None)
+
+print("\n== whole-text C6: newest interest_questions set")
+newest = db.execute("select context_hash, compiled_at from interest_questions order by id desc limit 1").fetchone()
+print("newest set", tuple(newest))
+for q in db.execute("select key, tier, bullet, question from interest_questions where context_hash=? and compiled_at=? order by position", tuple(newest)):
+    print(" ", q["key"], q["tier"], "|", q["bullet"][:90], "=>", q["question"])
+print("compile events", [ (e["ts"], {k:v for k,v in e.items() if k not in ('ts','event')}) for e in post if e["event"] in ("interest.compile",) ])
+
+print("\n== whole-text C2: interest.ask after deploy")
+asks = [e for e in post if e["event"]=="interest.ask"]
+for e in asks: print(" ", e)
+print("ask llm.calls", Counter((e["status"],) for e in post if e["event"]=="llm.call" and e.get("action")=="ask_interest"))
+print("ask failures (any non-success)", [e for e in post if e["event"]=="llm.call" and e.get("action")=="ask_interest" and e["status"]!="success"])

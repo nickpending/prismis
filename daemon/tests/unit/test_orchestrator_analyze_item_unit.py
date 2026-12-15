@@ -378,7 +378,7 @@ def test_a_readable_rss_item_is_stored_with_no_summary_and_no_light_call(
     stored by analyze_and_store_item: the provider records no call -- no light
     summary and no deep extraction -- and the stored row's summary is NULL.
     BREAKS: every arriving item still pays for a light summary nobody reads, since
-    only a story the ladder places on rung 1 or 2 is written, once.
+    only a story the ladder places on rung 1, 2 or 3 is written, once.
     """
     config = _real_config(local_pipeline_stub)
     storage = Storage(test_db)

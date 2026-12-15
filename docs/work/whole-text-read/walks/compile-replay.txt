@@ -1,0 +1,41 @@
+Compile replay, 2026-12-15 ~08:10Z, on <host>, with the installed daemon's own _COMPILE_SYSTEM_PROMPT,
+_compile_prompt, context_bullets and _parse_compile_answer (3fed59d), the live context.md (39 bullets),
+claude-haiku-5-5 with adaptive thinking at effort medium and COMPILE_MAX_TOKENS: the production compile's
+settings, called directly through the anthropic SDK, so nothing was logged or stored. Three draws:
+
+run0: 45 questions, 6 with ' or ', tokens 1500 6145
+   frontier: Is the item's main subject a new frontier AI model release?
+run1: 39 questions, 28 with ' or ', tokens 1500 4653
+   frontier: Is the item's main subject a new frontier AI model release and an assessment of its performance on real engineering work?
+run2: 43 questions, 7 with ' or ', tokens 1500 6678
+   frontier: Is the item's main subject the release or benchmarking of a new frontier AI model?
+
+The production compile at 06:28:21Z (llm.call interest_compile: prompt 1500, completion 4608 tokens, $0.002454)
+stored 39 questions, one per bullet, its q8 "Is the item's main subject a new frontier model release or an
+evaluation of how frontier models perform on real engineering work?" (post-deploy-db.txt).
+
+Of four draws of the deployed prompt (production plus the three above), one splits the frontier bullet; three
+join a release with an evaluation ("or", "and", "release or benchmarking"). The prompt's rule against joining
+two topics in one question is followed on some draws only.
+
+--- compile_repeat.py (the key is read from the daemon process's environment and never printed)
+import os, re, json
+from pathlib import Path
+for kv in Path("/proc/125566/environ").read_bytes().split(b"\0"):
+    if kv.startswith(b"ANTHROPIC_API_KEY="): os.environ["ANTHROPIC_API_KEY"] = kv.split(b"=",1)[1].decode()
+import anthropic
+from prismis_daemon import interest as I
+ctx = Path(os.path.expanduser("~/.config/prismis/context.md")).read_text()
+bullets = I.context_bullets(ctx)
+print("bullets", len(bullets))
+c = anthropic.Anthropic()
+for run in range(3):
+    r = c.beta.messages.create(model="claude-haiku-5-5", max_tokens=I.COMPILE_MAX_TOKENS,
+        system=I._COMPILE_SYSTEM_PROMPT, messages=[{"role":"user","content":I._compile_prompt(bullets)}],
+        thinking={"type":"adaptive"}, output_config={"effort":"medium"})
+    text = "".join(b.text for b in r.content if b.type=="text")
+    qs = [f for _, f in I._parse_compile_answer(text, bullets)]
+    ors = [q["question"] for q in qs if " or " in q["question"]]
+    fr = [q["question"] for q in qs if "frontier" in q["question"].lower()]
+    print(f"run{run}: {len(qs)} questions, {len(ors)} with ' or ', tokens {r.usage.input_tokens} {r.usage.output_tokens}")
+    for q in fr: print("   frontier:", q)

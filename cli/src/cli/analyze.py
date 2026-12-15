@@ -130,7 +130,7 @@ def repair(
     Each item stored with no analysis at all is analysed again through the daemon's
     own per-item pipeline (analyze_and_store_item): the interest ask over its whole
     text, kind classification, the injection check and its embedding. No item is
-    summarized; its story is written once the ladder places it on rung 1 or 2. The
+    summarized; its story is written once the ladder places it on rung 1, 2 or 3. The
     item's priority is left alone: the ladder sets it from its story's rung.
     """
     _check_local_mode("analyze repair")
@@ -559,15 +559,16 @@ def priority(
     force: bool = typer.Option(False, "--force", "-f", help="Skip confirmation prompt"),
 ) -> None:
     """Re-ask already-analysed items the current interest questions, re-rank their
-    stories, and write the ones that land on rung 1 or 2.
+    stories, and write the ones that land on rung 1, 2 or 3.
 
     For when the interest answers went wrong (a bad question set, a provider fault) or
     context.md changed: each unarchived analysed item fetched in the last
     --since-days days (newest first, at most --limit) is asked the latest interest
     question set again, which replaces its interest answers and matched_interests,
     and then the ladder re-ranks every story those items belong to, open or closed,
-    which sets the priority of every member. Each re-ranked story now on rung 1 or 2
-    with writer work (unwritten, or a newcomer its entry has not considered) is then
+    which sets the priority of every member. Each re-ranked story now on rung 1, 2 or
+    3 with writer work (unwritten, a newcomer its entry has not considered, an entry
+    written before the layout, or a rung-1 entry with no deep synthesis) is then
     written, as a daemon cycle writes it. An item whose ask fails keeps its old
     answers, and a story whose write fails keeps its old entry. The summary, kind and
     every other field are kept, and so are read, favorited and votes.
@@ -628,7 +629,7 @@ def priority(
                 f"[dim]Estimated cost: at most ${escape(f'{per_item * total:.4f}')} "
                 f"(99th-percentile interest ask cost ${escape(f'{per_item:.5f}')} per item)[/dim]"
             )
-            # Which stories land on rung 1 or 2 is known only after the re-ask, so the
+            # Which stories land on rung 1, 2 or 3 is known only after the re-ask, so the
             # bound counts every story the items belong to.
             stories = len(storage.story_ids_of([item["id"] for item in items]))
             per_story = upper_bound_story_write_cost(get_obs_logger().base_dir)
@@ -678,7 +679,7 @@ def priority(
             counts = rank_stories(storage, story_ids=story_ids)
 
             # The re-ranked stories the writer has work on: stories_to_write's own
-            # rung 1-2 selection, narrowed to these stories.
+            # rung 1-3 selection with its stale rewrites, narrowed to these stories.
             from prismis_daemon.embeddings import Embedder
             from prismis_daemon.writer import WriterServices, write_stories
 

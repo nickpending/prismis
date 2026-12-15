@@ -413,8 +413,8 @@ including one first ranked there. `relevance_score` is set only by search. `dupl
 sources that carried the story, a link cross-posted to several subreddits counted once, and their
 names. A story with one source has a count of 1 and null sources. Two items that only share a
 title are separate stories. `has_composite` says whether the item's story is written: its
-`summary` is then the story's entry, written from every source, and `analysis.composite` holds
-the entry's headline, quotes and links. `has_deep_extraction` marks an item extracted before
+`summary` is then the story's summary, written from every source, and `analysis.composite` holds
+the whole entry in the layout (see Write Entry's Story). `has_deep_extraction` marks an item extracted before
 story writing replaced the deep pass.
 
 ---
@@ -701,9 +701,10 @@ Get full original content (no AI summary).
 
 **`POST /api/entries/{content_id}/extract`**
 
-Write the story an entry belongs to now, rather than when the ladder places it on rung 1 or 2,
-and return it. The condense service condenses each of the story's sources and the composite
-service writes its one entry, stored on the story's lead: `summary` and `analysis.composite`.
+Write the story an entry belongs to now, rather than when the ladder places it on rung 1, 2 or
+3, and return it. The condense service condenses each of the story's sources and the composite
+service writes its one entry in the layout, stored on the story's lead: `analysis.composite`,
+and its summary as `summary`.
 A story of one is written from its one article. Idempotent: an entry whose story is written,
 whether the entry leads it or is one of its copies, returns the stored story with no model call,
 and an entry extracted before story writing returns its `deep_extraction` the same way. Two
@@ -717,17 +718,29 @@ requests for the same entry at once write it once.
   "data": {
     "composite": {
       "headline": "CRDTs merge without coordination",
+      "summary": "Conflict-free replicated data types let replicas merge edits...",
+      "key_points": ["Replicas converge without a central server."],
+      "deep_synthesis": "The post's benchmark covers only text documents...",
+      "confirmed_vs_reported": [
+        {"claim": "Automerge 3 ships the new sync protocol", "status": "confirmed", "by": "Automerge"}
+      ],
       "quotes": [{"text": "Replicas converge by construction.", "source": "My Blog"}],
-      "urls": ["https://crdt.tech"],
+      "links": ["https://example.com/crdts", "https://crdt.tech"],
       "tools": ["Automerge"],
       "members": ["123e4567-e89b-12d3-a456-426614174000"],
-      "model": "claude-sonnet-5-5",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
       "written_at": "2024-01-15T10:31:00+00:00"
     },
-    "summary": "CRDTs merge without coordination\n\nConflict-free replicated data types..."
+    "summary": "Conflict-free replicated data types let replicas merge edits..."
   }
 }
 ```
+
+`deep_synthesis` is present only for a story whose lead is on rung 1. `status` is one of
+`confirmed`, `reported`, `disputed` and `unconfirmed`. `links` is every source's own URL, the
+lead's first, then the links the sources' text gives. A story written before the layout, not yet
+rewritten by a cycle, returns its older composite: `headline`, `quotes`, `urls`, `tools`,
+`members`, `model` and `written_at`, with `summary` its headline, a blank line and its prose.
 
 An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
 text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open

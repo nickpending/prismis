@@ -1,0 +1,84 @@
+# whole-text-read C6 after the 8586ed2 deploy (read-only DB and event log on <host>, 2026-12-15)
+
+## deployed
+8586ed2 story-layout-display: merge job 1 (lane/story-layout-display/job-1)
+## newest sets
+b5fba459fdb738d892e23e1dfcef365ceb99e1942241e800aa372467f21a5d5f|2026-12-15T10:09:29.098642+00:00|59
+8a027faa53c3b8ad3e8f579a8d16bb7b3670c5e4b94e228ebf352e269203b778|2026-12-15T06:28:21.114992+00:00|39
+39b3ac90c14ea855800a8a119c9c421c408b566ff6d33c25cd913876097aeccb|2026-12-11T16:30:43.083092+00:00|46
+## questions in the newest set
+q1 | high | LLM-driven security tools (HTTP honeypots, vulnerability analysis) | Is the item's main subject LLM-driven security tools?
+q2 | high | Prompt engineering and test-driven prompting for security operations | Is the item's main subject prompt engineering for security operations?
+q3 | high | MCP applications in security (Memory, Context, Persona integrations) | Is the item's main subject MCP (Model Context Protocol) applications in security?
+q4 | high | Human-in-the-loop & human-AI capability arbitrage | Is the item's main subject human-in-the-loop AI oversight?
+q5 | high | Human-in-the-loop & human-AI capability arbitrage | Is the item's main subject the division of labor between humans and AI?
+q6 | high | AI-driven features in security tooling (e.g. Burp Suite AI) | Is the item's main subject AI-driven features in security tooling?
+q7 | high | AI-driven cryptanalysis and post-quantum cryptography migration | Is the item's main subject AI-driven cryptanalysis?
+q8 | high | AI-driven cryptanalysis and post-quantum cryptography migration | Is the item's main subject migration to post-quantum cryptography?
+q9 | high | Coding agents, agent harnesses and agentic engineering practice (Claude Code, Pi, Codex, Cursor) | Is the item's main subject coding agents?
+q10 | high | Coding agents, agent harnesses and agentic engineering practice (Claude Code, Pi, Codex, Cursor) | Is the item's main subject agent harnesses or agentic engineering practice?
+q11 | high | New frontier model releases and how they perform on real engineering work | Is the item's main subject a new frontier AI model release?
+q12 | high | New frontier model releases and how they perform on real engineering work | Is the item's main subject an evaluation of frontier models on real engineering work?
+q13 | high | Building with LLMs: evals, context engineering, agent sandboxes, multi-agent orchestration | Is the item's main subject building applications with LLMs?
+q14 | high | Building with LLMs: evals, context engineering, agent sandboxes, multi-agent orchestration | Is the item's main subject multi-agent orchestration?
+q15 | high | OSINT tooling integration and automation (Katana, httpx, Burp, Censys API) | Is the item's main subject OSINT tooling integration and automation?
+q16 | high | Origin-server and API exposure detection methods | Is the item's main subject detecting origin servers behind proxies, CDNs or WAFs?
+q17 | high | Origin-server and API exposure detection methods | Is the item's main subject detecting exposed APIs?
+q18 | high | Automated vulnerability-discovery techniques (including DOM-based detection) | Is the item's main subject automated vulnerability discovery?
+q19 | high | Hidden attack-surface mapping | Is the item's main subject mapping hidden attack surfaces?
+q20 | high | Bug-bounty strategies: bug-class reduction and complex-vulnerability remediation | Is the item's main subject bug-bounty strategy?
+q21 | high | Security architecture and cognitive-domain mapping | Is the item's main subject security architecture?
+q22 | high | Security architecture and cognitive-domain mapping | Is the item's main subject mapping security to cognitive domains?
+q23 | medium | Software-security engineering principles and problem-management methodologies | Is the item's main subject software-security engineering principles?
+q24 | medium | Software-security engineering principles and problem-management methodologies | Is the item's main subject problem-management methodology?
+q25 | medium | Empirical testing and disciplined vulnerability-reduction programs | Is the item's main subject empirical testing of security controls?
+q26 | medium | Empirical testing and disciplined vulnerability-reduction programs | Is the item's main subject a disciplined program for reducing vulnerabilities?
+q27 | medium | Automation-first security processes and DevSecOps integration | Is the item's main subject automation-first security processes?
+q28 | medium | Automation-first security processes and DevSecOps integration | Is the item's main subject DevSecOps integration?
+q29 | medium | Security-operations workflow improvements | Is the item's main subject improving security-operations workflows?
+q30 | medium | Tool design and integration (Docker-based tools) | Is the item's main subject the design and integration of tools packaged with Docker?
+q31 | medium | HTTP scanning and WSDL/API endpoint reconnaissance | Is the item's main subject HTTP scanning?
+q32 | medium | HTTP scanning and WSDL/API endpoint reconnaissance | Is the item's main subject WSDL or API endpoint reconnaissance?
+q33 | medium | Security data handling and democratization | Is the item's main subject security data handling?
+q34 | medium | Security data handling and democratization | Is the item's main subject democratizing access to security data?
+q35 | medium | Evasion-robustness measurement techniques | Is the item's main subject measuring evasion robustness?
+q36 | medium | Finance and retirement | Is the item's main subject personal finance?
+q37 | low | Cyber-industry trends, notable breach analyses, regulatory developments | Is the item's main subject cybersecurity industry trends?
+q38 | low | Cyber-industry trends, notable breach analyses, regulatory developments | Is the item's main subject analysis of a notable breach?
+q39 | low | Cyber-industry trends, notable breach analyses, regulatory developments | Is the item's main subject a cybersecurity regulatory development?
+q40 | low | Emerging security tools and platforms | Is the item's main subject a newly emerging security tool or platform?
+q41 | low | Learning methodologies for security professionals | Is the item's main subject learning methodologies for security professionals?
+q42 | low | Notes systems and knowledge-management frameworks | Is the item's main subject note-taking systems?
+q43 | low | Notes systems and knowledge-management frameworks | Is the item's main subject knowledge-management frameworks?
+q44 | low | Philosophical frameworks applied to security | Is the item's main subject philosophical frameworks applied to security?
+q45 | low | Brazilian Jiu-Jitsu training approaches | Is the item's main subject Brazilian Jiu-Jitsu training?
+q46 | low | Music production and synthesis techniques | Is the item's main subject music production?
+q47 | low | Programming techniques for security | Is the item's main subject programming techniques applied to security work?
+q48 | low | Git workflows and general IT hardening methods | Is the item's main subject Git workflows?
+q49 | low | Git workflows and general IT hardening methods | Is the item's main subject general IT hardening methods?
+q50 | not_interested | Home-network basics, consumer-IoT vulnerabilities, password management | Is the item's main subject home-network basics?
+q51 | not_interested | Home-network basics, consumer-IoT vulnerabilities, password management | Is the item's main subject consumer IoT vulnerabilities?
+q52 | not_interested | Home-network basics, consumer-IoT vulnerabilities, password management | Is the item's main subject password management?
+q53 | not_interested | Antivirus reviews and other introductory content | Is the item's main subject antivirus product reviews?
+q54 | not_interested | Antivirus reviews and other introductory content | Is the item's main subject introductory security content?
+q55 | not_interested | Vendor marketing materials lacking technical depth | Is the item's main subject vendor marketing material for a security product?
+q56 | not_interested | Generic security-awareness training and certification marketing | Is the item's main subject generic security-awareness training?
+q57 | not_interested | Generic security-awareness training and certification marketing | Is the item's main subject certification marketing?
+q58 | not_interested | Basic explanations of common vulnerability types and OWASP Top 10 | Is the item's main subject a basic explanation of common vulnerability types?
+q59 | not_interested | Introductory-level cybersecurity content | Is the item's main subject introductory-level cybersecurity content?
+## compile events today
+{"ts": "2026-12-15T06:28:21.122675+00:00", "event": "interest.compile", "status": "success", "context_hash": "8a027faa53c3b8ad3e8f579a8d16bb7b3670c5e4b94e228ebf352e269203b778", "previous": "39b3ac90c14ea855800a8a119c9c421c408b566ff6d33c25cd913876097aeccb", "questions": 39}
+{"ts": "2026-12-15T10:09:29.104869+00:00", "event": "interest.compile", "status": "success", "context_hash": "b5fba459fdb738d892e23e1dfcef365ceb99e1942241e800aa372467f21a5d5f", "previous": "8a027faa53c3b8ad3e8f579a8d16bb7b3670c5e4b94e228ebf352e269203b778", "questions": 59, "repaired": true, "joined_after_repair": ["Is the item's main subject the division of labor between humans and AI?", "Is the i
+## compile llm calls today
+{"ts": "2026-12-15T06:28:21.114630+00:00", "event": "llm.call", "action": "interest_compile", "model": "claude-haiku-5-5", "tokens": {"prompt": 1500, "completion": 4608, "total": 6108}, "cost_usd": 0.002454, "duration_ms": 19140, "stop_reason": "end_turn", "status": "success"}
+{"ts": "2026-12-15T10:09:05.703801+00:00", "event": "llm.call", "action": "interest_compile", "model": "claude-haiku-5-5", "tokens": {"prompt": 1500, "completion": 4378, "total": 5878}, "cost_usd": 0.002339, "duration_ms": 18385, "stop_reason": "end_turn", "status": "success"}
+{"ts": "2026-12-15T10:09:29.098168+00:00", "event": "llm.call", "action": "interest_compile", "model": "claude-haiku-5-5", "tokens": {"prompt": 6666, "completion": 7031, "total": 13697}, "cost_usd": 0.0041821, "duration_ms": 23393, "stop_reason": "end_turn", "status": "success"}
+
+## stored questions still holding a standalone or/and (7 of 59; the compile event names the same 7)
+q5 | Is the item's main subject the division of labor between humans and AI?
+q10 | Is the item's main subject agent harnesses or agentic engineering practice?
+q15 | Is the item's main subject OSINT tooling integration and automation?
+q16 | Is the item's main subject detecting origin servers behind proxies, CDNs or WAFs?
+q30 | Is the item's main subject the design and integration of tools packaged with Docker?
+q32 | Is the item's main subject WSDL or API endpoint reconnaissance?
+q40 | Is the item's main subject a newly emerging security tool or platform?

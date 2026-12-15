@@ -28,10 +28,10 @@ kind_service = "kind"
 # bullets are compiled into yes/no questions whenever they change, and the kind service asks
 # every new item those questions; the answers place each story on its rung.
 compile_service = "claude"
-# Required: story writing (adapter = "anthropic"). Every story the ladder places on rung 1
-# or 2 is written once: condense_service condenses each of its sources, and
-# composite_service writes the one entry the list shows from those condensed sources.
-condense_service = "claude"
+# Required: story writing. Every story the ladder places on rung 1 or 2 is written once:
+# condense_service condenses each of its sources, and composite_service writes the one
+# entry the list shows from those condensed sources.
+condense_service = "condense"
 composite_service = "claude-sonnet"
 
 [services.openrouter]
@@ -51,9 +51,19 @@ base_url = "https://openrouter.ai/api/alpha/decisions"
 model = "typesafe/jev-1.13"
 api_key = "env:OPENROUTER_API_KEY"
 
-# The interest-question compile service compile_service names, also the condense service
-# condense_service names. It calls Anthropic's Messages API directly; its cost comes
-# from prismis's own price table.
+# The story-writing service condense_service names: Qwen through OpenRouter, pinned to the
+# zero-data-retention hosts in `hosts`, in order (Modal fp8 first, PrimeIntellect fp8 its
+# backup), and no other. OpenRouter answers with fallback_model, on those hosts, when the
+# model cannot. Its cost is the one OpenRouter bills.
+[services.condense]
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen4-35b-a3b"
+api_key = "env:OPENROUTER_API_KEY"
+hosts = ["modal/fp8", "primeintellect/fp8", "crusoe/fp8"]
+fallback_model = "deepseek/deepseek-v4.1-flash-1214"
+
+# The interest-question compile service compile_service names. It calls Anthropic's
+# Messages API directly; its cost comes from prismis's own price table.
 [services.claude]
 adapter = "anthropic"
 base_url = "https://api.anthropic.com"

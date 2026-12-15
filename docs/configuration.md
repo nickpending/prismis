@@ -36,13 +36,20 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 light_service = "openrouter"   # required: summaries and context analysis
 kind_service = "kind"          # required: confirms story copies, asks interests, tags kinds, checks injection
 compile_service = "claude"     # required: compiles context.md into interest questions
-condense_service = "claude"    # required: condenses each source of a story the ladder ranks 1 or 2
+condense_service = "condense" # required: condenses each source of a story the ladder ranks 1 or 2
 composite_service = "claude-sonnet"  # required: writes that story's one entry
 
 [services.openrouter]
 base_url = "https://openrouter.ai/api/v1"
 model    = "openai/gpt-5.4-nano"
 api_key  = "env:OPENROUTER_API_KEY"
+
+[services.condense]
+base_url       = "https://openrouter.ai/api/v1"
+model          = "qwen/qwen4-35b-a3b"
+api_key        = "env:OPENROUTER_API_KEY"
+hosts          = ["modal/fp8", "primeintellect/fp8", "crusoe/fp8"]
+fallback_model = "deepseek/deepseek-v4.1-flash-1214"
 
 [services.kind]
 adapter  = "decisions"
@@ -82,7 +89,7 @@ api_key  = "env:OPENAI_API_KEY"
 base_url = "http://localhost:8080/v1"
 model    = "llama3"
 
-# Interest-question compiling and story condensing through Anthropic's Messages API
+# Interest-question compiling through Anthropic's Messages API
 # (put ANTHROPIC_API_KEY in .env)
 [services.claude]
 adapter  = "anthropic"
@@ -125,6 +132,10 @@ service gets the schema as a strict `json_schema` response format, and an openro
 gets the effort as its reasoning effort; thinking goes only to an anthropic service. After ranking, each cycle writes every story on rung 1 or 2 that has no entry yet, or
 has a source its entry has not read. The condense service reads each source once and keeps what
 it adds: its claims with who asserts them, and the quotes, links and tools its own text holds.
+A number a claim writes that its source never writes is shown as "[unverified number]", and the
+claim is kept. The template's `condense` service runs qwen/qwen4-35b-a3b through OpenRouter,
+pinned by `hosts` to zero-data-retention hosts (Modal fp8 first, PrimeIntellect fp8 its backup),
+with `fallback_model` answering when the model cannot; its cost is the one OpenRouter bills.
 The composite service writes the story's one entry from those: a headline and a summary, and the
 quotes and links kept because a source's text holds them. The entry is stored on the story's
 lead, and the list, the TUI reader and the web panel show it in place of a single source's

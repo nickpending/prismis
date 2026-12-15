@@ -2275,12 +2275,13 @@ def test_writer_calls_send_their_caps_thinking_effort_and_schema(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    story-writing C18: a rung-2 story with one member: the condense request carries
-    max_tokens 8000, thinking disabled, effort low and a JSON-schema format, and the
-    composite request max_tokens 4000, thinking between_tools, effort low and a
-    JSON-schema format.
-    BREAKS: a condense call thinks away its cap, or a call answers prose the writer
-    cannot read.
+    story-writing C18, condense-qwen C4: a rung-2 story with one member: the condense
+    request carries max_tokens 32000, thinking disabled, effort low and a JSON-schema
+    format, and the composite request max_tokens 4000, thinking between_tools, effort
+    low and a JSON-schema format.
+    BREAKS: a long member's extract is cut at a cap below the one the condense model
+    was measured at, a condense call thinks away its cap, or a call answers prose the
+    writer cannot read.
     """
     storage = Storage(test_db)
     _members_story(storage, THREE_TEXTS[:1])
@@ -2290,7 +2291,7 @@ def test_writer_calls_send_their_caps_thinking_effort_and_schema(
     [condense] = [b for b in messages_server.requests if is_condense(b)]
     [composite] = [b for b in messages_server.requests if is_composite(b)]
     for body, cap, thinking in (
-        (condense, 8_000, "disabled"),
+        (condense, 32_000, "disabled"),
         (composite, 4_000, "between_tools"),
     ):
         assert body["max_tokens"] == cap
@@ -2656,7 +2657,8 @@ def test_a_number_the_member_never_writes_is_sent_back_once(
     story-writing C45: a member whose text says "the ban on encryption we had in the
     90s", a condense reply whose claim says 1990s, then a reply whose claim says 90s:
     a second condense request is sent listing 1990s as unsupported, and the member's
-    extract holds the second reply's claim.
+    extract holds the second reply's claim, then the first reply's (condense-qwen C2:
+    a retry merges with its first reply) with 1990s written as "[unverified number]".
     BREAKS: an extract re-renders a source's number into one it never wrote, and the
     story states it as that source's fact.
     """
@@ -2682,31 +2684,38 @@ def test_a_number_the_member_never_writes_is_sent_back_once(
     assert "1990s" in condensed[1]["messages"][0]["content"]
     assert "1990s" not in condensed[0]["messages"][0]["content"]
     claims = _stored(storage, rows[0])["analysis"]["extract"]["claims"]
-    assert [c["claim"] for c in claims] == [second]
+    assert [c["claim"] for c in claims] == [
+        second,
+        "the senator recalled the encryption ban of the [unverified number]",
+    ]
 
 
-def test_a_number_still_unwritten_after_the_retry_loses_only_its_claim(
+def test_a_number_still_unwritten_after_the_retry_is_marked_and_its_claim_kept(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
     """
-    story-writing C46: a member whose text says "the ban on encryption we had in the
-    90s" and condense replies that both say 1990s in one claim among others: the
-    member's extract has no claim containing 1990s and keeps every other claim.
-    BREAKS: a number the source never wrote survives into the extract, or one bad
-    number throws away every fact the source gave.
+    condense-qwen C1: a member whose text writes "H.R.11301full", and condense
+    replies that both write "H.R.11301" in one claim among others: the member's
+    extract keeps that claim with the number written as "[unverified number]" and the
+    rest of its text, the grounded "310" included, unchanged, and keeps every other
+    claim.
+    BREAKS: a number the source never wrote reaches the writer as the source's fact,
+    or one bad number throws away the claim and every true fact it carried.
     """
     storage = Storage(test_db)
-    rows = _nineties_story(storage)
-    kept = [
-        "the senator spoke at the hearing",
-        "the senator said the agency should not repeat the ban",
+    rows = _members_story(
+        storage, ["The House passed H.R.11301full by 310 votes on the encryption bill."]
+    )
+    others = [
+        "the House voted on the encryption bill",
+        "the bill concerns encryption",
     ]
 
     def _condense(body: dict[str, Any]) -> dict[str, Any]:
         extract = an_extract(condensed_title(body))
         extract["claims"] = [
-            {"claim": c, "asserted_by": "the senator", "kind": "report"}
-            for c in [kept[0], "the encryption ban dates from the 1990s", kept[1]]
+            {"claim": c, "asserted_by": "the item's author", "kind": "report"}
+            for c in [others[0], "the House passed H.R.11301 by 310 votes", others[1]]
         ]
         return extract
 
@@ -2714,9 +2723,105 @@ def test_a_number_still_unwritten_after_the_retry_loses_only_its_claim(
 
     write_stories(storage, WRITTEN_AT, services=writer)
 
-    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    condensed = [b for b in messages_server.requests if is_condense(b)]
+    assert len(condensed) == 2
+    assert "11301" in condensed[1]["messages"][0]["content"].split("</item>")[1]
     claims = [
         c["claim"] for c in _stored(storage, rows[0])["analysis"]["extract"]["claims"]
     ]
-    assert not [c for c in claims if "1990s" in c]
-    assert claims == kept
+    assert claims == [
+        others[0],
+        "the House passed H.R.[unverified number] by 310 votes",
+        others[1],
+    ]
+
+
+_MERGE_URL = "https://www.nsa.gov/advisory/pqc"
+_MERGE_TEXT = (
+    f'The agency said "begin the migration now" in its advisory at {_MERGE_URL} and '
+    "named the openssl library. Federal agencies must finish the migration by 2030."
+)
+_CLAIM_A = "the agency told federal agencies to finish the migration by 2030"
+_CLAIM_B = "the agency named the openssl library in its advisory"
+
+
+def _claims(*texts: str, asserted_by: str = "the agency") -> list[dict[str, Any]]:
+    return [{"claim": t, "asserted_by": asserted_by, "kind": "primary"} for t in texts]
+
+
+def test_a_retried_condense_keeps_the_first_replys_grounded_content_it_lacks(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    condense-qwen C2: a first condense reply holding claims A and B, a claim naming
+    Kevin Morrison (in no member text), a grounded and an invented quote, URL and
+    tool, then a retry reply holding claim A alone: the member's extract holds A once
+    and B, and of the first reply's quotes, URLs and tools only the grounded ones.
+    BREAKS: a retry asked over one invented name throws away every true fact the first
+    reply gave, or the first reply's quotes, links and tools skip the checks the
+    retry's pass.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, [_MERGE_TEXT])
+    first: dict[str, Any] = {
+        "claims": _claims(_CLAIM_A, _CLAIM_B, f"{_INVENTED} called the plan overdue"),
+        "quotes": [
+            {"text": "begin the migration now", "speaker": "the agency"},
+            {"text": "quantum computers are already here", "speaker": "the agency"},
+        ],
+        "urls": [_MERGE_URL, "https://invented.example.org/report"],
+        "tools": ["openssl", "Kubernetes"],
+        "adds": "The agency's advisory.",
+    }
+    retry: dict[str, Any] = {
+        "claims": _claims(_CLAIM_A),
+        "quotes": [],
+        "urls": [],
+        "tools": [],
+        "adds": "The agency's advisory.",
+    }
+    replies = iter([first, retry])
+    messages_server.answer = writer_answer(condense=lambda body: next(replies))
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    extract = _stored(storage, rows[0])["analysis"]["extract"]
+    assert [c["claim"] for c in extract["claims"]] == [_CLAIM_A, _CLAIM_B]
+    assert [q["text"] for q in extract["quotes"]] == ["begin the migration now"]
+    assert extract["urls"] == [_MERGE_URL]
+    assert extract["tools"] == ["openssl"]
+
+
+def test_a_first_reply_name_the_retry_dropped_reaches_no_claim(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    condense-qwen C3: a first condense reply with one claim whose text names Kevin
+    Morrison and one he is said to assert, neither name in the member's text, then a
+    retry reply that drops both: no claim in the member's extract carries Kevin
+    Morrison, in its text or as its asserter.
+    BREAKS: merging the retry with the first reply brings back the invented name the
+    retry was asked to remove.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, [_MERGE_TEXT])
+    first = {
+        **an_extract(""),
+        "claims": [
+            *_claims(_CLAIM_A, f"{_INVENTED} called the plan overdue"),
+            *_claims(_CLAIM_B, asserted_by=_INVENTED),
+        ],
+    }
+    retry = {**an_extract(""), "claims": _claims(_CLAIM_A)}
+    replies = iter([first, retry])
+    messages_server.answer = writer_answer(condense=lambda body: next(replies))
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert len([b for b in messages_server.requests if is_condense(b)]) == 2
+    claims = _stored(storage, rows[0])["analysis"]["extract"]["claims"]
+    assert _CLAIM_A in [c["claim"] for c in claims]
+    assert not [
+        c for c in claims if _INVENTED in c["claim"] or _INVENTED in c["asserted_by"]
+    ]

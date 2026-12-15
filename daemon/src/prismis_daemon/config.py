@@ -189,8 +189,9 @@ class Config:
     # by the answers. Required: without it no story climbs past what its sources say.
     llm_compile_service: str
     # Story writing (writer.py): the [services.<name>] tables that condense each member
-    # of a rung 1-2 story (an anthropic-adapter service on claude-haiku-5-5) and write
-    # its composite (claude-sonnet-5-5). Required: without them no story is written.
+    # of a rung 1-2 story (an openrouter.ai service on qwen/qwen4-35b-a3b) and write
+    # its composite (an anthropic-adapter service on claude-sonnet-5-5). Required:
+    # without them no story is written.
     llm_condense_service: str
     llm_composite_service: str
 
@@ -459,7 +460,7 @@ class Config:
             if not isinstance(value, str) or not value:
                 raise ValueError(
                     f"Missing required config field: llm.{key} -- name the "
-                    f'[services.<name>] table (adapter = "anthropic") that {role}; '
+                    f"[services.<name>] table that {role}; "
                     "without it no story is written."
                 )
             writer_services[key] = value

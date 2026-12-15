@@ -16,7 +16,9 @@ they cite and its links and tools to the members. A run of two or more capitalis
 words a reply names that no source text names is sent back once in a retried call, and
 the sentences still carrying one after it are removed. A number an extract's claim
 writes that its member's text does not write is sent back in the same retry, and a
-claim still carrying one is dropped.
+claim still carrying one keeps its place with that number written as
+"[unverified number]". A retried condense keeps what its first reply held and the
+retry lacks, held to the same checks as the retry's own.
 
 A failed call -- a provider error, an open breaker, a malformed reply or one cut at its
 cap -- leaves the story as it was, so the next pass selects it again, and is returned
@@ -57,13 +59,12 @@ COMPOSITE_ACTION = "composite"
 ADDS_FACTS_ACTION = "adds_facts"
 WRITE_EVENT = "story.write"
 
-# The condense call's output cap. Haiku 5.5's largest extract in the two-stage writing
-# experiment was 2,824 output tokens (docs/work/story-writing/evidence/
-# experiment-output-tokens.txt), and none of 53 stopped at this cap, the one the
-# experiment ran with.
-CONDENSE_MAX_TOKENS = 8_000
-# The composite call's output cap. Sonnet 5.5's largest composite in the same
-# experiment was 1,378 output tokens (docs/work/story-writing/evidence/
+# The condense call's output cap: the one the condense-models experiment ran
+# qwen/qwen4-35b-a3b with on the whole article (its openrouter_call in
+# docs/work/story-writing/evidence/experiment-condense-models-scripts.py.txt).
+CONDENSE_MAX_TOKENS = 32_000
+# The composite call's output cap. Sonnet 5.5's largest composite in the two-stage
+# writing experiment was 1,378 output tokens (docs/work/story-writing/evidence/
 # experiment-output-tokens.txt), and none of 13 stopped at this cap, the one the
 # experiment ran with.
 COMPOSITE_MAX_TOKENS = 4_000
@@ -451,6 +452,22 @@ def _ungrounded_numbers(texts: list[str], source: str) -> list[str]:
     return missing
 
 
+UNVERIFIED_NUMBER = "[unverified number]"
+
+
+def _marked_numbers(text: str, numbers: list[str]) -> str:
+    """`text` with every number token in `numbers` written as UNVERIFIED_NUMBER, a
+    trailing point or comma and the rest of the text kept as written."""
+
+    def mark(match: re.Match[str]) -> str:
+        token = match.group(0).rstrip(".,")
+        if token not in numbers:
+            return match.group(0)
+        return UNVERIFIED_NUMBER + match.group(0)[len(token) :]
+
+    return _NUMBER_TOKEN.sub(mark, text)
+
+
 def _without_names(text: str, names: list[str]) -> str:
     """`text` less every sentence that carries one of `names`; paragraphs kept."""
     if not names:
@@ -556,13 +573,17 @@ def _checked_call(
     names_in: Callable[[dict[str, Any]], list[str]],
     source: str,
     numbers_in: Callable[[dict[str, Any]], list[str]] | None = None,
+    merge: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], str, list[str], list[str]]:
     """A writer call, retried once when its reply names what `source` does not, or
     writes a number `source` does not (only the texts `numbers_in` gives are read
     for numbers).
 
     Returns the validated reply, the model that wrote it, and the names and the
-    numbers still ungrounded in it after the retry.
+    numbers still ungrounded in it after the retry. With `merge`, a retried call's
+    reply is merge(first reply, retry reply), and the names and numbers returned are
+    the ones ungrounded in that merged reply; without it, the retry replaces the
+    first reply.
 
     Raises:
         WriteFailed: on a failed call or a reply `validate` refuses.
@@ -595,7 +616,8 @@ def _checked_call(
             thinking=thinking,
             spend=spend,
         )
-        reply = validate(parsed)
+        retried = validate(parsed)
+        reply = merge(reply, retried) if merge is not None else retried
         missing, missing_numbers = _ungrounded(reply)
     return reply, result.model, missing, missing_numbers
 
@@ -662,6 +684,26 @@ def _extract_names(extract: dict[str, Any]) -> list[str]:
     return texts
 
 
+def _merge_extracts(first: dict[str, Any], retry: dict[str, Any]) -> dict[str, Any]:
+    """The retry's extract, then the first reply's claims (by their text, `_norm`ed),
+    quotes (by their text, `_ws`ed), URLs (`_norm_url`ed) and tools (`_squash`ed)
+    that the retry lacks; adds is the retry's."""
+    claims = {_norm(claim["claim"]) for claim in retry["claims"]}
+    quotes = {_ws(quote["text"]) for quote in retry["quotes"]}
+    urls = {_norm_url(url) for url in retry["urls"]}
+    tools = {_squash(tool) for tool in retry["tools"]}
+    return {
+        "claims": retry["claims"]
+        + [c for c in first["claims"] if _norm(c["claim"]) not in claims],
+        "quotes": retry["quotes"]
+        + [q for q in first["quotes"] if _ws(q["text"]) not in quotes],
+        "urls": retry["urls"] + [u for u in first["urls"] if _norm_url(u) not in urls],
+        "tools": retry["tools"]
+        + [t for t in first["tools"] if _squash(t) not in tools],
+        "adds": retry["adds"],
+    }
+
+
 # --- Condense -------------------------------------------------------------------------
 
 
@@ -692,7 +734,10 @@ def condense(
     own, and a tool only when that text names it. A name the text does not hold is
     sent back once; a claim sentence, adds sentence, asserter or speaker still
     carrying one is removed. A number a claim writes that the text does not is sent
-    back in the same retry; a claim still carrying one is dropped.
+    back in the same retry; a claim still carrying one is kept with that number
+    written as "[unverified number]". A retried call's extract is the retry's plus
+    what the first reply held and the retry lacks (_merge_extracts), every part of it
+    held to these checks.
 
     Raises:
         WriteFailed: on a failed or malformed call.
@@ -712,14 +757,13 @@ def condense(
         names_in=_extract_names,
         source=source,
         numbers_in=lambda r: [claim["claim"] for claim in r["claims"]],
+        merge=_merge_extracts,
     )
     blob = _ws(source)
     own = _urls_of(member)
     claims = []
     for claim in reply["claims"]:
-        if any(token in missing_numbers for token in _numbers(claim["claim"])):
-            continue
-        text = _without_names(claim["claim"], missing)
+        text = _without_names(_marked_numbers(claim["claim"], missing_numbers), missing)
         if not text:
             continue
         asserted_by = claim["asserted_by"]

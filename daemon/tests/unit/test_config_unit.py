@@ -13,10 +13,16 @@ written; the retired deep pass's settings load with one warning each (C27).
 import logging
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
+
 import pytest
 
-from prismis_daemon.config import Config, load_services
-from prismis_daemon.defaults import DEFAULT_CONFIG_TOML, DEFAULT_CONTEXT_MD
+from prismis_daemon.config import CHAT_ADAPTER, Config, load_services
+from prismis_daemon.defaults import (
+    DEFAULT_CONFIG_TOML,
+    DEFAULT_CONTEXT_MD,
+    ensure_config,
+)
 from conftest import TEST_API_KEY, make_config
 
 
@@ -245,8 +251,42 @@ def test_config_default_values() -> None:
 
     # Verify LLM defaults
     assert config.llm_light_service == "openrouter"
-    assert config.llm_condense_service == "claude"
+    assert config.llm_condense_service == "condense"
     assert config.llm_composite_service == "claude-sonnet"
+
+
+def test_a_fresh_install_condenses_on_qwen_pinned_to_zdr_hosts(
+    isolated_xdg_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    condense-qwen C5: the config.toml a fresh install writes (ensure_config, from
+    DEFAULT_CONFIG_TOML) resolves condense_service to an openrouter.ai
+    chat-completions service on qwen/qwen4-35b-a3b, pinned to hosts modal/fp8,
+    primeintellect/fp8 and crusoe/fp8 with fallback_model
+    deepseek/deepseek-v4.1-flash-1214, and compile_service still to claude-haiku-5-5 on
+    the anthropic adapter.
+    BREAKS: a fresh install condenses on a model or host nobody measured, or on a host
+    that keeps the article text, or loses the compile the questions were measured on.
+    """
+    for child in isolated_xdg_env.iterdir():
+        child.unlink()
+    assert ensure_config() is False
+    capsys.readouterr()
+
+    config = Config.from_file()
+
+    condense = config.services[config.llm_condense_service]
+    assert urlparse(condense.base_url).hostname == "openrouter.ai"
+    assert condense.adapter == CHAT_ADAPTER
+    assert condense.model == "qwen/qwen4-35b-a3b"
+    assert condense.api_key == "env:OPENROUTER_API_KEY"
+    assert condense.hosts == ("modal/fp8", "primeintellect/fp8", "crusoe/fp8")
+    assert condense.fallback_model == "deepseek/deepseek-v4.1-flash-1214"
+    compile_service = config.services[config.llm_compile_service]
+    assert (compile_service.adapter, compile_service.model) == (
+        "anthropic",
+        "claude-haiku-5-5",
+    )
 
 
 def test_a_leftover_notifications_section_is_ignored_with_one_warning(

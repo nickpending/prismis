@@ -1,0 +1,11 @@
+open written leads with >=10 members|2
+open written leads|175
+members of open written by type|file|9
+members of open written by type|reddit|130
+members of open written by type|rss|109
+members of open written by type|youtube|22
+unarchived unwritten rows with urls|15033
+unarchived unwritten rows|32630
+archived written leads|0
+Microsoft=6 Azure=39 Independent=0 Artificial=68 Analysis=68 OpenAI=475 Terminal=31 Sam=0 Altman=7 Codex=81 Coding=8 Agent=11 Index=24 Other=0 Timisageek=40 TinyWorld=4 
+independent(any case)=0 other(any)=31

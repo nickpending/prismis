@@ -1,0 +1,4 @@
+writes 365 sum 2.9083 mean 0.00797 p50 0.005691 max 0.092287
+('llm.call', 'composite') 461 1.7718 0.00384 max 0.090462
+('llm.call', 'condense') 739 1.2314 0.00167 max 0.0083769
+('llm.call', 'adds_facts') 37 0.0056 0.00015 max 0.000354312

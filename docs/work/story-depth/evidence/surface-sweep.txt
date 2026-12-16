@@ -1,0 +1,4 @@
+$ grep -rlE "KEY POINTS|Key Points" cli/src daemon/src/prismis_daemon/static tui/internal/ui --include=*.py --include=*.go --include=*.html | grep -v _test.go
+cli/src/cli/format.py
+daemon/src/prismis_daemon/static/index.html
+tui/internal/ui/reader.go

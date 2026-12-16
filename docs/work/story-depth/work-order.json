@@ -1,0 +1,391 @@
+{
+  "workOrder": "story-depth",
+  "what": "Write each story as its full signal: a composite prompt of what we want, one worked example and the output format; THE STORY as titled body sections and a SOURCES section on every surface; lenses on rungs 1 and 2; KEY POINTS and CONFIRMED vs REPORTED dropped; a 32,000-token writer cap; the name check grounding a run word by word; older items mapped into the same sections; and one rewrite of every open written story from its stored extracts.",
+  "why": "rudy read 0.8.0 and found the entries far too light to give real signal; a two-story test showed a prompt of what we want with one worked example gives the depth the sources hold and headlines that name the actor (docs/work/story-depth/design.md; docs/explorations/story-pipeline.md, Revision after 0.8.0; docs/work/writer-prompt-depth/README.md).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a rung-1 story written from more than one member",
+      "when": "writer.composite_system builds its system prompt",
+      "then": "the prompt holds the want (the full signal at the depth the sources hold; the headline names the actor and states the story's core), the worked example as JSON with a body of titled sections and links as {title, url}, the output requirements stating the headline as one line under 110 characters, and the publisher-data framing, and holds no key_points, no confirmed_vs_reported and none of the old hard counts (\"two or three sentences\", \"Three to eight bullets\", \"one to three sentences\")",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base composite_system joins _COMPOSITE_INTRO and the section rules, which hold \"Three to eight bullets\" and key_points and no body or worked example."
+    },
+    {
+      "id": "C2",
+      "given": "a story on rung 1, a story on rung 2 and a story on rung 3",
+      "when": "writer.composite_schema builds each schema",
+      "then": "each requires headline, summary, body (objects of title and text), quotes, links (objects of title and url) and tools, and requires deep_synthesis on rungs 1 and 2 and not on rung 3; none has key_points or confirmed_vs_reported",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base composite_schema requires key_points and confirmed_vs_reported, has no body, takes links as strings and requires deep_synthesis on rung 1 only."
+    },
+    {
+      "id": "C3",
+      "given": "an unarchived rung-2 lead whose composite is at LAYOUT_VERSION with no deep_synthesis",
+      "when": "Storage.stories_to_write selects without story ids",
+      "then": "the lead is selected, and an unarchived rung-3 lead in the same state is not",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the stale SQL selects a missing deep synthesis only for `l.rung = 1`, so the rung-2 lead is not selected."
+    },
+    {
+      "id": "C4",
+      "given": "a story with written members and stored extracts and a composite service that records the request it receives",
+      "when": "writer.compose writes it",
+      "then": "the composite request carries max_tokens 32000",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base COMPOSITE_MAX_TOKENS is 8_000, so the request carries 8000."
+    },
+    {
+      "id": "C5",
+      "given": "source text writing \"Artificial Analysis\" and \"OpenAI\" but never the word \"independent\" or \"other\"",
+      "when": "writer._ungrounded_names checks the texts \"Independent Artificial Analysis found it slower.\" and \"It ran well. Other OpenAI models did not.\"",
+      "then": "it reports no name",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the run is grounded only whole, so \"Independent Artificial Analysis\" and \"Other OpenAI\" are reported."
+    },
+    {
+      "id": "C6",
+      "given": "source text writing \"Timisageek\", \"TinyWorld\" and \"Terminal-Bench\" and \"OpenAI\", never \"Timisageek TinyWorld\" or \"OpenAI Terminal\" together",
+      "when": "writer._ungrounded_names checks \"Results from Timisageek's TinyWorld held.\" and \"Scores on OpenAI Terminal-Bench rose.\"",
+      "then": "it reports no name",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the adjacent capitalised words form one run that the source never writes whole, so both are reported."
+    },
+    {
+      "id": "C7",
+      "given": "source text writing \"Altman\" but neither \"Sam\" nor \"Jensen\" nor \"Huang\"",
+      "when": "writer._ungrounded_names checks \"He met Sam Altman.\" and \"Jensen Huang said so.\"",
+      "then": "it reports \"Sam Altman\" and \"Jensen Huang\"",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "holds": true,
+      "atBase": "At base both runs are reported, as the source holds neither whole; the word-by-word check must keep reporting them."
+    },
+    {
+      "id": "C8",
+      "given": "a composite service whose reply's body holds a section whose only sentence names a name no member writes, another section that is grounded, a lens and a link title naming that same name, and whose retry repeats it",
+      "when": "writer.compose writes the story",
+      "then": "the stored body keeps the grounded section and has no section for the emptied one, the lens and the link title lose the sentence or the link, and no stored field holds the name",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base compose's schema has no body and its links are strings, so the reply is malformed for it and no composite with a body is stored."
+    },
+    {
+      "id": "C9",
+      "given": "a composite service whose reply holds a body of two sections, links as {title, url} with one URL a member's text writes and one it does not, and no key_points",
+      "when": "writer.compose writes the story",
+      "then": "the stored composite has version 3, the two body sections, the one grounded link with its title, and no key_points or confirmed_vs_reported key",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base compose validates against a schema requiring key_points and confirmed_vs_reported and string links, so the reply is refused as malformed."
+    },
+    {
+      "id": "C10",
+      "given": "an unarchived rung-2 lead with a version-2 composite and members that each hold a stored extract, and a condense service that records every call",
+      "when": "writer.write_stories runs a pass",
+      "then": "the story is rewritten to a version-3 composite with no condense call made, and its surfaced_at is unchanged",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base LAYOUT_VERSION is 2, so the version-2 composite is not stale and the story is left unchanged."
+    },
+    {
+      "id": "C11",
+      "given": "an unarchived lead with a version-1 composite whose members hold stored extracts",
+      "when": "writer.write_stories runs a pass",
+      "then": "every kept member is condensed afresh before the story is rewritten",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "holds": true,
+      "atBase": "At base a composite below LAYOUT_VERSION re-condenses every member; a version-1 composite must still."
+    },
+    {
+      "id": "C12",
+      "given": "a row whose version-3 composite holds a body, lenses and titled links, and two members, a Reddit link post and an HN row",
+      "when": "layout.layout(row, members) maps it",
+      "then": "it returns story as the body's sections, deep_synthesis as labeled lens paragraphs, links as {title, url}, and sources with one entry per member carrying its source name, title, article_url, discussion_url and engagement, and has no key_points or confirmed_vs_reported key",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base layout takes one row, returns key_points and confirmed_vs_reported, and has no story or sources."
+    },
+    {
+      "id": "C13",
+      "given": "a row whose version-2 composite holds key points and confirmed-vs-reported claims",
+      "when": "layout.layout maps it",
+      "then": "story holds a section titled \"Key points\" with one \"- \" line per point and a section titled \"Confirmed vs reported\" with one \"- [status] claim (by)\" line per claim",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the points and claims map to key_points and confirmed_vs_reported, and there is no story."
+    },
+    {
+      "id": "C14",
+      "given": "a pre-story row whose reading summary has a '# ' title, text before its first heading, and \"## Overview\", \"## Key Points\" and \"## Why it matters\" sections, with alpha_insights and a deep_extraction.synthesis",
+      "when": "layout.layout maps it",
+      "then": "story is an \"Insights\" section of the insights first, then an untitled section of the leading text, then sections titled \"Overview\", \"Key Points\" and \"Why it matters\" with their text, and deep_synthesis is the deep extraction's synthesis alone",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base the insights and Key Points bullets map to key_points, the Overview heading is removed, and the reading summary feeds deep_synthesis only when no deep synthesis exists."
+    },
+    {
+      "id": "C15",
+      "given": "a pre-story row whose stored urls include \"https://example.com/a/b?x=1#y\"",
+      "when": "layout.layout maps it",
+      "then": "its links hold {title: \"example.com/a/b\", url: \"https://example.com/a/b?x=1#y\"}",
+      "unit": "daemon/src/prismis_daemon/layout.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base links are bare URL strings with no title."
+    },
+    {
+      "id": "C16",
+      "given": "a story of a Reddit link post (score 1204, 412 comments, content opening with the link line), a Hacker News RSS row whose content holds its news.ycombinator.com item link, and a YouTube row with 52000 views",
+      "when": "Storage.members_of reads the story",
+      "then": "the Reddit member has article_url the linked article, discussion_url its permalink, score 1204 and comments 412; the HN member has article_url its url and discussion_url https://news.ycombinator.com/item?id=<its id>; the YouTube member has article_url its url, no discussion_url and views 52000",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "atBase": "At base members_of returns no article_url, discussion_url or engagement."
+    },
+    {
+      "id": "C17",
+      "given": "a written story of two members in the database",
+      "when": "GET /api/entries/{lead id} is requested",
+      "then": "data.layout.sources lists both members, lead first, each with its source_name, title, article_url and discussion_url, and data.layout.story holds the body's sections",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "atBase": "At base the layout has no sources and no story."
+    },
+    {
+      "id": "C18",
+      "given": "a layout with a summary, two story sections, lenses, a quote, a titled link, a tool and two sources (one with a discussion page and 412 comments)",
+      "when": "the TUI's layoutMarkdown renders it",
+      "then": "the sections appear in the order SUMMARY, THE STORY (each section title on its own line before its text), DEEP SYNTHESIS, QUOTES, LINKS, TOOLS, SOURCES; the link is \"title — url\"; the source line names the source and title with its article and discussion URLs and \"(412 comments)\"; no KEY POINTS or CONFIRMED vs REPORTED header appears",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "atBase": "At base layoutMarkdown renders KEY POINTS and CONFIRMED vs REPORTED and has no THE STORY or SOURCES, and links are bare."
+    },
+    {
+      "id": "C19",
+      "given": "the same layout",
+      "when": "the CLI's format.layout_lines renders it",
+      "then": "the lines hold SUMMARY, THE STORY with each section title before its text, DEEP SYNTHESIS, QUOTES, LINKS as \"- title — url\", TOOLS and SOURCES, in that order, and no KEY POINTS or CONFIRMED vs REPORTED",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "atBase": "At base layout_lines prints KEY POINTS and CONFIRMED vs REPORTED, bare links, and no THE STORY or SOURCES."
+    },
+    {
+      "id": "C20",
+      "given": "an entry whose layout has two sources and a members list of the same two members",
+      "when": "the CLI agent's build_prompt builds the handoff",
+      "then": "the article block holds the layout's SOURCES section once and no separate \"Sources:\" list, and the members fetch command is still offered",
+      "unit": "cli/src/cli/agent.py",
+      "proof": [
+        "cli/tests/unit/test_agent_open_unit.py"
+      ],
+      "atBase": "At base _source_lines adds its own \"Sources:\" list and the layout has no SOURCES."
+    },
+    {
+      "id": "C21",
+      "given": "a written two-member story served by the daemon",
+      "when": "the web page opens its detail panel",
+      "then": "the panel shows Summary, The Story with each section title, Deep Synthesis, Quotes, Links (anchors whose text is the link's title), Tools and Sources in that order, no Key Points, Confirmed vs Reported or Sources button, and clicking a source's name opens that member in the panel",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "atBase": "At base openDetail renders Key Points and Confirmed vs Reported, URL-text anchors and a Sources (N) button."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C10",
+      "when": "the orchestrator has deployed this change to <host> and the first cycle after it has run",
+      "then": "the cycle's story.write events show every open written story rewritten to version 3 (175 measured before deploy, less any archived meanwhile) with no condense call for a member that held an extract, its total cost at or under the approved $5, and no open written story left below version 3 except one whose write failed and is reported",
+      "by": "driver"
+    },
+    {
+      "criterion": "C4",
+      "when": "the same cycle",
+      "then": "the rewrite of each open story with ten or more members completed, its composite call not cut at the output cap",
+      "by": "driver"
+    },
+    {
+      "criterion": "C18",
+      "when": "the same deploy",
+      "then": "captures of the TUI reader in local mode on <host> and remote mode from the Mac, for the Astra story, the post-quantum migrator video, a legacy pre-story item with a reading summary and a Reddit-led story, show the headline alone with the source line beneath, SUMMARY, THE STORY with titled sections, DEEP SYNTHESIS lenses on the rung-1 and a rung-2 story, QUOTES, titled LINKS, TOOLS and SOURCES with discussion and engagement where stored, and no KEY POINTS or CONFIRMED vs REPORTED",
+      "by": "driver"
+    },
+    {
+      "criterion": "C21",
+      "when": "the same deploy",
+      "then": "captures of the web detail panel for the same four items show the same sections in order, titled link anchors and the Sources section, and a source name opening that member",
+      "by": "driver"
+    },
+    {
+      "criterion": "C19",
+      "when": "the same deploy",
+      "then": "prismis-cli get for the same four items prints the same sections in order",
+      "by": "driver"
+    },
+    {
+      "criterion": "C20",
+      "when": "the same deploy",
+      "then": "the agent handoff prompt built for the Astra story carries the layout's sections and its SOURCES once",
+      "by": "driver"
+    },
+    {
+      "criterion": "C1",
+      "when": "the same deploy and its captures self-checked",
+      "then": "rudy reads the rewritten stories on his own screens and judges whether they now give the full signal at the depth the sources hold, with headlines naming the actor and the core",
+      "by": "operator",
+      "operatorOnly": "Whether an entry gives rudy the signal he reads the feed for is his judgment of his own reading; no session can stand in for it, as the 0.8.0 entries passed every check and he still found them too light."
+    }
+  ],
+  "issues": [
+    142
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "Every open written story's composite is rewritten once after deploy at about three times today's composite cost (stated with the count before deploy, approved up to $5).",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, count of unarchived leads with a composite (docs/work/story-depth/evidence/open-written.txt), and the per-call composite cost from 2026-12-15..16 llm.call events (docs/work/story-depth/evidence/write-cost.txt)",
+        "records": "unarchived written story leads on the production database",
+        "count": 175,
+        "total": 175
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A composite call for a large story runs about twice as long as today (53-74 s against 26-41 s measured on the 29-source story).",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, open written leads with ten or more members (docs/work/story-depth/evidence/frequencies.txt)",
+        "records": "unarchived written story leads on the production database",
+        "count": 2,
+        "total": 175
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A name made of words the sources each write capitalised, but never together, passes the name check (\"Microsoft Azure\" from \"Microsoft\" and \"Azure\").",
+      "frequency": {
+        "kind": "measured",
+        "command": "the names the name check flagged across the eight runs of docs/work/writer-prompt-depth/README.md, each word grepped in the Astra extracts (docs/work/story-depth/evidence/frequencies.txt); one recombination names a different thing (\"Codex Coding Agent Index\" for the sources' \"Artificial Analysis Coding Agent Index\")",
+        "records": "names flagged by the name check in the writer-prompt-depth experiment",
+        "count": 1,
+        "total": 7
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A link stored before this change is titled by its host and path, not by its page's title.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, unarchived unwritten rows whose analysis.urls is non-empty (docs/work/story-depth/evidence/frequencies.txt)",
+        "records": "unarchived unwritten rows on the production database",
+        "count": 15033,
+        "total": 32630
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "An HN or RSS member's SOURCES line shows no engagement: none is stored for it.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, members of open written stories by source type (docs/work/story-depth/evidence/frequencies.txt)",
+        "records": "members of unarchived written stories on the production database",
+        "count": 109,
+        "total": 270
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A version-2 composite still shown (archived) carries its key points and claims as THE STORY sections rather than as prose.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, archived leads with a composite (docs/work/story-depth/evidence/frequencies.txt)",
+        "records": "written story leads on the production database",
+        "count": 0,
+        "total": 175
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A first name the model adds at a sentence's opening before a surname the sources write passes the name check (\"Sam Altman\" opening a sentence where the sources write \"Altman\").",
+      "frequency": {
+        "kind": "measured",
+        "command": "the names the name check flagged across the eight runs of docs/work/writer-prompt-depth/README.md, each word grepped in the Astra extracts (docs/work/story-depth/evidence/frequencies.txt: Sam=0, Altman=7)",
+        "records": "names flagged by the name check in the writer-prompt-depth experiment",
+        "count": 1,
+        "total": 7
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "The TUI story modal (the x key) still lists a story's members beside the reader's new SOURCES section, as its navigation to open each member.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The modal is the TUI's way to open a member in the reader, which the SOURCES text section cannot do; it is a navigation control, not a second rendering of the section."
+      }
+    }
+  ],
+  "stakes": [
+    "composite_system is WANT, one worked EXAMPLE and OUTPUT; OUTPUT states the headline as one line under 110 characters; the prompt holds the publisher-data injection framing and no key_points or confirmed_vs_reported.",
+    "composite_schema requires headline, summary, body, quotes, links as {title, url} and tools, and deep_synthesis exactly when the rung is in SYNTHESIS_RUNGS; it holds no key_points and no confirmed_vs_reported.",
+    "SYNTHESIS_RUNGS = (1, 2) is read by writer._has_synthesis and bound into stories_to_write's stale SQL; no other code states which rungs get lenses.",
+    "COMPOSITE_MAX_TOKENS is 32_000.",
+    "Every body title and text, lens, link title, the summary and the headline go through the name and marker checks and the one retry, and every body text, lens and link title is cut like the summary after it; a body section whose text empties is dropped.",
+    "_ungrounded_names reports a run only when one of its words is covered by no sub-run the source holds, by no capitalised whole word the source writes, and, for a sentence's opening word, by no whole word the source writes in any case.",
+    "LAYOUT_VERSION is 3; a composite below it is rewritten once without resurfacing; a member is condensed afresh only for a composite below METADATA_EXTRACT_VERSION (2) or when it has no stored extract.",
+    "layout(row, members) returns summary, story, deep_synthesis, quotes, links as {title, url}, tools and sources, and no key_points or confirmed_vs_reported key.",
+    "A version-2 composite's key points and claims map into THE STORY sections \"Key points\" and \"Confirmed vs reported\"; a pre-story item's reading summary maps into THE STORY sections under its own level-1 and level-2 headings, its alpha_insights into an \"Insights\" section first, and its deep_extraction.synthesis into DEEP SYNTHESIS.",
+    "A link stored without a title is titled by its host and path.",
+    "members_of returns each member's article_url, discussion_url, comments, score and views, and the members endpoint serializes them.",
+    "The TUI reader, the TUI copy, the web detail panel, the CLI get output and the agent handoff show headline, source line, SUMMARY, THE STORY, DEEP SYNTHESIS, QUOTES, LINKS, TOOLS, SOURCES in that order, each section only when it has content, and none shows KEY POINTS or CONFIRMED vs REPORTED.",
+    "On the web, the SOURCES section replaces the Sources (N) button, and a source line's name opens that member in the detail panel.",
+    "adr-006 restates adr-005's whole rule with this change and supersedes it."
+  ]
+}

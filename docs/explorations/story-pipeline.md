@@ -362,6 +362,42 @@ rudy read 0.7.0 in his own TUI and decided the following:
 
   The plain composite prose was judged "meh" next to the old deep extraction.
 
+### Revision after 0.8.0 (2026-12-16): depth, by telling the writer what we want
+
+rudy read 0.8.0 and found the entries far too light. The cause was the writer prompt itself:
+
+- **About 49 never/only/must rules and hard counts:** 2–3 sentences, 3–8 bullets, 1–3 sentence lenses, and a headline "giving the latest development".
+- **No example of a whole entry.**
+- **No reading layer at all.**
+- **Deep synthesis on rung 1 only.**
+
+His direction: frontier models aren't limited by rules. Tell them what we want, show one good example, and state the output requirements. A two-story test (docs/work/writer-prompt-depth/README.md) confirmed it. Entries went from 674 to 1,679 words and from 1,146 to about 3,400 words, and the headlines now name the actor and the core.
+
+Decided:
+
+- **Writer prompt.** Three parts only:
+  1. What we want: the full signal at the depth the sources hold.
+  2. One excellent worked example of a whole entry.
+  3. Output requirements, with headline length as a format line.
+
+  The injection framing stays. Grounding, the name check and the marker guard stay in code.
+- **Layout, identical on every surface (rudy approved this mockup).**
+  1. **Headline:** names the actor and states the core. Then the source line.
+  2. **SUMMARY:** a short paragraph.
+  3. **THE STORY:** the full retelling in titled sections, scaled to what the sources hold. Measured at about 1,700 words for a single 27-minute talk and about 3,500 for a 29-source story; rudy approved those lengths.
+  4. **DEEP SYNTHESIS:** Counterintuitive, Buried lede, So what, Pushback, and Where sources disagree. Rungs 1 and 2. Each lens adds only what THE STORY doesn't say.
+  5. **QUOTES.**
+  6. **LINKS:** what the sources point to, named by title, not bare URLs.
+  7. **TOOLS.**
+  8. **SOURCES:** one named line per source, with its article and its discussion (for example "Hacker News — article · discussion (412 comments)").
+- **Sections dropped:** KEY POINTS and CONFIRMED vs REPORTED. The facts live in THE STORY, with sourcing stated inline.
+- **Output cap.** The writer's cap rises to about 32K: a 29-source story writes 11–16K tokens.
+- **Name-check false positives** on sentence openers ("Independent Artificial Analysis") are fixed in code.
+- **Legacy items** fill the same sections:
+  - their old reading summary becomes THE STORY, keeping its own section titles
+  - old insights become a titled section in it
+  - an old deep synthesis becomes DEEP SYNTHESIS
+
 ## Candidate features
 
 1. **Same-story copies are stored, paid for and shown as separate items.** The same event arrives from many sources: one story 45 times from 13 sources in a week. prismis summarizes and scores each copy, and every surface lists each one. Nothing persists that copies belong together. The only grouping is a display-time title match on the web page.

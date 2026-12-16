@@ -229,7 +229,7 @@
       "id": "C21",
       "given": "a written two-member story served by the daemon",
       "when": "the web page opens its detail panel",
-      "then": "the panel shows Summary, The Story with each section title, Deep Synthesis, Quotes, Links (anchors whose text is the link's title), Tools and Sources in that order, no Key Points, Confirmed vs Reported or Sources button, and clicking a source's name opens that member in the panel",
+      "then": "the panel shows Summary, The Story with each section title, Deep Synthesis, Quotes, Links (anchors whose text is the link's title), Tools and Sources in that order, no Key Points, Confirmed vs Reported or Sources button, and clicking a source's name opens that member in the panel; a source whose article URL is not a plain http(s) URL shows it as text, not an anchor",
       "unit": "daemon/src/prismis_daemon/static/index.html",
       "proof": [
         "daemon/tests/integration/test_web_browser_integration.py"
@@ -378,7 +378,7 @@
     "SYNTHESIS_RUNGS = (1, 2) is read by writer._has_synthesis and bound into stories_to_write's stale SQL; no other code states which rungs get lenses.",
     "COMPOSITE_MAX_TOKENS is 32_000.",
     "Every body title and text, lens, link title, the summary and the headline go through the name and marker checks and the one retry, and every body text, lens and link title is cut like the summary after it; a body section whose text empties is dropped.",
-    "_ungrounded_names reports a run only when one of its words is covered by no sub-run the source holds, by no capitalised whole word the source writes, and, for a sentence's opening word, by no whole word the source writes in any case.",
+    "_ungrounded_names reports a run only when a word of it other than a sentence's opening word is covered by no sub-run of two or more words the source holds and by no capitalised whole word the source writes.",
     "LAYOUT_VERSION is 3; a composite below it is rewritten once without resurfacing; a member is condensed afresh only for a composite below METADATA_EXTRACT_VERSION (2) or when it has no stored extract.",
     "layout(row, members) returns summary, story, deep_synthesis, quotes, links as {title, url}, tools and sources, and no key_points or confirmed_vs_reported key.",
     "A version-2 composite's key points and claims map into THE STORY sections \"Key points\" and \"Confirmed vs reported\"; a pre-story item's reading summary maps into THE STORY sections under its own level-1 and level-2 headings, its alpha_insights into an \"Insights\" section first, and its deep_extraction.synthesis into DEEP SYNTHESIS.",
@@ -386,6 +386,7 @@
     "members_of returns each member's article_url, discussion_url, comments, score and views, and the members endpoint serializes them.",
     "The TUI reader, the TUI copy, the web detail panel, the CLI get output and the agent handoff show headline, source line, SUMMARY, THE STORY, DEEP SYNTHESIS, QUOTES, LINKS, TOOLS, SOURCES in that order, each section only when it has content, and none shows KEY POINTS or CONFIRMED vs REPORTED.",
     "On the web, the SOURCES section replaces the Sources (N) button, and a source line's name opens that member in the detail panel.",
-    "adr-006 restates adr-005's whole rule with this change and supersedes it."
+    "adr-006 restates adr-005's whole rule with this change and supersedes it.",
+    "On the web, a SOURCES article or discussion URL and a link URL become anchors only when they are plain http(s) URLs."
   ]
 }

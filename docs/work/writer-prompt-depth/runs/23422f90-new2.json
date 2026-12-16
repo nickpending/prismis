@@ -1,0 +1,31 @@
+{
+ "story_id": "23422f90-e1fd-4d01-91d0-01c5a6217bcb",
+ "rung": 1,
+ "members": 31,
+ "kept": 29,
+ "sources": [
+  "@matthew_berman",
+  "Hacker News",
+  "Latent Space",
+  "Simon Willison",
+  "r/ChatGPT",
+  "r/OpenAI"
+ ],
+ "lead_source": "Hacker News",
+ "lead_title": "GPT-6.3 Astra",
+ "arm": "new",
+ "cost_usd": 0.01443442724,
+ "error": "WriteFailed: composite reply cut: reply cut at its output cap of 16000 tokens (16000 output tokens from deepseek/deepseek-v4.1-flash-1214)",
+ "composite": null,
+ "calls": [
+  {
+   "arm": "new",
+   "story": "23422f90-e1fd-4d01-91d0-01c5a6217bcb",
+   "cost": 0.01443442724,
+   "cut": true,
+   "tokens": null,
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seconds": 74.2
+  }
+ ]
+}

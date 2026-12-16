@@ -1,0 +1,195 @@
+{
+ "story_id": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+ "rung": 1,
+ "members": 1,
+ "kept": 1,
+ "sources": [
+  "@indydevdan"
+ ],
+ "lead_source": "@indydevdan",
+ "lead_title": "Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide",
+ "arm": "new",
+ "cost_usd": 0.00867886196,
+ "error": null,
+ "composite": {
+  "headline": "Indie Dev Dan releases free post-quantum migrator skill, demos agent sweep",
+  "raw_headline": "Indie Dev Dan releases free post-quantum migrator skill, demos agent sweep",
+  "summary": "The YouTube channel @indydevdan published a 27-minute video releasing a free post-quantum cryptography migrator skill for coding agents and demoing it on his own Mac, where an Opus-driven sweep flagged 11 classical algorithms for replacement. The video wraps that demo in much larger claims that Anthropic, OpenAI and Google found flaws in classical cryptography and that major companies issued an urgent warning, but those claims are unsourced creator assertions, and the video also promotes his paid agentic-engineering products.",
+  "body": [
+   {
+    "title": "What he released",
+    "text": "On 2026-12-14, the YouTube channel @indydevdan, also called Indie Dev Dan, posted a 27:16 video titled \"Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide\". The concrete release is a post-quantum cryptography migrator skill, which he says he designed with Fable, Astra and Neon and offers free through the first link in the description. It runs in Claude Code as /pq migrate: a Q&A-style, in-loop process that can explain the guide, target named technologies, or run a full sweep. The sweep can be scoped to the machine, a repo, specific hosts, or cloud accounts including AWS, GCP, Azure and Vercel. He says it produces a scorecard with what needs action, what is safe, what cannot be fixed, and the exact command to run per service, with markdown and HTML reports. He also warns viewers to have their own agent vet any skill before installing it, because a skill could be prompt-injecting them."
+   },
+   {
+    "title": "The scare claims",
+    "text": "The urgency comes from claims he presents as known facts: that Anthropic and OpenAI \"just cracked the fabric of modern software security\" and will not disclose what their models found; that every major tech company unanimously agreed to issue an urgent warning telling engineers to migrate to post-quantum cryptography immediately; and that Anthropic, OpenAI and Google all found flaws in the mathematics of classical algorithms nearly in unison. He says Google patched Chromium 11 days before the announcement and that Chromium now supports hybrid post-quantum signatures; that Cloudflare will be fully post-quantum by the end of 2027; and that attackers are already saving encrypted traffic for later decryption.\n\nHe is explicit that he does not know which algorithms were involved or what an attack cost. He guesses that elliptic curves and RSA may be broken without a quantum computer, that the work could cost tens of millions of dollars in compute and agent swarms, and that nation-states could afford such attacks. He first says 2029 is the earliest quantum computers could break modern cryptography, then says timelines have moved up to 2027. The migration targets he names, as the transcript renders them, include ML chem, MLDSA, SLHDSA and Hybrid X255. He also says Anthropic published math proofs on lattices, without naming a document. No primary statement, joint warning, paper or vendor advisory is cited in the extract."
+   },
+   {
+    "title": "The demo",
+    "text": "He runs the sweep on an M5 Mac Studio with 512GB of unified memory, using Claude Code with what he calls an Opus 5.5 model. In parallel he starts a second agent, the Pi coding agent, running a DeepSeek model locally with a read-only classifier; in the transcript that model is called DeepSeek V4 flash and later \"clef flash 4bit\". The classifier flagged an ls command as safe read-only at 96% confidence. The Opus first pass found 11 pre-quantum algorithms needing updates, three things he says he can do nothing about, and six already migrated. The HTML report flagged curl get https, Pi agents, his M5 Max Studio and Mac minis running plain HTTP on the local area network, plus Python, Ruby, OS-level defaults, Bontel, scale, Claude code and codex. He says GitHub, Dino and Olama are outside his control, and that github.com on port 443 refuses the hybrid post-quantum algorithm.\n\nA worked example turns curl get https from X225, a classical elliptic-curve algorithm, to a hybrid of ML cam plus X255. He then runs an agentic fix on OpenSSH: the system makes a backup, asks for approval, shows the edit, and runs a proof command against GitHub. His own proof command returns what the transcript calls MLKEMX plus the classic 255 elliptic-curve algorithm, which he treats as confirmation that hybrid is working. He blurs parts of the report on screen, says sharing it is a risk, and says he will migrate his systems after filming. He also says his machines are on an unencrypted local area network and will need Tailscale and a VPN."
+   },
+   {
+    "title": "The factory and the pitch",
+    "text": "The demo leads into a pitch for a Tiny Software Factory: a Kanban board of services to migrate, a durable Pi agent in the middle, and cron jobs for audit tools, technology research and agentic securing. It has read-only, approved and agentic modes; he demonstrates an approved OpenSSH fix and says the system logs diffs and has nine customizable harnesses. The factory codebase is members-only. He also sells Infinite Agentic Engineering, or IA3, structured as class one in-loop, class two near-loop and class three out-of-loop agent engineering, and describes thousands of engineers as having used his products. The free migrator skill is real as a release, but the video is also a funnel into paid products."
+   },
+   {
+    "title": "What the source supports",
+    "text": "This is one YouTube video, 332 views at the extract date, and almost all of its primary material is the creator describing and demonstrating his own tool. The part a reader can check is the skill release and the claimed demo output. The large external claims, that Anthropic and OpenAI found cryptographic breaks, that a unanimous industry warning was issued, and that the timeline has moved to 2027, arrive without named statements, documents or technical detail. The transcript also garbles algorithm names and leaves some counts marked unverified. The video's strongest signal is not the scare story but the workflow: a free agent skill that inventories cryptography, produces a target list, and proposes hybrid post-quantum replacements, paired with a warning that such skills themselves need vetting."
+   }
+  ],
+  "key_points": [
+   "@indydevdan released a free post-quantum cryptography migrator skill, /pq migrate, for Claude Code and other coding agents, and demonstrated it on his own M5 Mac Studio.",
+   "The Opus-driven first sweep reported 11 pre-quantum algorithms needing updates, three items he cannot fix, and six already migrated.",
+   "The report flagged curl get https, Pi agents, his Mac Studio and Mac minis on plain HTTP over the LAN, Python, Ruby, OS-level defaults, Bontel, scale, Claude Code and codex.",
+   "A worked example mapped curl's X225 elliptic-curve algorithm to a hybrid of ML cam plus X255; an approved OpenSSH fix produced what the transcript calls MLKEMX plus the classic 255 algorithm.",
+   "He claims Anthropic, OpenAI and Google found flaws in classical cryptography nearly in unison and that major companies issued an urgent post-quantum warning, but cites no primary source.",
+   "He guesses elliptic curves and RSA may be broken without a quantum computer, says the attack cost is unknown, and gives conflicting timeline statements of 2029 and 2027.",
+   "The video promotes his paid Tiny Software Factory and Infinite Agentic Engineering products; the factory codebase is members-only.",
+   "He warns that randomly installed agent skills can prompt-inject users and says viewers should have their own agent vet his skill."
+  ],
+  "deep_synthesis": {
+   "counterintuitive": "The video's call to drop the timeline math and migrate immediately is built on secrets the labs supposedly will not disclose, while the one thing he has actually shipped is a free tool that finds and fixes weak cryptography. The most concrete security finding in the demo is not a broken cipher but his own development machines running plain HTTP on the local network.",
+   "buried_lede": "He warns that agent skills are an easy prompt-injection vector while distributing an agent skill of his own, tells viewers to have their agent vet it, blurs his own report because showing it is risky, and admits he has not migrated his own systems yet. The free skill sits at the front of a paid factory and course funnel.",
+   "so_what": "Treat the macro claims as unverified until Anthropic, OpenAI, Google or a standards body says something on the record. The useful action is narrower: if you run the skill, vet it and keep the first sweep read-only; hybrid post-quantum key exchange is a defensible migration direction, but this video does not establish an emergency.",
+   "pushback": "The source is a single creator-owned YouTube video with no cited primary documents, and the creator sells agentic-engineering products. He admits he does not know which algorithms were affected or what an attack would cost, and his strongest claims are framed as what he suspects. The transcript garbles algorithm names and leaves some numbers unverified, the demo output is self-reported and partly blurred, and the video had 332 views at capture."
+  },
+  "confirmed_vs_reported": [
+   {
+    "claim": "@indydevdan released a free post-quantum cryptography migrator skill and demonstrated /pq migrate in Claude Code.",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "His Opus sweep found 11 pre-quantum algorithms needing updates, three items he cannot fix, and six already migrated.",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "An Anthropic-approved OpenSSH agentic fix produced hybrid MLKEM plus classic X255 and passed his proof command.",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Anthropic and OpenAI found flaws in classical cryptography and will not disclose what their models found.",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Every major tech company unanimously agreed to issue an urgent warning telling engineers to migrate to post-quantum cryptography.",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Google patched Chromium 11 days before the warning and Chromium now supports hybrid post-quantum signatures.",
+    "status": "reported",
+    "by": "@indydevdan, with no primary source cited"
+   },
+   {
+    "claim": "Attackers are already saving encrypted traffic to decrypt later.",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Cloudflare will be fully post-quantum by the end of 2027.",
+    "status": "reported",
+    "by": "@indydevdan, with no primary source cited"
+   },
+   {
+    "claim": "The cryptography migration timeline has moved from 2029 to 2027.",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "The Tiny Software Factory codebase is members-only and IA3 is a paid product.",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   }
+  ],
+  "quotes": [
+   {
+    "text": "Anthropic and OpenAI just cracked the fabric of modern software security.",
+    "source": "@indydevdan"
+   },
+   {
+    "text": "Google, 11 days before any of this was announced, patched Chromium.",
+    "source": "@indydevdan"
+   },
+   {
+    "text": "The solution is move your key exchange to hybrid post quantum right now. That's it.",
+    "source": "@indydevdan"
+   },
+   {
+    "text": "Of course, you know, have your agent vet my skill. Don't trust anyone's skills that you randomly install off the internet or randomly use because they could be prompt injecting you very easily.",
+    "source": "@indydevdan"
+   }
+  ],
+  "quotes_offered": 4,
+  "links": [],
+  "tools": [
+   "Claude Code",
+   "Pi coding agent",
+   "Tailscale",
+   "OpenSSH"
+  ],
+  "missing_names": [],
+  "model": "deepseek/deepseek-v4.1-flash-1214"
+ },
+ "calls": [
+  {
+   "arm": "new",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0.00357629628,
+   "cut": false,
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "max_tokens": 16000,
+   "seconds": 20.3,
+   "usage": {
+    "model": "deepseek/deepseek-v4.1-flash-1214",
+    "provider": "openai",
+    "tokens": "TokenUsage(input=9814, output=4005)",
+    "duration_ms": 20324,
+    "cost": 0.00357629628,
+    "stop_reason": "stop"
+   }
+  },
+  {
+   "arm": "new",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0,
+   "check": "names",
+   "missing": []
+  },
+  {
+   "arm": "new",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0,
+   "check": "note",
+   "note": "\n\nYour previous headline was 166 characters. Answer again from the start, with a headline under 110 characters.",
+   "headline_chars": 166
+  },
+  {
+   "arm": "new",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0.00510256568,
+   "cut": false,
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "max_tokens": 16000,
+   "seconds": 29.9,
+   "usage": {
+    "model": "deepseek/deepseek-v4.1-flash-1214",
+    "provider": "openai",
+    "tokens": "TokenUsage(input=9836, output=5742)",
+    "duration_ms": 29891,
+    "cost": 0.00510256568,
+    "stop_reason": "stop"
+   }
+  },
+  {
+   "arm": "new",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0,
+   "check": "names",
+   "missing": []
+  }
+ ]
+}

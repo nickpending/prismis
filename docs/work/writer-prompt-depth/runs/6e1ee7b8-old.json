@@ -1,0 +1,117 @@
+{
+ "story_id": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+ "rung": 1,
+ "members": 1,
+ "kept": 1,
+ "sources": [
+  "@indydevdan"
+ ],
+ "lead_source": "@indydevdan",
+ "lead_title": "Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide",
+ "arm": "old",
+ "cost_usd": 0.00417187992,
+ "error": null,
+ "composite": {
+  "headline": "Creator @indydevdan releases free post-quantum migrator skill, demos sweep on his Mac",
+  "summary": "In a 27-minute video to 332 viewers, YouTube creator @indydevdan says Anthropic, OpenAI and Google have found flaws in classical cryptography \"nearly in unison\" and that every major tech company issued an urgent warning to migrate to post-quantum encryption — claims he backs with no document, outlet or named person. He then demos his own free \"/pq migrate\" skill, which he says flagged 11 classical algorithms on his machine needing updates, and pitches a members-only Tiny Software Factory and his paid IA3 course. The alarm is unverified; the skill, the scoring format and the hybrid key-exchange fix are the parts a reader can actually inspect.",
+  "key_points": [
+   "@indydevdan claims Anthropic, OpenAI and Google found flaws in classical cryptographic algorithms nearly in unison and that major tech companies issued an urgent joint warning; no document or outlet is named (unconfirmed)",
+   "He claims Google patched Chromium 11 days before that announcement and that Chromium now supports hybrid post-quantum signatures (unconfirmed)",
+   "His free \"/pq migrate\" skill was demoed in Claude Code on an \"Opus 5.5\" model, scoped to his own machine, and reported 11 classical algorithms needing updates",
+   "The report's worked example flags curl get https with problem algorithm X225 (classic elliptic curve) and solution hybrid ML cam plus X255",
+   "He says three items he can't fix beyond updating include GitHub, Dino and Olama, with github.com 443 refusing the hybrid post-quantum algorithm",
+   "A parallel agent — Pi coding agent running DeepSeek V4 flash — had its read-only classifier rate an `ls` as a safe read-only tool at 96% confidence",
+   "He reports CloudFlare going fully post quantum by the end of 2027 and says attackers are \"harvest now, decrypt later\" (unconfirmed)",
+   "The PQ migrator skill is free; the Tiny Software Factory codebase is members-only and his IA3 course is on sale"
+  ],
+  "deep_synthesis": {
+   "counterintuitive": "The video's headline claim is that cryptography is broken now, yet the only artifact you can look at is a scanner run on the author's own laptop, where it mostly flags his own Mac minis on plain HTTP and his own curl calls. The demo proves the tool reads a machine; it proves nothing about the claim that woke it up.",
+   "buried_lede": "He blurts out that he is \"taking a decent sized risk\" showing the report and will patch everything once the video wraps, and that his systems are still on a local area network \"completely unencrypted\" — all while arguing the threat is urgent and attackers are already harvesting traffic.",
+   "so_what": "The transferable idea is the format, not the panic: a machine-readable scorecard with a requires-action column and a per-service command, driving an agent that edits with approval and logs every diff. That is testable this week; the 2027 deadline and the broken-algorithm story are not.",
+   "pushback": "The news hook is entirely unattributed — \"every major tech company unanimously agreed\" with no advisory, name or date, and the cost figure is his own guess of \"millions of millions of millions.\" He also warns viewers to have their agent vet his skill before installing it, which is an admission that an agent-installed skill off the internet is itself the risky step, right before pointing that pipeline at his members-only factory and course."
+  },
+  "confirmed_vs_reported": [
+   {
+    "claim": "@indydevdan built a free post-quantum cryptography migrator skill (\"/pq migrate\") and released it with a guide",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "A read-only sweep of his machine reported 11 classical algorithms needing updates, with the report's isight shown as curl get https, X225 to hybrid ML cam plus X255",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Anthropic, OpenAI and Google found flaws in classical cryptographic algorithms nearly in unison and a joint urgent warning told engineers to migrate to post-quantum cryptography",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "Google patched Chromium 11 days before that announcement and Chromium now supports hybrid post-quantum signatures",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "CloudFlare is going fully post quantum by the end of 2027 and attackers are already saving encrypted traffic to decrypt later",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "The earliest quantum computers could break modern cryptography is 2029, with timelines moved up to 2027",
+    "status": "unconfirmed",
+    "by": "@indydevdan"
+   },
+   {
+    "claim": "The Tiny Software Factory codebase is available only to members and IA3 is his paid core product",
+    "status": "confirmed",
+    "by": "@indydevdan"
+   }
+  ],
+  "quotes": [
+   {
+    "text": "Anthropic and OpenAI just cracked the fabric of modern software security.",
+    "source": "@indydevdan"
+   },
+   {
+    "text": "The solution is move your key exchange to hybrid post quantum right now. That's it.",
+    "source": "@indydevdan"
+   },
+   {
+    "text": "In the future, a lot of software engineering isn't going to be plan build test ship. It's going to be plan build test secure, secure, secure, secure, secure ship because this is unique value you as the engineer can add that others cannot.",
+    "source": "@indydevdan"
+   }
+  ],
+  "links": [],
+  "tools": [
+   "Claude Code",
+   "Pi coding agent",
+   "Tailscale",
+   "OpenSSH"
+  ],
+  "members": [
+   "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e"
+  ],
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "written_at": "2026-12-16T17:06:56.048289+00:00",
+  "version": 2
+ },
+ "calls": [
+  {
+   "arm": "old",
+   "story": "6e1ee7b8-c490-43f4-85ad-9320a00a9e7e",
+   "cost": 0.00417187992,
+   "cut": false,
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "max_tokens": 8000,
+   "seconds": 17.9,
+   "usage": {
+    "model": "deepseek/deepseek-v4.1-flash-1214",
+    "provider": "openai",
+    "tokens": "TokenUsage(input=7316, output=3417)",
+    "duration_ms": 17865,
+    "cost": 0.00417187992,
+    "stop_reason": "stop"
+   }
+  }
+ ]
+}

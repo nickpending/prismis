@@ -921,23 +921,22 @@ def _json_text(value: dict[str, Any]) -> str:
 
 def _item_story_sources(item: dict) -> tuple[int, list[str] | None]:
     """The entry's duplicate_count and duplicate_sources, read off its story record
-    (analysis.story, written by storage's refresh_story): the story's source count
-    and, when more than one source carried it, their names. A lead of a story of one,
-    or a row with no record, is (1, None)."""
+    (analysis.story, written by storage's refresh_story): the story's member count, the
+    rows its SOURCES list, and, when it has more than one member, the names of its
+    distinct feeds. A lead of a story of one, or a row with no record, is (1, None)."""
     analysis = item.get("analysis")
     story = analysis.get("story") if isinstance(analysis, dict) else None
     if not isinstance(story, dict):
         return 1, None
-    count = story.get("source_count")
+    members = story.get("members")
     sources = story.get("sources")
     if (
-        not isinstance(count, int)
-        or isinstance(count, bool)
-        or count < 2
+        not isinstance(members, list)
+        or len(members) < 2
         or not isinstance(sources, list)
     ):
         return 1, None
-    return count, [str(name) for name in sources]
+    return len(members), [str(name) for name in sources]
 
 
 def _mirror_entry_fields(item: dict) -> None:

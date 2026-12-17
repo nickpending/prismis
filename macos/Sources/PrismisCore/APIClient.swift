@@ -42,11 +42,11 @@ public struct Item: Sendable, Equatable, Identifiable, Decodable {
   /// When the daemon's ladder last raised its story into rung 1 or 2, on the daemon's clock; nil when it
   /// never did, or the daemon is older than the field.
   public let surfacedAt: Date?
-  /// How many sources carry its story, as the daemon counts them: 1 for a lone item, or from a daemon older
+  /// How many members its story has, as the daemon counts them: 1 for a lone item, or from a daemon older
   /// than the field.
   public let duplicateCount: Int
-  /// The names of the sources that carry its story, the lead's first, as the daemon lists them; empty for a
-  /// lone item, or from a daemon older than the field.
+  /// The names of the distinct feeds that carry its story, the lead's first, as the daemon lists them; empty
+  /// for a lone item, or from a daemon older than the field.
   public let duplicateSources: [String]
 
   /// When it arrived for the new count, on the daemon's clock: its surfaced time, else its fetch time, the

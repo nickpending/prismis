@@ -1531,10 +1531,10 @@ def test_the_composite_mark_counts_the_sources_lines_not_the_feeds(
     """
     story-display-fixes C3: a written story of three members from one feed, its story
     record's source_count 1: the detail panel's composite line reads "composite ·
-    written from 3 sources" above three Sources lines, and the list card keeps the
-    badge a single-feed story has, none.
-    BREAKS: the mark counts distinct feeds, so it reads "written from 1 source" above
-            three Sources lines.
+    written from 3 sources" above three Sources lines, and the list card counts the
+    same three: "×3" and "3 sources: Harbour Wire" (story-badge-count C1).
+    BREAKS: the mark or the badge counts distinct feeds, so one reads 1 above three
+            Sources lines.
     """
     page = pages.open()
     _summary_of(page, one_feed_story).click()
@@ -1545,8 +1545,69 @@ def test_the_composite_mark_counts_the_sources_lines_not_the_feeds(
         "composite · written from 3 sources"
     )
     row = _row(page, one_feed_story)
-    expect(row.locator(".duplicate-badge")).to_have_count(0)
-    expect(row.locator(".item-meta")).not_to_contain_text("sources")
+    expect(row.locator(".item-title")).to_contain_text("×3")
+    expect(row.locator(".duplicate-badge")).to_have_text("3 sources: Harbour Wire")
+
+
+@pytest.fixture
+def member_count_leads(test_db: Path) -> dict[str, str]:
+    """Two stories seeded through Storage, each lead's story record written by
+    Storage.refresh_story: "wide", 36 members spread over the feeds A to F, which
+    first appear in that order, and "narrow", 3 members all from r/cybersecurity.
+    Returns each story's lead id."""
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    feeds = [
+        storage.add_source(f"https://feed-{name}.example.org/rss", "rss", name)
+        for name in ("A", "B", "C", "D", "E", "F")
+    ]
+    cyber = storage.add_source(
+        "https://cyber.example.org/rss", "rss", "r/cybersecurity"
+    )
+
+    def story(name: str, sources: list[str]) -> str:
+        lead = ""
+        for n, source in enumerate(sources):
+            fetched = now - timedelta(minutes=len(sources) - n)
+            member = story_row(
+                storage,
+                source,
+                f"{name} member {n}",
+                story=lead or "lead",
+                priority="medium",
+                published_at=fetched,
+                fetched_at=fetched,
+            )
+            lead = lead or member
+        storage.refresh_story(lead)
+        return lead
+
+    return {
+        "wide": story("Wide story", [feeds[n % 6] for n in range(36)]),
+        "narrow": story("Narrow story", [cyber] * 3),
+    }
+
+
+def test_a_story_card_counts_its_members_and_names_its_feeds(
+    pages: PageFactory, member_count_leads: dict[str, str]
+) -> None:
+    """
+    story-badge-count C4: a lead served with duplicate_count 36 and the six feed names
+    A to F shows "×36" and "36 sources: A, B +4"; one served with duplicate_count 3 and
+    the one name r/cybersecurity shows "×3" and "3 sources: r/cybersecurity".
+    BREAKS: the +k counts the members not named rather than the feeds, so the cards read
+            "+34" and "+2".
+    """
+    page = pages.open()
+
+    wide = _row(page, member_count_leads["wide"])
+    expect(wide.locator(".story-count")).to_have_text("×36")
+    expect(wide.locator(".duplicate-badge")).to_have_text("36 sources: A, B +4")
+    narrow = _row(page, member_count_leads["narrow"])
+    expect(narrow.locator(".story-count")).to_have_text("×3")
+    expect(narrow.locator(".duplicate-badge")).to_have_text(
+        "3 sources: r/cybersecurity"
+    )
 
 
 def test_a_sources_line_gives_a_count_of_one_its_singular_unit(

@@ -576,6 +576,49 @@ def test_entries_carry_each_storys_source_count(
             assert items[release]["duplicate_sources"] is None, params
 
 
+def test_entries_count_each_storys_members(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    story-badge-count C1: a story of 3 members all from Alpha, a story of 4 members
+    from Alpha, Beta and Gamma, and a lone item: the first lead carries
+    duplicate_count 3 and ['Alpha'], the second 4 and its three feed names in story
+    order, the lone item 1 and null -- under every view and in compact form.
+    BREAKS: the list badge counts distinct feeds while the reader counts members, so
+    a story of 3 copies from one feed shows no badge above 3 SOURCES lines.
+    """
+    alpha = storage.add_source("https://alpha.example.com/feed", "rss", "Alpha")
+    beta = storage.add_source("https://beta.example.com/feed", "rss", "Beta")
+    gamma = storage.add_source("https://gamma.example.com/feed", "rss", "Gamma")
+    one_feed = _row(storage, alpha, "One feed", minutes_ago=30)
+    assert storage.start_story(one_feed)
+    for minutes in (29, 28):
+        assert storage.join_story(
+            _row(storage, alpha, "One feed", minutes_ago=minutes), one_feed
+        )
+    three_feeds = _row(storage, beta, "Three feeds", minutes_ago=20)
+    assert storage.start_story(three_feeds)
+    for source, minutes in ((alpha, 19), (beta, 18), (gamma, 17)):
+        assert storage.join_story(
+            _row(storage, source, "Three feeds", minutes_ago=minutes), three_feeds
+        )
+    lone = _row(storage, gamma, "Lone", minutes_ago=10)
+    assert storage.start_story(lone)
+
+    for params in ({}, {"view": "list"}, {"compact": "true"}):
+        items = {item["id"]: item for item in _entries(client, **params)}
+
+        assert set(items) == {one_feed, three_feeds, lone}, params
+        assert items[one_feed]["duplicate_count"] == 3, params
+        assert items[one_feed]["duplicate_sources"] == ["Alpha"], params
+        assert items[three_feeds]["duplicate_count"] == 4, params
+        assert items[three_feeds]["duplicate_sources"] == ["Beta", "Alpha", "Gamma"], (
+            params
+        )
+        assert items[lone]["duplicate_count"] == 1, params
+        assert items[lone]["duplicate_sources"] is None, params
+
+
 def test_members_list_a_story_lead_first(storage: Storage, client: TestClient) -> None:
     """
     C28: a story with a lead and two members, and a pending row: the members endpoint

@@ -24,25 +24,24 @@ type ContentMetadata struct {
 }
 
 // Story is a lead's story record (analysis.story, written by the daemon's refresh_story):
-// the ids of the story's rows, lead first, the names of the sources counted, and their
-// count. SourceCount is 0 when source_count is not an integer, and Sources is nil when
-// sources is not a list, so storySources can apply the daemon's rule to what was stored.
+// the ids of the story's rows, lead first, and the names of its distinct feeds. Members
+// and Sources are each nil when the record's value is not a list, so storySources can
+// apply the daemon's rule to what was stored.
 type Story struct {
-	SourceCount int
-	Sources     []string
-	Members     []string
+	Sources []string
+	Members []string
 }
 
-// storySources is a row's source count and, when more than one source carried its
-// story, their names: the daemon's _item_story_sources rule in
-// daemon/src/prismis_daemon/api.py, so the list's count agrees with the daemon's
-// duplicate_count. A row with no story record, a count below 2 or sources that are not a
-// list is (1, nil).
+// storySources is a row's member count, the rows its reader lists under SOURCES, and,
+// when the story has more than one member, the names of its feeds: the daemon's
+// _item_story_sources rule in daemon/src/prismis_daemon/api.py, so the list's count
+// agrees with the daemon's duplicate_count. A row with no story record, fewer than 2
+// members or sources that are not a list is (1, nil).
 func storySources(md ContentMetadata) (int, []string) {
-	if md.Story == nil || md.Story.SourceCount < 2 || md.Story.Sources == nil {
+	if md.Story == nil || len(md.Story.Members) < 2 || md.Story.Sources == nil {
 		return 1, nil
 	}
-	return md.Story.SourceCount, md.Story.Sources
+	return len(md.Story.Members), md.Story.Sources
 }
 
 // contentBasisDiscussion is the analysis content_basis of an item summarized from its
@@ -59,8 +58,8 @@ func parseMetadata(analysisJSON string) ContentMetadata {
 		return ContentMetadata{}
 	}
 
-	// Numbers decode as json.Number, so the story's source_count can be told apart as an
-	// integer literal (5) from a float (5.0), as the daemon's rule does.
+	// Numbers decode as json.Number, so a number among the story's sources or members
+	// keeps the literal text it was stored as.
 	var analysis map[string]any
 	decoder := json.NewDecoder(strings.NewReader(analysisJSON))
 	decoder.UseNumber()
@@ -104,16 +103,10 @@ func parseMetadata(analysisJSON string) ContentMetadata {
 	return metadata
 }
 
-// parseStory reads a story record as stored: source_count only when it is an integer,
-// every source name as text (the daemon's str of each), and the member ids that are
-// strings.
+// parseStory reads a story record as stored: every source name and every member id as
+// text (the daemon's str of each), so Members holds as many entries as the daemon counts.
 func parseStory(record map[string]any) *Story {
 	story := &Story{}
-	if count, ok := record["source_count"].(json.Number); ok {
-		if n, err := strconv.Atoi(count.String()); err == nil {
-			story.SourceCount = n
-		}
-	}
 	if sources, ok := record["sources"].([]any); ok {
 		story.Sources = make([]string, 0, len(sources))
 		for _, name := range sources {
@@ -121,10 +114,9 @@ func parseStory(record map[string]any) *Story {
 		}
 	}
 	if members, ok := record["members"].([]any); ok {
+		story.Members = make([]string, 0, len(members))
 		for _, id := range members {
-			if s, ok := id.(string); ok {
-				story.Members = append(story.Members, s)
-			}
+			story.Members = append(story.Members, fmt.Sprint(id))
 		}
 	}
 	return story

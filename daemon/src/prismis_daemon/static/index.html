@@ -1048,7 +1048,7 @@
                 <ul>
                     <li>HIGH is what matches your interests most strongly, MEDIUM is worth a look, LOW is background.</li>
                     <li>✦ on a priority badge means your votes shaped that priority.</li>
-                    <li>×N beside a title and "N sources: A, B +k" below it mean the same story arrived from N sources, A and B first and k more, and was grouped into one item.</li>
+                    <li>×N beside a title and "N sources: A, B +k" below it mean the same story arrived N times, the N its Sources section lists, from the feeds A and B first and k more, and was grouped into one item.</li>
                     <li>In the detail panel, the Sources section lists each source with its article and discussion; click a source's name to read it there, and ← Back to story returns.</li>
                     <li>The interests-matched badge counts how many of your interests the item matched.</li>
                 </ul>
@@ -1438,7 +1438,7 @@
                         unread_only: 'false',
                         sort_by: this.sortBy
                         // Each item is a story's lead; duplicate_count and
-                        // duplicate_sources say how many sources carried it.
+                        // duplicate_sources say how many members it has and its feeds.
                     });
 
                     // Kind filtering happens server-side, before the 100-item limit
@@ -1812,9 +1812,9 @@
                 const upVoted = item.user_feedback === 'up' ? 'voted' : '';
                 const downVoted = item.user_feedback === 'down' ? 'voted' : '';
 
-                // A story carried by several sources: ×N beside the title, and the count
-                // with the first two source names in the meta line, the rest as +k. The
-                // tooltip keeps every name.
+                // A story of several members: ×N beside the title, N its members, and the
+                // count with the first two of its feeds' names in the meta line, the feeds
+                // not named as +k. The tooltip keeps every name.
                 let storyCount = '';
                 let duplicateBadge = '';
                 if (item.duplicate_count && item.duplicate_count > 1) {
@@ -1822,10 +1822,10 @@
                     const sources = item.duplicate_sources || [];
                     const sourcesText = sources.length > 0 ? `From: ${sources.join(', ')}` : '';
                     const named = sources.slice(0, 2);
-                    const more = count - named.length;
+                    const more = sources.length - named.length;
                     const badgeText = `${count} sources`
                         + (named.length > 0 ? `: ${named.join(', ')}` : '')
-                        + (named.length > 0 && more > 0 ? ` +${more}` : '');
+                        + (more > 0 ? ` +${more}` : '');
                     storyCount = ` <span class="story-count">×${count}</span>`;
                     duplicateBadge = `<span class="duplicate-badge" title="${this.escapeHtml(sourcesText)}">${this.escapeHtml(badgeText)}</span>`;
                 }

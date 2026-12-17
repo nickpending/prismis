@@ -410,8 +410,9 @@ shortened here. `surfaced_at` is when the ladder last raised the item's story in
 from a lower rung, which also returns the item to unread; it is null for an item never raised,
 including one first ranked there. `relevance_score` is set only by search. `duplicate_count` and
 `duplicate_sources` come from the story record in `analysis.story` on every read: the number of
-sources that carried the story, a link cross-posted to several subreddits counted once, and their
-names. A story with one source has a count of 1 and null sources. Two items that only share a
+the story's members, the rows `GET /api/entries/{id}/members` lists, and the names of its distinct
+feeds, a link cross-posted to several subreddits counted once. A story with one member has a count
+of 1 and null sources. Two items that only share a
 title are separate stories. `has_composite` says whether the item's story is written: its
 `summary` is then the story's summary, written from every source, and `analysis.composite` holds
 the whole entry in the layout (see Write Entry's Story). `has_deep_extraction` marks an item extracted before

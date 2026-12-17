@@ -237,7 +237,7 @@ class ContentItemModel(BaseModel):
     updated_at: datetime | None = None
     # Search-only fields (None for non-search paths)
     relevance_score: float | None = None
-    # The story's source count and, when more than one source carried it, their names,
+    # The story's member count and, when it has more than one member, its feeds' names,
     # read off the lead's analysis.story by GET /api/entries and GET
     # /api/entries/{content_id} (None on other paths)
     duplicate_count: int | None = None

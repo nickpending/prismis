@@ -123,7 +123,7 @@ def list(
             # Truncate ID to first 8 characters
             entry_id = entry.get("id", "")[:8]
 
-            # A story more than one source carried ends in ×N, inside the column's
+            # A story of more than one member ends in ×N, inside the column's
             # 57 characters; the title is the display title (a written story's
             # headline; a daemon older than it sends the title alone) and the
             # publisher's, so it is escaped

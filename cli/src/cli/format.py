@@ -53,24 +53,26 @@ def format_published(published_at: str | None) -> str:
 
 
 def story_sources_text(count: int | None, names: list[str] | None) -> str:
-    """Name the sources a multi-source story came from, for `list` and `get`.
+    """Count a story of several members and name its feeds, for `list` and `get`.
 
     Args:
-        count: The entry's `duplicate_count`: how many sources carried its story.
-            None from a daemon that does not report it.
-        names: The entry's `duplicate_sources`, in story order.
+        count: The entry's `duplicate_count`: how many members its story has, the
+            rows its SOURCES list. None from a daemon that does not report it.
+        names: The entry's `duplicate_sources`: its story's distinct feeds, in story
+            order.
 
     Returns:
-        "N sources: A, B +k" (the first two names, then how many more), or "" when
-        count is missing or below 2. Plain text: a caller printing through Rich
-        escapes it, since the names are the publishers'.
+        "N sources: A, B +k" (the first two feed names, then how many feeds are not
+        named), or "" when count is missing or below 2. Plain text: a caller printing
+        through Rich escapes it, since the names are the publishers'.
     """
     if not isinstance(count, int) or count < 2:
         return ""
-    shown = (names or [])[:2]
+    feeds = names or []
+    shown = feeds[:2]
     if not shown:
         return f"{count} sources"
-    rest = count - len(shown)
+    rest = len(feeds) - len(shown)
     more = f" +{rest}" if rest > 0 else ""
     return f"{count} sources: {', '.join(shown)}{more}"
 

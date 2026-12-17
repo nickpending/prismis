@@ -479,7 +479,7 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 
 		// No separate star indicator needed - stars are now part of priority indicator
 
-		// A story carried by more than one source says so: " ×N" after its title, which
+		// A story of more than one member says so: " ×N" after its title, which
 		// gives up the suffix's width so line 1 keeps its length.
 		metadata := parseMetadata(item.Analysis)
 		sourceCount, sourceNames := storySources(metadata)
@@ -616,15 +616,16 @@ func renderContentList(m Model, width, height int, theme StyleTheme) string {
 	return strings.Join(lines, "\n")
 }
 
-// storySourcesText is the list row's "N sources: A, B +k": the first two of the
-// story's source names, each through singleLine, then how many more it counts.
+// storySourcesText is the list row's "N sources: A, B +k": N the story's members, the
+// first two of its feeds' names, each through singleLine, then how many feeds are not
+// named.
 func storySourcesText(count int, names []string) string {
 	shown := make([]string, 0, 2)
 	for _, name := range names[:min(len(names), 2)] {
 		shown = append(shown, singleLine(name))
 	}
 	text := fmt.Sprintf("%d sources: %s", count, strings.Join(shown, ", "))
-	if more := count - len(shown); more > 0 {
+	if more := len(names) - len(shown); more > 0 {
 		text += fmt.Sprintf(" +%d", more)
 	}
 	return text

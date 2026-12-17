@@ -15,6 +15,8 @@ Protects:
   per member) in that order; it puts each quote's "— source" on its own line, a blank
   line between quotes, and the tools in a TOOLS section after LINKS; a SOURCES
   line's engagement count of one takes its singular unit.
+- `format.story_sources_text` reads 'N sources: A, B +k' with N the story's members and
+  k its feeds not named.
 - `get` prints the layout's Markdown bold in bold, with no ** markers.
 - `members <id>` lists a story lead first, each row with its source, fetched date,
   title and full id; `--json` writes the same rows; an unknown id exits 1.
@@ -42,7 +44,7 @@ from typer.testing import CliRunner
 
 from agent_open_support import run_open
 from cli.__main__ import app as cli_app
-from cli.format import layout_lines
+from cli.format import layout_lines, story_sources_text
 from cli.get import get as get_command
 from conftest import LiveDaemon, seed_content, seed_story
 from prismis_daemon.storage import Storage
@@ -548,6 +550,19 @@ def test_layout_lines_gives_a_count_of_one_its_singular_unit() -> None:
         "- One (1 point, 1 comment, 1 view)",
         "- Many (1,777 points, 1,009 comments)",
     ]
+
+
+def test_story_sources_text_counts_the_members_and_adds_the_feeds_not_named() -> None:
+    """
+    story-badge-count C3: duplicate_count 36 with six feed names reads '36 sources: A,
+    B +4', and duplicate_count 3 with one feed name '3 sources: r/cybersecurity'.
+    BREAKS: the +k counts the members not named rather than the feeds, reading '+34'
+    and '+2'.
+    """
+    assert story_sources_text(36, ["A", "B", "C", "D", "E", "F"]) == (
+        "36 sources: A, B +4"
+    )
+    assert story_sources_text(3, ["r/cybersecurity"]) == "3 sources: r/cybersecurity"
 
 
 def _bold(stdout: str, text: str) -> bool:

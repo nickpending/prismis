@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -394,10 +395,14 @@ func TestFeedEmptyStates(t *testing.T) {
 	}
 }
 
-// storyAnalysis is an analysis holding kind news and a story record with the given JSON
-// values for source_count and sources.
-func storyAnalysis(count, sources string) string {
-	return `{"kind":"news","story":{"members":["m1","m2"],"source_count":` + count + `,"sources":` + sources + `}}`
+// storyAnalysis is an analysis holding kind news and a story record of the given number
+// of members, ids m1 onward, and the given JSON value for sources.
+func storyAnalysis(members int, sources string) string {
+	ids := make([]string, members)
+	for i := range ids {
+		ids[i] = `"m` + strconv.Itoa(i+1) + `"`
+	}
+	return `{"kind":"news","story":{"members":[` + strings.Join(ids, ",") + `],"sources":` + sources + `}}`
 }
 
 // listLines draws items with renderContentList at width columns and returns its lines
@@ -414,9 +419,9 @@ func TestFeedRowShowsTheStorysSourceCountAndNames(t *testing.T) {
 	published := time.Now().Add(-2 * time.Hour)
 	lines := listLines(120,
 		db.ContentItem{ID: "five", Title: "GPT-6.3 Astra", SourceName: "Hacker News", Published: published,
-			Analysis: storyAnalysis("5", `["Hacker News","r/OpenAI","r/ChatGPT","Simon Willison","Latent Space"]`)},
+			Analysis: storyAnalysis(5, `["Hacker News","r/OpenAI","r/ChatGPT","Simon Willison","Latent Space"]`)},
 		db.ContentItem{ID: "two", Title: "Two Source Story", SourceName: "A", Published: published,
-			Analysis: storyAnalysis("2", `["A","B"]`)},
+			Analysis: storyAnalysis(2, `["A","B"]`)},
 	)
 	if len(lines) != 4 {
 		t.Fatalf("want two rows of two lines, got %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
@@ -441,7 +446,7 @@ func TestFeedRowShowsTheStorysSourceCountAndNames(t *testing.T) {
 func TestFeedRowDropsControlCharactersFromItsText(t *testing.T) {
 	item := db.ContentItem{ID: "esc", Title: "Evil\x1b[2JTitle", SourceName: "Feed\x1b]0;pwned\x07Name",
 		SourceType: "rss", URL: "https://ex\x1b[1Aample.com/a", Published: time.Now().Add(-2 * time.Hour),
-		Analysis: `{"kind":"news\u001b[5m","story":{"members":["m1","m2"],"source_count":3,` +
+		Analysis: `{"kind":"news\u001b[5m","story":{"members":["m1","m2","m3"],"source_count":3,` +
 			`"sources":["Hacker\u001b[2KNews","r/Open\u009bAI","Third"]}}`}
 	m := Model{items: []db.ContentItem{item}, view: "list", priority: "low", theme: CleanCyberTheme}
 	raw := renderContentList(m, 200, 30, m.theme)
@@ -465,21 +470,51 @@ func TestFeedRowDropsControlCharactersFromItsText(t *testing.T) {
 	}
 }
 
-// TestFeedRowOfASingleSourceStoryRendersAsBefore (C2): a row whose story record has
-// source_count 1, a count that is not an integer, or sources that are not a list renders
-// exactly as the same row with no story key, with no × suffix and no sources text.
-func TestFeedRowOfASingleSourceStoryRendersAsBefore(t *testing.T) {
+// TestFeedRowCountsTheStorysMembersAndAddsTheFeedsNotNamed (story-badge-count C2): a
+// story of 4 members from the 3 feeds A, B and C (source_count 3) ends its title line
+// " ×4" and reads "4 sources: A, B +1"; a story of 3 members all from r/cybersecurity
+// (source_count 1) ends " ×3" and reads "3 sources: r/cybersecurity" with no +k.
+// BREAKS: the row counts distinct feeds while the reader lists members, so the first
+// reads ×3 above 4 SOURCES lines and the second has no count above 3.
+func TestFeedRowCountsTheStorysMembersAndAddsTheFeedsNotNamed(t *testing.T) {
+	published := time.Now().Add(-2 * time.Hour)
+	lines := listLines(120,
+		db.ContentItem{ID: "four", Title: "Four Member Story", SourceName: "A", Published: published,
+			Analysis: `{"kind":"news","story":{"members":["a","b","c","d"],"sources":["A","B","C"],"source_count":3}}`},
+		db.ContentItem{ID: "three", Title: "One Feed Story", SourceName: "r/cybersecurity", Published: published,
+			Analysis: `{"kind":"news","story":{"members":["a","b","c"],"sources":["r/cybersecurity"],"source_count":1}}`},
+	)
+	if len(lines) != 4 {
+		t.Fatalf("want two rows of two lines, got %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+	if !strings.HasSuffix(strings.TrimRight(lines[0], " "), "Four Member Story ×4") {
+		t.Errorf("line 1 = %q, want it to end with the title and ×4", lines[0])
+	}
+	if want := "2h | 4 sources: A, B +1 | news"; !strings.Contains(lines[1], want) {
+		t.Errorf("line 2 = %q, want %q", lines[1], want)
+	}
+	if !strings.HasSuffix(strings.TrimRight(lines[2], " "), "One Feed Story ×3") {
+		t.Errorf("line 1 = %q, want it to end with the title and ×3", lines[2])
+	}
+	if want := "2h | 3 sources: r/cybersecurity | news"; !strings.Contains(lines[3], want) {
+		t.Errorf("line 2 = %q, want %q", lines[3], want)
+	}
+}
+
+// TestFeedRowOfAOneMemberStoryRendersAsBefore (C2): a row whose story record has one
+// member, members or sources that are not a list, or no members renders exactly as the
+// same row with no story key, with no × suffix and no sources text.
+func TestFeedRowOfAOneMemberStoryRendersAsBefore(t *testing.T) {
 	plain := db.ContentItem{ID: "row", Title: "Single Source Row", SourceName: "Feed",
 		SourceType: "rss", URL: "https://feed.example.com/a", Priority: "high",
 		Published: time.Now().Add(-3 * time.Hour), Analysis: `{"kind":"news"}`}
 	want := strings.Join(listLines(120, plain), "\n")
 
 	for name, analysis := range map[string]string{
-		"source_count 1":        storyAnalysis("1", `["Feed"]`),
-		"sources not a list":    storyAnalysis("3", `"Feed"`),
-		"source_count a float":  storyAnalysis("2.0", `["Feed","Other"]`),
-		"source_count a string": storyAnalysis(`"2"`, `["Feed","Other"]`),
-		"source_count a bool":   storyAnalysis("true", `["Feed","Other"]`),
+		"one member":         storyAnalysis(1, `["Feed"]`),
+		"sources not a list": storyAnalysis(3, `"Feed"`),
+		"members not a list": `{"kind":"news","story":{"members":"m1,m2","sources":["Feed","Other"],"source_count":2}}`,
+		"no members":         `{"kind":"news","story":{"sources":["Feed","Other"],"source_count":2}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			row := plain
@@ -509,7 +544,7 @@ func TestFeedRowsStayTwoLinesAtNarrowWidths(t *testing.T) {
 			URL:        "https://www.an-exceedingly-long-domain-name.example.com/posts/1",
 			Analysis:   `{"kind":"vulnerability","content_length":12345}`},
 		{ID: "story", Title: "Five Source Story", Priority: "high", SourceName: "Hacker News", Published: published,
-			Analysis: storyAnalysis("5", `["Extremely Long Source Name One","Extremely Long Source Name Two",`+
+			Analysis: storyAnalysis(5, `["Extremely Long Source Name One","Extremely Long Source Name Two",`+
 				`"Extremely Long Source Name Three","Extremely Long Source Name Four","Extremely Long Source Name Five"]`)},
 		{ID: "plain", Title: "Short Plain Row", Priority: "high", SourceName: "S", Published: published},
 	}

@@ -177,15 +177,16 @@ import Testing
     #expect(PanelPresentation.storySources(of: older) == nil)
   }
 
-  /// The count is the daemon's and is shown whole; the names it lists are shown as far as they go, and
-  /// every source without a name is in the +k.
-  @Test func aStoryWithFewerNamesThanItsCountKeepsTheCountAndCountsTheUnnamed() {
-    let oneName = Self.story(4, ["A"])
-    #expect(PanelPresentation.storyCount(of: oneName) == "×4")
-    #expect(PanelPresentation.storySources(of: oneName) == "4 sources: A +3")
+  /// story-badge-count C5: the count is the story's members and is shown whole, the names are its feeds,
+  /// and the +k counts the feeds not named, never the members.
+  @Test func aStoryWithMoreMembersThanFeedsKeepsTheCountAndCountsTheUnnamedFeeds() {
+    let wide = Self.story(36, ["A", "B", "C", "D", "E", "F"])
+    #expect(PanelPresentation.storyCount(of: wide) == "×36")
+    #expect(PanelPresentation.storySources(of: wide) == "36 sources: A, B +4")
 
-    let twoNames = Self.story(5, ["A", "B"])
-    #expect(PanelPresentation.storySources(of: twoNames) == "5 sources: A, B +3")
+    let oneFeed = Self.story(3, ["r/cybersecurity"])
+    #expect(PanelPresentation.storyCount(of: oneFeed) == "×3")
+    #expect(PanelPresentation.storySources(of: oneFeed) == "3 sources: r/cybersecurity")
 
     let noNames = Self.story(3, [])
     #expect(PanelPresentation.storyCount(of: noNames) == "×3")

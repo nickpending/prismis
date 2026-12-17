@@ -46,7 +46,7 @@ Net product lines: +90
 ## Sacrifices
 
 - A Hacker News row's score and comment count are its story item's at fetch time (or at the backfill), never refreshed, as Reddit's score and num_comments already are. (12984 of 12984 HN-feed rows on the production database)
-- An HN-feed row outside any open written story gets its item id from the link its content holds and no score or comment count; one whose content holds no item link gets neither, so it shows no HN discussion, as it shows none today. (11631 of 12928 HN-feed rows outside open written stories)
+- An HN-feed row outside any open written story gets its item id from its own url or its feed Comments anchor, and no score or comment count; one with neither gets no id, so it shows no HN discussion. (11631 of 12928 HN-feed rows outside open written stories)
 - An open story's HN member whose URL Algolia's HN search does not find, or finds only after its fetch, keeps no HN discussion or engagement; the backfill names each one. (56 of 58 HN-feed members of open written stories)
 - A first-run stamp the repair keeps after reading its item is read again on every later backfill-hn run, since nothing records that it was checked. (15 of 198 stamped HN-feed rows without the feed's Comments anchor)
 

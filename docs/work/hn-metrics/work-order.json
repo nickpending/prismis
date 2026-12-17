@@ -120,7 +120,7 @@
     },
     {
       "kind": "cost",
-      "summary": "An HN-feed row outside any open written story gets its item id from the link its content holds and no score or comment count; one whose content holds no item link gets neither, so it shows no HN discussion, as it shows none today.",
+      "summary": "An HN-feed row outside any open written story gets its item id from its own url or its feed Comments anchor, and no score or comment count; one with neither gets no id, so it shows no HN discussion.",
       "frequency": {
         "kind": "measured",
         "command": "sqlite3 -readonly on <host>'s prismis.db through python3, HN-feed rows outside open written stories with and without an item url or Comments anchor (docs/work/hn-metrics/walks/rule-frequencies.txt)",

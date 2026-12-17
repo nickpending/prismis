@@ -1,0 +1,110 @@
+interactions:
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/222.json
+  response:
+    body:
+      string: '{"by":"asker","descendants":2,"id":222,"kids":[230,231],"score":7,"text":"Does
+        this still hold?","time":1796900000,"title":"Ask HN: Does this still hold?","type":"story"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50310886.json
+  response:
+    body:
+      string: '{"by":"commenter","id":50310886,"parent":50310001,"text":"Weird machines
+        were described first in a thread like this one.","time":1796000000,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hn.algolia.com/api/v1/search?query=https%3A%2F%2Fexample.com%2Fdynamic-weird-machines&restrictSearchableAttributes=url&tags=story
+  response:
+    body:
+      string: '{"hits": [{"_tags": ["story", "author_submitter", "story_333"], "author":
+        "submitter", "created_at": "2026-12-10T22:00:00Z", "created_at_i": 1796940000,
+        "num_comments": 4, "objectID": "333", "points": 12, "story_id": 333, "title":
+        "Dynamic weird machines", "url": "https://example.com/dynamic-weird-machines"}],
+        "hitsPerPage": 20, "nbHits": 1, "nbPages": 1, "page": 0, "query": "https://example.com/dynamic-weird-machines"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/333.json
+  response:
+    body:
+      string: '{"by":"submitter","descendants":4,"id":333,"kids":[340],"score":12,"time":1796940000,"title":"Dynamic
+        weird machines","type":"story","url":"https://example.com/dynamic-weird-machines"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/444.json
+  response:
+    body:
+      string: '{"by":"poster","descendants":30,"id":444,"kids":[450],"score":88,"time":1794000000,"title":"An
+        article HN discussed","type":"story","url":"https://example.com/an-article-hn-discussed"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/444.json
+  response:
+    body:
+      string: '{"by":"poster","descendants":30,"id":444,"kids":[450],"score":88,"time":1794000000,"title":"An
+        article HN discussed","type":"story","url":"https://example.com/an-article-hn-discussed"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/446.json
+  response:
+    body:
+      string: '{"by":"poster","descendants":12,"id":446,"kids":[460],"score":31,"time":1794000500,"title":"The
+        original","type":"story","url":"https://example.com/the-original"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+    status:
+      code: 200
+      message: OK
+version: 1

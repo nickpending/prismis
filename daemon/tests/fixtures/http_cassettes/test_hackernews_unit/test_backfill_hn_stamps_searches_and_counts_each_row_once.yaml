@@ -63,11 +63,11 @@ interactions:
     body: null
     headers: {}
     method: GET
-    uri: https://hacker-news.firebaseio.com/v0/item/50033678.json
+    uri: https://hacker-news.firebaseio.com/v0/item/222.json
   response:
     body:
-      string: '{"by":"utiiiD","descendants":53,"id":50033678,"kids":[50035643,50036267,50035250,50036274,50035505,50034857,50035726,50035655],"score":136,"time":1791644678,"title":"Tom
-        Brown used GOP ties to broker a $1.25B/month SpaceX compute deal","type":"story","url":"https://wsj.com/tech/ai/tom-brown-athropic-669005ad"}'
+      string: '{"by":"asker","descendants":2,"id":222,"kids":[230,231],"score":7,"text":"Does
+        this still hold?","time":1796900000,"title":"Ask HN: Does this still hold?","type":"story"}'
     headers:
       Content-Type:
       - application/json; charset=utf-8

@@ -1070,24 +1070,61 @@ def _print_hn_backfill_rows(rows: list[HNBackfillRow], console: Console) -> None
         )
 
 
-def _print_hn_backfill_report(report: HNBackfillReport, console: Console) -> None:
-    """Render an HNBackfillReport: a dry run prints what it would stamp, search and
-    read and stops there; a real run prints what it stamped, found, counted, could
-    not find and could not look up, naming every row it found by search, did not
-    find, or failed on."""
-    if report.dry_run:
-        console.print(
-            f"Would stamp {report.to_stamp} row(s) with the item id their content links"
+def _print_hn_backfill_changes(
+    rows: list[HNBackfillRow], console: Console, cleared: bool
+) -> None:
+    """Each re-stamped row with its old and new id, or each cleared row with its old
+    id and what its search then gave."""
+    for row in rows:
+        line = f"  {escape(row.title[:60])} ({escape(row.url)})"
+        if not cleared:
+            console.print(f"{line} re-stamped {row.old_hn_item_id} to {row.hn_item_id}")
+            continue
+        then = (
+            f" then found {row.hn_item_id}"
+            if row.hn_item_id
+            else (f" then {row.then}" if row.then else "")
         )
+        console.print(f"{line} cleared {row.old_hn_item_id}{then}")
+
+
+def _print_hn_backfill_report(report: HNBackfillReport, console: Console) -> None:
+    """Render an HNBackfillReport: a dry run prints what it would stamp, re-stamp,
+    verify, search and read and stops there; a real run prints what it stamped,
+    re-stamped, cleared, found, counted, could not find and could not look up,
+    naming every row it re-stamped, cleared, found by search, did not find, or
+    failed on."""
+    if report.dry_run:
+        console.print(f"Would stamp {report.to_stamp_by_url} row(s) by their url")
+        console.print(
+            f"Would stamp {report.to_stamp_by_anchor} row(s) by their feed's Comments"
+            " anchor"
+        )
+        console.print(
+            f"Would re-stamp {report.to_restamp} row(s) to the item their url or"
+            " Comments anchor names"
+        )
+        console.print(f"Would verify {report.to_verify} row(s) by reading their item")
         console.print(f"Would search {report.to_search} open-story member(s) by URL")
         console.print(
             f"Would read up to {report.to_read} story item(s) for points and comments"
         )
         return
 
+    console.print(f"Stamped {len(report.stamped_by_url)} row(s) by their url")
     console.print(
-        f"Stamped {len(report.stamped)} row(s) with the item id their content links"
+        f"Stamped {len(report.stamped_by_anchor)} row(s) by their feed's Comments"
+        " anchor"
     )
+    console.print(
+        f"Re-stamped {len(report.restamped)} row(s) to the item their url or Comments"
+        " anchor names"
+    )
+    _print_hn_backfill_changes(report.restamped, console, cleared=False)
+    console.print(
+        f"Cleared {len(report.cleared)} row(s) whose stored item is not their story"
+    )
+    _print_hn_backfill_changes(report.cleared, console, cleared=True)
     console.print(f"Found {len(report.found)} row(s) by URL search")
     _print_hn_backfill_rows(report.found, console)
     console.print(f"Gave {len(report.counted)} row(s) their points and comments")
@@ -1103,18 +1140,22 @@ def backfill_hn(
         bool,
         typer.Option(
             "--dry-run",
-            help="Report what would be stamped, searched and read; make no request or write",
+            help="Report what would be stamped, re-stamped, verified, searched and read; make no request or write",
         ),
     ] = False,
 ) -> None:
     """Store the Hacker News item id, points and comments on rows fetched before the
-    fetch stored them.
+    fetch stored them, and repair the ids an earlier run took from a citation.
 
-    Stamps every HN feed row whose content links its item with that id; looks up
-    each open story's remaining HN members on Algolia's HN search by URL; reads each
+    Stamps every HN feed row without an id with the item its own url names (a self
+    post), else the item its feed's Comments anchor names, else, for an open story's
+    member, the item Algolia's HN search finds by URL; never another item link in its
+    content. Re-stamps a stored id its url or anchor contradicts, and reads the item
+    of a stored id that only the first item link in its content gives, keeping it
+    when the item is a story of the row's url and clearing it otherwise. Reads each
     open-story member's story item for its points and comments. Makes only free
-    requests to HN's API and Algolia, and writes only those three metrics keys. Exits
-    1 if any lookup failed on a real run.
+    requests to HN's API and Algolia, and writes or removes only those three metrics
+    keys. Exits 1 if any lookup or write failed on a real run.
     """
     report = run_hn_backfill(Storage(), dry_run=dry_run)
     _print_hn_backfill_report(report, console)

@@ -15,8 +15,12 @@ counts in analysis.metrics (hn_item_id, score, num_comments). That stored id is 
 source of a row's HN story: `stored_item_id` reads it for refetch.py, which re-reads
 the discussion through the same fetcher method, and for storage.py's members_of,
 which links the item's page. hn_backfill.py stores the id on rows fetched before it
-was stored, from the item link in their content (`find_story_id`) or Algolia's HN
-search by url (`find_submission`), and their counts with `fetch_counts`.
+was stored, from the row's own url when it is an item page (`story_id`), else the feed
+entry's Comments anchor in its content (`comments_anchor_id`), else Algolia's HN search
+by url (`find_submission`) -- never another item link in the content -- and their
+counts with `fetch_counts`, whose read also gives the item's type and url, which the
+backfill's repair reads to check an id the first run took from the first item link in
+a row's content (`find_story_id`).
 """
 
 from __future__ import annotations
@@ -48,10 +52,12 @@ HN_FETCH_BUDGET = 30.0
 HN_LOOKUP_BUDGET = 10.0
 
 # An HN item link, the one pattern for what a link to a story is. A feed entry's
-# comments link is exactly one (`story_id`); stored content may hold one among other
-# text (`find_story_id`).
+# comments link is exactly one (`story_id`); HN's feed writes it into the entry's
+# description as an anchor whose text is "Comments" (`comments_anchor_id`); stored
+# content may hold any number of them among other text (`find_story_id`).
 _ITEM_LINK = r"https?://news\.ycombinator\.com/item\?id=(\d+)"
 _COMMENTS_LINK_RE = re.compile(rf"^{_ITEM_LINK}$", re.IGNORECASE)
+_COMMENTS_ANCHOR_RE = re.compile(rf'<a href="{_ITEM_LINK}">Comments</a>', re.IGNORECASE)
 _ITEM_LINK_IN_TEXT_RE = re.compile(_ITEM_LINK, re.IGNORECASE)
 
 # What a call to the API raises when it did not complete or answered with something
@@ -75,6 +81,10 @@ class HNDiscussion:
     # there, and always None after a failed read, so a failed read never reads as 0.
     score: int | None = None
     num_comments: int | None = None
+    # The item's `type` ("story", "comment", ...) and the `url` it submitted, as
+    # `fetch_counts` reads them; None when the item carries no string there.
+    item_type: str | None = None
+    url: str | None = None
 
     def counts(self) -> dict[str, int]:
         """score and num_comments under the analysis.metrics keys Reddit's rows use,
@@ -95,13 +105,21 @@ def story_id(comments_link: str | None) -> str | None:
     return match.group(1) if match else None
 
 
+def comments_anchor_id(content: str | None) -> str | None:
+    """The HN item id of the feed entry's own Comments anchor in `content` -- the
+    `<a href="https://news.ycombinator.com/item?id=N">Comments</a>` HN's feed puts in
+    the entry's description, which a row's fallback content keeps -- or None when
+    `content` holds no such anchor. Any other item link is a citation, never read."""
+    match = _COMMENTS_ANCHOR_RE.search(content or "")
+    return match.group(1) if match else None
+
+
 def find_story_id(text: str | None) -> str | None:
     """The HN item id of the first item link inside `text`, or None when it holds none.
 
-    The backfill reads it from the content of an HN feed's row stored before the item
-    id was, where the feed's comments link sits inside the entry's HTML. No other
-    reader takes an id from text: a row of another feed may cite a thread that is not
-    its own.
+    Never a row's id: a self post's text and an appended discussion cite other threads
+    and comments. The backfill's first run stamped rows with it, so the repair reads it
+    to recognize a stored id that has that shape and needs its item checked.
     """
     match = _ITEM_LINK_IN_TEXT_RE.search(text or "")
     return match.group(1) if match else None
@@ -295,18 +313,24 @@ def fetch_discussion(
 def fetch_counts(
     item_id: str, budget: float = HN_LOOKUP_BUDGET
 ) -> tuple[HNDiscussion, dict[str, str] | None]:
-    """Read story `item_id`'s points and comment count from its story item alone: one
-    request, none for its comments.
+    """Read item `item_id`'s points and comment count, and what it is -- its type and
+    the url it submitted -- from the item alone: one request, none for its comments.
 
     Returns:
         (discussion, outcome) as `fetch_discussion` returns them, the discussion
-        carrying only score and num_comments; on a failed read it is empty.
+        carrying only score, num_comments, item_type and url; on a failed read it is
+        empty.
     """
     session = deadline_session(budget)
     try:
         story = _read_story(session, item_id)
+        item_type = story.get("type")
+        url = story.get("url")
         return HNDiscussion(
-            score=_count(story, "score"), num_comments=_count(story, "descendants")
+            score=_count(story, "score"),
+            num_comments=_count(story, "descendants"),
+            item_type=item_type if isinstance(item_type, str) else None,
+            url=url if isinstance(url, str) else None,
         ), None
     except _HN_ERRORS as e:
         logger.warning(f"Failed to read HN story {item_id}'s counts: {e}")

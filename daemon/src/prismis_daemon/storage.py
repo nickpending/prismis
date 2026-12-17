@@ -2865,21 +2865,24 @@ class Storage:
         now: datetime | None = None,
     ) -> list[dict[str, Any]]:
         """The first `limit` rows, by id after `after_id`, of the sources `source_ids`
-        that `prismis-daemon backfill-hn` still has work on: every row whose
-        analysis.metrics holds no hn_item_id, and every member of an open written
-        story whose metrics hold an item id (ASCII digits) but neither score nor
-        num_comments, its story item read having failed. Each row gives id, title, url,
-        content, hn_item_id (the stored id, None for a row without one), fetched_epoch
-        (fetched_at as Unix seconds, read by SQLite whichever of its stored shapes it
-        has) and open_member, whether the row belongs to an open written story: its
-        lead unarchived and holding a composite, its newest member fetched after `now`
-        less STORY_OPEN_DAYS. A row set_hn_metrics cannot write
-        (_HN_METRICS_WRITABLE_SQL) is left out. Paged by id so a caller holds one page
-        of content at a time.
+        that `prismis-daemon backfill-hn` may have work on: every row whose
+        analysis.metrics holds no hn_item_id, and every row whose metrics hold an
+        item id (ASCII digits) that is either a member of an open written story with
+        neither score nor num_comments, its story item read having failed, or a row
+        whose url or content holds an HN item link, which may confirm or contradict
+        the stored id. Each row gives id, title, url, content, hn_item_id (the stored
+        id, None for a row without one), counted (whether its metrics hold score or
+        num_comments), fetched_epoch (fetched_at as Unix seconds, read by SQLite
+        whichever of its stored shapes it has) and open_member, whether the row
+        belongs to an open written story: its lead unarchived and holding a
+        composite, its newest member fetched after `now` less STORY_OPEN_DAYS. A row
+        set_hn_metrics cannot write (_HN_METRICS_WRITABLE_SQL) is left out. Paged by
+        id so a caller holds one page of content at a time.
 
         Raises:
             sqlite3.Error: If database operation fails
         """
+        item_link = "%news.ycombinator.com/item?id=%"
         rows = self.conn.execute(
             "SELECT * FROM (SELECT c.id, c.title, c.url, c.content,"  # nosec B608 -- fixed fragments only
             " CAST(strftime('%s', c.fetched_at) AS INTEGER) AS fetched_epoch,"
@@ -2901,11 +2904,18 @@ class Storage:
             " WHERE c.source_id IN (SELECT value FROM json_each(?)) AND c.id > ?"
             " AND "
             + self._HN_METRICS_WRITABLE_SQL.format(analysis="c.analysis")
-            + ") WHERE id_type IS NULL OR (open_member AND NOT counted"
-            " AND id_type = 'text' AND hn_item_id <> ''"
-            " AND hn_item_id NOT GLOB '*[^0-9]*')"
+            + ") WHERE id_type IS NULL OR (id_type = 'text' AND hn_item_id <> ''"
+            " AND hn_item_id NOT GLOB '*[^0-9]*' AND ((open_member AND NOT counted)"
+            " OR url LIKE ? OR content LIKE ?))"
             " ORDER BY id LIMIT ?",
-            (self._open_cutoff(now), json.dumps(source_ids), after_id, limit),
+            (
+                self._open_cutoff(now),
+                json.dumps(source_ids),
+                after_id,
+                item_link,
+                item_link,
+                limit,
+            ),
         ).fetchall()
         return [
             {
@@ -2914,6 +2924,7 @@ class Storage:
                 "url": row["url"],
                 "content": row["content"],
                 "hn_item_id": row["hn_item_id"] if row["id_type"] else None,
+                "counted": bool(row["counted"]),
                 "fetched_epoch": row["fetched_epoch"],
                 "open_member": bool(row["open_member"]),
             }
@@ -2960,6 +2971,48 @@ class Storage:
         except sqlite3.Error as e:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to set HN metrics: {e}") from e
+
+    def replace_hn_item_id(
+        self, content_id: str, old_id: str, new_id: str | None
+    ) -> bool:
+        """Replace a row's analysis.metrics.hn_item_id `old_id` with `new_id`, or remove
+        it when `new_id` is None, removing the score and num_comments read for
+        `old_id` either way: json_set and json_remove on the analysis as stored now,
+        so every other key of the analysis and of its metrics is kept. Written only
+        while the row still holds `old_id`, so an id another writer stored meanwhile
+        is never touched; the caller records `old_id`, the way back.
+
+        Returns:
+            True if written; False when no row with that id holds `old_id`.
+
+        Raises:
+            sqlite3.Error: on write failure
+        """
+        counts = "'$.metrics.score', '$.metrics.num_comments'"
+        if new_id is None:
+            change = f"json_remove(analysis, '$.metrics.hn_item_id', {counts})"
+            values: tuple[Any, ...] = ()
+        else:
+            change = (
+                f"json_set(json_remove(analysis, {counts}), '$.metrics.hn_item_id', ?)"
+            )
+            values = (new_id,)
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET analysis = "  # nosec B608 -- fixed fragments only
+                + change
+                + ", updated_at = ? WHERE id = ? AND "
+                + self._HN_METRICS_WRITABLE_SQL.format(analysis="analysis")
+                + " AND CASE WHEN json_valid(analysis)"
+                " THEN json_type(analysis, '$.metrics.hn_item_id') = 'text'"
+                " AND json_extract(analysis, '$.metrics.hn_item_id') = ? END",
+                (*values, utc_now_iso(), content_id, old_id),
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to replace HN item id: {e}") from e
 
     def delete_closed_story_vectors(self, now: datetime) -> int:
         """Delete the story vectors of every row whose story is closed at `now` (its

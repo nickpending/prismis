@@ -114,4 +114,21 @@ interactions:
     status:
       code: 200
       message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50850084.json
+  response:
+    body:
+      string: '{"by":"matteason","descendants":172,"id":50850084,"kids":[50851994,50851328,50851234,50855457,50851551,50853133,50852336,50851801,50852121,50853759,50854099,50852107,50853486,50855258,50853126,50852962,50855037,50861033,50851535,50852454,50851794,50855244,50851782,50852133,50852474,50853939,50852577,50854124,50854260,50852914,50852089,50852852,50852506,50856268,50855531,50850937],"score":520,"time":1796977023,"title":"Compromising
+        Global Passport, Visa and Immigration Systems","type":"story","url":"https://eaton-works.com/2026/12/10/god-mode-at-the-border/"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:55 GMT
+    status:
+      code: 200
+      message: OK
 version: 1

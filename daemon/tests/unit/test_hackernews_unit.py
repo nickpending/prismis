@@ -298,9 +298,11 @@ def _backfill_rows(storage: Storage) -> dict[str, str]:
     """C5's rows, by letter. An open written story led by (e), a blog feed's row whose
     text cites an HN thread, holds (a) an HN feed row whose content links its item,
     (b) an hnrss.org row whose content links none and whose url Algolia finds, (c) an
-    HN feed row whose url Algolia does not find, and (f) one already holding its id.
-    (d), an HN feed row whose content links its item, leads a story closed a month
-    ago. Each carries analysis keys the backfill must keep, (d) only its story record."""
+    HN feed row whose url Algolia does not find, (f) one already holding its id and
+    counts, and (g) an hnrss.org row holding its id but no counts, its story item read
+    at fetch having failed. (d), an HN feed row whose content links its item, leads a
+    story closed a month ago. Each carries analysis keys the backfill must keep, (d)
+    only its story record."""
     hn = storage.add_source("https://news.ycombinator.com/rss", "rss", "Hacker News")
     hnrss = storage.add_source("https://hnrss.org/frontpage", "rss", "HN mirror")
     blog = storage.add_source("https://blog.example.org/feed", "rss", "A blog")
@@ -341,7 +343,21 @@ def _backfill_rows(storage: Storage) -> dict[str, str]:
             "https://arxiv.org/abs/2606.24083",
             COMMENTS_ANCHOR.format(id=50036322),
             now - timedelta(hours=4),
-            {**kept, "metrics": {"hn_item_id": "50036322"}},
+            {
+                **kept,
+                "metrics": {"hn_item_id": "50036322", "score": 1, "num_comments": 0},
+            },
+        ),
+        "g": (
+            hnrss,
+            "https://example.com/read-failed-at-fetch",
+            "<p>An article whose discussion could not be read.</p>",
+            now - timedelta(hours=5),
+            {
+                **kept,
+                "comments_outcome": {"status": "fetch_failed", "detail": "HTTP 503"},
+                "metrics": {"author": "matteason", "hn_item_id": "50850084"},
+            },
         ),
         "d": (
             hn,
@@ -367,12 +383,12 @@ def _backfill_rows(storage: Storage) -> dict[str, str]:
         for letter, (source_id, url, content, fetched_at, analysis) in seeds.items()
     }
     assert storage.start_story(rows["e"])
-    for letter in "abcf":
+    for letter in "abcfg":
         assert storage.join_story(rows[letter], rows["e"]) == rows["e"]
     assert storage.store_composite(
         rows["e"],
         "Border systems.",
-        {"headline": "Border systems", "members": [rows[x] for x in "eabcf"]},
+        {"headline": "Border systems", "members": [rows[x] for x in "eabcfg"]},
     )
     assert storage.start_story(rows["d"])
     return rows
@@ -398,16 +414,20 @@ def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> 
     hn-metrics C5: (a) and (d) take the id their content links; (b) takes 50838939,
     the submission of its url created latest at or before its fetched_at -- never
     50850084 (created after), the non-digit objectID or the hit under another url;
-    (a) and (b) take their story item's score and descendants, (d) none; (c), (e) and
-    (f) are unchanged, and only (c) is looked up (the cassette holds one search for
-    each of (b) and (c), one item read for each of (a) and (b), and a second search
-    for (c); any other request is refused and fails the test). Every other analysis
-    key is kept. The report counts 2 stamped, 1 found, 2 given counts and 1 not found,
-    naming (c). A second run changes no row and finds (c) not found again.
+    (a) and (b) take their story item's score and descendants, (d) none; (g), holding
+    its id but no counts, has its story item read for them; (c), (e) and (f) are
+    unchanged, and only (c) is looked up (the cassette holds one search for each of
+    (b) and (c), one item read for each of (a), (b) and (g), and a second search for
+    (c); any other request is refused and fails the test). Every other analysis key is
+    kept. The report counts 2 stamped, 1 found, 3 given counts and 1 not found, naming
+    (c). A second run changes no row, reads no story item and finds (c) not found
+    again.
     BREAKS: a backfill that searches every member, or reads text of another feed,
             spends requests and stamps a cited thread; one that takes the newest hit
             gives (b) a submission its feed could not have carried; one that rewrites
-            the analysis from a stale read loses the keys another writer set.
+            the analysis from a stale read loses the keys another writer set; one that
+            selects only rows without an id never retries a failed count read, so a
+            row keeps its id and no counts on every later run.
     """
     storage = Storage(test_db)
     rows = _backfill_rows(storage)
@@ -432,10 +452,19 @@ def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> 
             },
         },
         "d": {**before["d"], "metrics": {"hn_item_id": "50034715"}},
+        "g": {
+            **before["g"],
+            "metrics": {
+                "author": "matteason",
+                "hn_item_id": "50850084",
+                "score": 520,
+                "num_comments": 172,
+            },
+        },
     }
     assert "Stamped 2 row(s) with the item id their content links" in first
     assert "Found 1 row(s) by URL search" in first
-    assert "Gave 2 row(s) their points and comments" in first
+    assert "Gave 3 row(s) their points and comments" in first
     assert f"Not found by URL search: 1 Row c ({NEVER_ON_HN_URL})" in first
     assert f"Row b ({EATON_URL}) -> item 50838939" in first
 
@@ -455,7 +484,7 @@ def test_backfill_hn_dry_run_reports_its_lookups_and_makes_no_request_or_write(
     """
     hn-metrics C6: over C5's rows, `backfill-hn --dry-run` reports 2 rows to stamp
     from content ((a), (d)), 2 open-story members to search by URL ((b), (c)) and up
-    to 3 story items to read ((a), and (b) and (c) if found). Its cassette is empty,
+    to 4 story items to read ((a), (g), and (b) and (c) if found). Its cassette is empty,
     so any request is refused and fails the test, and every row's content, analysis
     and updated_at are as they were.
     BREAKS: a dry run that looks anything up spends the requests it was asked to
@@ -472,7 +501,7 @@ def test_backfill_hn_dry_run_reports_its_lookups_and_makes_no_request_or_write(
 
     assert "Would stamp 2 row(s) with the item id their content links" in output
     assert "Would search 2 open-story member(s) by URL" in output
-    assert "Would read up to 3 story item(s) for points and comments" in output
+    assert "Would read up to 4 story item(s) for points and comments" in output
     after = storage.conn.execute(
         "SELECT id, content, analysis, updated_at FROM content ORDER BY id"
     ).fetchall()

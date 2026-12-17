@@ -2857,7 +2857,7 @@ class Storage:
         " AND COALESCE(json_type({analysis}, '$.metrics'), 'object') = 'object' END"
     )
 
-    def hn_rows_without_item_id(
+    def hn_backfill_rows(
         self,
         source_ids: list[str],
         after_id: str = "",
@@ -2865,11 +2865,15 @@ class Storage:
         now: datetime | None = None,
     ) -> list[dict[str, Any]]:
         """The first `limit` rows, by id after `after_id`, of the sources `source_ids`
-        whose analysis.metrics holds no hn_item_id: id, title, url, content,
-        fetched_epoch (fetched_at as Unix seconds, read by SQLite whichever of its
-        stored shapes it has) and open_member, whether the row belongs to an open
-        written story: its lead unarchived and holding a composite, its newest member
-        fetched after `now` less STORY_OPEN_DAYS. A row set_hn_metrics cannot write
+        that `prismis-daemon backfill-hn` still has work on: every row whose
+        analysis.metrics holds no hn_item_id, and every member of an open written
+        story whose metrics hold an item id (ASCII digits) but neither score nor
+        num_comments, its story item read having failed. Each row gives id, title, url,
+        content, hn_item_id (the stored id, None for a row without one), fetched_epoch
+        (fetched_at as Unix seconds, read by SQLite whichever of its stored shapes it
+        has) and open_member, whether the row belongs to an open written story: its
+        lead unarchived and holding a composite, its newest member fetched after `now`
+        less STORY_OPEN_DAYS. A row set_hn_metrics cannot write
         (_HN_METRICS_WRITABLE_SQL) is left out. Paged by id so a caller holds one page
         of content at a time.
 
@@ -2877,21 +2881,30 @@ class Storage:
             sqlite3.Error: If database operation fails
         """
         rows = self.conn.execute(
-            "SELECT c.id, c.title, c.url, c.content,"  # nosec B608 -- fixed fragments only
+            "SELECT * FROM (SELECT c.id, c.title, c.url, c.content,"  # nosec B608 -- fixed fragments only
             " CAST(strftime('%s', c.fetched_at) AS INTEGER) AS fetched_epoch,"
             " COALESCE(l.id IS NOT NULL AND l.archived_at IS NULL"
             " AND CASE WHEN json_valid(l.analysis)"
             " THEN json_type(l.analysis, '$.composite') IS NOT NULL END AND "
             + self._STORY_NEWEST_SQL.format(lead="c.story_id")
-            + " > datetime(?), 0) AS open_member"
+            + " > datetime(?), 0) AS open_member,"
+            " CASE WHEN json_valid(c.analysis)"
+            " THEN json_type(c.analysis, '$.metrics.hn_item_id') END AS id_type,"
+            " CASE WHEN json_valid(c.analysis)"
+            " THEN json_extract(c.analysis, '$.metrics.hn_item_id') END AS hn_item_id,"
+            " CASE WHEN json_valid(c.analysis)"
+            " THEN json_type(c.analysis, '$.metrics.score') IS NOT NULL"
+            " OR json_type(c.analysis, '$.metrics.num_comments') IS NOT NULL"
+            " ELSE 0 END AS counted"
             " FROM content c LEFT JOIN content l ON l.id = c.story_id"
             " AND l.story_id = l.id"
             " WHERE c.source_id IN (SELECT value FROM json_each(?)) AND c.id > ?"
             " AND "
             + self._HN_METRICS_WRITABLE_SQL.format(analysis="c.analysis")
-            + " AND CASE WHEN c.analysis IS NULL THEN 1 WHEN json_valid(c.analysis)"
-            " THEN json_type(c.analysis, '$.metrics.hn_item_id') IS NULL END"
-            " ORDER BY c.id LIMIT ?",
+            + ") WHERE id_type IS NULL OR (open_member AND NOT counted"
+            " AND id_type = 'text' AND hn_item_id <> ''"
+            " AND hn_item_id NOT GLOB '*[^0-9]*')"
+            " ORDER BY id LIMIT ?",
             (self._open_cutoff(now), json.dumps(source_ids), after_id, limit),
         ).fetchall()
         return [
@@ -2900,6 +2913,7 @@ class Storage:
                 "title": row["title"],
                 "url": row["url"],
                 "content": row["content"],
+                "hn_item_id": row["hn_item_id"] if row["id_type"] else None,
                 "fetched_epoch": row["fetched_epoch"],
                 "open_member": bool(row["open_member"]),
             }

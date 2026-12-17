@@ -8,21 +8,24 @@ Rows fetched before it hold none, so this run gives them one, making only free r
 1. Every row of an HN feed with no stored id whose content holds an item link -- the
    feed's comments link, kept in the entry's HTML -- takes that link's id
    (`hackernews.find_story_id`), with no request.
-2. Every member of an open written story (Storage.hn_rows_without_item_id) still
-   without an id is looked up on Algolia's HN search by its url
-   (`hackernews.find_submission`): the submission of exactly that url created latest at
-   or before the row's fetched_at. A row the search does not find is reported by name.
-3. Every open-story member given an id by 1 or 2 has its story item read once for its
-   score and descendants (`hackernews.fetch_counts`).
+2. Every member of an open written story (Storage.hn_backfill_rows) still without an
+   id is looked up on Algolia's HN search by its url (`hackernews.find_submission`):
+   the submission of exactly that url created latest at or before the row's
+   fetched_at. A row the search does not find is reported by name.
+3. Every open-story member given an id by 1 or 2, and every one already holding an id
+   but no score or num_comments, has its story item read once for its score and
+   descendants (`hackernews.fetch_counts`).
 
 An HN feed is an rss source whose url's host is one of HN_FEED_HOSTS. A row of any
-other feed is never selected, whatever its text cites, and a row already holding an
-id is never selected, so a second run changes nothing; it searches again only for the
-rows the first could not find or whose search failed. A row given an id whose story
-item read then failed keeps the id and no counts, as a failed read at fetch does, and
-is named among the failures. Each write sets only metrics.hn_item_id, score and
-num_comments (Storage.set_hn_metrics), keeping every other analysis key, and every
-decision on a row is logged as an `hn_backfill.row` event as it is made.
+other feed is never selected, whatever its text cites, and a row holding an id is
+selected only while it is an open-story member with no counts, so a second run over
+complete rows changes nothing and makes no request; it searches again only for the
+rows the first could not find or whose search failed. A row whose story item read
+failed, at fetch or here, keeps its id and no counts, is named among the failures,
+and has only its counts read again on the next run. Each write sets only
+metrics.hn_item_id, score and num_comments (Storage.set_hn_metrics), keeping every
+other analysis key, and every decision on a row is logged as an `hn_backfill.row`
+event as it is made.
 
 `--dry-run` counts the rows it would stamp, the members it would search and the story
 items it would read, and makes no request and no write.
@@ -95,26 +98,36 @@ def hn_feed_source_ids(storage: Storage) -> list[str]:
 
 def _selection(
     storage: Storage, now: datetime | None
-) -> tuple[list[tuple[dict[str, Any], str]], list[dict[str, Any]]]:
-    """(rows to stamp with the id their content links, open-story members to search),
-    each row without its content."""
+) -> tuple[
+    list[tuple[dict[str, Any], str]],
+    list[dict[str, Any]],
+    list[tuple[dict[str, Any], str]],
+]:
+    """(rows to stamp with the id their content links, open-story members to search,
+    open-story members holding an id but no counts, each with that id), each row
+    without its content."""
     source_ids = hn_feed_source_ids(storage)
     to_stamp: list[tuple[dict[str, Any], str]] = []
     to_search: list[dict[str, Any]] = []
+    to_recount: list[tuple[dict[str, Any], str]] = []
     after = ""
     while source_ids:
-        page = storage.hn_rows_without_item_id(source_ids, after, _PAGE, now)
+        page = storage.hn_backfill_rows(source_ids, after, _PAGE, now)
         if not page:
             break
         for row in page:
             content = row.pop("content")
+            stored = row.pop("hn_item_id")
+            if stored:
+                to_recount.append((row, stored))
+                continue
             item_id = find_story_id(content)
             if item_id:
                 to_stamp.append((row, item_id))
             elif row["open_member"]:
                 to_search.append(row)
         after = page[-1]["id"]
-    return to_stamp, to_search
+    return to_stamp, to_search, to_recount
 
 
 def _record(
@@ -163,8 +176,9 @@ def _write(
 def run_hn_backfill(
     storage: Storage, dry_run: bool = False, now: datetime | None = None
 ) -> HNBackfillReport:
-    """Select the HN feed rows without a stored item id and, unless `dry_run`, give
-    them one, and the open stories' members their counts.
+    """Select the HN feed rows without a stored item id, and the open stories'
+    members holding one but no counts, and, unless `dry_run`, give the first their id
+    and the open stories' members their counts.
 
     Args:
         storage: The database to read and write
@@ -175,19 +189,23 @@ def run_hn_backfill(
     Returns:
         An HNBackfillReport of what was (or would be) done.
     """
-    to_stamp, to_search = _selection(storage, now)
+    to_stamp, to_search, to_recount = _selection(storage, now)
     report = HNBackfillReport(
         dry_run=dry_run,
         to_stamp=len(to_stamp),
         to_search=len(to_search),
-        to_read=sum(1 for row, _ in to_stamp if row["open_member"]) + len(to_search),
+        to_read=sum(1 for row, _ in to_stamp if row["open_member"])
+        + len(to_search)
+        + len(to_recount),
     )
     if dry_run:
         return report
 
     set_run_id(str(uuid.uuid4()))
     try:
-        to_count: list[tuple[dict[str, Any], str]] = []
+        # Members holding an id whose story item read failed, at fetch or in an
+        # earlier run, have only their counts read again.
+        to_count = list(to_recount)
         for row, item_id in to_stamp:
             if not _write(storage, report, row, item_id):
                 continue

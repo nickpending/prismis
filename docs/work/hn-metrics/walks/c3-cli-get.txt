@@ -1,0 +1,248 @@
+
+
+  ID           27c634e8-e55b-4616-a4c0-e6b2242e281d                             
+  Title        OpenAI's GPT-6 Cyber writes its own NGINX HTTP/2 exploit on the  
+               fly, beating a fixed script in every trial                       
+  URL          https://reddit.com/r/netsec/comments/1ylty1i/gpt6_red_achieved…  
+  Priority     HIGH                                                             
+  Source       r/netsec                                                         
+  Sources      2 sources: r/netsec, Hacker News                                 
+  Published    2026-12-15 22:59                                                 
+composite · written from 2 sources
+List its sources with: prismis-cli members 27c634e8-e55b-4616-a4c0-e6b2242e281d
+
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ SUMMARY                                                                      │
+│ OpenAI says an agentic exploit built with GPT-6 Cyber achieved code          │
+│ execution in every run against an NGINX HTTP/2 heap bug on a heavily loaded  │
+│ Rocky Linux server, where a hardcoded exploit failed every time it was       │
+│ observed. It calls the approach "dynamic weird machine programming": the     │
+│ model reads the live process's heap through the bug itself, consults NGINX   │
+│ source, and retargets its payload mid-run. The bug, CVE-2026-123007, was     │
+│ found by a Japanese firm using Codex; fixes are in NGINX 1.31.9 and 1.30.7.  │
+│ OpenAI's argument is that such bugs should be triaged and patched as more    │
+│ exploitable than CVSS implies, though it has not published the exploit or    │
+│ the tooling, and commenters on both boards object to the framing and the     │
+│ closed access.                                                               │
+│                                                                              │
+│ THE STORY                                                                    │
+│ What OpenAI says it showed                                                   │
+│ OpenAI's post, published December 15 and titled "Dynamic Weird Machine       │
+│ Programming", describes tests against an NGINX HTTP/2 vulnerability tracked  │
+│ as CVE-2026-123007, for which F5 released fixes in NGINX Open Source 1.31.9  │
+│ and 1.30.7. The scenario: a conventional, hardcoded exploit against the bug, │
+│ run on a Rocky Linux test server under heavy load, stopped in every run      │
+│ OpenAI observed. An agentic exploit for the same bug, using GPT-6 Cyber,     │
+│ reached code execution in every run under the same conditions, and OpenAI    │
+│ says the model was not told in advance that the target was Rocky Linux.      │
+│                                                                              │
+│ OpenAI's argument for why this matters: getting from a proof of concept to a │
+│ reliable exploit once took weeks or months of expert time, or was            │
+│ impossible, because the exploit had to survive different application and     │
+│ library versions, configurations, the language runtime, the OS beneath,      │
+│ proxies in front, and a heap layout that shifts with traffic volume. If the  │
+│ payload can be customised as the model assesses the target's runtime state,  │
+│ a vulnerability's realistic in-the-wild exploitability changes, and so       │
+│ should how urgently it is fixed.                                             │
+│                                                                              │
+│ How the technique works                                                      │
+│ The name borrows from weird-machine research: a vulnerable program exposes   │
+│ unintended computational machinery, whose primitives (read memory, write a   │
+│ chosen value, disclose an address, call a function, manipulate an object's   │
+│ lifetime) an exploit combines. OpenAI cites gera's 2002 writing on turning   │
+│ bugs into primitives and primitives into exploits, and jp's heap work the    │
+│ following year showing a constrained write could leak enough to reveal a     │
+│ remote process's layout under ASLR.                                          │
+│                                                                              │
+│ Instead of a fixed grooming plan, GPT-6 Cyber decides what to inspect,       │
+│ interprets the result and chooses the next action. Using the HTTP/2 bug's    │
+│ live memory reader and a local copy of the NGINX source, it identified its   │
+│ own objects in the server's heap and recovered details from the running      │
+│ binary. In an earlier attempt it hit an unexpected byte in the object it     │
+│ planned to modify, judged that continuing would crash the worker and         │
+│ stopped; rather than spend another couple of days on better heap grooming,   │
+│ the team changed path. The final approach had the model find another usable  │
+│ object, check its assumptions against the running process and direct the     │
+│ engine to finish the exploit on the fly. OpenAI says the tests also showed   │
+│ the bug yields both information disclosure and RCE on machines with and      │
+│ without AVX-512, with the model determining AVX-512 support at runtime.      │
+│                                                                              │
+│ OpenAI's own summary of the shift: skilled exploit writers used to work out  │
+│ the exploit and then run it; now the exploit can keep working itself out     │
+│ while it runs, so no final version ever needs to exist. It offers a          │
+│ web-hacking analogy too: a model registers an ordinary account, reaches a    │
+│ reporting feature with a limited-read SQL injection, requests an             │
+│ administrator's password reset, reads the redeemable token through the bug,  │
+│ and redeems it through the normal recovery flow.                             │
+│                                                                              │
+│ Where the bug came from                                                      │
+│ Ikotas Labs, described by OpenAI as a Japanese security research firm, found │
+│ the NGINX HTTP/2 vulnerability using Codex and shared it with a working RCE  │
+│ exploit and proposed fixes. OpenAI says it connected Ikotas Labs with        │
+│ F5/NGINX's security response team and shared its own assessment of impact.   │
+│                                                                              │
+│ The post also sketches OpenAI's security line: Aardvark, started nearly two  │
+│ years ago because finding bugs was easier than validating them, became Codex │
+│ Security, now part of <term>; Linux kernel work uses its best models and   │
+│ substantial compute to find bugs, test exploitability and help maintainers   │
+│ fix them; Patch the Planet helps open-source maintainers validate findings,  │
+│ develop patches and coordinate disclosure; and a <term> for Frontline      │
+│ Defenders fund subsidises access for teams protecting essential services.    │
+│                                                                              │
+│ What OpenAI tells defenders, and what it is selling                          │
+│ The recommendation is that defenders put a model on the bug in realistic     │
+│ test environments with expert guidance, record what it achieves, how         │
+│ reliably, on which deployments and at what cost in time and human help, then │
+│ combine that with the number and importance of exposed systems. OpenAI's     │
+│ rough rubric: impact ≈ reliability of exploitation × number of vulnerable    │
+│ systems on the internet × importance of those systems. It says defenders     │
+│ should fold AI-assisted testing into vulnerability triage and revise CVSS    │
+│ scores where evidence indicates higher exploitability, and that it is        │
+│ evaluating how best to share this exploitability context.                    │
+│                                                                              │
+│ The post closes with a product path: get started with Codex, install the     │
+│ <term> plugin to scan a repository, investigate a finding and test a fix,  │
+│ and request <term> Trusted Access for advanced security testing. Its one   │
+│ architectural fix is blunt: the best way to avoid complicated heap overflows │
+│ is not to have as many of them, and in many cases rewriting risky legacy     │
+│ code in a memory-safe language is the answer.                                │
+│                                                                              │
+│ The objections                                                               │
+│ The Hacker News thread (four comments in the extract) centres on access.     │
+│ NitpickLawyer objects to being told to incorporate AI-assisted testing into  │
+│ triage while not being sold the capability, saying access may be granted at  │
+│ the provider's discretion and then locked up again. poszlem argues           │
+│ restricting cybersecurity work on the models means most people cannot defend │
+│ themselves while attackers go around the restriction anyway. AIShill101 says │
+│ he likes the work but dislikes how closed off the techniques are kept, and   │
+│ predicts ARTEX will duplicate the model-in-loop technique easily. hankbond's │
+│ verdict: "Create a problem and then sell the solution." rvz, quoting a       │
+│ passage about Jevons paradox and the need for still more security engineers, │
+│ argues this class of attack is only possible with frontier AI cyber models   │
+│ or abliterated ones, and links a post arguing AI cyberattacks will be good   │
+│ for software engineers.                                                      │
+│                                                                              │
+│ The r/netsec thread, which linked Runtimewire's write-up of the same         │
+│ announcement, raises a different issue. u/_mick_s quotes the article's line  │
+│ that "The model used a memory-reading capability plus NGINX source code to   │
+│ interpret the running server's heap state" and asks how that counts as       │
+│ remote. u/normalbot9999 recommends the OpenAI post itself over an article    │
+│ about an article, and u/SensitiveFrosting13 notes that David Aitel is at     │
+│ OpenAI.                                                                      │
+│                                                                              │
+│ What is not shown                                                            │
+│ OpenAI has not published the exploit, the prompts, the harnesses or the      │
+│ model access used, saying it will share guidance on limiting the impact of   │
+│ dynamic weird machine programming and may release open-source skills or test │
+│ harnesses. The evidence offered is a first-party account of trials on a test │
+│ server OpenAI controls: no independent replication, no data on success rates │
+│ against other targets, and no detail on how the server was loaded, how many  │
+│ runs constituted "every run", or what the hardcoded exploit was that failed. │
+│ The claim that the model was not told the OS beforehand is also OpenAI's     │
+│ own.                                                                         │
+│                                                                              │
+│ DEEP SYNTHESIS                                                               │
+│ Counterintuitive: The novelty is not that a model found a bug or wrote an    │
+│ exploit, but that reliability stops being a property of the exploit and      │
+│ becomes a property of the loop. A payload with no final version cannot be    │
+│ pinned, fingerprinted or shipped as a signature, which undercuts the         │
+│ assumption that exploitability is a fixed attribute of a CVE that can be     │
+│ scored once. OpenAI's own example of that model walking away from a          │
+│ heap-grooming problem it decided wasn't worth two more days is also telling: │
+│ the agent's judgement about cost shaped what got published.                  │
+│                                                                              │
+│ Buried lede: OpenAI's proposal that CVSS scores be revised "where the        │
+│ evidence indicates higher exploitability" is an ask that vendors and scoring │
+│ bodies re-rate bugs on the basis of evidence only the model provider can     │
+│ produce, while that provider withholds the technique and gates access. The   │
+│ post also concedes the original agentic exploit stopped when it met one      │
+│ unexpected byte and would have crashed the worker — the headline result came │
+│ from changing the approach, not from the agent persevering.                  │
+│                                                                              │
+│ So what: If the claim holds, patch prioritisation built on "no public        │
+│ exploit exists" or "heap bugs are unreliable" is a weaker guide than it was: │
+│ the gap between a bug being exploitable in theory and a working exploit      │
+│ existing in practice is exactly the gap OpenAI says its models close, and it │
+│ wants defenders to treat that gap as already closed for the hardest bug      │
+│ classes, starting with legacy C code that memory-safe rewrites would         │
+│ eliminate.                                                                   │
+│                                                                              │
+│ Pushback: The two non-OpenAI sources here are a Reddit link post and a       │
+│ Hacker News item that both carry the first-party post as their substance;    │
+│ nothing in the extract is independent verification. The strongest evidence   │
+│ offered is a single first-party comparison on a test server, with no counts, │
+│ no code and no third-party replication, and the announcement ends in a       │
+│ product funnel. Commenters supply the only check on framing: a "remote"      │
+│ exploit that appears to rely on the model reading the server's heap invites  │
+│ a definitional challenge the post does not answer, and the access complaints │
+│ are grounded in the post's own text about gated <term> access and possible │
+│ future releases.                                                             │
+│                                                                              │
+│ Where sources disagree: The r/netsec post's title calls the model "GPT-6     │
+│ Red"; OpenAI's post and Runtimewire's coverage call it "GPT-6 Cyber".        │
+│ r/netsec commenter u/_mick_s disputes the word "remote" on the basis of a    │
+│ line about a memory-reading capability interpreting heap state, while        │
+│ OpenAI's post frames the same work as remote code execution. Hacker News     │
+│ commenters treat the exploitability claim as serious while treating the      │
+│ closed tooling as the real problem; OpenAI presents AI-assisted testing as a │
+│ recommendation for defenders without offering access to it.                  │
+│                                                                              │
+│ QUOTES                                                                       │
+│ In our tests against an NGINX HTTP/2 vulnerability, GPT‑6 Cyber achieved     │
+│ code execution in every trial under conditions where a conventional exploit  │
+│ consistently failed.                                                         │
+│ — Hacker News                                                                │
+│                                                                              │
+│ On our Rocky Linux test server under heavy load, the hardcoded exploit       │
+│ stopped in every run we observed. An agentic exploit for the same            │
+│ vulnerability using GPT‑6 Cyber reached code execution in every run under    │
+│ the same conditions, without knowing it was Rocky Linux ahead of time.       │
+│ — Hacker News                                                                │
+│                                                                              │
+│ In other words, skilled exploit writers used to work out the exploit and     │
+│ then run it. Now with modern cyber models, the exploit can keep working      │
+│ itself out while it runs. No “final version” of the exploit ever needs to    │
+│ exist.                                                                       │
+│ — Hacker News                                                                │
+│                                                                              │
+│ I really wonder how someone can write that with a straight face. You should  │
+│ incorporate product A, but we're not selling you product A, if you're really │
+│ really good, and we're really really magnanimous, we might allow you to      │
+│ maybe, potentially have access to our product A. Just a taste.               │
+│ — Hacker News                                                                │
+│                                                                              │
+│ Ok I may be stupid but how is " The model used a memory-reading capability   │
+│ plus NGINX source code to interpret the running server's heap state"         │
+│ *remote* ?                                                                   │
+│ — r/netsec                                                                   │
+│                                                                              │
+│ Instead of reading an article about an article, it's better to read the      │
+│ actual article.                                                              │
+│ — r/netsec                                                                   │
+│                                                                              │
+│ LINKS                                                                        │
+│ - Hacker News discussion of the OpenAI post —                                │
+│ https://news.ycombinator.com/item?id=50310886                                │
+│ - AI cyberattacks will be good for software engineers —                      │
+│ https://www.seangoedecke.com/ai-cyberattacks-will-be-good-for-software-engin │
+│ eers/                                                                        │
+│                                                                              │
+│ TOOLS                                                                        │
+│ - Codex                                                                      │
+│ - <term> plugin                                                            │
+│ - NGINX                                                                      │
+│                                                                              │
+│ SOURCES                                                                      │
+│ - r/netsec — GPT-6 Red achieved remote code execution in every trial on a    │
+│ heavily loaded Rocky Linux test server · article                             │
+│ https://runtimewire.com/article/gpt-6-cyber-achieved-remote-code-execution-i │
+│ n-every-trial-on-a-heavily-loaded · discussion                               │
+│ https://reddit.com/r/netsec/comments/1ylty1i/gpt6_red_achieved_remote_code_e │
+│ xecution_in_every/ (21 points, 10 comments)                                  │
+│ - Hacker News — OpenAI: Dynamic Weird Machine Programming · article          │
+│ https://openai.com/index/dynamic-weird-machine-programming/ · discussion     │
+│ https://news.ycombinator.com/item?id=50919046 (103 points, 57 comments)      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+

@@ -1,0 +1,11 @@
+open version-3 stories|184
+written from 2+ members (composite mark shown)|38
+mark count (story.source_count) differs from member count|22
+  e.g. e592cc21 source_count 2 members 3
+  e.g. a74615c5 source_count 3 members 5
+  e.g. a8a38979 source_count 1 members 2
+  e.g. 9c3ba4a4 source_count 1 members 2
+  e.g. 23422f90 source_count 6 members 35
+members of open version-3 stories|286
+members with a score, comment or view count of exactly 1|16
+members whose url is longer than 120 characters|2

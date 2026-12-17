@@ -1,0 +1,9 @@
+# Every place a story's list badge or "Sources" row gets its count, at 1915234
+# grep -rn "duplicate_count\|duplicateCount\|storySources\|story_sources_text" over cli/src tui/internal macos/Sources daemon/src (tests excluded)
+daemon/src/prismis_daemon/api.py: _item_story_sources gives duplicate_count from analysis.story.source_count (distinct feeds)
+tui/internal/ui/reader.go: storySources gives the TUI list's count from analysis.story.source_count
+cli/src/cli/format.py: story_sources_text "N sources: A, B +k", k = count - 2 (list and get)
+tui/internal/ui/feed.go: storySourcesText "N sources: A, B +k", k = count - 2; the list's " ×N"
+daemon/src/prismis_daemon/static/index.html: renderContentItem badge "N sources: A, B +k", k = count - 2; "×N"
+macos/Sources/PrismisCore/PanelPresentation.swift: storyCount "×N" and storySources "N sources: A, B +k", k = count - 2
+sites: 6

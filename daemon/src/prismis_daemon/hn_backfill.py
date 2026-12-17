@@ -41,8 +41,13 @@ metrics.hn_item_id, score and num_comments (Storage.set_hn_metrics,
 Storage.replace_hn_item_id), keeping every other analysis key; a re-stamp or removal
 writes only while the row still holds the old id, and every decision on a row is logged
 as an `hn_backfill.row` event as it is made, the old id included, so a removed id can
-be put back from the record. A second run over rows the first completed writes
-nothing.
+be put back from the record.
+
+A second run over rows the first completed writes nothing, and its requests are one
+search for each row the first reported not found (nothing records a miss) and one item
+read for each first-run stamp the repair kept; a row it completed -- one stamped,
+found, re-stamped or given counts, and a row outside any open story holding its id
+and, by design, no counts -- causes none.
 
 `--dry-run` counts the rows it would stamp by url and by anchor, re-stamp, verify by
 reading their item, search and read for counts, and makes no request and no write.

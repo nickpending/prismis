@@ -18,12 +18,13 @@ which these assertions are not written against.
 
 import json
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import add_pending_content, make_config
+from conftest import HttpCassette, add_pending_content, make_config
 from typer.testing import CliRunner
 
 from prismis_daemon.__main__ import app
@@ -448,14 +449,24 @@ def _stored(storage: Storage) -> list[tuple[Any, ...]]:
     ]
 
 
+def _requests_played(http_cassette: HttpCassette) -> Counter[str]:
+    """How many times the cassette has answered each recorded request's uri so far."""
+    cassette = http_cassette.cassette
+    played: Counter[str] = Counter()
+    for index, (request, _response) in enumerate(cassette.data):
+        played[request.uri] += cassette.play_counts[index]
+    return played
+
+
 def _backfill(*args: str) -> str:
     result = CliRunner().invoke(app, ["backfill-hn", *args])
     assert result.exit_code == 0, result.output
     return " ".join(result.output.split())
 
 
-@pytest.mark.usefixtures("http_cassette")
-def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> None:
+def test_backfill_hn_stamps_searches_and_counts_each_row_once(
+    test_db: Path, http_cassette: HttpCassette
+) -> None:
     """
     hn-metrics C5: (a) takes 111 from its feed's Comments anchor, never the 999 its
     text links first; (b) takes 222 from its own url, never the 998 its text cites;
@@ -468,8 +479,12 @@ def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> 
     nothing records that it was not found; any other request is refused and fails the
     test. Every other analysis key is kept. The report counts 1 stamped by url, 1 by
     anchor, 1 found, 3 given counts and 1 not found, naming (d). A second run writes
-    nothing and makes no request but (d)'s search.
-    BREAKS: a backfill that takes the first item link in a row's content stamps
+    nothing, and the cassette answers exactly one request during it, (d)'s search:
+    (a), holding its id and by design no counts outside any open story, and the
+    complete (b), (c), (f) and (g) cause none.
+    BREAKS: a second run that re-reads rows it completed, or reads counts for a row
+            outside an open story, asks for an item no recording answers; a backfill
+            that takes the first item link in a row's content stamps
             (a) with 999 and (b) with 998, a cited thread; one that ignores the url
             leaves (b) to a search; one that searches every member, or reads text of
             another feed, spends requests and stamps a cited thread; one that takes
@@ -527,8 +542,16 @@ def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> 
     assert "Lookup failed: 0" in first
     stored = _stored(storage)
 
+    played = _requests_played(http_cassette)
+
     second = _backfill()
 
+    assert _requests_played(http_cassette) - played == Counter(
+        {
+            "https://hn.algolia.com/api/v1/search?query=https%3A%2F%2Fblog.example.org"
+            "%2Fnever-on-hn&restrictSearchableAttributes=url&tags=story": 1
+        }
+    )
     assert _stored(storage) == stored
     assert "Stamped 0 row(s) by their url" in second
     assert "Stamped 0 row(s) by their feed's Comments anchor" in second

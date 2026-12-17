@@ -862,25 +862,27 @@ def test_a_reading_summary_renders_as_markdown_without_the_leading_title(
 ) -> None:
     """
     INVARIANT: an item with a reading summary and no deep synthesis shows the reading
-               summary as its deep synthesis, rendered as markdown elements with no
-               heading among them: its leading title and its Overview heading are
-               dropped, a later heading ('Second part', 'Steps') is kept as plain
-               text, links open in a new tab
+               summary in The Story, one section per heading of its own (story-depth
+               C14): its leading title is dropped, 'Overview' and 'Steps' title their
+               sections, 'Second part', with nothing under it, titles none, and each
+               section's text renders as markdown elements with no heading among
+               them; links open in a new tab; the panel has no Deep Synthesis
     BREAKS: readers see raw ##, ** and '- ', the article title twice, or the
-            summary's own headings styled as sections inside DEEP SYNTHESIS
+            summary's own headings folded into one block
     """
     page = pages.open()
     _open_detail(page, seeded_ids["markdown"])
 
-    summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h1, h2, h3, h4, h5, h6")).to_have_count(0)
-    text = summary.inner_text()
+    story = page.locator("#detailContent .detail-story")
+    expect(story.locator("h4")).to_have_text(["Overview", "Steps"])
+    expect(story.locator(".md").locator("h1, h2, h3, h4, h5, h6")).to_have_count(0)
+    text = story.inner_text()
     assert "Seeded heading" not in text
-    assert "Overview" not in text
-    assert "Second part" in text and "Steps" in text, text
+    assert "Second part" not in text, text
     for selector in ("ul > li", "ol > li", "strong", "code"):
-        assert summary.locator(selector).count() > 0, selector
-    link = summary.locator("a")
+        assert story.locator(selector).count() > 0, selector
+    expect(page.locator("#detailContent .detail-synthesis")).to_have_count(0)
+    link = story.locator("a")
     expect(link).to_have_attribute("href", SEEDED_LINK)
     expect(link).to_have_attribute("target", "_blank")
     assert "noopener" in (link.get_attribute("rel") or "")
@@ -945,17 +947,17 @@ def test_leading_title_h1_is_dropped_even_when_rewritten(
 ) -> None:
     """
     INVARIANT: a reading summary opening with an h1 that rewrites the title shows
-               neither that h1 nor its text, nor its Overview heading; the stored
-               title is shown once, in the panel title
+               neither that h1 nor its text: The Story holds its Overview section
+               alone; the stored title is shown once, in the panel title
     BREAKS: the panel shows two different headlines for one article
     """
     page = pages.open()
     _open_detail(page, seeded_ids["titled"])
 
-    summary = page.locator("#detailContent .synthesis-body")
-    expect(summary.locator("h1, h2, h3, h4, h5, h6")).to_have_count(0)
-    expect(summary).to_have_text("A paragraph under the overview.")
-    assert REWRITTEN_TITLE not in summary.inner_text()
+    story = page.locator("#detailContent .detail-story")
+    expect(story.locator("h4")).to_have_text(["Overview"])
+    expect(story.locator(".md")).to_have_text(["A paragraph under the overview."])
+    assert REWRITTEN_TITLE not in story.inner_text()
     expect(page.locator("#detailContent .detail-title")).to_contain_text(
         TITLES["titled"]
     )
@@ -973,10 +975,10 @@ def test_hostile_summary_is_sanitized_and_runs_nothing(
     page = pages.open()
     _open_detail(page, seeded_ids["hostile"])
 
-    summary = page.locator("#detailContent .synthesis-body")
-    expect(summary).to_contain_text("Safe heading")
-    expect(summary.locator("h2")).to_have_count(0)
-    expect(summary.locator("a[href='https://example.com/ok']")).to_have_count(1)
+    story = page.locator("#detailContent .detail-story")
+    expect(story.locator("h4")).to_have_text(["Safe heading"])
+    expect(story.locator("h2")).to_have_count(0)
+    expect(story.locator("a[href='https://example.com/ok']")).to_have_count(1)
 
     detail = page.locator("#detailContent")
     assert detail.locator("script").count() == 0
@@ -1074,8 +1076,8 @@ def test_item_link_opens_that_items_detail_panel_at_load(
     """
     page = pages.open(fragment=f"#item={seeded_ids['titled']}")
     _expect_detail_title(page, TITLES["titled"])
-    summary = page.locator("#detailContent .synthesis-body")
-    expect(summary).to_have_text("A paragraph under the overview.")
+    story = page.locator("#detailContent .detail-story .md")
+    expect(story).to_have_text(["A paragraph under the overview."])
     _loaded(page)
 
 
@@ -1288,12 +1290,9 @@ def _row(page: Page, item_id: str) -> Locator:
 
 
 def _open_sources(page: Page, lead_id: str, count: int) -> Locator:
-    """Open the lead's panel, click its Sources button and return the listed rows."""
+    """Open the lead's panel and return its Sources section's lines."""
     _summary_of(page, lead_id).click()
-    button = page.locator("#detailContent .detail-sources-btn")
-    expect(button).to_have_text(f"Sources ({count})")
-    button.click()
-    rows = page.locator("#detailContent .story-member")
+    rows = page.locator("#detailContent .detail-sources li")
     expect(rows).to_have_count(count)
     return rows
 
@@ -1358,12 +1357,12 @@ LAYOUT_TITLES = {
 }
 LAYOUT_SECTIONS = [
     "Summary",
-    "Key Points",
+    "The Story",
     "Deep Synthesis",
-    "Confirmed vs Reported",
     "Quotes",
     "Links",
     "Tools",
+    "Sources",
 ]
 
 
@@ -1410,15 +1409,18 @@ def layout_leads(seeded_ids: dict[str, str], test_db: Path) -> dict[str, str]:
             {
                 "headline": LAYOUT_HEADLINES[name],
                 "summary": f"The {name} story's summary.",
-                "key_points": [f"A {name} key point"],
+                "body": [{"title": f"The {name} section", "text": f"A {name} fact."}],
                 "deep_synthesis": f"The {name} story's deeper read.",
-                "confirmed_vs_reported": [
-                    {"claim": f"The {name} claim", "status": "confirmed", "by": "Port"}
-                ],
                 "quotes": [{"text": f"A {name} quote", "source": "Port"}],
-                "links": [f"https://{name}.example.org/report"],
+                "links": [
+                    {
+                        "title": f"The {name} report",
+                        "url": f"https://{name}.example.org/report",
+                    }
+                ],
                 "tools": ["tidemeter", "gridlog"],
                 "members": members,
+                "version": 3,
             },
         )
         storage.refresh_story(lead)
@@ -1430,10 +1432,11 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
     pages: PageFactory, seeded_ids: dict[str, str], layout_leads: dict[str, str]
 ) -> None:
     """
-    story-layout-display C10: a three-member layout story and a single-member one: each
-    card's title link reads its headline, each detail shows the sections in the
-    approved order, Tools last, and only the three-member story's
-    detail carries "composite · written from 3 sources"; a pre-story item's carries none.
+    story-layout-display C10 (with the story-depth sections): a three-member layout
+    story and a single-member one: each card's title link reads its headline, each
+    detail shows the sections in the approved order, Sources last with one line per
+    member, and only the three-member story's detail carries "composite · written from
+    3 sources"; a pre-story item's carries none.
     BREAKS: the web page shows one member's article title and the summary alone, or
             marks a story written from one article as a composite
     """
@@ -1441,10 +1444,7 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
     expect(page.locator("#statusInfo .status-total")).to_have_text(
         f"{TOTAL + len(layout_leads)} items"
     )
-    headers = (
-        "#detailContent .detail-section > h3, #detailContent .detail-synthesis > h3,"
-        " #detailContent .detail-quotes > h3, #detailContent .detail-urls > h3"
-    )
+    headers = "#detailContent h3"
 
     for name, lead in layout_leads.items():
         row = _row(page, lead)
@@ -1453,14 +1453,17 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
         _summary_of(page, lead).click()
         _expect_detail_title(page, LAYOUT_HEADLINES[name])
         expect(page.locator(headers)).to_have_text(LAYOUT_SECTIONS)
-        expect(page.locator("#detailContent .detail-key-points li")).to_have_text(
-            [f"A {name} key point"]
+        expect(page.locator("#detailContent .detail-story h4")).to_have_text(
+            [f"The {name} section"]
         )
-        expect(page.locator("#detailContent .detail-claims li")).to_have_text(
-            [f"[confirmed] The {name} claim (Port)"]
+        expect(page.locator("#detailContent .detail-story")).to_contain_text(
+            f"A {name} fact."
         )
         expect(page.locator("#detailContent .detail-tools li")).to_have_text(
             ["tidemeter", "gridlog"]
+        )
+        expect(page.locator("#detailContent .detail-sources li")).to_have_count(
+            3 if name == "several" else 1
         )
         mark = page.locator("#detailContent .detail-composite")
         if name == "several":
@@ -1532,9 +1535,9 @@ def test_the_detail_lists_tools_in_their_own_section_after_links(
     pages: PageFactory, test_db: Path
 ) -> None:
     """
-    story-layout-fixes C8: an entry whose layout has two links and two tools: a Tools
-    section after the Links section lists both tools, and the Links section holds the
-    two links and no tool.
+    story-layout-fixes C8: an entry whose layout has two titled links and two tools: a
+    Tools section after the Links section lists both tools, and the Links section holds
+    the two links, each an anchor reading its title, and no tool.
     BREAKS: the tools ride inside Links as one "Tools: a, b" line.
     """
     lead = _written_story(
@@ -1542,7 +1545,10 @@ def test_the_detail_lists_tools_in_their_own_section_after_links(
         "Wire",
         datetime.now(UTC),
         {
-            "links": ["https://a.example.org/1", "https://b.example.org/2"],
+            "links": [
+                {"title": "First report", "url": "https://a.example.org/1"},
+                {"title": "Second report", "url": "https://b.example.org/2"},
+            ],
             "tools": ["tidemeter", "gridlog"],
         },
     )
@@ -1552,9 +1558,7 @@ def test_the_detail_lists_tools_in_their_own_section_after_links(
 
     _expect_detail_title(page, "A written story")
     links = page.locator("#detailContent .detail-urls")
-    expect(links.locator("a")).to_have_text(
-        ["https://a.example.org/1", "https://b.example.org/2"]
-    )
+    expect(links.locator("a")).to_have_text(["First report", "Second report"])
     for tool in ("tidemeter", "gridlog", "Tools"):
         expect(links).not_to_contain_text(tool)
     tools = page.locator("#detailContent .detail-urls + .detail-tools")
@@ -1567,8 +1571,8 @@ def test_the_detail_shows_a_link_without_a_scheme_as_text_and_never_as_an_anchor
 ) -> None:
     """
     An entry whose layout links are an https URL, a bare domain a speaker named and a
-    javascript: URL: Links shows all three, the https one alone as an anchor, the
-    other two as plain text.
+    javascript: URL, each titled: Links shows all three, the https one alone as an
+    anchor reading its title, the other two as plain text with their URLs.
     BREAKS: the bare domain is dropped from Links, so the web shows fewer links than
     the TUI and CLI print for the same entry ("concurrent.cd" on a talk's story).
     """
@@ -1578,9 +1582,9 @@ def test_the_detail_shows_a_link_without_a_scheme_as_text_and_never_as_an_anchor
         datetime.now(UTC),
         {
             "links": [
-                "https://a.example.org/1",
-                "concurrent.cd",
-                "javascript:alert(1)",
+                {"title": "The report", "url": "https://a.example.org/1"},
+                {"title": "concurrent.cd", "url": "concurrent.cd"},
+                {"title": "A script", "url": "javascript:alert(1)"},
             ]
         },
     )
@@ -1590,19 +1594,131 @@ def test_the_detail_shows_a_link_without_a_scheme_as_text_and_never_as_an_anchor
 
     _expect_detail_title(page, "A written story")
     links = page.locator("#detailContent .detail-urls")
-    expect(links.locator("a")).to_have_text(["https://a.example.org/1"])
-    expect(links.locator("span")).to_have_text(["concurrent.cd", "javascript:alert(1)"])
+    expect(links.locator("a")).to_have_text(["The report"])
+    expect(links.locator("span")).to_have_text(
+        ["concurrent.cd", "A script — javascript:alert(1)"]
+    )
     expect(links.locator("a[href^='javascript']")).to_have_count(0)
 
 
-def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(
+# A written story of two members, a feed row leading a Reddit link post whose link line
+# names a javascript: URL, as a post's own text can.
+DEPTH_HEADLINE = "Port authority opens the tidal terminal"
+DEPTH_PERMALINK = "https://www.reddit.com/r/energy/comments/abc/tidal/"
+DEPTH_ARTICLE = "https://port.example.org/terminal"
+DEPTH_SECTIONS = [
+    "Summary",
+    "The Story",
+    "Deep Synthesis",
+    "Quotes",
+    "Links",
+    "Tools",
+    "Sources",
+]
+
+
+def test_a_written_storys_panel_shows_the_story_links_and_sources_in_order(
+    pages: PageFactory, test_db: Path
+) -> None:
+    """
+    story-depth C21: a written two-member story served by the daemon, its Reddit
+    member's article URL a javascript: URL from the post's link line: the panel shows
+    Summary, The Story with each section's title, Deep Synthesis, Quotes, Links (an
+    anchor whose text is the link's title), Tools and Sources in that order, and no Key
+    Points, Confirmed vs Reported or Sources button; the Reddit member's article URL
+    shows as text, never an anchor, beside its discussion anchor; clicking the member's
+    source name opens it in the panel under a back control.
+    BREAKS: the web shows the story without its retelling or its sources, a link as a
+            bare URL, or a post's own text puts a script URL into an anchor
+    """
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    feed = storage.add_source("https://port.example.org/rss", "rss", "Port News")
+    board = storage.add_source("https://www.reddit.com/r/energy", "reddit", "r/energy")
+    lead = story_row(
+        storage,
+        feed,
+        "Terminal opens",
+        story="lead",
+        url=DEPTH_ARTICLE,
+        summary="A summary.",
+        priority="medium",
+        published_at=now,
+        fetched_at=now,
+    )
+    member = story_row(
+        storage,
+        board,
+        "Tidal terminal thread",
+        story=lead,
+        url=DEPTH_PERMALINK,
+        content="Link: javascript:alert(document.domain)\n\nThe post.",
+        summary="The thread's own summary.",
+        analysis={"metrics": {"score": 1204, "num_comments": 412}},
+        priority="medium",
+        published_at=now - timedelta(hours=1),
+        fetched_at=now - timedelta(hours=1),
+    )
+    assert storage.store_composite(
+        lead,
+        "The terminal opened on Monday.",
+        {
+            "headline": DEPTH_HEADLINE,
+            "summary": "The terminal opened on Monday.",
+            "body": [
+                {"title": "What opened", "text": "The tidal terminal opened."},
+                {"title": "What comes next", "text": "Ferries move in May."},
+            ],
+            "deep_synthesis": {"so_what": "The island's grid changes."},
+            "quotes": [{"text": "We are open.", "source": "Port"}],
+            "links": [{"title": "The port's notice", "url": DEPTH_ARTICLE + "/notice"}],
+            "tools": ["tidemeter"],
+            "members": [lead, member],
+            "version": 3,
+        },
+    )
+    storage.refresh_story(lead)
+    page = pages.open()
+
+    _summary_of(page, lead).click()
+
+    _expect_detail_title(page, DEPTH_HEADLINE)
+    detail = page.locator("#detailContent")
+    expect(detail.locator("h3")).to_have_text(DEPTH_SECTIONS)
+    expect(detail.locator(".detail-story h4")).to_have_text(
+        ["What opened", "What comes next"]
+    )
+    expect(detail.locator(".detail-urls a")).to_have_text(["The port's notice"])
+    expect(detail.locator(".detail-urls a")).to_have_attribute(
+        "href", DEPTH_ARTICLE + "/notice"
+    )
+    for absent in ("Key Points", "Confirmed vs Reported", "Sources ("):
+        expect(detail).not_to_contain_text(absent)
+    sources = detail.locator(".detail-sources li")
+    expect(sources).to_have_count(2)
+    expect(sources.nth(0).locator("a")).to_have_text(["Terminal opens"])
+    reddit = sources.nth(1)
+    expect(reddit).to_contain_text("r/energy")
+    expect(reddit).to_contain_text("javascript:alert(document.domain)")
+    expect(reddit).to_contain_text("(1,204 points, 412 comments)")
+    expect(reddit.locator("a")).to_have_text(["discussion"])
+    expect(reddit.locator("a")).to_have_attribute("href", DEPTH_PERMALINK)
+    expect(detail.locator("a[href^='javascript']")).to_have_count(0)
+
+    reddit.locator(".story-member").click()
+
+    _expect_detail_title(page, "Tidal terminal thread")
+    expect(page.locator("#detailContent .detail-back")).to_have_text("← Back to story")
+
+
+def test_sources_lists_the_story_lead_first_then_by_fetched_at_with_no_request(
     pages: PageFactory, stories: Stories
 ) -> None:
     """
-    web-story-view C4: the Sources button of a story lead with two members lists the
-    lead and both members, lead first then by fetched_at, each row with its source name,
-    its fetched date and its title, the lead marked, through exactly one request to
-    /api/entries/{lead}/members.
+    web-story-view C4, with the Sources section (story-depth): the Sources section of a
+    story lead with two members lists the lead and both members, lead first then by
+    fetched_at, each line with its source name and its title, from the entry's layout
+    and with no request to /api/entries/{lead}/members.
     BREAKS: the reader cannot see which sources carried a story, or sees them in an
             order the TUI and CLI do not show
     """
@@ -1613,25 +1729,19 @@ def test_sources_lists_the_story_lead_first_then_by_fetched_at_in_one_request(
 
     for n, name in enumerate(("lead", "early", "late")):
         row = rows.nth(n)
-        date = page.evaluate(
-            "iso => new Date(iso).toLocaleDateString()",
-            stories.fetched[name].isoformat(),
-        )
-        expect(row.locator(".story-member-source")).to_have_text(STORY_SOURCES[name])
-        expect(row.locator(".story-member-date")).to_have_text(date)
-        expect(row.locator(".story-member-title")).to_have_text(STORY_TITLES[name])
-    expect(rows.nth(0).locator(".story-member-lead")).to_have_text("lead")
-    expect(page.locator("#detailContent .story-member-lead")).to_have_count(1)
-    assert _members_requests(pages) == [f"/api/entries/{lead}/members"]
+        expect(row.locator(".story-member")).to_have_text(STORY_SOURCES[name])
+        expect(row).to_contain_text(STORY_TITLES[name])
+    assert _members_requests(pages) == []
 
 
 def test_a_source_opens_in_the_panel_and_back_returns_to_the_story(
     pages: PageFactory, seeded_ids: dict[str, str], stories: Stories
 ) -> None:
     """
-    web-story-view C5: clicking the second row of the source list shows that member's
-    own title and summary under a back control; the back control shows the lead's title
-    and composite mark again. A panel opened afterwards by a link has no back control.
+    web-story-view C5, with the Sources section (story-depth): clicking the second
+    source's name shows that member's own title and summary under a back control; the
+    back control shows the lead's title and composite mark again. A panel opened
+    afterwards by a link has no back control.
     BREAKS: a member opens nowhere, strands the reader with no way back to the story,
             or a later panel offers a way back to a story it never came from
     """
@@ -1639,7 +1749,7 @@ def test_a_source_opens_in_the_panel_and_back_returns_to_the_story(
     _stories_loaded(page)
     rows = _open_sources(page, stories.ids["lead"], 3)
 
-    rows.nth(1).click()
+    rows.nth(1).locator(".story-member").click()
     _expect_detail_title(page, STORY_TITLES["early"])
     expect(page.locator("#detailContent .detail-summary")).to_have_text(EARLY_SUMMARY)
     back = page.locator("#detailContent .detail-back")
@@ -1650,8 +1760,7 @@ def test_a_source_opens_in_the_panel_and_back_returns_to_the_story(
     expect(page.locator("#detailContent .detail-composite")).to_be_visible()
     expect(page.locator("#detailContent .detail-back")).to_have_count(0)
 
-    page.locator("#detailContent .detail-sources-btn").click()
-    rows.nth(2).click()
+    rows.nth(2).locator(".story-member").click()
     _expect_detail_title(page, STORY_TITLES["late"])
     expect(page.locator("#detailContent .detail-back")).to_have_count(1)
     page.evaluate(f"location.hash = '#item={seeded_ids['h3']}'")
@@ -1663,10 +1772,11 @@ def test_hostile_source_text_stays_text_and_a_foreign_id_requests_nothing(
     pages: PageFactory, stories: Stories
 ) -> None:
     """
-    web-story-view C6: a member whose title and source name are an <img onerror> shows
-    both as literal text in the source list; no element and no attribute is made from
-    them anywhere on the page, the row's tooltip included, and the flag is never set. Its
-    id is no canonical UUID, so clicking its row opens nothing and requests nothing.
+    web-story-view C6, with the Sources section (story-depth): a member whose title and
+    source name are an <img onerror> shows both as literal text in the Sources section;
+    no element and no attribute is made from them anywhere on the page, the row's
+    tooltip included, and the flag is never set. Its id is no canonical UUID, so
+    clicking its name opens nothing and requests nothing.
     BREAKS: a publisher's title runs script on a page that holds the API key, or a
             crafted id steers the panel's authenticated fetch to another daemon path
     NOTE: openDetail replaces the panel synchronously on its call, so the source list
@@ -1677,67 +1787,70 @@ def test_hostile_source_text_stays_text_and_a_foreign_id_requests_nothing(
     rows = _open_sources(page, stories.ids["hostile_lead"], 2)
 
     hostile = rows.nth(1)
-    expect(hostile.locator(".story-member-title")).to_have_text(HOSTILE_TITLE)
-    expect(hostile.locator(".story-member-source")).to_have_text(HOSTILE_SOURCE)
+    expect(hostile).to_contain_text(HOSTILE_TITLE)
+    expect(hostile.locator(".story-member")).to_have_text(HOSTILE_SOURCE)
     assert page.locator("#detailContent img").count() == 0
     assert page.locator("[onerror]").count() == 0
     assert page.evaluate("window.__storyXss") is None
 
-    hostile.click(force=True)  # a row whose id is refused is disabled; click it anyway
+    # A name whose id is refused is disabled; click it anyway.
+    hostile.locator(".story-member").click(force=True)
     assert page.locator("#detailContent .story-member").count() == 2
     _expect_detail_title(page, HOSTILE_LEAD_TITLE)
     assert _prune_requests(pages) == []
 
 
-def test_a_failed_sources_fetch_shows_an_error_and_the_panel_still_closes(
+def test_a_source_that_fails_to_open_shows_an_error_and_the_panel_still_closes(
     pages: PageFactory, stories: Stories, test_db: Path
 ) -> None:
     """
-    web-story-view C7: with the panel open on a story lead whose rows are then deleted
-    from the database, the Sources button's request answers 404 and the panel shows an
-    error line where the list would be; the panel keeps its title and still closes.
-    BREAKS: a failed source list leaves a blank space or a stuck loading line that
-            reads as a story with no sources
+    web-story-view C7, with the Sources section (story-depth): with the panel open on a
+    story lead whose rows are then deleted from the database, clicking a source's name
+    requests that member, the request answers 404 and the panel shows an error line
+    under the back control; the panel still closes.
+    BREAKS: a source that no longer opens leaves a blank panel or a stuck loading line
+            with no way back to the story
     """
     page = pages.open()
     _stories_loaded(page)
     lead = stories.ids["lead"]
-    _summary_of(page, lead).click()
-    button = page.locator("#detailContent .detail-sources-btn")
-    expect(button).to_have_text("Sources (3)")
+    rows = _open_sources(page, lead, 3)
 
     storage = Storage(test_db)
     deleted = storage.conn.execute("DELETE FROM content WHERE story_id = ?", (lead,))
     assert deleted.rowcount == 3
     storage.conn.commit()
-    button.click()
+    rows.nth(1).locator(".story-member").click()
 
-    expect(
-        page.locator("#detailContent .detail-sources-list .detail-error")
-    ).to_have_text("Failed to load sources: HTTP 404")
-    expect(page.locator("#detailContent .story-member")).to_have_count(0)
-    _expect_detail_title(page, STORY_HEADLINE)
-    assert _members_requests(pages) == [f"/api/entries/{lead}/members"]
+    expect(page.locator("#detailContent .detail-error")).to_have_text(
+        "Failed to load: HTTP 404"
+    )
+    expect(page.locator("#detailContent .detail-back")).to_have_text("← Back to story")
+    assert _detail_requests(pages, stories.ids["early"]) == [
+        f"/api/entries/{stories.ids['early']}"
+    ]
     page.locator("#detailClose").click()
     expect(page.locator("#detailPanel")).to_be_hidden()
 
 
-def test_help_explains_the_story_marks_and_the_sources_button(
+def test_help_explains_the_story_marks_and_the_sources_section(
     pages: PageFactory,
 ) -> None:
     """
-    web-story-view C8: the help explains ×N and "N sources" on a row and the panel's
-    Sources button, and no longer says "xN sources".
-    BREAKS: the help describes a badge the page no longer draws
+    web-story-view C8, with the Sources section (story-depth): the help explains ×N and
+    "N sources" on a row and the panel's Sources section, and no longer says "xN
+    sources" or names a Sources button.
+    BREAKS: the help describes a badge or a button the page no longer draws
     """
     page = pages.open()
     _loaded(page)
     page.keyboard.press("?")
     text = page.locator("#helpModal").inner_text()
 
-    for needle in ("×N", "N sources: A, B +k", "Sources button"):
+    for needle in ("×N", "N sources: A, B +k", "Sources section"):
         assert needle in text, f"help does not mention {needle!r}"
     assert "xN sources" not in text
+    assert "Sources button" not in text
 
 
 def test_a_late_panel_response_never_replaces_a_later_open(
@@ -1796,10 +1909,10 @@ def test_every_button_and_input_computes_the_body_font_family(
     pages: PageFactory, stories: Stories
 ) -> None:
     """
-    web-button-font C1: with a story lead's Sources list loaded, then a member opened so
-    the Back to story button shows, every Sources row, the Sources, Back to story, Close,
-    Mark Read, vote and API key Save buttons, the API key input and every other button,
-    input and select in the document compute the body's font-family.
+    web-button-font C1: with a story lead's Sources section shown, then a member opened
+    so the Back to story button shows, every source name's button, the Back to story,
+    Close, Mark Read, vote and API key Save buttons, the API key input and every other
+    button, input and select in the document compute the body's font-family.
     BREAKS: the story's Sources list and the page's buttons draw in the browser's
             proportional control font beside the monospace page
     """
@@ -1811,7 +1924,6 @@ def test_every_button_and_input_computes_the_body_font_family(
 
     for selector in (
         "#detailContent .story-member",
-        "#detailContent .detail-sources-btn",
         "#detailClose",
         ".mark-read-btn",
         ".vote-btn",
@@ -1832,18 +1944,19 @@ def test_each_control_keeps_its_own_font_size(
     pages: PageFactory, stories: Stories
 ) -> None:
     """
-    web-button-font C2: with the story's Sources list loaded, a Sources row and the
-    Sources button compute 13px and a Mark Read button 11px, the sizes their own rules set.
+    web-button-font C2, with the Sources section (story-depth): with the story's
+    Sources section shown, a source name's button computes its line's 14px and a Mark
+    Read button 11px, the sizes their own rules set.
     BREAKS: giving controls the page's family also drags in the body's size, and the
-            Sources list and the row buttons change size with it
+            source names and the row buttons change size with it
     """
     page = pages.open()
     _stories_loaded(page)
     _open_sources(page, stories.ids["lead"], 3)
 
     for selector, size in (
-        ("#detailContent .story-member", "13px"),
-        ("#detailContent .detail-sources-btn", "13px"),
+        ("#detailContent .detail-sources li", "14px"),
+        ("#detailContent .story-member", "14px"),
         (".mark-read-btn", "11px"),
     ):
         sizes = _computed(page, selector, "font-size")

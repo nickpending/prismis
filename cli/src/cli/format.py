@@ -100,7 +100,7 @@ def composite_mark(layout: object, count: int | None) -> str:
 
 
 def _one_line(text: str) -> str:
-    """`text` as one line: a bullet, claim or quote prints on a line of its own, so a
+    """`text` as one line: a title, bullet or quote prints on a line of its own, so a
     line break inside one (a page's inline code split across lines) reads as a space."""
     return " ".join(text.split())
 
@@ -116,6 +116,61 @@ def _prose(value: object) -> list[str]:
     return [value.strip()] if isinstance(value, str) and value.strip() else []
 
 
+def _story(value: object) -> list[str]:
+    """THE STORY's lines: each section's title on a line of its own, then its text (an
+    untitled section's text alone), a blank line between sections. A section with no
+    text is left out."""
+    lines: list[str] = []
+    for section in value if isinstance(value, list) else []:
+        if not isinstance(section, dict) or not _prose(section.get("text")):
+            continue
+        title = section.get("title")
+        heading = [_one_line(title)] if isinstance(title, str) and title.strip() else []
+        lines += [*([""] if lines else []), *heading, *_prose(section["text"])]
+    return lines
+
+
+def _links(value: object) -> list[str]:
+    """LINKS' lines: "- title — url" per link, the title left out when it has none."""
+    lines = []
+    for link in value if isinstance(value, list) else []:
+        if isinstance(link, dict) and _prose(link.get("url")):
+            title = link.get("title")
+            parts = (
+                [_one_line(title)] if isinstance(title, str) and title.strip() else []
+            )
+            lines.append(f"- {' — '.join([*parts, _one_line(link['url'])])}")
+    return lines
+
+
+def _source_line(source: dict[str, object]) -> str:
+    """One SOURCES line: "<source name> — <title> · article <url> · discussion <url>
+    (<engagement>)", each part only when the member has it; engagement is "N points",
+    "N comments" and "N views" joined by ", ", with thousands separators."""
+
+    def text(key: str) -> str:
+        value = source.get(key)
+        return _one_line(value) if isinstance(value, str) else ""
+
+    head = " — ".join(part for part in (text("source_name"), text("title")) if part)
+    parts = [
+        head,
+        f"article {text('article_url')}" if text("article_url") else "",
+        f"discussion {text('discussion_url')}" if text("discussion_url") else "",
+    ]
+    line = " · ".join(part for part in parts if part)
+    counts = [
+        f"{count:,} {unit}"
+        for key, unit in (
+            ("score", "points"),
+            ("comments", "comments"),
+            ("views", "views"),
+        )
+        if isinstance(count := source.get(key), int) and not isinstance(count, bool)
+    ]
+    return f"{line} ({', '.join(counts)})" if counts else line
+
+
 def layout_lines(layout: object) -> list[str]:
     """An entry's layout as plain lines, in the order every surface shows it.
 
@@ -125,21 +180,18 @@ def layout_lines(layout: object) -> list[str]:
 
     Returns:
         Each section with something in it, a blank line between sections: SUMMARY,
-        KEY POINTS ("- point"), DEEP SYNTHESIS, CONFIRMED vs REPORTED ("- [status]
-        claim (by)"), QUOTES (each quote's text, then "— source" on a line of its
-        own, a blank line between quotes), LINKS ("- url") and TOOLS ("- tool"), each
-        bullet, claim and quote on one line. A prose section is one line, which may hold newlines and the layout's
+        THE STORY (each section's title on a line of its own, then its text),
+        DEEP SYNTHESIS, QUOTES (each quote's text, then "— source" on a line of its
+        own, a blank line between quotes), LINKS ("- title — url"), TOOLS ("- tool")
+        and SOURCES ("- <source name> — <title> · article <url> · discussion <url>
+        (<engagement>)"), each title, bullet, quote and source on one line. A prose
+        section or story text is one line, which may hold newlines and the layout's
         Markdown bold (**text**). [] when the layout is absent. Plain text: a caller
         printing through Rich escapes it, since the text is the publishers'.
     """
     if not isinstance(layout, dict):
         return []
-    claims = []
-    for entry in layout.get("confirmed_vs_reported") or []:
-        if isinstance(entry, dict) and _prose(entry.get("claim")):
-            by = _one_line(entry["by"]) if isinstance(entry.get("by"), str) else ""
-            claim = f"[{entry.get('status') or ''}] {_one_line(entry['claim'])}"
-            claims.append(f"{claim} ({by})" if by else claim)
+    sources = layout.get("sources")
     quotes: list[str] = []
     for quote in layout.get("quotes") or []:
         if isinstance(quote, dict) and _prose(quote.get("text")):
@@ -149,12 +201,19 @@ def layout_lines(layout: object) -> list[str]:
                 quotes.append(f"— {_one_line(source)}")
     sections = [
         ("SUMMARY", _prose(layout.get("summary"))),
-        ("KEY POINTS", [f"- {point}" for point in _texts(layout.get("key_points"))]),
+        ("THE STORY", _story(layout.get("story"))),
         ("DEEP SYNTHESIS", _prose(layout.get("deep_synthesis"))),
-        ("CONFIRMED vs REPORTED", [f"- {claim}" for claim in claims]),
         ("QUOTES", quotes),
-        ("LINKS", [f"- {link}" for link in _texts(layout.get("links"))]),
+        ("LINKS", _links(layout.get("links"))),
         ("TOOLS", [f"- {tool}" for tool in _texts(layout.get("tools"))]),
+        (
+            "SOURCES",
+            [
+                f"- {line}"
+                for source in (sources if isinstance(sources, list) else [])
+                if isinstance(source, dict) and (line := _source_line(source))
+            ],
+        ),
     ]
     lines: list[str] = []
     for header, body in sections:

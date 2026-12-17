@@ -9,8 +9,10 @@ Protects:
   points at `members` only for a story of more than one member; the count the daemon
   does not send is left out.
 - `get` prints publisher text with its brackets as written and links nothing.
-- `format.layout_lines` puts each quote's "— source" on its own line, a blank line
-  between quotes, and the tools in a TOOLS section after LINKS.
+- `format.layout_lines` prints SUMMARY, THE STORY (each section's title before its
+  text), DEEP SYNTHESIS, QUOTES, LINKS ("- title — url"), TOOLS and SOURCES (one line
+  per member) in that order; it puts each quote's "— source" on its own line, a blank
+  line between quotes, and the tools in a TOOLS section after LINKS.
 - `get` prints the layout's Markdown bold in bold, with no ** markers.
 - `members <id>` lists a story lead first, each row with its source, fetched date,
   title and full id; `--json` writes the same rows; an unknown id exits 1.
@@ -181,15 +183,13 @@ def _write_composite(storage: Storage, lead: str, members: list[str]) -> None:
     composite = {
         "headline": "It happened",
         "summary": "Every source agrees.",
-        "key_points": ["First point"],
+        "body": [{"title": "First section", "text": "It shipped on Monday."}],
         "deep_synthesis": "The deeper read.",
-        "confirmed_vs_reported": [
-            {"claim": "It shipped", "status": "confirmed", "by": "Vendor"}
-        ],
         "quotes": [{"text": "We did it.", "source": "Vendor"}],
-        "links": ["https://vendor.example/post"],
+        "links": [{"title": "The post", "url": "https://vendor.example/post"}],
         "tools": ["toolkit"],
         "members": members,
+        "version": 3,
     }
     assert storage.store_composite(lead, "Every source agrees.", composite)
 
@@ -198,9 +198,10 @@ def test_get_prints_the_layout_and_marks_only_a_story_of_several_members(
     live_daemon: LiveDaemon, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    C11: a written lead of three sources whose layout holds every section, and a
-    written story of one: each prints its headline as Title and its sections in the
-    approved order, ending with TOOLS; only the lead shows the line
+    C11 (with the story-depth sections): a written lead of three sources whose layout
+    holds every section, and a written story of one: each prints its headline as Title
+    and its sections in the approved order, ending with SOURCES, one line per member;
+    only the lead shows the line
     'composite · written from 3 sources', with the Sources row '3 sources: Alpha,
     Beta +1' and a `prismis-cli members <id>` hint, the story of one neither; an
     entry with only a summary shows it and no composite line
@@ -234,27 +235,38 @@ def test_get_prints_the_layout_and_marks_only_a_story_of_several_members(
     sections = [
         "SUMMARY",
         "Every source agrees.",
-        "KEY POINTS",
-        "- First point",
+        "THE STORY",
+        "First section",
+        "It shipped on Monday.",
         "DEEP SYNTHESIS",
         "The deeper read.",
-        "CONFIRMED vs REPORTED",
-        "- [confirmed] It shipped (Vendor)",
         "QUOTES",
         "We did it.",
         "— Vendor",
         "LINKS",
-        "- https://vendor.example/post",
+        "- The post — https://vendor.example/post",
         "TOOLS",
         "- toolkit",
+        "SOURCES",
     ]
-    for text in (lead_out.output, solo_out.output):
+    lead_sources = [
+        "- Alpha — Story lead · article https://alpha.example.com/s",
+        "- Beta — Story copy · article https://beta.example.com/s",
+        "- Gamma — Story copy · article https://gamma.example.com/s",
+    ]
+    solo_sources = ["- Solo — Solo story · article https://solo.example"]
+    for text, sources in (
+        (lead_out.output, lead_sources),
+        (solo_out.output, solo_sources),
+    ):
         assert re.search(r"^\s*Title\s+It happened\s*$", text, re.M), text
         at = 0
-        for line in sections:
+        for line in [*sections, *sources]:
             found = text.find(line, at)
             assert found >= 0, (line, text)
             at = found + len(line)
+        for absent in ("KEY POINTS", "CONFIRMED vs REPORTED"):
+            assert absent not in text, text
 
     lead_text = lead_out.output
     assert re.search(r"^\s*Sources\s+3 sources: Alpha, Beta \+1\s*$", lead_text, re.M)
@@ -308,6 +320,91 @@ def test_get_prints_publisher_text_as_written_and_links_nothing(
         assert text in shown, (text, shown)
 
 
+# A layout with a summary, two story sections, lenses, a quote, a titled link, a tool
+# and two sources, the second with a discussion page and 412 comments.
+_FULL_LAYOUT = {
+    "title": "Vendor ships the fix",
+    "composite": True,
+    "summary": "The vendor shipped a fix on Monday.",
+    "story": [
+        {"title": "The fix", "text": "Fix is 2.4.1."},
+        {"title": "The flaw", "text": "CVE-2026-1 is closed."},
+    ],
+    "deep_synthesis": "**So what:** The fix lands a week after disclosure.",
+    "quotes": [{"text": "We fixed it.", "source": "Vendor blog"}],
+    "links": [{"title": "The advisory", "url": "https://vendor.example/advisory"}],
+    "tools": ["patchctl"],
+    "sources": [
+        {
+            "id": "lead",
+            "source_name": "Vendor blog",
+            "source_type": "rss",
+            "title": "Fix released",
+            "article_url": "https://vendor.example/fix",
+            "discussion_url": None,
+            "comments": None,
+            "score": None,
+            "views": None,
+        },
+        {
+            "id": "member",
+            "source_name": "r/netsec",
+            "source_type": "reddit",
+            "title": "Vendor patches CVE-2026-1",
+            "article_url": "https://vendor.example/fix",
+            "discussion_url": "https://www.reddit.com/r/netsec/comments/abc/",
+            "comments": 412,
+            "score": 1204,
+            "views": None,
+        },
+    ],
+}
+
+
+def test_layout_lines_renders_the_story_links_and_sources_in_order() -> None:
+    """
+    story-depth C19: a layout with a summary, two story sections, lenses, a quote, a
+    titled link, a tool and two sources: layout_lines holds SUMMARY, THE STORY with
+    each section title before its text, DEEP SYNTHESIS, QUOTES, LINKS as "- title —
+    url", TOOLS and SOURCES, in that order, and no KEY POINTS or CONFIRMED vs
+    REPORTED.
+    BREAKS: `get` and the agent handoff show the story without its retelling or its
+            sources, or a link as a bare URL.
+    """
+    lines = layout_lines(_FULL_LAYOUT)
+
+    assert lines == [
+        "SUMMARY",
+        "The vendor shipped a fix on Monday.",
+        "",
+        "THE STORY",
+        "The fix",
+        "Fix is 2.4.1.",
+        "",
+        "The flaw",
+        "CVE-2026-1 is closed.",
+        "",
+        "DEEP SYNTHESIS",
+        "**So what:** The fix lands a week after disclosure.",
+        "",
+        "QUOTES",
+        "We fixed it.",
+        "— Vendor blog",
+        "",
+        "LINKS",
+        "- The advisory — https://vendor.example/advisory",
+        "",
+        "TOOLS",
+        "- patchctl",
+        "",
+        "SOURCES",
+        "- Vendor blog — Fix released · article https://vendor.example/fix",
+        "- r/netsec — Vendor patches CVE-2026-1 · article https://vendor.example/fix"
+        " · discussion https://www.reddit.com/r/netsec/comments/abc/"
+        " (1,204 points, 412 comments)",
+    ]
+
+
 def test_layout_lines_puts_each_quotes_source_on_its_own_line() -> None:
     """
     story-layout-fixes C5: a layout with two quotes, each with a source: QUOTES holds
@@ -327,32 +424,36 @@ def test_layout_lines_puts_each_quotes_source_on_its_own_line() -> None:
     assert lines == ["QUOTES", "We did it.", "— Vendor", "", "Not yet.", "— Wire"]
 
 
-def test_layout_lines_joins_a_line_break_inside_a_quote_point_or_claim() -> None:
+def test_layout_lines_joins_a_line_break_inside_a_quote_title_or_tool() -> None:
     """
-    A quote, a key point and a claim whose text holds a line break (a page's inline
-    code split across lines) each print as one line, the break read as a space.
+    A quote, a story section's title, a link's title and a tool whose text holds a
+    line break (a page's inline code split across lines) each print as one line, the
+    break read as a space.
     BREAKS: the quote prints as two lines, its second half looking like a new entry.
     """
     lines = layout_lines(
         {
-            "key_points": ["first half\nsecond half"],
-            "confirmed_vs_reported": [
-                {"claim": "claim head\nclaim tail", "status": "reported", "by": "Wire"}
-            ],
+            "story": [{"title": "title head\ntitle tail", "text": "The text."}],
             "quotes": [{"text": "Confirm\nopens the exploit", "source": "Vendor"}],
+            "links": [{"title": "link head\nlink tail", "url": "https://a.example/1"}],
+            "tools": ["first half\nsecond half"],
         }
     )
 
     assert lines == [
-        "KEY POINTS",
-        "- first half second half",
-        "",
-        "CONFIRMED vs REPORTED",
-        "- [reported] claim head claim tail (Wire)",
+        "THE STORY",
+        "title head title tail",
+        "The text.",
         "",
         "QUOTES",
         "Confirm opens the exploit",
         "— Vendor",
+        "",
+        "LINKS",
+        "- link head link tail — https://a.example/1",
+        "",
+        "TOOLS",
+        "- first half second half",
     ]
 
 
@@ -365,15 +466,18 @@ def test_layout_lines_lists_tools_in_their_own_section_after_links() -> None:
     """
     lines = layout_lines(
         {
-            "links": ["https://a.example/1", "https://b.example/2"],
+            "links": [
+                {"title": "First", "url": "https://a.example/1"},
+                {"title": "Second", "url": "https://b.example/2"},
+            ],
             "tools": ["toolkit", "scanr"],
         }
     )
 
     assert lines == [
         "LINKS",
-        "- https://a.example/1",
-        "- https://b.example/2",
+        "- First — https://a.example/1",
+        "- Second — https://b.example/2",
         "",
         "TOOLS",
         "- toolkit",

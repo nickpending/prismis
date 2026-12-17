@@ -65,7 +65,7 @@ func TestReaderBodyRedrawsInTheNewThemeOnThemeSwitch(t *testing.T) {
 	m := Model{
 		items: items, view: "reader", width: 100, height: 30,
 		viewport: viewport.New(100, 30), theme: CleanCyberTheme,
-		hydrated: loadedLayout("1", &api.Layout{Summary: "Body text.", KeyPoints: []string{"a point"}}),
+		hydrated: loadedLayout("1", &api.Layout{Summary: "Body text.", Tools: []string{"a tool"}}),
 	}
 	m.updateReaderContent()
 	if !strings.Contains(m.viewport.View(), foreground(t, CleanCyberTheme.Cyan)) {
@@ -111,7 +111,7 @@ func TestReaderBodyOpensInTheActiveTheme(t *testing.T) {
 	m := Model{
 		items: items, view: "reader", width: 100, height: 30,
 		viewport: viewport.New(100, 30), theme: MonokaiProTheme,
-		hydrated: loadedLayout("1", &api.Layout{KeyPoints: []string{"a point"},
+		hydrated: loadedLayout("1", &api.Layout{Tools: []string{"a tool"},
 			Quotes: []api.LayoutQuote{{Text: "a quote"}}}),
 	}
 	m.updateReaderContent()

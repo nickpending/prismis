@@ -121,23 +121,43 @@ type ContentItem struct {
 // into it, so a reader renders these fields and reads no stored shape itself. A section
 // the item has nothing for is "" or empty.
 type Layout struct {
-	Title               string        `json:"title"`
-	Composite           bool          `json:"composite"` // written from more than one member
-	Summary             string        `json:"summary"`
-	KeyPoints           []string      `json:"key_points"`
-	DeepSynthesis       string        `json:"deep_synthesis"`
-	ConfirmedVsReported []LayoutClaim `json:"confirmed_vs_reported"`
-	Quotes              []LayoutQuote `json:"quotes"`
-	Links               []string      `json:"links"`
-	Tools               []string      `json:"tools"`
+	Title         string          `json:"title"`
+	Composite     bool            `json:"composite"` // written from more than one member
+	Summary       string          `json:"summary"`
+	Story         []LayoutSection `json:"story"`
+	DeepSynthesis string          `json:"deep_synthesis"`
+	Quotes        []LayoutQuote   `json:"quotes"`
+	Links         []LayoutLink    `json:"links"`
+	Tools         []string        `json:"tools"`
+	Sources       []LayoutSource  `json:"sources"`
 }
 
-// LayoutClaim is one confirmed-vs-reported entry: the claim, its status (confirmed,
-// reported, disputed or unconfirmed) and who stands behind it.
-type LayoutClaim struct {
-	Claim  string `json:"claim"`
-	Status string `json:"status"`
-	By     string `json:"by"`
+// LayoutSection is one section of THE STORY: its title ("" for an untitled section)
+// and its text.
+type LayoutSection struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+// LayoutLink is one link: the page's title and its URL.
+type LayoutLink struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
+// LayoutSource is one member of the story, as SOURCES lists it: its source and title,
+// the article it reports, its discussion page and its stored engagement. A URL the
+// member has none of is ""; an engagement count it has none of is nil.
+type LayoutSource struct {
+	ID            string `json:"id"`
+	SourceName    string `json:"source_name"`
+	SourceType    string `json:"source_type"`
+	Title         string `json:"title"`
+	ArticleURL    string `json:"article_url"`
+	DiscussionURL string `json:"discussion_url"`
+	Comments      *int   `json:"comments"`
+	Score         *int   `json:"score"`
+	Views         *int   `json:"views"`
 }
 
 // LayoutQuote is one quote and the source it came from.

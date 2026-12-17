@@ -642,6 +642,11 @@ List the story an entry belongs to: its lead first, then its other copies by `fe
 entry not yet placed in a story is listed alone. An unknown id returns 404. A request without the
 API key is refused with 403 and no row, like every `/api/entries` route.
 
+Each member carries where it can be read and how it was received: `article_url` (a Reddit link
+post's target, else its own `url`), `discussion_url` (a Reddit post's own thread when it differs
+from the article, a Hacker News feed row's item page, else null), and `comments`, `score` and
+`views` from its stored metrics, each an integer or null.
+
 **Response:**
 ```json
 {
@@ -656,7 +661,12 @@ API key is refused with 403 and no row, like every `/api/entries` route.
         "source_name": "My Blog",
         "source_type": "rss",
         "fetched_at": "2024-01-15T10:30:00+00:00",
-        "lead": true
+        "lead": true,
+        "article_url": "https://example.com/article",
+        "discussion_url": null,
+        "comments": null,
+        "score": null,
+        "views": null
       },
       {
         "id": "9b2f1c3e-5d6a-4e7b-8c9d-0e1f2a3b4c5d",
@@ -665,7 +675,12 @@ API key is refused with 403 and no row, like every `/api/entries` route.
         "source_name": "Hacker News",
         "source_type": "rss",
         "fetched_at": "2024-01-15T11:02:00+00:00",
-        "lead": false
+        "lead": false,
+        "article_url": "https://news.ycombinator.com/item?id=1",
+        "discussion_url": null,
+        "comments": null,
+        "score": null,
+        "views": null
       }
     ]
   }
@@ -719,42 +734,51 @@ requests for the same entry at once write it once.
     "composite": {
       "headline": "CRDTs merge without coordination",
       "summary": "Conflict-free replicated data types let replicas merge edits...",
-      "key_points": ["Replicas converge without a central server."],
+      "body": [
+        {"title": "What CRDTs are", "text": "Replicas converge without a central server..."},
+        {"title": "What Automerge 3 changes", "text": "Automerge 3 ships the new sync protocol..."}
+      ],
       "deep_synthesis": {
         "counterintuitive": "The post's benchmark covers only text documents...",
         "so_what": "Offline-first editors can drop their sync server..."
       },
-      "confirmed_vs_reported": [
-        {"claim": "Automerge 3 ships the new sync protocol", "status": "confirmed", "by": "Automerge"}
-      ],
       "quotes": [{"text": "Replicas converge by construction.", "source": "My Blog"}],
-      "links": ["https://crdt.tech"],
+      "links": [{"title": "CRDT resources", "url": "https://crdt.tech"}],
       "tools": ["Automerge"],
       "members": ["123e4567-e89b-12d3-a456-426614174000"],
       "model": "deepseek/deepseek-v4.1-flash-1214",
       "written_at": "2024-01-15T10:31:00+00:00",
-      "version": 2
+      "version": 3
     },
     "summary": "Conflict-free replicated data types let replicas merge edits..."
   }
 }
 ```
 
-`deep_synthesis` is present only for a story whose lead is on rung 1. It holds the lenses the
+`body` is the story retold in titled sections, each `{title, text}` of plain prose paragraphs.
+`deep_synthesis` is present only for a story whose lead is on rung 1 or 2. It holds the lenses the
 writer filled, in this order: `counterintuitive`, `buried_lede`, `so_what`, `pushback`, and
 `where_sources_disagree`, which is asked only of a story of more than one source. An empty lens is
-left out. `status` is one of `confirmed`, `reported`, `disputed` and `unconfirmed`. `links` holds
-at most 8 links the sources' text gives, never a source's own URL. `version` is the layout
-version, 2. A story written before version 2, whose composite has no `version`, is rewritten
-once by a cycle. A story written before the layout, not yet rewritten by a cycle,
-returns its older composite: `headline`, `quotes`, `urls`, `tools`, `members`, `model` and
-`written_at`, with `summary` its headline, a blank line and its prose.
+left out. `links` holds at most 8 links the sources' text gives, each `{title, url}`, never a
+source's own URL. `version` is the layout version, 3. A story written before version 3 is
+rewritten once by a cycle: a version-2 composite from its sources' stored extracts, an older
+one from fresh extracts. Until then it returns its older composite: a version-2 one holds
+`key_points`, `confirmed_vs_reported` ({claim, status, by}) and string `links` in place of
+`body` and titled links; one written before the layout holds `headline`, `quotes`, `urls`,
+`tools`, `members`, `model` and `written_at`, with `summary` its headline, a blank line and its
+prose.
 
 `GET /api/entries/{content_id}?include=content` returns the entry's `layout`, the sections every
-surface renders: `title`, `composite`, `summary`, `key_points`, `deep_synthesis`,
-`confirmed_vs_reported`, `quotes`, `links` and `tools`. Its `deep_synthesis` is a string: a lens
-object becomes one `**Label:** text` paragraph per lens, in the order above, separated by a blank
-line. Its `links` never hold the entry's own URL.
+surface renders: `title`, `composite`, `summary`, `story`, `deep_synthesis`, `quotes`, `links`,
+`tools` and `sources`. `story` is a list of `{title, text}` sections: a written story's body; a
+version-2 composite's key points and claims as sections titled "Key points" and "Confirmed vs
+reported"; an item from before story writing, its reading summary under its own headings, its
+insights first in a section titled "Insights". Its `deep_synthesis` is a string: a lens object
+becomes one `**Label:** text` paragraph per lens, in the order above, separated by a blank line.
+Its `links` are `{title, url}`, never the entry's own URL; a link stored without a title is
+titled by its host and path. `sources` lists the story's members as the members endpoint does,
+lead first: `id`, `source_name`, `source_type`, `title`, `article_url`, `discussion_url`,
+`comments`, `score` and `views`.
 
 An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
 text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open

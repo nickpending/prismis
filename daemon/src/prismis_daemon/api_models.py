@@ -256,7 +256,9 @@ class ContentItemModel(BaseModel):
 
 
 class StoryMemberModel(BaseModel):
-    """One row of a story, as GET /api/entries/{content_id}/members lists it.
+    """One row of a story, as GET /api/entries/{content_id}/members lists it: where it
+    can be read (article_url, discussion_url) and how it was received (comments, score,
+    views), each None when the member has none (Storage.members_of).
 
     INV-API-TS-1: fetched_at serializes through `_rfc3339`.
     """
@@ -268,6 +270,11 @@ class StoryMemberModel(BaseModel):
     source_type: str | None = None
     fetched_at: datetime | None = None
     lead: bool
+    article_url: str | None = None
+    discussion_url: str | None = None
+    comments: int | None = None
+    score: int | None = None
+    views: int | None = None
 
     @field_serializer("fetched_at")
     def _serialize_fetched_at(self, v: datetime | None) -> str | None:

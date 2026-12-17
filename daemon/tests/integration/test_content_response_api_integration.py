@@ -686,30 +686,56 @@ def _written(
     return lead
 
 
-_LAYOUT_STORY = {
+_BODY = [
+    {"title": "The fix", "text": "Fix is 2.4.1."},
+    {"title": "The flaw", "text": "CVE-2026-1 is closed."},
+]
+_LINKS = [
+    {"title": "The advisory", "url": "https://vendor.example/advisory"},
+    {"title": "Wire's report", "url": "https://wire.example/b"},
+]
+_LAYOUT_STORY: dict[str, Any] = {
     "headline": "Vendor ships the fix",
     "summary": "The vendor shipped a fix on Monday.",
-    "key_points": ["Fix is 2.4.1", "CVE-2026-1 closed"],
+    "body": _BODY,
     "deep_synthesis": "The fix lands a week after disclosure.",
-    "confirmed_vs_reported": [
-        {"claim": "Fix shipped", "status": "confirmed", "by": "Vendor"},
-        {"claim": "Exploited in the wild", "status": "reported", "by": "Wire"},
-    ],
     "quotes": [{"text": "We fixed it.", "source": "Vendor blog"}],
-    "links": ["https://vendor.example/advisory", "https://wire.example/b"],
+    "links": _LINKS,
     "tools": ["patchctl"],
     "model": "m",
     "written_at": "2026-12-14T00:00:00+00:00",
+    "version": 3,
 }
+
+
+def _sources(storage: Storage, content_id: str) -> list[dict[str, Any]]:
+    """The SOURCES the layout of `content_id` lists: one entry per member of its story,
+    lead first, from members_of."""
+    keys = (
+        "id",
+        "source_name",
+        "source_type",
+        "title",
+        "article_url",
+        "discussion_url",
+        "comments",
+        "score",
+        "views",
+    )
+    return [
+        {key: member[key] for key in keys}
+        for member in storage.members_of(content_id) or []
+    ]
 
 
 def test_entry_serves_a_layout_storys_sections_and_headline(
     storage: Storage, client: TestClient
 ) -> None:
     """
-    C1: a lead whose layout composite was written from three members: its entry's
-    layout holds the headline as title, composite true and each section's stored
-    values, and its display_title is the headline.
+    C1: a lead whose version-3 layout composite was written from three members: its
+    entry's layout holds the headline as title, composite true, each section's stored
+    values, the body as its story and its three members as its sources, and its
+    display_title is the headline.
     BREAKS: a surface rendering the layout shows the article title or loses a section.
     """
     lead = _written(storage, "alpha", _LAYOUT_STORY, members=3)
@@ -721,15 +747,12 @@ def test_entry_serves_a_layout_storys_sections_and_headline(
         "title": "Vendor ships the fix",
         "composite": True,
         "summary": "The vendor shipped a fix on Monday.",
-        "key_points": ["Fix is 2.4.1", "CVE-2026-1 closed"],
+        "story": _BODY,
         "deep_synthesis": "The fix lands a week after disclosure.",
-        "confirmed_vs_reported": [
-            {"claim": "Fix shipped", "status": "confirmed", "by": "Vendor"},
-            {"claim": "Exploited in the wild", "status": "reported", "by": "Wire"},
-        ],
         "quotes": [{"text": "We fixed it.", "source": "Vendor blog"}],
-        "links": ["https://vendor.example/advisory", "https://wire.example/b"],
+        "links": _LINKS,
         "tools": ["patchctl"],
+        "sources": _sources(storage, lead),
     }
 
 
@@ -740,10 +763,10 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
     C2: a pre-story item with a summary, alpha_insights, a reading_summary opening
     with a '# ' title heading, string quotes, urls (its own URL among them) and
     tools, and no deep_extraction: its layout takes the row's title and summary, the
-    insights as key points, the reading summary less its title and its Overview
-    heading as the deep synthesis, the quotes each with the row's source name, its
-    urls less the row's own URL, its tools, no confirmed-vs-reported and composite
-    false.
+    insights as an "Insights" story section, the reading summary less its title as an
+    "Overview" section, no deep synthesis, the quotes each with the row's source name,
+    its urls less the row's own URL, each titled by its host and path, its tools, the
+    row alone as its sources and composite false.
     BREAKS: a legacy item shows its heading twice, its own URL among its links, or
             nothing at all.
     """
@@ -765,20 +788,23 @@ def test_entry_maps_a_pre_story_item_into_the_layout(
         "title": "Wire story title",
         "composite": False,
         "summary": "Short.",
-        "key_points": ["First insight", "Second insight"],
-        "deep_synthesis": "The long read.",
-        "confirmed_vs_reported": [],
+        "story": [
+            {"title": "Insights", "text": "- First insight\n- Second insight"},
+            {"title": "Overview", "text": "The long read."},
+        ],
+        "deep_synthesis": "",
         "quotes": [
             {"text": "Said one", "source": "Wire"},
             {"text": "Said two", "source": "Wire"},
         ],
-        "links": ["https://other.example/x"],
+        "links": [{"title": "other.example/x", "url": "https://other.example/x"}],
         "tools": ["toolA", "toolB"],
+        "sources": _sources(storage, content_id),
     }
 
 
-# A reading summary as the summarizer writes it: a title, then sections the layout has
-# its own place for, and a section it has none for over a subheading.
+# A reading summary as the summarizer writes it: a title, then its sections, one over
+# a subheading.
 _SECTIONED_READING_SUMMARY = """# Wire story title
 
 ## Overview
@@ -804,21 +830,20 @@ The impact prose.
 """
 
 
-def test_a_reading_summarys_sections_map_into_the_layouts_sections(
+def test_a_reading_summarys_sections_map_into_the_layouts_story(
     storage: Storage, client: TestClient
 ) -> None:
     """
-    C15: a pre-story item with alpha_insights and no deep_extraction whose
-    reading_summary holds a '# ' title, Overview prose, Key Points bullets (one a
-    duplicate of an insight, one continued on an unmarked line), Summary prose with a
-    bullet line, Takeaways prose and an Impact section over a Detail subheading: its
-    key points are the insights then the Key Points bullets without markers, each
-    once, the continued bullet whole; its deep synthesis is the Overview, Summary,
-    Takeaways and Impact text in order, 'Impact' and 'Detail' as plain lines, with no
-    heading line, no section-name heading and no Key Points bullet in it.
-    BREAKS: the reader shows the reading summary's own Overview, Key Points, Summary
-            and Takeaways headers inside DEEP SYNTHESIS, so sections repeat out of
-            order and the key points sit apart from KEY POINTS.
+    C15, rewritten for THE STORY (story-depth C14): a pre-story item with
+    alpha_insights and no deep_extraction whose reading_summary holds a '# ' title,
+    Overview prose, Key Points bullets (one continued on an unmarked line), Summary
+    prose with a bullet line, Takeaways prose and an Impact section over a Detail
+    subheading: its story is an "Insights" section of the insights, then one section
+    per heading, in order, under the heading's own text, each with its lines as
+    written and 'Detail' as a plain line; no line of the story is a Markdown heading,
+    and the deep synthesis is empty.
+    BREAKS: the reader shows the reading summary's own headers inside DEEP SYNTHESIS,
+            or its sections out of order.
     """
     content_id = _legacy(
         storage,
@@ -830,25 +855,26 @@ def test_a_reading_summarys_sections_map_into_the_layouts_sections(
 
     layout = _entry(client, content_id).get("layout") or {}
 
-    assert layout.get("key_points") == [
-        "First insight",
-        "Second insight",
-        "A point of its own",
-        "A point that runs on onto a second line",
+    story = layout.get("story") or []
+    assert story == [
+        {"title": "Insights", "text": "- First insight\n- Second insight"},
+        {"title": "Overview", "text": "The overview prose."},
+        {
+            "title": "Key Points",
+            "text": "- First insight\n- A point of its own\n- A point that runs on\n"
+            "onto a second line",
+        },
+        {
+            "title": "Summary",
+            "text": "The summary prose.\n- a bullet inside the summary\n"
+            "More summary prose.",
+        },
+        {"title": "Takeaways", "text": "The takeaway prose."},
+        {"title": "Impact", "text": "Detail\n\nThe impact prose."},
     ]
-    synthesis = layout.get("deep_synthesis") or ""
-    assert synthesis == (
-        "The overview prose.\n\n"
-        "The summary prose.\n- a bullet inside the summary\nMore summary prose.\n\n"
-        "The takeaway prose.\n\n"
-        "Impact\n\nDetail\n\nThe impact prose."
-    )
-    lines = synthesis.splitlines()
-    assert not [line for line in lines if line.lstrip().startswith("#")], synthesis
-    named = {"overview", "key points", "summary", "takeaways"}
-    assert not [line for line in lines if line.strip().lower() in named], synthesis
-    assert "A point of its own" not in synthesis
-    assert "First insight" not in synthesis
+    lines = [line for section in story for line in section["text"].splitlines()]
+    assert not [line for line in lines if line.lstrip().startswith("#")], story
+    assert layout.get("deep_synthesis") == ""
 
 
 def test_a_deep_synthesiss_headings_reach_the_layout_as_plain_lines(
@@ -966,8 +992,9 @@ def test_entry_maps_a_v1_composite_into_the_layout(
 ) -> None:
     """
     A v1 composite (no summary key): its layout takes the headline as title, the
-    summary column less its leading headline paragraph, the composite's quotes and
-    tools, and the composite's urls alone as its links.
+    summary column less its leading headline paragraph, an empty story, the
+    composite's quotes and tools, the composite's urls alone as its links, each titled
+    by its host and path, and its two members as its sources.
     BREAKS: a story written before the layout shows its headline twice or lists its
             own article among the links found in its text.
     """
@@ -990,12 +1017,12 @@ def test_entry_maps_a_v1_composite_into_the_layout(
         "title": "Old headline",
         "composite": True,
         "summary": "The prose of the story.",
-        "key_points": [],
+        "story": [],
         "deep_synthesis": "",
-        "confirmed_vs_reported": [],
         "quotes": [{"text": "Q", "source": "Alpha"}],
-        "links": ["https://found.example/1"],
+        "links": [{"title": "found.example/1", "url": "https://found.example/1"}],
         "tools": ["t1"],
+        "sources": _sources(storage, lead),
     }
 
 
@@ -1020,11 +1047,11 @@ def test_a_rows_own_url_is_never_among_its_layouts_links(
     storage.conn.execute("UPDATE content SET url = ? WHERE id = ?", (own, v1))
     storage.conn.commit()
 
-    legacy_links = (_entry(client, legacy).get("layout") or {}).get("links")
-    v1_links = (_entry(client, v1).get("layout") or {}).get("links")
+    legacy_links = (_entry(client, legacy).get("layout") or {}).get("links") or []
+    v1_links = (_entry(client, v1).get("layout") or {}).get("links") or []
 
-    assert legacy_links == [a, b]
-    assert v1_links == [a]
+    assert [link["url"] for link in legacy_links] == [a, b]
+    assert [link["url"] for link in v1_links] == [a]
 
 
 def test_a_lens_synthesis_maps_to_labeled_paragraphs_and_a_string_as_before(
@@ -1053,3 +1080,74 @@ def test_a_lens_synthesis_maps_to_labeled_paragraphs_and_a_string_as_before(
 
     assert lens_synthesis == "**Counterintuitive:** A.\n\n**So what:** C."
     assert legacy_synthesis == "The deep read."
+
+
+def test_entry_serves_a_written_storys_sources_and_story(
+    storage: Storage, client: TestClient
+) -> None:
+    """
+    story-depth C17: a story of two members in the database, an HN feed row leading a
+    Reddit link post, its version-3 composite written over both: GET
+    /api/entries/{lead id} answers data.layout.sources listing both members, lead
+    first, each with its source_name, title, article_url and discussion_url, and
+    data.layout.story holding the body's sections.
+    BREAKS: no surface can show a story's sources, or THE STORY, because the entry the
+            surfaces read carries neither.
+    """
+    hn = storage.add_source("https://hnrss.example/feed", "rss", "Hacker News")
+    reddit = storage.add_source("https://www.reddit.com/r/netsec", "reddit", "r/netsec")
+    now = datetime.now(UTC)
+    lead = add_pending_content(
+        storage,
+        {
+            "source_id": hn,
+            "external_id": "hn-1",
+            "title": "Keys found in monitor firmware",
+            "url": "https://blog.example.org/keys",
+            "content": '<a href="https://news.ycombinator.com/item?id=4242">Comments</a>',
+            "fetched_at": now - timedelta(minutes=10),
+        },
+    )
+    member = add_pending_content(
+        storage,
+        {
+            "source_id": reddit,
+            "external_id": "reddit-1",
+            "title": "Agent pulls HDCP keys",
+            "url": "https://www.reddit.com/r/netsec/comments/abc/agent/",
+            "content": "Link: https://blog.example.org/keys\n\nThe post.",
+            "fetched_at": now,
+        },
+    )
+    assert storage.start_story(lead)
+    assert storage.join_story(member, lead) == lead
+    assert storage.store_composite(
+        lead, _LAYOUT_STORY["summary"], _LAYOUT_STORY | {"members": [lead, member]}
+    )
+
+    layout = _entry(client, lead).get("layout") or {}
+
+    shown = [
+        {
+            key: source.get(key)
+            for key in ("id", "source_name", "title", "article_url", "discussion_url")
+        }
+        for source in layout.get("sources") or []
+    ]
+    assert shown == [
+        {
+            "id": lead,
+            "source_name": "Hacker News",
+            "title": "Keys found in monitor firmware",
+            "article_url": "https://blog.example.org/keys",
+            "discussion_url": "https://news.ycombinator.com/item?id=4242",
+        },
+        {
+            "id": member,
+            "source_name": "r/netsec",
+            "title": "Agent pulls HDCP keys",
+            "article_url": "https://blog.example.org/keys",
+            "discussion_url": "https://www.reddit.com/r/netsec/comments/abc/agent/",
+        },
+    ]
+    assert layout.get("story") == _BODY

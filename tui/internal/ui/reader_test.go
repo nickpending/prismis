@@ -191,20 +191,65 @@ func inOrder(t *testing.T, text string, wants ...string) {
 	}
 }
 
-// fullLayout is a written story of three members with every section.
+// fullLayout is a written story of two members with every section: a summary, two
+// story sections, lenses, a quote, a titled link, two tools and two sources, the
+// second with a discussion page and 412 comments.
 const fullLayout = `{"title":"Vendor ships the fix","composite":true,` +
 	`"summary":"The vendor shipped a fix on Monday.",` +
-	`"key_points":["Fix is 2.4.1","CVE closed"],` +
-	`"deep_synthesis":"The fix lands a week after disclosure.",` +
-	`"confirmed_vs_reported":[{"claim":"Fix shipped","status":"confirmed","by":"Vendor"}],` +
+	`"story":[{"title":"The fix","text":"Fix is 2.4.1."},` +
+	`{"title":"The flaw","text":"CVE-2026-1 is closed."}],` +
+	`"deep_synthesis":"**So what:** The fix lands a week after disclosure.",` +
 	`"quotes":[{"text":"We fixed it.","source":"Vendor blog"}],` +
-	`"links":["https://vendor.example/advisory"],"tools":["patchctl","scanr"]}`
+	`"links":[{"title":"The advisory","url":"https://vendor.example/advisory"}],` +
+	`"tools":["patchctl","scanr"],` +
+	`"sources":[{"id":"lead","source_name":"Vendor blog","source_type":"rss",` +
+	`"title":"Fix released","article_url":"https://vendor.example/fix",` +
+	`"discussion_url":null,"comments":null,"score":null,"views":null},` +
+	`{"id":"member","source_name":"r/netsec","source_type":"reddit",` +
+	`"title":"Vendor patches CVE-2026-1","article_url":"https://vendor.example/fix",` +
+	`"discussion_url":"https://www.reddit.com/r/netsec/comments/abc/",` +
+	`"comments":412,"score":1204,"views":null}]}`
 
-// TestReaderRendersTheLayoutFromTheDaemonInLocalMode (story-layout-display C6): a layout
-// story opened in local mode is loaded from the daemon (its GET /api/entries/{id}
-// arrives) and the reader shows its headline, then SUMMARY, KEY POINTS, DEEP SYNTHESIS,
-// CONFIRMED vs REPORTED, QUOTES, LINKS and TOOLS in that order, and none of the row's
-// raw text.
+// TestLayoutMarkdownRendersTheStoryLinksAndSourcesInOrder (story-depth C18): a layout
+// with a summary, two story sections, lenses, a quote, a titled link, a tool and two
+// sources (one with a discussion page and 412 comments): layoutMarkdown renders
+// SUMMARY, THE STORY (each section title on its own line before its text), DEEP
+// SYNTHESIS, QUOTES, LINKS, TOOLS and SOURCES in that order; the link is "title —
+// url"; the source line names the source and title with its article and discussion
+// URLs and its engagement; no KEY POINTS or CONFIRMED vs REPORTED header appears.
+// BREAKS: the TUI shows the story without its retelling or its sources, or a link as a
+// bare URL.
+func TestLayoutMarkdownRendersTheStoryLinksAndSourcesInOrder(t *testing.T) {
+	var layout api.Layout
+	if err := json.Unmarshal([]byte(fullLayout), &layout); err != nil {
+		t.Fatalf("the layout does not decode: %v", err)
+	}
+
+	got := layoutMarkdown(&layout)
+
+	inOrder(t, got, "## SUMMARY", "The vendor shipped a fix on Monday.",
+		"## THE STORY", "The fix\nFix is 2.4.1.", "The flaw\nCVE-2026-1 is closed.",
+		"## DEEP SYNTHESIS", "**So what:** The fix lands a week after disclosure.",
+		"## QUOTES", "We fixed it.",
+		"## LINKS", "- The advisory — https://vendor.example/advisory",
+		"## TOOLS", "- patchctl",
+		"## SOURCES",
+		"- Vendor blog — Fix released · article https://vendor.example/fix\n",
+		"- r/netsec — Vendor patches CVE-2026-1 · article https://vendor.example/fix"+
+			" · discussion https://www.reddit.com/r/netsec/comments/abc/"+
+			" (1,204 points, 412 comments)")
+	for _, absent := range []string{"KEY POINTS", "CONFIRMED vs REPORTED"} {
+		if strings.Contains(got, absent) {
+			t.Errorf("layoutMarkdown shows %q:\n%s", absent, got)
+		}
+	}
+}
+
+// TestReaderRendersTheLayoutFromTheDaemonInLocalMode (story-layout-display C6, with the
+// story-depth sections): a layout story opened in local mode is loaded from the daemon
+// (its GET /api/entries/{id} arrives) and the reader shows its headline, then SUMMARY,
+// THE STORY, DEEP SYNTHESIS, QUOTES, LINKS, TOOLS and SOURCES in that order, and none
+// of the row's raw text.
 // BREAKS: local mode renders the stored summary column and its own per-shape blocks.
 func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
 	ld := newLayoutDaemon(t, map[string]string{"story": fullLayout})
@@ -220,11 +265,12 @@ func TestReaderRendersTheLayoutFromTheDaemonInLocalMode(t *testing.T) {
 	view := ansi.Strip(m.View())
 	inOrder(t, view, "Vendor ships the fix",
 		"SUMMARY", "The vendor shipped a fix on Monday.",
-		"KEY POINTS", "Fix is 2.4.1", "CVE closed",
+		"THE STORY", "The fix", "Fix is 2.4.1.", "The flaw", "CVE-2026-1 is closed.",
 		"DEEP SYNTHESIS", "The fix lands a week after disclosure.",
-		"CONFIRMED vs REPORTED", "[confirmed] Fix shipped (Vendor)",
 		"QUOTES", "We fixed it.", "— Vendor blog",
-		"LINKS", "https://vendor.example/advisory", "TOOLS", "patchctl", "scanr")
+		"LINKS", "The advisory — https://vendor.example/advisory",
+		"TOOLS", "patchctl", "scanr",
+		"SOURCES", "Vendor blog — Fix released", "r/netsec — Vendor patches CVE-2026-1")
 	if strings.Contains(view, "RAW-") {
 		t.Errorf("the reader shows the row's own text:\n%s", view)
 	}
@@ -261,20 +307,22 @@ func TestReaderKeepsAShownMembersLayoutThroughALocalReload(t *testing.T) {
 }
 
 // TestReaderOmitsTheSectionsALayoutHasNothingFor (story-layout-display C7): a layout with
-// no key points, no deep synthesis and no confirmed-vs-reported entries shows none of
-// those headers, and SUMMARY, QUOTES and LINKS keep their order.
+// no story, no deep synthesis, no tools and no sources shows none of those headers, and
+// SUMMARY, QUOTES and LINKS keep their order.
 // BREAKS: the reader prints empty headers for what an item never had.
 func TestReaderOmitsTheSectionsALayoutHasNothingFor(t *testing.T) {
 	ld := newLayoutDaemon(t, map[string]string{"legacy": `{"title":"Wire story","composite":false,` +
-		`"summary":"Short.","key_points":[],"deep_synthesis":"","confirmed_vs_reported":[],` +
-		`"quotes":[{"text":"Said one","source":"Wire"}],"links":["https://wire.example/a"],"tools":[]}`})
+		`"summary":"Short.","story":[],"deep_synthesis":"",` +
+		`"quotes":[{"text":"Said one","source":"Wire"}],` +
+		`"links":[{"title":"wire.example/a","url":"https://wire.example/a"}],"tools":[],"sources":[]}`})
 	m := localReader(t, ld, db.ContentItem{ID: "legacy", Title: "Wire story", DisplayTitle: "Wire story"})
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
-	view := ansi.Strip(m.View())
+	// The content pane alone: the sidebar has a SOURCES header of its own.
+	view := strings.Join(paneLines(m.View()), "\n")
 	inOrder(t, view, "SUMMARY", "Short.", "QUOTES", "Said one", "— Wire", "LINKS", "https://wire.example/a")
-	for _, absent := range []string{"KEY POINTS", "DEEP SYNTHESIS", "CONFIRMED vs REPORTED", "TOOLS"} {
+	for _, absent := range []string{"THE STORY", "DEEP SYNTHESIS", "TOOLS", "SOURCES"} {
 		if strings.Contains(view, absent) {
 			t.Errorf("the reader shows %q for a layout with nothing in it:\n%s", absent, view)
 		}
@@ -287,8 +335,8 @@ func TestReaderOmitsTheSectionsALayoutHasNothingFor(t *testing.T) {
 // BREAKS: a story written from one article is labelled a composite.
 func TestReaderMarksOnlyAStoryOfSeveralMembers(t *testing.T) {
 	layout := func(composite bool) string {
-		return fmt.Sprintf(`{"title":"Headline","composite":%v,"summary":"S","key_points":[],`+
-			`"deep_synthesis":"","confirmed_vs_reported":[],"quotes":[],"links":[],"tools":[]}`, composite)
+		return fmt.Sprintf(`{"title":"Headline","composite":%v,"summary":"S","story":[],`+
+			`"deep_synthesis":"","quotes":[],"links":[],"tools":[],"sources":[]}`, composite)
 	}
 	ld := newLayoutDaemon(t, map[string]string{"one": layout(false), "three": layout(true)})
 	m := localReader(t, ld,
@@ -332,14 +380,14 @@ func linesWith(pane []string, want string) []string {
 	return held
 }
 
-// bodyLayout is a layout titled title whose key points are n bullets, each long enough
-// to wrap in the reader pane and every word of each "bodyword".
+// bodyLayout is a layout titled title whose story is one untitled section of n lines,
+// each long enough to wrap in the reader pane and every word of each "bodyword".
 func bodyLayout(title string, n int) string {
-	points := make([]string, n)
-	for i := range points {
-		points[i] = fmt.Sprintf("%q", strings.TrimSpace(strings.Repeat("bodyword ", 15)))
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = strings.TrimSpace(strings.Repeat("bodyword ", 15))
 	}
-	return fmt.Sprintf(`{"title":%q,"key_points":[%s]}`, title, strings.Join(points, ","))
+	return fmt.Sprintf(`{"title":%q,"story":[{"title":"","text":%q}]}`, title, strings.Join(lines, "\n"))
 }
 
 // TestReaderBodyTakesTheLinesTheHeaderLeaves (story-layout-fixes C2): two items with the
@@ -412,7 +460,8 @@ func TestReaderBodyIsResizedWhenAReloadWrapsTheTitle(t *testing.T) {
 // BREAKS: the tools ride in LINKS as a "Tools: a, b" line.
 func TestReaderListsToolsInTheirOwnSectionAfterLinks(t *testing.T) {
 	ld := newLayoutDaemon(t, map[string]string{"story": `{"title":"Headline","summary":"S",` +
-		`"links":["https://a.example/1","https://b.example/2"],"tools":["patchctl","scanr"]}`})
+		`"links":[{"title":"First","url":"https://a.example/1"},` +
+		`{"title":"Second","url":"https://b.example/2"}],"tools":["patchctl","scanr"]}`})
 	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Headline", DisplayTitle: "Headline"})
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
@@ -456,22 +505,22 @@ func TestReaderPutsEachQuotesSourceOnItsOwnLine(t *testing.T) {
 }
 
 // TestReaderKeepsAMultiLineQuoteAndBulletInsideTheirGutters: a quote whose text holds
-// a line break (a page's inline code split across lines) and a key point and a claim
+// a line break (a page's inline code split across lines) and a tool and a link title
 // that do too: each renders as one wrapped block, every line of the quote inside its
 // "│" gutter, no line of it bare.
 // BREAKS: the quote's second line drops out of the quote and prints as body text, as
 // DOM Invader v3's "Confirm\nopens the finding's exploit…" quote did on <host>.
 func TestReaderKeepsAMultiLineQuoteAndBulletInsideTheirGutters(t *testing.T) {
 	ld := newLayoutDaemon(t, map[string]string{"story": `{"title":"Headline","summary":"S",` +
-		`"key_points":["first half\nsecond half"],` +
-		`"confirmed_vs_reported":[{"claim":"claim head\nclaim tail","status":"reported","by":"Wire"}],` +
+		`"tools":["first half\nsecond half"],` +
+		`"links":[{"title":"title head\ntitle tail","url":"https://a.example/1"}],` +
 		`"quotes":[{"text":"Confirm\nopens the exploit","source":"Vendor blog"}]}`})
 	m := localReader(t, ld, db.ContentItem{ID: "story", Title: "Headline", DisplayTitle: "Headline"})
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 
 	pane := paneLines(m.View())
-	for _, want := range []string{"│ Confirm opens the exploit", "◆ first half second half", "◆ [reported] claim head claim tail (Wire)"} {
+	for _, want := range []string{"│ Confirm opens the exploit", "◆ first half second half", "◆ title head title tail — https://a.example/1"} {
 		if !slices.ContainsFunc(pane, func(line string) bool { return strings.TrimSpace(line) == want }) {
 			t.Errorf("no rendered line is %q:\n%s", want, strings.Join(pane, "\n"))
 		}

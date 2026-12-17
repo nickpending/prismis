@@ -131,11 +131,13 @@ func parseStory(record map[string]any) *Story {
 }
 
 // layoutMarkdown is the layout's sections as the reader shows them, in the approved
-// order: SUMMARY, KEY POINTS, DEEP SYNTHESIS, CONFIRMED vs REPORTED ("[status] claim
-// (by)"), QUOTES (each quote's text, then "— source" on a line of its own, a blank line
-// between quotes), LINKS and TOOLS, one bullet per link or tool. A section the layout
-// has nothing for is left out, and a nil layout (not loaded) is "". The title and source
-// line are the reader header's.
+// order: SUMMARY, THE STORY (each section's title on a line of its own, then its text;
+// an untitled section's text alone), DEEP SYNTHESIS, QUOTES (each quote's text, then
+// "— source" on a line of its own, a blank line between quotes), LINKS ("title — url"),
+// TOOLS, one bullet per link or tool, and SOURCES, one bullet per member: "<source name>
+// — <title> · article <url> · discussion <url> (<engagement>)", each part only when the
+// member has it. A section the layout has nothing for is left out, and a nil layout (not
+// loaded) is "". The title and source line are the reader header's.
 func layoutMarkdown(l *api.Layout) string {
 	if l == nil {
 		return ""
@@ -152,8 +154,8 @@ func layoutMarkdown(l *api.Layout) string {
 		}
 		return []string{strings.TrimSpace(text)}
 	}
-	// A bullet, claim or quote is one line of markdown, so a line break inside one (a
-	// page's inline code split across lines) is read as a space.
+	// A bullet or quote is one line of markdown, so a line break inside one (a page's
+	// inline code split across lines) is read as a space.
 	oneLine := func(text string) string { return strings.Join(strings.Fields(text), " ") }
 	bullets := func(items []string) []string {
 		var lines []string
@@ -166,17 +168,23 @@ func layoutMarkdown(l *api.Layout) string {
 	}
 
 	section("SUMMARY", prose(l.Summary))
-	section("KEY POINTS", bullets(l.KeyPoints))
-	section("DEEP SYNTHESIS", prose(l.DeepSynthesis))
-	var claims []string
-	for _, c := range l.ConfirmedVsReported {
-		claim := fmt.Sprintf("[%s] %s", c.Status, oneLine(c.Claim))
-		if by := oneLine(c.By); by != "" {
-			claim += fmt.Sprintf(" (%s)", by)
+	var story []string
+	for _, s := range l.Story {
+		text := strings.TrimSpace(s.Text)
+		if text == "" {
+			continue
 		}
-		claims = append(claims, claim)
+		if len(story) > 0 {
+			story = append(story, "")
+		}
+		if title := oneLine(s.Title); title != "" {
+			// renderSimpleMarkdown draws a "### " line as a subheader of its own.
+			story = append(story, "### "+title)
+		}
+		story = append(story, text)
 	}
-	section("CONFIRMED vs REPORTED", bullets(claims))
+	section("THE STORY", story)
+	section("DEEP SYNTHESIS", prose(l.DeepSynthesis))
 	var quotes []string
 	for _, q := range l.Quotes {
 		text := oneLine(q.Text)
@@ -193,9 +201,75 @@ func layoutMarkdown(l *api.Layout) string {
 		}
 	}
 	section("QUOTES", quotes)
-	section("LINKS", bullets(l.Links))
+	var links []string
+	for _, link := range l.Links {
+		links = append(links, joinNonEmpty(" — ", oneLine(link.Title), oneLine(link.URL)))
+	}
+	section("LINKS", bullets(links))
 	section("TOOLS", bullets(l.Tools))
+	var sources []string
+	for _, source := range l.Sources {
+		sources = append(sources, sourceLine(source, oneLine))
+	}
+	section("SOURCES", bullets(sources))
 	return strings.Join(sections, "\n\n")
+}
+
+// sourceLine is one SOURCES line: "<source name> — <title> · article <url> · discussion
+// <url> (<engagement>)", each part only when the member has it, every part made one
+// line by oneLine.
+func sourceLine(source api.LayoutSource, oneLine func(string) string) string {
+	line := joinNonEmpty(" · ",
+		joinNonEmpty(" — ", oneLine(source.SourceName), oneLine(source.Title)),
+		prefixed("article ", oneLine(source.ArticleURL)),
+		prefixed("discussion ", oneLine(source.DiscussionURL)))
+	var engagement []string
+	for _, count := range []struct {
+		n    *int
+		unit string
+	}{{source.Score, "points"}, {source.Comments, "comments"}, {source.Views, "views"}} {
+		if count.n != nil {
+			engagement = append(engagement, thousands(*count.n)+" "+count.unit)
+		}
+	}
+	if len(engagement) > 0 {
+		line += " (" + strings.Join(engagement, ", ") + ")"
+	}
+	return line
+}
+
+// joinNonEmpty joins the parts that are not "" with sep.
+func joinNonEmpty(sep string, parts ...string) string {
+	var kept []string
+	for _, part := range parts {
+		if part != "" {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, sep)
+}
+
+// prefixed is label then value, or "" when value is "".
+func prefixed(label, value string) string {
+	if value == "" {
+		return ""
+	}
+	return label + value
+}
+
+// thousands writes n with a comma between each group of three digits: 1204 is "1,204".
+func thousands(n int) string {
+	digits := strconv.Itoa(n)
+	sign := ""
+	if n < 0 {
+		sign, digits = "-", digits[1:]
+	}
+	var grouped []string
+	for len(digits) > 3 {
+		grouped = append([]string{digits[len(digits)-3:]}, grouped...)
+		digits = digits[:len(digits)-3]
+	}
+	return sign + strings.Join(append([]string{digits}, grouped...), ",")
 }
 
 // updateReaderContent updates the viewport with the shown article's layout (called from

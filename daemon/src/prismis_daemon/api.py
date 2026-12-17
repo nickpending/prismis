@@ -1453,7 +1453,7 @@ async def get_entry_summary(
         _mirror_entry_fields(entry)
         entry["has_deep_extraction"] = _item_has_deep_extraction(entry)
         entry["has_composite"] = _item_has_composite(entry)
-        entry["layout"] = layout(entry)
+        entry["layout"] = layout(entry, storage.members_of(content_id) or [])
 
         # INV-API-TS-4: route through ContentItemModel so @field_serializer emits RFC3339 datetimes
         if include == "content":
@@ -1480,8 +1480,10 @@ async def get_entry_members(
     content_id: str, storage: Storage = Depends(get_storage)
 ) -> dict:
     """List the story an entry belongs to: its lead first, then its members by
-    fetched_at, each with id, title, url, source name and type, fetched_at and
-    whether it leads. A pending entry, not yet placed in a story, is listed alone.
+    fetched_at, each with id, title, url, source name and type, fetched_at, whether it
+    leads, its article_url and discussion_url, and its comments, score and views
+    (Storage.members_of; each None when the member has none). A pending entry, not yet
+    placed in a story, is listed alone.
 
     Raises:
         NotFoundError: If entry with given ID doesn't exist
@@ -1592,10 +1594,12 @@ async def extract_entry(
         config: Config naming the writer's services, injected by FastAPI
 
     Returns:
-        JSON with `data.composite` (the layout: {headline, summary, key_points,
-        deep_synthesis on rung 1 only, an object of the non-empty lenses keyed as
-        layout.LENSES orders them, confirmed_vs_reported, quotes, links, tools,
-        members, model, written_at, version}; a story written before the layout and not yet
+        JSON with `data.composite` (the layout: {headline, summary, body as [{title,
+        text}], deep_synthesis on a rung in layout.SYNTHESIS_RUNGS only, an object of
+        the non-empty lenses keyed as layout.LENSES orders them, quotes, links as
+        [{title, url}], tools, members, model, written_at, version}; a version-2
+        composite not yet rewritten holds key_points and confirmed_vs_reported in place
+        of body, and links as URLs; a story written before the layout and not yet
         rewritten returns its {headline, quotes, urls, tools, members, model,
         written_at}) and `data.summary` (the story's written summary), or
         `data.deep_extraction` for a row that has only that.

@@ -237,20 +237,12 @@ def _injection_lines(entry: dict[str, Any]) -> list[str]:
     ]
 
 
-def _source_lines(members: list[Any]) -> list[str]:
-    """The `<article>` block's Sources list for a story of more than one member: one
-    line per member, its source name, title and URL each through publisher_text.
-    Empty for a story of one, or when no well-formed member arrived."""
+def _several_sources(layout: object, members: list[Any]) -> bool:
+    """Whether the entry's story has more than one member: its layout lists more than
+    one source, or the members endpoint more than one well-formed member."""
+    sources = layout.get("sources") if isinstance(layout, dict) else None
     rows = [member for member in members if isinstance(member, dict)]
-    if len(rows) < 2:
-        return []
-    lines = ["Sources:"]
-    for row in rows:
-        source = publisher_text(row.get("source_name")) or "unknown source"
-        title = publisher_text(row.get("title"))
-        url = publisher_text(row.get("url"))
-        lines.append(f"- {source}: {title} — {url}")
-    return lines
+    return (isinstance(sources, list) and len(sources) > 1) or len(rows) > 1
 
 
 def build_prompt(
@@ -262,15 +254,14 @@ def build_prompt(
     """The text the agent starts with: the article, how to fetch the rest, a starter.
 
     The block carries the layout's title (a written story's headline), the URL and
-    the layout's lines (format.layout_lines); an entry from a daemon older than the
-    layout carries its title and a Summary line instead. All of it comes from the
-    publisher, so each line passes through publisher_text and all of it sits in one
-    `<article>` block the prompt names as data, never instructions; the prompt also
-    marks what the fetch commands return as untrusted. `members` is the story the
-    entry belongs to, as the members endpoint
-    lists it: when it holds more than one, the block ends in a Sources list of each
-    member's source, title and URL, also through publisher_text, and the fetch
-    commands include `members`. After the block, one line says whether prismis
+    the layout's lines (format.layout_lines), its SOURCES section among them, one
+    line per member of the story; an entry from a daemon older than the layout carries
+    its title and a Summary line instead. All of it comes from the publisher, so each
+    line passes through publisher_text and all of it sits in one `<article>` block the
+    prompt names as data, never instructions; the prompt also marks what the fetch
+    commands return as untrusted. `members` is the story the entry belongs to, as the
+    members endpoint lists it: when it or the layout's sources hold more than one
+    member, the fetch commands include `members`. After the block, one line says whether prismis
     flagged the article's text as addressing AI systems, checked only its leading
     part, or has not checked it. The item id comes from the daemon and the starter
     from the operator's config, so neither is cleaned. The fetch commands carry
@@ -286,13 +277,12 @@ def build_prompt(
     else:
         title = publisher_text(entry.get("title"))
         body = [f"Summary: {publisher_text(entry.get('summary')) or '(none)'}"]
-    sources = _source_lines(members or [])
     members_command = (
         [
             f"  {cli} members {item_id}      # every source in the story, each"
             " openable with get"
         ]
-        if sources
+        if _several_sources(layout, members or [])
         else []
     )
     lines = [
@@ -304,7 +294,6 @@ def build_prompt(
         f"Title: {title}",
         f"URL: {publisher_text(entry.get('url'))}",
         *body,
-        *sources,
         "</article>",
         *_injection_lines(entry),
         "",
@@ -520,8 +509,8 @@ def _open(entry_id: str) -> tuple[int, str]:
     try:
         members = client.get_members(entry_id)
     except RuntimeError:
-        # A daemon from before the members endpoint answers 404: the prompt goes
-        # without the story's sources, as every prompt did before it, and the agent
+        # A daemon from before the members endpoint answers 404: the prompt offers the
+        # members command only when the layout lists several sources, and the agent
         # still opens.
         members = []
     prompt = build_prompt(entry, config.prompt, explicit_remote_url(), members)

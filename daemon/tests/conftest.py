@@ -1657,16 +1657,16 @@ def an_extract(title: str) -> dict[str, Any]:
 A_COMPOSITE: dict[str, Any] = {
     "headline": "the event happened as reported",
     "summary": "The event happened. Every source agrees on it.",
-    "key_points": ["Officials expect a slow migration."],
-    "confirmed_vs_reported": [
-        {"claim": "the event happened", "status": "reported", "by": "the item's author"}
+    "body": [
+        {"title": "What comes next", "text": "Officials expect a slow migration."}
     ],
     "quotes": [],
     "links": [],
     "tools": [],
 }
-# The deep synthesis a rung-1 composite reply carries, as the lenses the writer stores
-# it in: the one lens it fills; every other lens the schema asks for answers "".
+# The deep synthesis a composite reply on a synthesis rung carries, as the lenses the
+# writer stores it in: the one lens it fills; every other lens the schema asks for
+# answers "".
 A_SYNTHESIS = {
     "counterintuitive": "The coverage agrees on the event and adds no dissent."
 }
@@ -1674,8 +1674,8 @@ A_SYNTHESIS = {
 
 def a_composite(body: dict[str, Any]) -> dict[str, Any]:
     """A composite reply in the layout: A_COMPOSITE, with A_SYNTHESIS's lenses as its
-    deep_synthesis when the request's schema asks for one, as it does on rung 1, each
-    other lens the schema requires answered ""."""
+    deep_synthesis when the request's schema asks for one, as it does on rungs 1 and 2,
+    each other lens the schema requires answered ""."""
     schema = body.get("output_config", {}).get("format", {}).get("schema", {})
     synthesis = schema.get("properties", {}).get("deep_synthesis")
     if synthesis is not None:

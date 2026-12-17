@@ -14,7 +14,8 @@ from typing import Any, ClassVar, TypedDict, Unpack
 
 from .database import get_db_connection
 from .interest import piece_text
-from .layout import LAYOUT_VERSION
+from .hackernews import find_story_id
+from .layout import LAYOUT_VERSION, SYNTHESIS_RUNGS
 from .models import ContentItem
 from .observability import log as obs_log
 from .publisher import KEEP_SQL
@@ -2292,16 +2293,18 @@ class Storage:
 
     def members_of(self, content_id: str) -> list[dict[str, Any]] | None:
         """The story a row belongs to, lead first, then by fetched_at and id: id,
-        title, url, source_name, source_type, fetched_at and whether it leads. The row
-        alone, as its own lead, while it is pending; None for an unknown id. One
-        statement, so a story handed on or a row placed meanwhile is read whole.
+        title, url, source_name, source_type, fetched_at, whether it leads, and where
+        it can be read and how it was received (_member_links). The row alone, as its
+        own lead, while it is pending; None for an unknown id. One statement, so a
+        story handed on or a row placed meanwhile is read whole.
 
         Raises:
             sqlite3.Error: If database operation fails
         """
         rows = self.conn.execute(
-            "SELECT c.id, c.title, c.url, c.fetched_at, s.name AS source_name,"
-            " s.type AS source_type, c.id = COALESCE(c.story_id, c.id) AS lead"
+            "SELECT c.id, c.title, c.url, c.fetched_at, c.content, c.analysis,"
+            " s.name AS source_name, s.type AS source_type,"
+            " c.id = COALESCE(c.story_id, c.id) AS lead"
             " FROM content c LEFT JOIN sources s ON c.source_id = s.id"
             " WHERE c.story_id = (SELECT story_id FROM content WHERE id = :row)"
             " OR (c.id = :row AND c.story_id IS NULL)"
@@ -2310,7 +2313,49 @@ class Storage:
         ).fetchall()
         if not rows:
             return None
-        return [dict(row) | {"lead": bool(row["lead"])} for row in rows]
+        return [
+            {
+                key: row[key]
+                for key in ("id", "title", "url", "fetched_at", "source_name")
+            }
+            | {"source_type": row["source_type"], "lead": bool(row["lead"])}
+            | self._member_links(row)
+            for row in rows
+        ]
+
+    @classmethod
+    def _member_links(cls, row: sqlite3.Row) -> dict[str, Any]:
+        """A story member's article_url (_link_target), its discussion_url (a Reddit
+        row's own url when it differs from the article; a Hacker News feed row's item
+        page, from the item link its content holds; else None), and its comments,
+        score and views from analysis.metrics (num_comments, score, view_count), each
+        an integer or None."""
+        article = cls._link_target(row)
+        discussion = None
+        if row["source_type"] == "reddit":
+            discussion = row["url"]
+        elif row["source_type"] == "rss":
+            item = find_story_id(row["content"])
+            if item:
+                discussion = f"https://news.ycombinator.com/item?id={item}"
+        analysis = cls._parse_analysis_json(row["analysis"])
+        metrics = analysis.get("metrics") if isinstance(analysis, dict) else None
+        if not isinstance(metrics, dict):
+            metrics = {}
+
+        def count(key: str) -> int | None:
+            value = metrics.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+            return None
+
+        return {
+            "article_url": article,
+            "discussion_url": discussion if discussion != article else None,
+            "comments": count("num_comments"),
+            "score": count("score"),
+            "views": count("view_count"),
+        }
 
     @staticmethod
     def _link_target(row: sqlite3.Row) -> str:
@@ -2492,7 +2537,8 @@ class Storage:
         or 3, or leads a file source's story: an unwritten file lead only when it has
         no summary either, so a file row stored before story writing is not written.
         Unscoped, written leads are selected too, whether or not a newcomer joined: a
-        rung-1 lead whose layout (a composite with a summary key) has no
+        lead on a rung in layout.SYNTHESIS_RUNGS (bound as parameters, the one
+        statement of which rungs get a deep synthesis) whose composite has no
         deep_synthesis, and any unarchived lead whose composite has no summary key
         (written before the layout) or records a version below LAYOUT_VERSION (a
         composite with no version is version 1). With `story_ids`, exactly those
@@ -2510,6 +2556,7 @@ class Storage:
         )
         no_summary = "json_type(l.analysis, '$.composite.summary') IS NULL"
         outdated = "COALESCE(json_extract(l.analysis, '$.composite.version'), 1) < ?"
+        synthesis_rungs = ", ".join("?" for _ in SYNTHESIS_RUNGS)
         stale = (
             "(NOT "
             + unwritten
@@ -2517,8 +2564,9 @@ class Storage:
             + no_summary
             + " OR "
             + outdated
-            + " OR (l.rung = 1 AND"
-            " json_type(l.analysis, '$.composite.deep_synthesis') IS NULL)))"
+            + " OR (l.rung IN ("
+            + synthesis_rungs
+            + ") AND json_type(l.analysis, '$.composite.deep_synthesis') IS NULL)))"
         )
         if story_ids is None:
             scope = (
@@ -2536,7 +2584,7 @@ class Storage:
                 + newcomer
                 + "))))"
             )
-            params: tuple[Any, ...] = (LAYOUT_VERSION,)
+            params: tuple[Any, ...] = (LAYOUT_VERSION, *SYNTHESIS_RUNGS)
         else:
             scope = (
                 "l.id IN (SELECT value FROM json_each(?)) AND ("

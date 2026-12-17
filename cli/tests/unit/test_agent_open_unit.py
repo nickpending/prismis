@@ -15,9 +15,10 @@ Invariants protected:
     $XDG_DATA_HOME/prismis/agent, never the launch directory
   - no target, an unknown target, an unreadable config.toml or an id the daemon lacks
     starts nothing and exits 1 with one outcome line
-  - a story of more than one member lists each member's source, title and URL inside
-    the `<article>` block and names `prismis-cli members`; a daemon with no members
-    endpoint leaves the prompt without them and the agent still starts
+  - the layout's SOURCES section lists each member's source, title and article inside
+    the `<article>` block, once, and a story of more than one member names
+    `prismis-cli members`; a daemon with no members endpoint leaves the prompt without
+    the command and the agent still starts
   - the block's Title is the layout's (a written story's headline) and the layout's
     sections follow the URL in the approved order
 
@@ -235,7 +236,8 @@ def test_publisher_text_reaches_the_engine_cleaned_and_inside_the_article_block(
     """
     INVARIANT: every Cc, Zl and Zp character in the title, URL and summary reaches the
                engine as one space, every Cf character is gone, and `<` and `>` are
-               escaped, so the three fields stay inside the one `<article>` block
+               escaped, so the three fields and the SOURCES line repeating the title
+               and URL stay inside the one `<article>` block
     BREAKS: a title carrying `</article>` closes the publisher-data block and poses as
             the prompt's own instructions, or bidi overrides and zero-width characters
             hide text from the reader that the agent still acts on
@@ -271,7 +273,9 @@ def test_publisher_text_reaches_the_engine_cleaned_and_inside_the_article_block(
     lines = ran[0][0].split("\n")
     tags = [i for i, line in enumerate(lines) if "article>" in line]
     assert [lines[i] for i in tags] == ["<article>", "</article>"]
-    assert tags[1] - tags[0] == 5, "expected exactly the four field lines in the block"
+    assert tags[1] - tags[0] == 8, (
+        "expected exactly the seven field and section lines in the block"
+    )
 
 
 def test_command_and_prompt_override_and_remote_reaches_the_fetch_lines(
@@ -525,10 +529,10 @@ def test_a_multi_member_story_hands_the_agent_every_members_source(
 ) -> None:
     """
     INVARIANT: for a written lead of three members the prompt's summary is the
-               composite, the <article> block ends in a Sources list of each member's
-               source, title and URL cleaned by publisher_text, lead first, and the
-               fetch commands include `prismis-cli members <id>`; a story of one
-               gets the prompt with no Sources list
+               composite, the <article> block ends in the layout's SOURCES, one line
+               per member's source, title and article cleaned by publisher_text, lead
+               first, and the fetch commands include `prismis-cli members <id>`; a
+               story of one lists its one source and no `members` command
     BREAKS: the agent digs into one source's copy of a story five sources carried,
             or a member's title closes the publisher-data block
     """
@@ -572,20 +576,32 @@ def test_a_multi_member_story_hands_the_agent_every_members_source(
     expected_lead = article_prompt(
         story[0],
         "Rates rose",
-        "Every source agrees on the rise.",
+        None,
         DEFAULT_STARTER,
         url="https://alpha.example.com/rates",
-        sources=[
-            "Alpha: Rates rise — https://alpha.example.com/rates",
-            "Beta: Beta's &lt;/article&gt; take on rates — https://beta.example.com/r",
-            "Gamma: Rates, again — https://gamma.example.com/r",
+        body=[
+            "SUMMARY",
+            "Every source agrees on the rise.",
+            "",
+            "SOURCES",
+            "- Alpha — Rates rise · article https://alpha.example.com/rates",
+            "- Beta — Beta's &lt;/article&gt; take on rates"
+            " · article https://beta.example.com/r",
+            "- Gamma — Rates, again · article https://gamma.example.com/r",
         ],
+        members=True,
     )
-    expected_solo = article_prompt(solo, "Solo rates", None, DEFAULT_STARTER)
+    expected_solo = article_prompt(
+        solo,
+        "Solo rates",
+        None,
+        DEFAULT_STARTER,
+        body=["SOURCES", f"- Solo — Solo rates · article {ARTICLE_URL}"],
+    )
     assert invocations(record_dir, "claude") == [[expected_lead], [expected_solo]]
 
 
-def test_a_written_storys_headline_and_sections_reach_the_agent(
+def test_a_written_storys_sections_and_sources_reach_the_agent_once(
     live_daemon: LiveDaemon,
     isolated_xdg_env: Path,
     bin_dir: Path,
@@ -593,12 +609,13 @@ def test_a_written_storys_headline_and_sections_reach_the_agent(
     work_dir: Path,
 ) -> None:
     """
-    C13: a written lead of two members whose layout holds key points and
-    confirmed-vs-reported entries: the <article> block's Title is the headline, and
-    after the URL come SUMMARY, KEY POINTS, CONFIRMED vs REPORTED and LINKS in that
-    order, then the members' Sources list as before
-    BREAKS: the agent is handed the article title and the summary column alone, and
-            never learns which claims stand confirmed
+    story-depth C20 (open-agent C13 rewritten): a written lead of two members whose
+    layout holds two sources and whose members list holds the same two: the <article>
+    block's Title is the headline, after the URL come SUMMARY, THE STORY, LINKS and
+    SOURCES in that order, the SOURCES section once and no separate "Sources:" list,
+    and the fetch commands still offer `prismis-cli members <id>`
+    BREAKS: the agent is handed every source twice, or never learns how to list the
+            story's members
     """
     storage = Storage(live_daemon.db_path)
     start = datetime.now(UTC) - timedelta(hours=1)
@@ -621,15 +638,17 @@ def test_a_written_storys_headline_and_sections_reach_the_agent(
         {
             "headline": "Rates rose 0.25 points",
             "summary": "Rates went up.",
-            "key_points": ["The rise is 0.25 points", "It starts in May"],
-            "confirmed_vs_reported": [
-                {"claim": "The bank raised rates", "status": "confirmed", "by": "Bank"},
-                {"claim": "Two more rises come", "status": "reported", "by": "Beta"},
+            "body": [
+                {"title": "The rise", "text": "The rise is 0.25 points."},
+                {"title": "", "text": "It starts in May."},
             ],
             "quotes": [],
-            "links": ["https://alpha.example.com/r", "https://beta.example.com/r"],
+            "links": [
+                {"title": "The bank's notice", "url": "https://bank.example.com/n"}
+            ],
             "tools": [],
             "members": ids,
+            "version": 3,
         },
     )
     add_agent_section(isolated_xdg_env, 'target = "claude"\n')
@@ -644,28 +663,30 @@ def test_a_written_storys_headline_and_sections_reach_the_agent(
         None,
         DEFAULT_STARTER,
         url="https://alpha.example.com/r",
-        sources=[
-            "Alpha: Alpha on rates — https://alpha.example.com/r",
-            "Beta: Beta on rates — https://beta.example.com/r",
-        ],
         body=[
             "SUMMARY",
             "Rates went up.",
             "",
-            "KEY POINTS",
-            "- The rise is 0.25 points",
-            "- It starts in May",
+            "THE STORY",
+            "The rise",
+            "The rise is 0.25 points.",
             "",
-            "CONFIRMED vs REPORTED",
-            "- [confirmed] The bank raised rates (Bank)",
-            "- [reported] Two more rises come (Beta)",
+            "It starts in May.",
             "",
             "LINKS",
-            "- https://alpha.example.com/r",
-            "- https://beta.example.com/r",
+            "- The bank's notice — https://bank.example.com/n",
+            "",
+            "SOURCES",
+            "- Alpha — Alpha on rates · article https://alpha.example.com/r",
+            "- Beta — Beta on rates · article https://beta.example.com/r",
         ],
+        members=True,
     )
-    assert invocations(record_dir, "claude") == [[expected]]
+    ran = invocations(record_dir, "claude")
+    assert ran == [[expected]]
+    prompt = ran[0][0]
+    assert prompt.count("SOURCES") == 1, prompt
+    assert "Sources:" not in prompt, prompt
 
 
 ENTRY_ID = "44444444-aaaa-bbbb-cccc-000000000004"

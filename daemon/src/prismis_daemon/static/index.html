@@ -885,31 +885,22 @@
             background: rgba(255, 0, 102, 0.08); border-radius: 4px;
         }
         .detail-composite { color: #00D9FF; font-size: 12px; margin-top: 8px; }
-        .detail-back, .detail-sources-btn {
+        .detail-back {
+            display: block; margin-bottom: 12px;
             background: transparent; border: 1px solid #444444;
             color: #888888; padding: 6px 12px; border-radius: 4px;
             cursor: pointer; font-size: 13px;
         }
-        .detail-back { display: block; margin-bottom: 12px; }
-        .detail-back:hover, .detail-sources-btn:hover { border-color: #00D9FF; color: #00D9FF; }
-        .detail-sources { margin: 8px 0 16px; }
-        .detail-sources-list { margin-top: 8px; }
+        .detail-back:hover { border-color: #00D9FF; color: #00D9FF; }
+        .detail-story h4 { color: #00D9FF; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+        .detail-sources li, .detail-sources a { overflow-wrap: anywhere; }
+        .detail-sources a { color: #00D9FF; }
         .story-member {
-            display: flex; flex-wrap: wrap; gap: 4px 10px; width: 100%;
-            text-align: left; background: transparent; color: #CCCCCC;
-            border: none; border-bottom: 1px solid #333333;
-            padding: 8px 0; cursor: pointer; font-size: 13px;
-            overflow-wrap: anywhere;
+            background: transparent; color: #EEEEEE; font-weight: 600;
+            border: none; padding: 0; cursor: pointer; font-size: inherit;
         }
         .story-member:disabled { cursor: default; }
-        .story-member:not(:disabled):hover .story-member-title { color: #00D9FF; }
-        .story-member-source { color: #EEEEEE; font-weight: 600; }
-        .story-member-date { color: #666666; }
-        .story-member-lead {
-            color: #00D9FF; border: 1px solid #00D9FF; border-radius: 4px;
-            padding: 0 6px; font-size: 11px;
-        }
-        .story-member-title { flex-basis: 100%; min-width: 0; }
+        .story-member:not(:disabled):hover { color: #00D9FF; }
 
         @media (max-width: 768px) {
             body {
@@ -1058,7 +1049,7 @@
                     <li>HIGH is what matches your interests most strongly, MEDIUM is worth a look, LOW is background.</li>
                     <li>✦ on a priority badge means your votes shaped that priority.</li>
                     <li>×N beside a title and "N sources: A, B +k" below it mean the same story arrived from N sources, A and B first and k more, and was grouped into one item.</li>
-                    <li>In the detail panel, the Sources button lists each source's article; click one to read it there, and ← Back to story returns.</li>
+                    <li>In the detail panel, the Sources section lists each source with its article and discussion; click a source's name to read it there, and ← Back to story returns.</li>
                     <li>The interests-matched badge counts how many of your interests the item matched.</li>
                 </ul>
             </div>
@@ -1242,9 +1233,6 @@
                         this.retryConnection();
                     }
                     const sources = e.target.closest('.detail-sources');
-                    if (e.target.closest('.detail-sources-btn')) {
-                        this.loadStoryMembers(sources);
-                    }
                     const member = e.target.closest('.story-member');
                     if (member && member.dataset.id) {
                         this.openDetail(member.dataset.id, { fromStory: sources.dataset.storyId });
@@ -2211,8 +2199,6 @@
                     if (!data.success) throw new Error(data.message || 'Failed to load entry');
 
                     const entry = data.data;
-                    const analysis = (typeof entry.analysis === 'object' && entry.analysis) ? entry.analysis : {};
-                    const story = (analysis.story && typeof analysis.story === 'object') ? analysis.story : {};
 
                     // The layout's sections in the approved order (the daemon's layout.py
                     // maps every stored shape into them); a section with nothing is left out.
@@ -2226,28 +2212,65 @@
                         ? `<ul>${items.map(item => `<li>${item}</li>`).join('')}</ul>` : '';
                     const summaryHtml = section('detail-section', 'Summary', text(layout.summary)
                         ? `<div class="detail-summary md">${this.renderMarkdown(text(layout.summary))}</div>` : '');
-                    const keyPointsHtml = section('detail-section detail-key-points', 'Key Points',
-                        bullets(texts(layout.key_points).map(p => this.escapeHtml(p))));
+                    const storyHtml = section('detail-section detail-story', 'The Story',
+                        objects(layout.story).filter(s => text(s.text)).map(s =>
+                            (text(s.title) ? `<h4>${this.escapeHtml(text(s.title))}</h4>` : '')
+                            + `<div class="md">${this.renderMarkdown(text(s.text))}</div>`).join(''));
                     const synthesisHtml = section('detail-synthesis', 'Deep Synthesis', text(layout.deep_synthesis)
                         ? `<div class="synthesis-body md">${this.renderMarkdown(text(layout.deep_synthesis))}</div>` : '');
-                    const claimsHtml = section('detail-section detail-claims', 'Confirmed vs Reported',
-                        bullets(objects(layout.confirmed_vs_reported).filter(c => text(c.claim)).map(c =>
-                            `[${this.escapeHtml(text(c.status))}] ${this.escapeHtml(text(c.claim))}`
-                            + (text(c.by) ? ` (${this.escapeHtml(text(c.by))})` : ''))));
                     const quotesHtml = section('detail-quotes', 'Quotes',
                         objects(layout.quotes).filter(q => text(q.text)).map(q =>
                             `<blockquote>${this.escapeHtml(text(q.text))}${text(q.source) ? `<cite>${this.escapeHtml(text(q.source))}</cite>` : ''}</blockquote>`
                         ).join(''));
-                    // Only a plain http(s) link becomes an anchor: links come from
-                    // publisher text, and another scheme could run in the page. Any
-                    // other link (a bare domain a speaker named) shows as text, as the
-                    // TUI and CLI show it.
+                    // Only a plain http(s) URL becomes an anchor: links and a source's
+                    // article come from publisher text, and another scheme could run in
+                    // the page. Any other URL (a bare domain a speaker named) shows as
+                    // text, as the TUI and CLI show it.
+                    const plainUrl = u => /^https?:\/\/[^\s"'<>`]+$/i.test(u);
+                    const anchor = (u, label) =>
+                        `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(label)}</a>`;
                     const urlsHtml = section('detail-urls', 'Links',
-                        texts(layout.links).map(u => /^https?:\/\/[^\s"'<>`]+$/i.test(u)
-                            ? `<a href="${this.escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${this.escapeHtml(u)}</a>`
-                            : `<span>${this.escapeHtml(u)}</span>`).join(''));
+                        objects(layout.links).filter(l => text(l.url)).map(l => {
+                            const url = text(l.url);
+                            const title = text(l.title);
+                            if (plainUrl(url)) return anchor(url, title || url);
+                            return `<span>${this.escapeHtml(title && title !== url ? `${title} — ${url}` : url)}</span>`;
+                        }).join(''));
                     const toolsHtml = section('detail-section detail-tools', 'Tools',
                         bullets(texts(layout.tools).map(t => this.escapeHtml(t))));
+
+                    // One line per member of the story, lead first: its source name, which
+                    // opens that member in the panel when its id is one storage makes; its
+                    // title, an anchor to its article; its discussion page; and how it was
+                    // received. A URL that is no plain http(s) URL shows as text.
+                    const count = (n, unit) => (Number.isInteger(n) ? `${n.toLocaleString('en-US')} ${unit}` : '');
+                    const sourceLines = objects(layout.sources).map(m => {
+                        const id = typeof m.id === 'string' && ITEM_ID.test(m.id) ? m.id : '';
+                        const name = this.escapeHtml(text(m.source_name) || 'Unknown Source');
+                        const parts = [`<button class="story-member"${id ? ` data-id="${id}"` : ' disabled'}>${name}</button>`];
+                        const article = text(m.article_url);
+                        const title = text(m.title);
+                        if (article && plainUrl(article)) {
+                            parts.push(`— ${anchor(article, title || article)}`);
+                        } else {
+                            if (title) parts.push(`— ${this.escapeHtml(title)}`);
+                            if (article) parts.push(`· article ${this.escapeHtml(article)}`);
+                        }
+                        const discussion = text(m.discussion_url);
+                        if (discussion) {
+                            parts.push(plainUrl(discussion)
+                                ? `· ${anchor(discussion, 'discussion')}`
+                                : `· discussion ${this.escapeHtml(discussion)}`);
+                        }
+                        const engagement = [count(m.score, 'points'), count(m.comments, 'comments'),
+                            count(m.views, 'views')].filter(Boolean);
+                        if (engagement.length > 0) parts.push(`(${engagement.join(', ')})`);
+                        return parts.join(' ');
+                    });
+                    const storyAttr = ITEM_ID.test(entry.id) ? ` data-story-id="${entry.id}"` : '';
+                    const sourcesHtml = sourceLines.length > 0
+                        ? `<div class="detail-section detail-sources"${storyAttr}><h3>Sources</h3>${bullets(sourceLines)}</div>`
+                        : '';
 
                     // The source line under the title: the item's source and how long ago
                     // it was published, the parts the entry carries.
@@ -2266,17 +2289,6 @@
                         compositeHtml = `<div class="detail-composite">composite${written}</div>`;
                     }
 
-                    // A story of more than one row lists its rows on demand (loadStoryMembers).
-                    const members = Array.isArray(story.members) ? story.members : [];
-                    let sourcesHtml = '';
-                    if (members.length > 1 && ITEM_ID.test(entry.id)) {
-                        sourcesHtml = `
-                            <div class="detail-sources" data-story-id="${entry.id}">
-                                <button class="detail-sources-btn">Sources (${members.length})</button>
-                                <div class="detail-sources-list"></div>
-                            </div>`;
-                    }
-
                     content.innerHTML = `
                         ${backHtml}
                         <span class="priority-badge badge-${entry.priority || 'none'}">
@@ -2289,56 +2301,18 @@
                             </a>
                         </div>
                         ${sourceHtml}
-                        ${sourcesHtml}
                         ${summaryHtml}
-                        ${keyPointsHtml}
+                        ${storyHtml}
                         ${synthesisHtml}
-                        ${claimsHtml}
                         ${quotesHtml}
                         ${urlsHtml}
                         ${toolsHtml}
+                        ${sourcesHtml}
                     `;
                 } catch (err) {
                     if (seq !== this.detailSeq) return;
                     content.innerHTML = `${backHtml}<div class="detail-error">Failed to load: ${this.escapeHtml(err.message)}</div>`;
                 }
-            }
-
-            // Lists the story's rows under its Sources button, from the members endpoint:
-            // the lead first, then by fetched_at. A failed request shows an error line in
-            // the list's place. The list element is held from the click, so a response
-            // arriving after the panel moved on writes into a detached element.
-            async loadStoryMembers(sources) {
-                const list = sources.querySelector('.detail-sources-list');
-                list.innerHTML = '<div class="detail-loading">Loading...</div>';
-                try {
-                    const response = await fetch(`/api/entries/${sources.dataset.storyId}/members`, {
-                        headers: { 'X-API-Key': this.apiKey }
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const data = await response.json();
-                    if (!data.success) throw new Error(data.message || 'Failed to load sources');
-                    const members = (data.data && Array.isArray(data.data.items)) ? data.data.items : [];
-                    list.innerHTML = members.length > 0
-                        ? members.map(m => this.renderStoryMember(m)).join('')
-                        : '<div class="detail-loading">No sources listed.</div>';
-                } catch (err) {
-                    list.innerHTML = `<div class="detail-error">Failed to load sources: ${this.escapeHtml(err.message)}</div>`;
-                }
-            }
-
-            // One row of a story's source list. Publisher text enters only as element
-            // text; the row opens its item only when its id is one storage makes.
-            renderStoryMember(member) {
-                const id = typeof member.id === 'string' && ITEM_ID.test(member.id) ? member.id : '';
-                const fetched = member.fetched_at ? new Date(member.fetched_at).toLocaleDateString() : 'unknown date';
-                return `
-                    <button class="story-member"${id ? ` data-id="${id}"` : ' disabled'}>
-                        <span class="story-member-source">${this.escapeHtml(member.source_name || 'Unknown Source')}</span>
-                        <span class="story-member-date">${this.escapeHtml(fetched)}</span>
-                        ${member.lead ? '<span class="story-member-lead">lead</span>' : ''}
-                        <span class="story-member-title">${this.escapeHtml(member.title)}</span>
-                    </button>`;
             }
 
             // Opens the item a #item=<id> link names. The id is interpolated into

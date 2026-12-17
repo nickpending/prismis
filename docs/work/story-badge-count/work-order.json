@@ -1,0 +1,94 @@
+{
+  "workOrder": "story-badge-count",
+  "what": "Count a story's members in the daemon's duplicate_count and the TUI's storySources, and make every badge's '+k' count the unnamed feeds, so the list badge and the reader mark give the same number.",
+  "why": "docs/work/story-badge-count/shape/problem.json: prismis-4e ruled before the release that the list badge and the reader mark must give the same number.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a story of 3 members all from one feed, a story of 4 members from 3 feeds, and a lone item, in the daemon's database",
+      "when": "GET /api/entries lists them",
+      "then": "the first lead's duplicate_count is 3 and duplicate_sources is that one feed's name; the second's is 4 with its 3 feed names in story order; the lone item's is 1 with null sources",
+      "unit": "daemon/src/prismis_daemon/api.py",
+      "proof": [
+        "daemon/tests/integration/test_content_response_api_integration.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base _item_story_sources returns source_count, so the one-feed story reads 1 with null sources and the second 3."
+    },
+    {
+      "id": "C2",
+      "given": "an item whose analysis.story holds 4 members, sources of 3 names and source_count 3, and one whose story holds 3 members, 1 source name and source_count 1",
+      "when": "the TUI list renders their rows",
+      "then": "the first row ends ' ×4' and its meta reads '4 sources: A, B +1'; the second ends ' ×3' and reads '3 sources: r/cybersecurity'",
+      "unit": "tui/internal/ui/feed.go",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ],
+      "reproduces": true,
+      "atBase": "At base storySources reads source_count, so the first row ends ' ×3' and the second has no count."
+    },
+    {
+      "id": "C3",
+      "given": "duplicate_count 36 with 6 feed names, and duplicate_count 3 with 1 feed name",
+      "when": "the CLI's story_sources_text renders them for list and get",
+      "then": "it returns '36 sources: A, B +4' and '3 sources: r/cybersecurity'",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base the '+k' is the count minus the names shown, so the first reads '36 sources: A, B +34' and the second '3 sources: r/cybersecurity +2'."
+    },
+    {
+      "id": "C4",
+      "given": "entries served by the daemon with duplicate_count 36 and 6 feed names, and duplicate_count 3 with 1 feed name",
+      "when": "the web page renders their list cards",
+      "then": "the first card shows '×36' and '36 sources: A, B +4'; the second '×3' and '3 sources: r/cybersecurity'",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base renderContentItem's '+k' is count minus the names shown, so the first card reads '+34' and the second '+2'."
+    },
+    {
+      "id": "C5",
+      "given": "items with duplicateCount 36 and 6 feed names, and duplicateCount 3 with 1 feed name",
+      "when": "the menu bar's PanelPresentation.storySources renders them",
+      "then": "it returns '36 sources: A, B +4' and '3 sources: r/cybersecurity'",
+      "unit": "macos/Sources/PrismisCore/PanelPresentation.swift",
+      "proof": [
+        "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift"
+      ],
+      "reproduces": true,
+      "atBase": "At base the '+k' is count minus the names shown, giving '+34' and '+2'."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the change is deployed to <host>",
+      "then": "Astra 23422f90's list badge on the web card and the CLI get's Sources row read '36 sources: Hacker News, @matthew_berman +4' with the reader mark 'written from 36 sources', and the TUI list row ends ' ×36'",
+      "by": "driver"
+    }
+  ],
+  "issues": [],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The ladder's rungs and the list's sort keep ranking by source_count, the distinct feeds, so a story's place can rest on a different count from the one its badge shows.",
+      "frequency": {
+        "kind": "measured",
+        "command": "open version-3 stories whose member count differs from source_count, counted over production (docs/work/story-display-fixes/evidence/counts.txt)",
+        "records": "open version-3 stories written from 2+ members",
+        "count": 22,
+        "total": 38
+      }
+    }
+  ],
+  "stakes": [
+    "A story's list badge count and the CLI get's Sources row equal its SOURCES lines on the TUI, web, CLI and menu bar.",
+    "The names after the count are the story's distinct feeds, and '+k' counts those not named.",
+    "A story of one member shows no badge."
+  ]
+}

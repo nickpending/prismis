@@ -784,6 +784,48 @@ def test_replace_hn_item_id_writes_only_while_the_row_holds_the_old_id(
     assert _analyses(storage, row)["x"] == {"kind": "news", "metrics": {"author": "a"}}
 
 
+# Item 123 written in Arabic-Indic digits, which Python's \d matches unless the pattern
+# is ASCII-only, and which no HN item id holds.
+NON_ASCII_ITEM_ID = "١٢٣"
+
+
+@pytest.mark.usefixtures("no_network")
+def test_backfill_hn_stamps_no_id_from_a_link_of_non_ascii_digits(
+    test_db: Path,
+) -> None:
+    """
+    hn-metrics C5: an HN feed self post whose url and Comments anchor name item
+    "123" in Arabic-Indic digits is stamped with nothing, by url or by anchor, and
+    its analysis is unchanged.
+    BREAKS: an item-link pattern whose \\d admits any Unicode digit stamps an
+            hn_item_id that stored_item_id and the selection's digit GLOB then
+            ignore, so the row shows no discussion and is never repaired.
+    """
+    storage = Storage(test_db)
+    hn, _, _ = _sources(storage)
+    link = f"https://news.ycombinator.com/item?id={NON_ASCII_ITEM_ID}"
+    row = _add_rows(
+        storage,
+        {
+            "x": (
+                hn,
+                link,
+                f'<a href="{link}">Comments</a>',
+                datetime.now(UTC),
+                {"kind": "news"},
+            )
+        },
+    )
+
+    output = _backfill()
+
+    assert "Stamped 0 row(s) by their url" in output
+    assert "Stamped 0 row(s) by their feed's Comments anchor" in output
+    assert _analyses(storage, row) == {"x": {"kind": "news"}}
+    assert story_id(link) is None
+    assert find_story_id(f"see {link}") is None
+
+
 @pytest.mark.usefixtures("no_network")
 def test_backfill_hn_never_reports_a_write_json_set_cannot_make(test_db: Path) -> None:
     """

@@ -54,11 +54,14 @@ HN_LOOKUP_BUDGET = 10.0
 # An HN item link, the one pattern for what a link to a story is. A feed entry's
 # comments link is exactly one (`story_id`); HN's feed writes it into the entry's
 # description as an anchor whose text is "Comments" (`comments_anchor_id`); stored
-# content may hold any number of them among other text (`find_story_id`).
+# content may hold any number of them among other text (`find_story_id`). Each
+# pattern is compiled ASCII-only, so its \d admits 0-9 and no other Unicode digit.
 _ITEM_LINK = r"https?://news\.ycombinator\.com/item\?id=(\d+)"
-_COMMENTS_LINK_RE = re.compile(rf"^{_ITEM_LINK}$", re.IGNORECASE)
-_COMMENTS_ANCHOR_RE = re.compile(rf'<a href="{_ITEM_LINK}">Comments</a>', re.IGNORECASE)
-_ITEM_LINK_IN_TEXT_RE = re.compile(_ITEM_LINK, re.IGNORECASE)
+_COMMENTS_LINK_RE = re.compile(rf"^{_ITEM_LINK}$", re.IGNORECASE | re.ASCII)
+_COMMENTS_ANCHOR_RE = re.compile(
+    rf'<a href="{_ITEM_LINK}">Comments</a>', re.IGNORECASE | re.ASCII
+)
+_ITEM_LINK_IN_TEXT_RE = re.compile(_ITEM_LINK, re.IGNORECASE | re.ASCII)
 
 # What a call to the API raises when it did not complete or answered with something
 # that is not the JSON item the code reads. Anything outside them is a defect.

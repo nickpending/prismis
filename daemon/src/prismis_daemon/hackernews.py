@@ -1,15 +1,22 @@
-"""Hacker News stories' discussion, read from HN's official Firebase API.
+"""Hacker News stories' discussion and engagement, read from HN's official Firebase API,
+and a story found by its url on Algolia's HN search.
 
 An HN story arrives as plain RSS with a Comments link and no comments. This module
 reads the story's top comments the way fetchers/reddit.py reads a post's: the story
 item (https://hacker-news.firebaseio.com/v0/item/<id>.json) lists its `kids` in HN's
 ranked order, and each of the first N live kids is one more item fetch. An Ask or
 Show HN self post carries its own body in the story item's `text`. Both are HTML in
-the API; this module hands back plain text.
+the API; this module hands back plain text. The same story item gives the story's
+points (`score`) and comment count (`descendants`).
 
-fetchers/rss.py calls `fetch_discussion` for an entry `story_id` recognizes and
-writes the result with `readability.format_discussion`; refetch.py finds a stored row's
-story with `find_story_id` and calls the same fetcher method.
+fetchers/rss.py calls `fetch_discussion` for an entry `story_id` recognizes, writes
+the discussion with `readability.format_discussion`, and stores the item id and the
+counts in analysis.metrics (hn_item_id, score, num_comments). That stored id is the one
+source of a row's HN story: `stored_item_id` reads it for refetch.py, which re-reads
+the discussion through the same fetcher method, and for storage.py's members_of,
+which links the item's page. hn_backfill.py stores the id on rows fetched before it
+was stored, from the item link in their content (`find_story_id`) or Algolia's HN
+search by url (`find_submission`), and their counts with `fetch_counts`.
 """
 
 from __future__ import annotations
@@ -28,10 +35,17 @@ logger = logging.getLogger(__name__)
 
 HN_ITEM_URL = "https://hacker-news.firebaseio.com/v0/item/{id}.json"
 
+# Algolia's search over HN, the one index that finds a story by the url it submitted.
+HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
+
 # One story is the story item plus up to max_comments (more when kids are dead) comment
 # items, a few hundred milliseconds each; the budget bounds the lot so a stalled API
 # cannot hold the fetch cycle.
 HN_FETCH_BUDGET = 30.0
+
+# A lookup that is one request -- a story item for its counts, or one search -- gets a
+# budget of its own, so a stalled API holds one row of a backfill, never the run.
+HN_LOOKUP_BUDGET = 10.0
 
 # An HN item link, the one pattern for what a link to a story is. A feed entry's
 # comments link is exactly one (`story_id`); stored content may hold one among other
@@ -50,12 +64,29 @@ _UNKNOWN_AUTHOR = "unknown"
 
 @dataclass
 class HNDiscussion:
-    """What the API holds for one story: its own text and its top live comments."""
+    """What the API holds for one story: its own text, its top live comments, and its
+    points and comment count."""
 
     # The Ask/Show HN body as plain text; None for a story that is a link.
     text: str | None = None
     # Dicts with `author` and `body`, in HN's ranked order.
     comments: list[dict[str, str]] = field(default_factory=list)
+    # The story item's `score` and `descendants`; None when the item carries no integer
+    # there, and always None after a failed read, so a failed read never reads as 0.
+    score: int | None = None
+    num_comments: int | None = None
+
+    def counts(self) -> dict[str, int]:
+        """score and num_comments under the analysis.metrics keys Reddit's rows use,
+        each only when the story item gave it."""
+        return {
+            key: value
+            for key, value in (
+                ("score", self.score),
+                ("num_comments", self.num_comments),
+            )
+            if value is not None
+        }
 
 
 def story_id(comments_link: str | None) -> str | None:
@@ -67,8 +98,10 @@ def story_id(comments_link: str | None) -> str | None:
 def find_story_id(text: str | None) -> str | None:
     """The HN item id of the first item link inside `text`, or None when it holds none.
 
-    Refetch reads it from a stored row's content, where the feed's comments link sits
-    inside the entry's HTML.
+    The backfill reads it from the content of an HN feed's row stored before the item
+    id was, where the feed's comments link sits inside the entry's HTML. No other
+    reader takes an id from text: a row of another feed may cite a thread that is not
+    its own.
     """
     match = _ITEM_LINK_IN_TEXT_RE.search(text or "")
     return match.group(1) if match else None
@@ -77,6 +110,24 @@ def find_story_id(text: str | None) -> str | None:
 def is_item_link(url: str, item_id: str) -> bool:
     """Whether `url` is HN's own page for item `item_id` -- an Ask/Show HN entry's link."""
     return story_id(url) == item_id
+
+
+def _is_item_id(value: str) -> bool:
+    """Whether `value` is an HN item id: ASCII digits only, as _ITEM_LINK admits."""
+    return value.isascii() and value.isdigit()
+
+
+def stored_item_id(analysis: object) -> str | None:
+    """The HN item id a stored row's analysis records (analysis.metrics.hn_item_id),
+    or None when it records no item id there.
+
+    The one field that says a row is a Hacker News story, and which: the fetch stores
+    it from the feed entry's comments link, whatever feed carried the entry, and
+    `prismis-daemon backfill-hn` stores it on rows fetched before it was stored.
+    """
+    metrics = analysis.get("metrics") if isinstance(analysis, dict) else None
+    item_id = metrics.get("hn_item_id") if isinstance(metrics, dict) else None
+    return item_id if isinstance(item_id, str) and _is_item_id(item_id) else None
 
 
 class _TextExtractor(HTMLParser):
@@ -172,10 +223,34 @@ def _live_comment(item: dict[str, Any] | None) -> dict[str, str] | None:
     }
 
 
+def _read_story(session: requests.Session, item_id: str) -> dict[str, Any]:
+    """Story `item_id`'s item: its text, kids, score and descendants.
+
+    Raises:
+        ValueError: The API holds no item `item_id`
+    """
+    story = _get_item(session, item_id)
+    if story is None:
+        raise ValueError(f"story {item_id} does not exist")
+    return story
+
+
+def _count(item: dict[str, Any], key: str) -> int | None:
+    """The integer `item` holds at `key`, or None when it holds none there."""
+    value = item.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _failed(e: Exception) -> dict[str, str]:
+    return {"outcome": "fetch_failed", "detail": type(e).__name__}
+
+
 def fetch_discussion(
     item_id: str, max_comments: int, budget: float = HN_FETCH_BUDGET
 ) -> tuple[HNDiscussion, dict[str, str] | None]:
-    """Read story `item_id`'s own text and its first `max_comments` live comments.
+    """Read story `item_id`'s own text, its points and comment count, and its first
+    `max_comments` live comments. The counts come from the story item the text is read
+    from, with no request of their own.
 
     Args:
         item_id: The HN item id of the story
@@ -187,17 +262,17 @@ def fetch_discussion(
         (discussion, outcome). outcome is None when the read completed -- including
         with zero comments -- and {"outcome": "fetch_failed", "detail": <exception
         type>} when a request failed or the API answered with something that is not
-        an item, in which case discussion is empty so a failed read is not mistaken
-        for a quiet story.
+        an item, in which case discussion is empty, its counts included, so a failed
+        read is not mistaken for a quiet story.
     """
     session = deadline_session(budget)
     try:
-        story = _get_item(session, item_id)
-        if story is None:
-            raise ValueError(f"story {item_id} does not exist")
+        story = _read_story(session, item_id)
         text = story.get("text")
         discussion = HNDiscussion(
-            text=(html_to_text(text) or None) if isinstance(text, str) else None
+            text=(html_to_text(text) or None) if isinstance(text, str) else None,
+            score=_count(story, "score"),
+            num_comments=_count(story, "descendants"),
         )
         kids = story.get("kids") or []
         if not isinstance(kids, list):
@@ -212,6 +287,85 @@ def fetch_discussion(
         return discussion, None
     except _HN_ERRORS as e:
         logger.warning(f"Failed to fetch HN discussion for {item_id}: {e}")
-        return HNDiscussion(), {"outcome": "fetch_failed", "detail": type(e).__name__}
+        return HNDiscussion(), _failed(e)
+    finally:
+        session.close()
+
+
+def fetch_counts(
+    item_id: str, budget: float = HN_LOOKUP_BUDGET
+) -> tuple[HNDiscussion, dict[str, str] | None]:
+    """Read story `item_id`'s points and comment count from its story item alone: one
+    request, none for its comments.
+
+    Returns:
+        (discussion, outcome) as `fetch_discussion` returns them, the discussion
+        carrying only score and num_comments; on a failed read it is empty.
+    """
+    session = deadline_session(budget)
+    try:
+        story = _read_story(session, item_id)
+        return HNDiscussion(
+            score=_count(story, "score"), num_comments=_count(story, "descendants")
+        ), None
+    except _HN_ERRORS as e:
+        logger.warning(f"Failed to read HN story {item_id}'s counts: {e}")
+        return HNDiscussion(), _failed(e)
+    finally:
+        session.close()
+
+
+def _submission_id(hits: list[Any], url: str, fetched_at: int) -> str | None:
+    """The objectID of the hit in `hits` that submitted exactly `url` and was created
+    latest at or before `fetched_at` (Unix seconds); None when no hit does. A hit whose
+    objectID is not an item id, or that carries no integer created_at_i, never
+    matches."""
+    best: tuple[int, str] | None = None
+    for hit in hits:
+        if not isinstance(hit, dict) or hit.get("url") != url:
+            continue
+        object_id = hit.get("objectID")
+        created = _count(hit, "created_at_i")
+        if not isinstance(object_id, str) or not _is_item_id(object_id):
+            continue
+        if created is None or created > fetched_at:
+            continue
+        if best is None or created > best[0]:
+            best = (created, object_id)
+    return best[1] if best else None
+
+
+def find_submission(
+    url: str, fetched_at: int, budget: float = HN_LOOKUP_BUDGET
+) -> tuple[str | None, dict[str, str] | None]:
+    """The HN item id of the story that submitted `url`, from Algolia's HN search: the
+    submission of exactly `url` created latest at or before `fetched_at` (Unix
+    seconds), the one a feed could have carried when the row was fetched.
+
+    Returns:
+        (item_id, outcome). item_id is None when the search completed and found no
+        such submission; outcome is None then too, and {"outcome": "fetch_failed",
+        "detail": <exception type>} when the search failed or answered with no hits
+        list, so a failed search is not mistaken for a URL HN never saw.
+    """
+    session = deadline_session(budget)
+    try:
+        response = session.get(
+            HN_SEARCH_URL,
+            params={
+                "query": url,
+                "restrictSearchableAttributes": "url",
+                "tags": "story",
+            },
+        )
+        response.raise_for_status()
+        answer = response.json()
+        hits = answer.get("hits") if isinstance(answer, dict) else None
+        if not isinstance(hits, list):
+            raise ValueError("the search answered with no hits list")
+        return _submission_id(hits, url, fetched_at), None
+    except _HN_ERRORS as e:
+        logger.warning(f"Failed to search HN for {url}: {e}")
+        return None, _failed(e)
     finally:
         session.close()

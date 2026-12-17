@@ -20,7 +20,7 @@ interactions:
     uri: https://hacker-news.firebaseio.com/v0/item/60000021.json
   response:
     body:
-      string: '{"id": 60000021, "type": "story", "title": "Quiet story"}'
+      string: '{"id": 60000021, "type": "story", "title": "Quiet story", "score": 4, "descendants": 0}'
     headers:
       Content-Type:
       - application/json; charset=utf-8

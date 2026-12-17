@@ -4200,7 +4200,7 @@ _LINKED: dict[str, tuple[str, str, dict[str, Any] | None, str]] = {
         "rss",
         "<p>The article.</p>"
         f'<a href="https://news.ycombinator.com/item?id={_HN_ITEM}">Comments</a>',
-        None,
+        {"metrics": {"hn_item_id": _HN_ITEM}},
         _HN_ARTICLE,
     ),
     "youtube": (
@@ -4220,7 +4220,7 @@ _LINKED: dict[str, tuple[str, str, dict[str, Any] | None, str]] = {
 
 
 # Hacker News's own feed, the source an HN member is fetched from, and a mirror feed
-# of HN, another feed whose text cites an HN item link.
+# of HN, whose `mirror` row above holds an item link in its text and no stored item id.
 _HN_FEED = "https://news.ycombinator.com/rss"
 _MIRROR_FEED = "https://hnrss.org/frontpage"
 
@@ -4258,14 +4258,14 @@ def test_members_of_reads_each_members_article_discussion_and_engagement(
 ) -> None:
     """
     story-depth C16: a story of a Reddit link post (score 1204, 412 comments, content
-    opening with its link line), a row of Hacker News's own feed whose content holds
-    its news.ycombinator.com item link, a row of another feed (an HN mirror) whose text
-    cites an HN item link, and a YouTube row with 52000 views: members_of gives the
-    Reddit member the linked article as article_url, its permalink as discussion_url,
-    score 1204 and comments 412; the HN member its url as article_url and its item
-    page as discussion_url; the other feed's row no discussion_url; the YouTube member
-    its url as article_url, no discussion_url and views 52000; and none of them its
-    content or analysis.
+    opening with its link line), a row of Hacker News's own feed whose metrics hold its
+    hn_item_id, as the fetch stores it, a row of another feed whose text cites an HN
+    item link and whose metrics hold none, and a YouTube row with 52000 views:
+    members_of gives the Reddit member the linked article as article_url, its
+    permalink as discussion_url, score 1204 and comments 412; the HN member its url as
+    article_url and its item page as discussion_url; the other feed's row no
+    discussion_url; the YouTube member its url as article_url, no discussion_url and
+    views 52000; and none of them its content or analysis.
     BREAKS: SOURCES cannot reach a member's article or its discussion, shows no sign
             of how a source was received, or calls a thread another feed's row cites
             that row's discussion.
@@ -4320,8 +4320,8 @@ def test_members_of_gives_a_feed_row_citing_an_hn_thread_no_discussion(
     """
     story-depth C16, review F-1-1: an RSS row from a blog's own feed whose article text
     cites a news.ycombinator.com item link, in a story beside a row of Hacker News's
-    own feed holding its item link: members_of gives the blog row no discussion_url
-    and the HN row its item page.
+    own feed whose metrics hold its hn_item_id: members_of gives the blog row no
+    discussion_url and the HN row its item page.
     BREAKS: SOURCES calls an HN thread a blog post merely cites that post's discussion.
     """
     storage = Storage(test_db)
@@ -4335,6 +4335,7 @@ def test_members_of_gives_a_feed_row_citing_an_hn_thread_no_discussion(
             " keys leak.</p>",
             f'<a href="https://news.ycombinator.com/item?id={_HN_ITEM}">Comments</a>',
         ],
+        analyses=[None, {"metrics": {"hn_item_id": _HN_ITEM}}],
     )
 
     members = storage.members_of(rows[0]) or []
@@ -4343,6 +4344,64 @@ def test_members_of_gives_a_feed_row_citing_an_hn_thread_no_discussion(
     assert discussions == {
         rows[0]: None,
         rows[1]: f"https://news.ycombinator.com/item?id={_HN_ITEM}",
+    }
+
+
+def test_members_of_reads_an_hn_discussion_only_from_the_stored_item_id(
+    test_db: Path,
+) -> None:
+    """
+    hn-metrics C3: a story with a member of an hnrss.org feed whose metrics hold
+    hn_item_id 50850084, score 520 and num_comments 172; a member of HN's own feed
+    whose content holds its item link and whose metrics hold no hn_item_id; and a
+    member of a blog's feed whose text cites an HN item link: members_of gives the
+    hnrss member the item's page as discussion_url, score 520 and comments 172, and
+    the other two no discussion_url.
+    BREAKS: a mirror feed's HN member shows no discussion; a row is given a thread
+            read from its text, whichever feed it came from, rather than the item id
+            the fetch stored.
+    """
+    storage = Storage(test_db)
+    hnrss = storage.add_source(_MIRROR_FEED, "rss", "HN mirror")
+    hn = storage.add_source(_HN_FEED, "rss", "Hacker News")
+    blog = storage.add_source("https://blog.example.org/feed", "rss", "A blog")
+    rows = _story(
+        storage,
+        [hnrss, hn, blog],
+        contents=[
+            f"<p>Article URL: {_MIRROR_ARTICLE}</p>",
+            f'<a href="https://news.ycombinator.com/item?id={_HN_ITEM}">Comments</a>',
+            "<p>As the thread at https://news.ycombinator.com/item?id=777 argued,"
+            " keys leak.</p>",
+        ],
+        analyses=[
+            {
+                "metrics": {
+                    "author": "matteason",
+                    "hn_item_id": "50850084",
+                    "score": 520,
+                    "num_comments": 172,
+                }
+            },
+            None,
+            None,
+        ],
+    )
+
+    members = storage.members_of(rows[0]) or []
+
+    shown = {
+        member["id"]: (
+            member["discussion_url"],
+            member["score"],
+            member["comments"],
+        )
+        for member in members
+    }
+    assert shown == {
+        rows[0]: ("https://news.ycombinator.com/item?id=50850084", 520, 172),
+        rows[1]: (None, None, None),
+        rows[2]: (None, None, None),
     }
 
 

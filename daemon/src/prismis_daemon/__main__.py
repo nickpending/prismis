@@ -32,6 +32,7 @@ from .fetchers.file import FileFetcher
 from .fetchers.reddit import RedditFetcher
 from .fetchers.rss import RSSFetcher
 from .fetchers.youtube import YouTubeFetcher
+from .hn_backfill import HNBackfillReport, HNBackfillRow, run_hn_backfill
 from .interest import InterestServices
 from .locking import acquire_daemon_lock
 from .observability import get_logger as get_obs_logger
@@ -1055,6 +1056,68 @@ def refetch(
         title_only_flagged=title_only,
     )
     _print_refetch_report(report, console)
+
+    if not report.dry_run and report.failed:
+        sys.exit(1)
+
+
+def _print_hn_backfill_rows(rows: list[HNBackfillRow], console: Console) -> None:
+    for row in rows:
+        took = f" -> item {row.hn_item_id}" if row.hn_item_id else ""
+        detail = f": {row.detail}" if row.detail else ""
+        console.print(
+            f"  {escape(row.title[:60])} ({escape(row.url)}){took}{escape(detail)}"
+        )
+
+
+def _print_hn_backfill_report(report: HNBackfillReport, console: Console) -> None:
+    """Render an HNBackfillReport: a dry run prints what it would stamp, search and
+    read and stops there; a real run prints what it stamped, found, counted, could
+    not find and could not look up, naming every row it found by search, did not
+    find, or failed on."""
+    if report.dry_run:
+        console.print(
+            f"Would stamp {report.to_stamp} row(s) with the item id their content links"
+        )
+        console.print(f"Would search {report.to_search} open-story member(s) by URL")
+        console.print(
+            f"Would read up to {report.to_read} story item(s) for points and comments"
+        )
+        return
+
+    console.print(
+        f"Stamped {len(report.stamped)} row(s) with the item id their content links"
+    )
+    console.print(f"Found {len(report.found)} row(s) by URL search")
+    _print_hn_backfill_rows(report.found, console)
+    console.print(f"Gave {len(report.counted)} row(s) their points and comments")
+    console.print(f"Not found by URL search: {len(report.not_found)}")
+    _print_hn_backfill_rows(report.not_found, console)
+    console.print(f"Lookup failed: {len(report.failed)}")
+    _print_hn_backfill_rows(report.failed, console)
+
+
+@app.command("backfill-hn")
+def backfill_hn(
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Report what would be stamped, searched and read; make no request or write",
+        ),
+    ] = False,
+) -> None:
+    """Store the Hacker News item id, points and comments on rows fetched before the
+    fetch stored them.
+
+    Stamps every HN feed row whose content links its item with that id; looks up
+    each open story's remaining HN members on Algolia's HN search by URL; reads each
+    open-story member's story item for its points and comments. Makes only free
+    requests to HN's API and Algolia, and writes only those three metrics keys. Exits
+    1 if any lookup failed on a real run.
+    """
+    report = run_hn_backfill(Storage(), dry_run=dry_run)
+    _print_hn_backfill_report(report, console)
 
     if not report.dry_run and report.failed:
         sys.exit(1)

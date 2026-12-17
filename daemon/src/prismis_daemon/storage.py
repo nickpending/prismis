@@ -11,23 +11,16 @@ from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, TypedDict, Unpack
-from urllib.parse import urlsplit
 
 from .database import get_db_connection
 from .interest import piece_text
-from .hackernews import find_story_id
+from .hackernews import stored_item_id
 from .layout import LAYOUT_VERSION, SYNTHESIS_RUNGS
 from .models import ContentItem
 from .observability import log as obs_log
 from .publisher import KEEP_SQL
 from .readability import REDDIT_LINK_PREFIX, is_readable
 from .source_health import backoff_minutes, classify
-
-# The host of Hacker News's own feed, the one feed whose rows' stored item link is
-# taken as their own discussion. A row stores no HN item id, so an item link in any
-# other feed's text may be a thread it only cites; a mirror feed's row (hnrss.org)
-# therefore gets no discussion either.
-HN_FEED_HOST = "news.ycombinator.com"
 
 
 def _keep_row_story(analysis_sql: str) -> str:
@@ -2301,16 +2294,17 @@ class Storage:
     def members_of(self, content_id: str) -> list[dict[str, Any]] | None:
         """The story a row belongs to, lead first, then by fetched_at and id: id,
         title, url, source_name, source_type, fetched_at, whether it leads, and where
-        it can be read and how it was received (_member_links). The row alone, as its
-        own lead, while it is pending; None for an unknown id. One statement, so a
-        story handed on or a row placed meanwhile is read whole.
+        it can be read and how it was received (_member_links): an HN discussion only
+        from the item id stored in its analysis.metrics, never from its text. The row
+        alone, as its own lead, while it is pending; None for an unknown id. One
+        statement, so a story handed on or a row placed meanwhile is read whole.
 
         Raises:
             sqlite3.Error: If database operation fails
         """
         rows = self.conn.execute(
             "SELECT c.id, c.title, c.url, c.fetched_at, c.content, c.analysis,"
-            " s.name AS source_name, s.type AS source_type, s.url AS source_url,"
+            " s.name AS source_name, s.type AS source_type,"
             " c.id = COALESCE(c.story_id, c.id) AS lead"
             " FROM content c LEFT JOIN sources s ON c.source_id = s.id"
             " WHERE c.story_id = (SELECT story_id FROM content WHERE id = :row)"
@@ -2333,24 +2327,22 @@ class Storage:
     @classmethod
     def _member_links(cls, row: sqlite3.Row) -> dict[str, Any]:
         """A story member's article_url (_link_target), its discussion_url (a Reddit
-        row's own url when it differs from the article; a row of Hacker News's own
-        feed (HN_FEED_HOST), its item page, from the item link its content holds; else
-        None), and its comments, score and views from analysis.metrics (num_comments,
-        score, view_count), each an integer or None. Any other feed's row, a mirror
-        of HN's included, has no discussion: an item link in its text may be a thread
-        it only cites."""
+        row's own url when it differs from the article; a row whose analysis.metrics
+        holds an HN item id (hn_item_id, hackernews.stored_item_id), that item's page,
+        whatever feed carried it; else None), and its comments, score and views from
+        analysis.metrics (num_comments, score, view_count), each an integer or None.
+        The stored item id is the one source of an HN discussion: a row with none has
+        no discussion even when its text holds an item link, which may be a thread it
+        only cites."""
         article = cls._link_target(row)
+        analysis = cls._parse_analysis_json(row["analysis"])
         discussion = None
         if row["source_type"] == "reddit":
             discussion = row["url"]
-        elif (
-            row["source_type"] == "rss"
-            and urlsplit(row["source_url"] or "").hostname == HN_FEED_HOST
-        ):
-            item = find_story_id(row["content"])
+        else:
+            item = stored_item_id(analysis)
             if item:
                 discussion = f"https://news.ycombinator.com/item?id={item}"
-        analysis = cls._parse_analysis_json(row["analysis"])
         metrics = analysis.get("metrics") if isinstance(analysis, dict) else None
         if not isinstance(metrics, dict):
             metrics = {}
@@ -2854,6 +2846,106 @@ class Storage:
             }
             for row in rows
         ]
+
+    # Whether set_hn_metrics can write into the analysis `{analysis}` names: none yet, or
+    # a JSON object whose metrics, if any, is an object too. json_set writes nothing
+    # under a value that is not an object, so a row this rejects is never selected and
+    # never counted as written.
+    _HN_METRICS_WRITABLE_SQL = (
+        "CASE WHEN {analysis} IS NULL THEN 1 WHEN json_valid({analysis}) THEN"
+        " json_type({analysis}) = 'object'"
+        " AND COALESCE(json_type({analysis}, '$.metrics'), 'object') = 'object' END"
+    )
+
+    def hn_rows_without_item_id(
+        self,
+        source_ids: list[str],
+        after_id: str = "",
+        limit: int = 500,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """The first `limit` rows, by id after `after_id`, of the sources `source_ids`
+        whose analysis.metrics holds no hn_item_id: id, title, url, content,
+        fetched_epoch (fetched_at as Unix seconds, read by SQLite whichever of its
+        stored shapes it has) and open_member, whether the row belongs to an open
+        written story: its lead unarchived and holding a composite, its newest member
+        fetched after `now` less STORY_OPEN_DAYS. A row set_hn_metrics cannot write
+        (_HN_METRICS_WRITABLE_SQL) is left out. Paged by id so a caller holds one page
+        of content at a time.
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        rows = self.conn.execute(
+            "SELECT c.id, c.title, c.url, c.content,"  # nosec B608 -- fixed fragments only
+            " CAST(strftime('%s', c.fetched_at) AS INTEGER) AS fetched_epoch,"
+            " COALESCE(l.id IS NOT NULL AND l.archived_at IS NULL"
+            " AND CASE WHEN json_valid(l.analysis)"
+            " THEN json_type(l.analysis, '$.composite') IS NOT NULL END AND "
+            + self._STORY_NEWEST_SQL.format(lead="c.story_id")
+            + " > datetime(?), 0) AS open_member"
+            " FROM content c LEFT JOIN content l ON l.id = c.story_id"
+            " AND l.story_id = l.id"
+            " WHERE c.source_id IN (SELECT value FROM json_each(?)) AND c.id > ?"
+            " AND "
+            + self._HN_METRICS_WRITABLE_SQL.format(analysis="c.analysis")
+            + " AND CASE WHEN c.analysis IS NULL THEN 1 WHEN json_valid(c.analysis)"
+            " THEN json_type(c.analysis, '$.metrics.hn_item_id') IS NULL END"
+            " ORDER BY c.id LIMIT ?",
+            (self._open_cutoff(now), json.dumps(source_ids), after_id, limit),
+        ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "url": row["url"],
+                "content": row["content"],
+                "fetched_epoch": row["fetched_epoch"],
+                "open_member": bool(row["open_member"]),
+            }
+            for row in rows
+        ]
+
+    def set_hn_metrics(
+        self, content_id: str, hn_item_id: str, counts: dict[str, int] | None = None
+    ) -> bool:
+        """Write `hn_item_id`, and the score and num_comments in `counts`, into a row's
+        analysis.metrics, each key by json_set on the analysis as stored now, so every
+        other key of the analysis and of its metrics is kept. Written only while the
+        row holds no item id or this one, so an id another writer stored meanwhile is
+        never replaced, and only while json_set can write there
+        (_HN_METRICS_WRITABLE_SQL), so True always means the keys were set.
+
+        Returns:
+            True if written; False when no row with that id can take this item id.
+
+        Raises:
+            ValueError: `counts` holds a key other than score and num_comments
+            sqlite3.Error: on write failure
+        """
+        counts = counts or {}
+        unknown = set(counts) - {"score", "num_comments"}
+        if unknown:
+            raise ValueError(f"not an HN count: {sorted(unknown)}")
+        keys = ["hn_item_id", *sorted(counts)]
+        values: list[Any] = [hn_item_id, *(counts[key] for key in sorted(counts))]
+        paths = ", ".join(f"'$.metrics.{key}', ?" for key in keys)
+        try:
+            cursor = self.conn.execute(
+                "UPDATE content SET analysis = json_set(COALESCE(analysis, '{}'), "  # nosec B608 -- paths are fixed key names
+                + paths
+                + "), updated_at = ? WHERE id = ? AND "
+                + self._HN_METRICS_WRITABLE_SQL.format(analysis="analysis")
+                + " AND CASE WHEN analysis IS NULL THEN 1 WHEN json_valid(analysis)"
+                " THEN COALESCE(json_extract(analysis, '$.metrics.hn_item_id'), ?) = ?"
+                " END",
+                (*values, utc_now_iso(), content_id, hn_item_id, hn_item_id),
+            )
+            self.conn.commit()
+            return cursor.rowcount > 0
+        except sqlite3.Error as e:
+            self.conn.rollback()
+            raise sqlite3.Error(f"Failed to set HN metrics: {e}") from e
 
     def delete_closed_story_vectors(self, now: datetime) -> int:
         """Delete the story vectors of every row whose story is closed at `now` (its

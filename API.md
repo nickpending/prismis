@@ -644,9 +644,12 @@ API key is refused with 403 and no row, like every `/api/entries` route.
 
 Each member carries where it can be read and how it was received: `article_url` (a Reddit link
 post's target, else its own `url`), `discussion_url` (a Reddit post's own thread when it differs
-from the article; for a row of Hacker News's own feed, news.ycombinator.com, the item page its
-stored text links; else null, a mirror feed's row such as hnrss.org's included), and `comments`, `score` and `views` from its stored metrics, each
-an integer or null.
+from the article; for a Hacker News story, from whichever feed it came, the item page of the
+item id stored in its metrics (`hn_item_id`), the one source of an HN discussion; else null, a row
+whose text only cites an HN item link included), and `comments`, `score` and `views` from its
+stored metrics, each an integer or null. A Hacker News story's `score` and `comments` are its
+points and comment count when it was fetched, or when `prismis-daemon backfill-hn` read them;
+null when no completed read gave them, never 0 in their place.
 
 **Response:**
 ```json

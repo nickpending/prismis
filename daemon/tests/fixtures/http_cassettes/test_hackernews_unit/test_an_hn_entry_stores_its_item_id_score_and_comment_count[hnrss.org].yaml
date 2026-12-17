@@ -1,0 +1,81 @@
+interactions:
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hnrss.org/frontpage
+  response:
+    body:
+      string: '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"
+        xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Hacker News: Front
+        Page</title><link>https://news.ycombinator.com/</link><description>Hacker
+        News RSS</description><item><title>Compromising Global Passport, Visa and
+        Immigration Systems</title><description><![CDATA[<p>Article URL: <a href="https://eaton-works.com/2026/12/10/god-mode-at-the-border/">https://eaton-works.com/2026/12/10/god-mode-at-the-border/</a></p><p>Comments
+        URL: <a href="https://news.ycombinator.com/item?id=50850084">https://news.ycombinator.com/item?id=50850084</a></p><p>Points:
+        520</p><p># Comments: 172</p>]]></description><pubDate>Fri, 11 Dec 2026 08:17:03
+        +0000</pubDate><link>https://eaton-works.com/2026/12/10/god-mode-at-the-border/</link><dc:creator>matteason</dc:creator><comments>https://news.ycombinator.com/item?id=50850084</comments><guid
+        isPermaLink="false">https://news.ycombinator.com/item?id=50850084</guid></item></channel></rss>'
+    headers:
+      Content-Type:
+      - application/rss+xml; charset=utf-8
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://eaton-works.com/2026/12/10/god-mode-at-the-border/
+  response:
+    body:
+      string: <html><body>Forbidden</body></html>
+    headers:
+      Content-Type:
+      - text/html
+    status:
+      code: 403
+      message: Error
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50850084.json
+  response:
+    body:
+      string: '{"by":"matteason","descendants":172,"id":50850084,"kids":[50851994,50851328,50851234,50855457,50851551,50853133,50852336,50851801,50852121,50853759,50854099,50852107,50853486,50855258,50853126,50852962,50855037,50861033,50851535,50852454,50851794,50855244,50851782,50852133,50852474,50853939,50852577,50854124,50854260,50852914,50852089,50852852,50852506,50856268,50855531,50850937],"score":520,"time":1796977023,"title":"Compromising
+        Global Passport, Visa and Immigration Systems","type":"story","url":"https://eaton-works.com/2026/12/10/god-mode-at-the-border/"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:55 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50851994.json
+  response:
+    body:
+      string: '{"by":"PeterStuer","id":50851994,"kids":[50852766,50855090,50856203,50857203,50852824,50856859,50858420,50863235,50855300],"parent":50850084,"text":"&quot;Systems
+        vital to national security should be designed by experienced companies. So
+        many different companies and contractors made dumb mistakes.&quot;<p>In my
+        experience, the government contractors have limited agency over who is awarded
+        these contracts. They often need to oblige competition regulation and have
+        to substantially document and argue when not awarding the lowest bidder. That
+        said, there are very many backdoors and ways around this, but each carries
+        a (personal) risk of some later political revenge. And yes, I have also seen
+        &quot;experienced companies&quot; make &quot;dumb mistakes&quot;, not only
+        being their fault, but sometimes the customer&#x27;s as well. As the old consulting
+        meme goes: &quot;Nobody is as dumb as we all together&quot;.","time":1796992029,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:55 GMT
+    status:
+      code: 200
+      message: OK
+version: 1

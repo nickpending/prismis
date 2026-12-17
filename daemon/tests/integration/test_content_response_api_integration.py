@@ -1105,6 +1105,7 @@ def test_entry_serves_a_written_storys_sources_and_story(
             "title": "Keys found in monitor firmware",
             "url": "https://blog.example.org/keys",
             "content": '<a href="https://news.ycombinator.com/item?id=4242">Comments</a>',
+            "analysis": {"metrics": {"hn_item_id": "4242"}},
             "fetched_at": now - timedelta(minutes=10),
         },
     )

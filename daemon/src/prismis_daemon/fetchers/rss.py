@@ -207,14 +207,22 @@ class RSSFetcher:
                     # A Hacker News story also gets its top comments, read from HN's
                     # API -- skipped, like the article, for an entry already stored
                     # readably.
+                    counts: dict[str, int] = {}
                     if hn_id and external_id not in known_readable_ids:
-                        content, comments_outcome = self.add_hn_discussion(
+                        content, comments_outcome, counts = self.add_hn_discussion(
                             hn_id, url, content
                         )
 
                     # Stored where Reddit stores its author, so search's author
-                    # filter reads one key for both.
+                    # filter reads one key for both; an HN story's item id and its
+                    # points and comment count beside it, where Reddit keeps its
+                    # score and num_comments. A failed read stores the id alone.
                     author = _entry_author(entry, feed)
+                    metrics: dict[str, str | int] = {
+                        **({"author": author} if author else {}),
+                        **({"hn_item_id": hn_id} if hn_id else {}),
+                        **counts,
+                    }
 
                     # Create ContentItem (use fetched_at if no published_at)
                     fetched_at = datetime.now(UTC)
@@ -238,7 +246,7 @@ class RSSFetcher:
                                     if comments_outcome
                                     else {}
                                 ),
-                                **({"metrics": {"author": author}} if author else {}),
+                                **({"metrics": metrics} if metrics else {}),
                             }
                             or None
                         ),
@@ -381,7 +389,7 @@ class RSSFetcher:
 
     def add_hn_discussion(
         self, hn_id: str, url: str, content: str
-    ) -> tuple[str, dict[str, str] | None]:
+    ) -> tuple[str, dict[str, str] | None, dict[str, int]]:
         """Add Hacker News story `hn_id`'s API discussion to `content`.
 
         An Ask/Show HN self post (its `url` is the HN item itself) takes the item's
@@ -391,20 +399,26 @@ class RSSFetcher:
         discussion only".
 
         Returns:
-            (content, comments_outcome). A failed read returns `content` as it was
-            with `{"outcome": "fetch_failed", "detail": <exception type>}`.
+            (content, comments_outcome, counts). counts holds the story's score and
+            num_comments from the same read, as analysis.metrics keys. A failed read
+            returns `content` as it was with `{"outcome": "fetch_failed", "detail":
+            <exception type>}` and no counts.
         """
         discussion, outcome = fetch_discussion(
             hn_id, self.config.hackernews_max_comments
         )
         if outcome:
-            return content, outcome
+            return content, outcome, {}
 
         if is_item_link(url, hn_id) and discussion.text:
             content = discussion.text
         elif discussion.comments and not is_readable(content):
             content = format_reddit_link_only(url)
-        return content + format_discussion(discussion.comments), None
+        return (
+            content + format_discussion(discussion.comments),
+            None,
+            discussion.counts(),
+        )
 
     def _fallback_content(self, entry: dict) -> str:
         """The feed entry's own content/summary/description, or the shared

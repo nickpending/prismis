@@ -657,7 +657,8 @@ def _hn_orchestrator(storage: Storage) -> DaemonOrchestrator:
 
 def _seed_hn_story(storage: Storage, source_id: str, item_id: int, url: str) -> str:
     """A title-only HN story as stored before hn-discussion shipped: the feed's
-    comments link as its content."""
+    comments link as its content, and its item id in its metrics, as the fetch (or
+    `backfill-hn`) stores it."""
     storage.add_content(
         ContentItem(
             source_id=source_id,
@@ -665,6 +666,7 @@ def _seed_hn_story(storage: Storage, source_id: str, item_id: int, url: str) -> 
             title=f"Story {item_id}",
             url=url,
             content=_comments_link(item_id),
+            analysis={"metrics": {"hn_item_id": str(item_id)}},
         )
     )
     row = storage.conn.execute(
@@ -748,8 +750,12 @@ def test_a_quiet_story_and_a_failed_read_both_stay_title_only(
     """
     SC-3: a story with no comments and one whose HN read answers 500 both stay
     title-only and are counted so; only the failed read records comments_outcome.
+    hn-metrics C4: the quiet story's metrics take the read's score 4 and num_comments
+    0; the failed read's keep its item id and gain no counts.
     BREAKS: storing either readable, counting either recovered, or letting the quiet
-    story carry a failure fails one assertion each.
+    story carry a failure fails one assertion each; a still-title-only row that drops
+    the counts its re-read gave, or takes counts from a failed read, shows stale or
+    zero engagement.
     """
     storage = Storage(test_db)
     source_id = storage.add_source("https://news.ycombinator.com/rss", "rss", "HN")
@@ -778,6 +784,83 @@ def test_a_quiet_story_and_a_failed_read_both_stay_title_only(
         "outcome": "fetch_failed",
         "detail": "HTTPError",
     }
+    assert _stored(storage, quiet)["analysis"]["metrics"] == {
+        "hn_item_id": "60000021",
+        "score": 4,
+        "num_comments": 0,
+    }
+    assert _stored(storage, failing)["analysis"]["metrics"] == {
+        "hn_item_id": "60000031"
+    }
+
+
+@pytest.mark.usefixtures("http_cassette", "embedder_offline")
+def test_a_refetch_reads_the_hn_story_from_the_stored_item_id(
+    test_db: Path, isolated_xdg_env: Path
+) -> None:
+    """
+    hn-metrics C4: an unreadable row of an hnrss.org feed whose metrics hold
+    hn_item_id 50850084 and its author, and whose content holds no item link; and an
+    unreadable row of a blog's feed whose content cites an HN item link and whose
+    metrics hold no item id. The refetch reads item 50850084's discussion into the
+    first row's content and its score 520 and num_comments 172 into its metrics,
+    beside the author; the second row's article still answers 404 and it stays
+    title-only, asking HN for nothing (the cassette holds no request for the cited
+    item, so one would be refused and fail the test).
+    BREAKS: a refetch that reads the item from content misses the mirror row's
+            discussion and gives the blog row a thread it only cites; one that drops
+            the re-read counts leaves the row's engagement unknown.
+    """
+    storage = Storage(test_db)
+    hnrss = storage.add_source("https://hnrss.org/frontpage", "rss", "HN mirror")
+    blog = storage.add_source("https://blog.example.org/feed", "rss", "A blog")
+    storage.add_content(
+        ContentItem(
+            source_id=hnrss,
+            external_id="hn-mirror-50850084",
+            title="Compromising Global Passport, Visa and Immigration Systems",
+            url="https://eaton-works.com/2026/12/10/god-mode-at-the-border/",
+            content=RSS_NO_CONTENT_FALLBACK,
+            analysis={"metrics": {"author": "matteason", "hn_item_id": "50850084"}},
+        )
+    )
+    citing = (
+        '<p>Cited: <a href="https://news.ycombinator.com/item?id=50838939">'
+        "HN thread</a></p>"
+    )
+    storage.add_content(
+        ContentItem(
+            source_id=blog,
+            external_id="blog-border-systems",
+            title="Border systems",
+            url="https://blog.example.org/border-systems",
+            content=citing,
+        )
+    )
+    ids = {
+        row["external_id"]: row["id"]
+        for row in storage.conn.execute("SELECT id, external_id FROM content")
+    }
+
+    report = _run_hn_refetch(_hn_orchestrator(storage))
+
+    statuses = {outcome.external_id: outcome.status for outcome in report.outcomes}
+    assert statuses == {
+        "hn-mirror-50850084": "recovered",
+        "blog-border-systems": "still_title_only",
+    }
+    mirror = _stored(storage, ids["hn-mirror-50850084"])
+    assert "**PeterStuer:**" in mirror["content"]
+    assert mirror["analysis"]["metrics"] == {
+        "author": "matteason",
+        "hn_item_id": "50850084",
+        "score": 520,
+        "num_comments": 172,
+    }
+    cited = _stored(storage, ids["blog-border-systems"])
+    assert cited["content"] == citing
+    assert "comments_outcome" not in cited["analysis"]
+    assert "metrics" not in cited["analysis"]
 
 
 @pytest.mark.usefixtures("http_cassette", "embedder_offline")

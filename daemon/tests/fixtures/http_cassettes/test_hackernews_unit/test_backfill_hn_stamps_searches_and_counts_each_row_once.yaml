@@ -1,0 +1,117 @@
+interactions:
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hn.algolia.com/api/v1/search?query=https%3A%2F%2Featon-works.com%2F2026%2F12%2F10%2Fgod-mode-at-the-border%2F&restrictSearchableAttributes=url&tags=story
+  response:
+    body:
+      string: '{"exhaustive": {"nbHits": false, "typo": false}, "exhaustiveNbHits":
+        false, "exhaustiveTypo": false, "hits": [{"_tags": ["story", "author_matteason",
+        "story_50850084"], "author": "matteason", "created_at": "2026-12-11T08:17:03Z",
+        "created_at_i": 1796977023, "num_comments": 172, "objectID": "50850084", "points":
+        520, "story_id": 50850084, "title": "Compromising Global Passport, Visa and
+        Immigration Systems", "updated_at": "2026-12-16T23:20:12Z", "url": "https://eaton-works.com/2026/12/10/god-mode-at-the-border/"},
+        {"_tags": ["story", "author_jbegley", "story_50838939"], "author": "jbegley",
+        "created_at": "2026-12-10T14:48:13Z", "created_at_i": 1796914093, "num_comments":
+        3, "objectID": "50838939", "points": 19, "story_id": 50838939, "title": "God
+        Mode at the Border: Compromising Global Passport and Visa Systems", "updated_at":
+        "2026-12-11T17:07:58Z", "url": "https://eaton-works.com/2026/12/10/god-mode-at-the-border/"},
+        {"_tags": ["story", "author_handwritten"], "author": "handwritten", "created_at":
+        "2026-12-10T20:00:00Z", "created_at_i": 1796932800, "num_comments": 0, "objectID":
+        "50845000-not-an-item", "points": 1, "title": "A hit whose objectID is not
+        an item id", "url": "https://eaton-works.com/2026/12/10/god-mode-at-the-border/"},
+        {"_tags": ["story", "author_handwritten", "story_50841111"], "author": "handwritten",
+        "created_at": "2026-12-10T22:00:00Z", "created_at_i": 1796940000, "num_comments":
+        0, "objectID": "50841111", "points": 1, "story_id": 50841111, "title": "A
+        submission of the same page under another url", "url": "https://eaton-works.com/2026/12/10/god-mode-at-the-border/?ref=hn"}],
+        "hitsPerPage": 20, "nbHits": 2, "nbPages": 1, "page": 0, "params": "query=https%3A%2F%2Featon-works.com%2F2026%2F12%2F10%2Fgod-mode-at-the-border%2F&restrictSearchableAttributes=url&tags=story&advancedSyntax=true&analyticsTags=backend",
+        "processingTimeMS": 28, "processingTimingsMS": {"_request": {"roundTrip":
+        18}, "fetch": {"query": 22, "scanning": 4, "total": 27}, "total": 28}, "query":
+        "https://eaton-works.com/2026/12/10/god-mode-at-the-border/", "serverTimeMS":
+        28}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hn.algolia.com/api/v1/search?query=https%3A%2F%2Fblog.example.org%2Fnever-on-hn&restrictSearchableAttributes=url&tags=story
+  response:
+    body:
+      string: '{"exhaustive": {"nbHits": false, "typo": false}, "exhaustiveNbHits":
+        false, "exhaustiveTypo": false, "hits": [], "hitsPerPage": 20, "nbHits": 0,
+        "nbPages": 0, "page": 0, "params": "query=https%3A%2F%2Fblog.example.org%2Fnever-on-hn&restrictSearchableAttributes=url&tags=story&advancedSyntax=true&analyticsTags=backend",
+        "processingTimeMS": 18, "processingTimingsMS": {"_request": {"queue": 1, "roundTrip":
+        15}, "fetch": {"query": 17, "total": 18}, "total": 18}, "query": "https://blog.example.org/never-on-hn",
+        "serverTimeMS": 19}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50033678.json
+  response:
+    body:
+      string: '{"by":"utiiiD","descendants":53,"id":50033678,"kids":[50035643,50036267,50035250,50036274,50035505,50034857,50035726,50035655],"score":136,"time":1791644678,"title":"Tom
+        Brown used GOP ties to broker a $1.25B/month SpaceX compute deal","type":"story","url":"https://wsj.com/tech/ai/tom-brown-athropic-669005ad"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:57 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50838939.json
+  response:
+    body:
+      string: '{"by":"jbegley","descendants":3,"id":50838939,"kids":[50840906,50841313,50840415],"score":19,"time":1796914093,"title":"God
+        Mode at the Border: Compromising Global Passport and Visa Systems","type":"story","url":"https://eaton-works.com/2026/12/10/god-mode-at-the-border/"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:57 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hn.algolia.com/api/v1/search?query=https%3A%2F%2Fblog.example.org%2Fnever-on-hn&restrictSearchableAttributes=url&tags=story
+  response:
+    body:
+      string: '{"exhaustive": {"nbHits": false, "typo": false}, "exhaustiveNbHits":
+        false, "exhaustiveTypo": false, "hits": [], "hitsPerPage": 20, "nbHits": 0,
+        "nbPages": 0, "page": 0, "params": "query=https%3A%2F%2Fblog.example.org%2Fnever-on-hn&restrictSearchableAttributes=url&tags=story&advancedSyntax=true&analyticsTags=backend",
+        "processingTimeMS": 18, "processingTimingsMS": {"_request": {"queue": 1, "roundTrip":
+        15}, "fetch": {"query": 17, "total": 18}, "total": 18}, "query": "https://blog.example.org/never-on-hn",
+        "serverTimeMS": 19}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+version: 1

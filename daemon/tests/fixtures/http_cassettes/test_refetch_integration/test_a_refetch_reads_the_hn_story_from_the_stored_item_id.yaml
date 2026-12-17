@@ -1,0 +1,164 @@
+interactions:
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://eaton-works.com/2026/12/10/god-mode-at-the-border/
+  response:
+    body:
+      string: <html><body>Forbidden</body></html>
+    headers:
+      Content-Type:
+      - text/html
+    status:
+      code: 403
+      message: Error
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50850084.json
+  response:
+    body:
+      string: '{"by":"matteason","descendants":172,"id":50850084,"kids":[50851994,50851328,50851234,50855457,50851551,50853133,50852336,50851801,50852121,50853759,50854099,50852107,50853486,50855258,50853126,50852962,50855037,50861033,50851535,50852454,50851794,50855244,50851782,50852133,50852474,50853939,50852577,50854124,50854260,50852914,50852089,50852852,50852506,50856268,50855531,50850937],"score":520,"time":1796977023,"title":"Compromising
+        Global Passport, Visa and Immigration Systems","type":"story","url":"https://eaton-works.com/2026/12/10/god-mode-at-the-border/"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:55 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50851994.json
+  response:
+    body:
+      string: '{"by":"PeterStuer","id":50851994,"kids":[50852766,50855090,50856203,50857203,50852824,50856859,50858420,50863235,50855300],"parent":50850084,"text":"&quot;Systems
+        vital to national security should be designed by experienced companies. So
+        many different companies and contractors made dumb mistakes.&quot;<p>In my
+        experience, the government contractors have limited agency over who is awarded
+        these contracts. They often need to oblige competition regulation and have
+        to substantially document and argue when not awarding the lowest bidder. That
+        said, there are very many backdoors and ways around this, but each carries
+        a (personal) risk of some later political revenge. And yes, I have also seen
+        &quot;experienced companies&quot; make &quot;dumb mistakes&quot;, not only
+        being their fault, but sometimes the customer&#x27;s as well. As the old consulting
+        meme goes: &quot;Nobody is as dumb as we all together&quot;.","time":1796992029,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50851328.json
+  response:
+    body:
+      string: '{"by":"scoot","id":50851328,"kids":[50851756,50851500,50859984,50851514,50851952,50851410,50857210,50852520,50851788],"parent":50850084,"text":"I&#x27;m
+        a little surprised that he went to the extent of pulling celebrity passports
+        - I was under the impression that best practice was to stop at the point where
+        you know you have access rather than trawling systems for juicy data. That
+        seems to cross a line.<p>But since he has shared passport images for a couple
+        of UK royals I found it curious that:<p>1. UK royals use their titles rather
+        than their names on their passports.<p>2. They cant decide which part of their
+        title is their surname, and which part is their given name. I&#x27;d argue
+        that Megan&#x27;s American passport is correct, while Harry&#x27;s British
+        one has them backwards.","time":1796986867,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50851234.json
+  response:
+    body:
+      string: '{"by":"lode","id":50851234,"parent":50850084,"text":"In the news:<p><a
+        href=\"https:&#x2F;&#x2F;www.bbc.com&#x2F;news&#x2F;live&#x2F;c893r22d1yk4t\"
+        rel=\"nofollow\">https:&#x2F;&#x2F;www.bbc.com&#x2F;news&#x2F;live&#x2F;c893r22d1yk4t</a><p><a
+        href=\"https:&#x2F;&#x2F;edition.cnn.com&#x2F;2026&#x2F;12&#x2F;11&#x2F;world&#x2F;harry-meghan-passports-cyber-security-intl-hnk\"
+        rel=\"nofollow\">https:&#x2F;&#x2F;edition.cnn.com&#x2F;2026&#x2F;12&#x2F;11&#x2F;world&#x2F;harry-meghan-passpo...</a><p><a
+        href=\"https:&#x2F;&#x2F;news.sky.com&#x2F;story&#x2F;uk-urgently-investigating-breach-appearing-to-expose-passports-of-royals-and-world-leaders-13622572\"
+        rel=\"nofollow\">https:&#x2F;&#x2F;news.sky.com&#x2F;story&#x2F;uk-urgently-investigating-breach-...</a>","time":1796986205,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50855457.json
+  response:
+    body:
+      string: '{"by":"somedude895","id":50855457,"kids":[50857128,50856967,50855705,50860162],"parent":50850084,"text":"I
+        found this mildly amusing:<p>Surname: His Royal Highness<p>Given name: The
+        Duke of Sussex<p><a href=\"https:&#x2F;&#x2F;ichef.bbci.co.uk&#x2F;ace&#x2F;standard&#x2F;640&#x2F;cpsprodpb&#x2F;vivo&#x2F;live&#x2F;images&#x2F;2026&#x2F;12&#x2F;11&#x2F;126949ce-1372-4fc8-8066-8db0befff1cd.jpg.webp\"
+        rel=\"nofollow\">https:&#x2F;&#x2F;ichef.bbci.co.uk&#x2F;ace&#x2F;standard&#x2F;640&#x2F;cpsprodpb&#x2F;vivo&#x2F;liv...</a>","time":1797007305,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://hacker-news.firebaseio.com/v0/item/50851551.json
+  response:
+    body:
+      string: '{"by":"collabs","id":50851551,"kids":[50851599,50851653],"parent":50850084,"text":"In
+        any case, things like responsible disclosure and threat of prison only work
+        on domestic researchers. Any day the hole remains unpatched is another day
+        a foreign adversary can use it against us. It is up to the individual researcher
+        to decide how to proceed in any given scenario. For example, Google might
+        decide that Microsoft has been dragging its feet with patching a critical
+        vulnerability and go public with its finding. It should not be illegal to
+        do that.<p>And this is as good as a place as any to remind the American public
+        that we need to completely repeal and NOT replace the Computer Fraud and Abuse
+        Act.","time":1796988546,"type":"comment"}'
+    headers:
+      Content-Type:
+      - application/json; charset=utf-8
+      Date:
+      - Thu, 17 Dec 2026 02:51:56 GMT
+    status:
+      code: 200
+      message: OK
+- request:
+    body: null
+    headers: {}
+    method: GET
+    uri: https://blog.example.org/border-systems
+  response:
+    body:
+      string: <html><body>Not Found</body></html>
+    headers:
+      Content-Type:
+      - text/html
+    status:
+      code: 404
+      message: Error
+version: 1

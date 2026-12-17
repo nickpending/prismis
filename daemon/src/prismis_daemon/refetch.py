@@ -10,8 +10,11 @@ Each selected item is re-extracted through its own fetcher's single-item path:
 `YouTubeFetcher.refetch_transcript` for a stored video URL, the shared
 `article_extractor.extract_article` for an RSS item's URL, and
 `RedditFetcher.refetch_one` rebuilding the item from its permalink via PRAW. An RSS
-row whose stored content holds a Hacker News item link also gets the story's discussion
-through `RSSFetcher.add_hn_discussion`, the one method the live fetch uses.
+row whose analysis.metrics holds a Hacker News item id (hn_item_id, stored by the fetch
+or by `prismis-daemon backfill-hn`; `hackernews.stored_item_id` reads it) also gets that
+story's discussion through `RSSFetcher.add_hn_discussion`, the one method the live fetch
+uses, and the read's score and num_comments in its metrics. The stored id is the one
+source: an item link in a row's content names no story of the row's own.
 Content that comes back readable is routed through
 `DaemonOrchestrator.analyze_and_store_item` -- the one analysis path (SC-1) --
 in place, same row, no duplicate. Content that's still not readable leaves the
@@ -42,7 +45,7 @@ from typing import Any
 
 from .analysis import title_only_reason
 from .article_extractor import extract_article
-from .hackernews import find_story_id, is_item_link
+from .hackernews import is_item_link, stored_item_id
 from .llm_client import metered_spend
 from .models import ContentItem
 from .observability import get_logger as get_obs_logger
@@ -214,16 +217,19 @@ def _reextract_item(
     than a still-unreadable one.
     """
     source_type = row["source_type"]
+    row_analysis = row.get("analysis") or {}
     comments_outcome: dict[str, str] | None = None
+    counts: dict[str, int] = {}
 
     if source_type == "youtube":
         result = orchestrator.youtube_fetcher.refetch_transcript(row["url"])
         content = result.text or ""
         fetch_outcome: dict[str, str] | None = result.as_fetch_outcome()
     elif source_type == "rss":
-        # A Hacker News story stored title-only holds the feed's comments link, which
-        # names its item; the discussion is added the way the live fetch adds it.
-        hn_id = find_story_id(row.get("content"))
+        # A Hacker News story is the row whose metrics hold the item id the fetch
+        # stored; the discussion is added the way the live fetch adds it. An item link
+        # in its text names no story of its own: it may be a thread the row cites.
+        hn_id = stored_item_id(row_analysis)
         if hn_id and is_item_link(row["url"], hn_id):
             # An Ask/Show HN self post: its url is its own HN page, so there is no
             # article to extract; the stored content is the starting body.
@@ -238,8 +244,8 @@ def _reextract_item(
             content = result.text or ""
             fetch_outcome = result.as_fetch_outcome()
         if hn_id:
-            content, comments_outcome = orchestrator.rss_fetcher.add_hn_discussion(
-                hn_id, row["url"], content
+            content, comments_outcome, counts = (
+                orchestrator.rss_fetcher.add_hn_discussion(hn_id, row["url"], content)
             )
     elif source_type == "reddit":
         return orchestrator.reddit_fetcher.refetch_one(
@@ -248,6 +254,9 @@ def _reextract_item(
     else:
         raise ValueError(f"refetch does not support source type {source_type!r}")
 
+    # The re-read's counts replace the row's, key by key: the row's other metrics (its
+    # author, its item id) are kept, and a failed read leaves the stored counts alone.
+    metrics = row_analysis.get("metrics")
     return ContentItem(
         source_id=row["source_id"],
         external_id=row["external_id"],
@@ -255,9 +264,19 @@ def _reextract_item(
         url=row["url"],
         content=content,
         analysis={
-            **(row.get("analysis") or {}),
+            **row_analysis,
             **({"fetch_outcome": fetch_outcome} if fetch_outcome else {}),
             **({"comments_outcome": comments_outcome} if comments_outcome else {}),
+            **(
+                {
+                    "metrics": {
+                        **(metrics if isinstance(metrics, dict) else {}),
+                        **counts,
+                    }
+                }
+                if counts
+                else {}
+            ),
         },
     )
 
@@ -300,6 +319,10 @@ def _refetch_one(
         elif row["source_type"] == "rss":
             # This read of the discussion completed: an earlier failed one is not current.
             analysis.pop("comments_outcome", None)
+        if row["source_type"] == "rss" and "metrics" in (item.analysis or {}):
+            # The row's metrics with the counts a completed re-read gave
+            # (_reextract_item), so a story that stays title-only still shows them.
+            analysis["metrics"] = (item.analysis or {})["metrics"]
         orchestrator.storage.update_analysis(row["id"], analysis)
         return RefetchOutcome(external_id, title, "still_title_only")
 

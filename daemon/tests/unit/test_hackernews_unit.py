@@ -1,20 +1,31 @@
-"""Hacker News stories read with their discussion (hn-discussion SC-1, SC-2, SC-5).
+"""Hacker News stories read with their discussion (hn-discussion SC-1, SC-2, SC-5), the
+item id and counts stored at fetch (hn-metrics C1, C2), and `prismis-daemon
+backfill-hn` over a real Storage and SQLite (hn-metrics C5, C6).
 
 Every HN exchange is replayed from a vcrpy cassette (`http_cassette`, conftest.py) with
-no network. The Firebase responses in the cassettes are what the live API sent on
-2026-10-10 (story 50033678 has a deleted and a dead comment among its first kids); the
-feed in each is hand-written in the shape of news.ycombinator.com/rss, and the blocked
-article's 403 is hand-written too. A re-record (PRISMIS_RECORD_HTTP=1) would replace
-all of it with the live site's current answers, which these assertions are not written
-against.
+no network. The Firebase responses in the hn-discussion cassettes are what the live API
+sent on 2026-10-10 (story 50033678 has a deleted and a dead comment among its first
+kids); the feed in each is hand-written in the shape of news.ycombinator.com/rss, and
+the blocked article's 403 is hand-written too. The hn-metrics cassettes hold what HN's
+Firebase API and Algolia's HN search sent on 2026-12-16, each Algolia hit trimmed of its
+children and highlight; their feeds (news.ycombinator.com/rss and hnrss.org's shape),
+the article's 403, and the two extra hits of the backfill's search (a non-digit
+objectID and a submission under another url) are hand-written. A re-record
+(PRISMIS_RECORD_HTTP=1) would replace all of it with the live site's current answers,
+which these assertions are not written against.
 """
 
+import json
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
-from conftest import make_config
+from conftest import add_pending_content, make_config
+from typer.testing import CliRunner
 
+from prismis_daemon.__main__ import app
 from prismis_daemon.config import Config
 from prismis_daemon.fetchers.rss import RSSFetcher
 from prismis_daemon.hackernews import (
@@ -29,6 +40,7 @@ from prismis_daemon.readability import (
     is_discussion_basis,
     is_readable,
 )
+from prismis_daemon.storage import Storage
 
 # The recorded feeds' entries age with the cassette, and the fetcher drops entries older
 # than the lookback.
@@ -102,7 +114,10 @@ def test_a_blocked_story_gets_its_first_live_comments_in_hn_order() -> None:
     assert not re.search(r"<[a-z/]|&#x|&quot;|&gt;|&amp;", content), content
     assert is_readable(content)
     assert is_discussion_basis(content)
-    assert item.analysis == {"fetch_outcome": BLOCKED_ARTICLE}
+    assert item.analysis == {
+        "fetch_outcome": BLOCKED_ARTICLE,
+        "metrics": {"hn_item_id": "50033678", "score": 99, "num_comments": 37},
+    }
 
 
 @pytest.mark.usefixtures("http_cassette")
@@ -134,11 +149,13 @@ def test_a_known_readable_story_is_not_asked_for_its_comments() -> None:
     )
 
     assert content_of(item) == COMMENTS_ANCHOR.format(id=50033678)
+    assert item.analysis == {"metrics": {"hn_item_id": "50033678"}}
 
 
 @pytest.mark.usefixtures("http_cassette")
 def test_a_story_with_no_comments_is_built_as_it_would_have_been() -> None:
     """
+    The story's descendants are 0, a read that completed: num_comments is a genuine 0.
     BREAKS: writing the header over nothing, or a link line, turns an untouched item
     into one that reads as discussion-only.
     """
@@ -147,7 +164,8 @@ def test_a_story_with_no_comments_is_built_as_it_would_have_been() -> None:
     assert content_of(item) == COMMENTS_ANCHOR.format(id=50036322)
     assert DISCUSSION_HEADER not in content_of(item)
     assert item.analysis == {
-        "fetch_outcome": {"outcome": "fetch_failed", "detail": "HTTP 404"}
+        "fetch_outcome": {"outcome": "fetch_failed", "detail": "HTTP 404"},
+        "metrics": {"hn_item_id": "50036322", "score": 1, "num_comments": 0},
     }
 
 
@@ -175,7 +193,9 @@ def test_an_ask_hn_post_body_is_the_items_own_text() -> None:
     assert comment_authors(content_of(item)) == ["PaulHoule"]
     assert "Link: " not in content_of(item)
     assert "&#x" not in content_of(item)
-    assert item.analysis is None
+    assert item.analysis == {
+        "metrics": {"hn_item_id": "50034715", "score": 3, "num_comments": 1}
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -200,9 +220,13 @@ def test_a_failed_comment_fetch_records_fetch_failed_and_keeps_the_item(
     after one good comment. The fetch cycle does not raise, the item is the one the
     article step built (the feed's Comments anchor, no half a thread, no link line)
     and its analysis says which way the comment read failed.
+    hn-metrics C2: its metrics hold the item id from the comments link and no score
+    or num_comments, even where the story item itself was read (comment-500).
     BREAKS: letting the error out fails the cycle; keeping the one good comment
     leaves half a thread; dropping the outcome leaves a failed read looking like a
-    quiet story.
+    quiet story; storing counts from a failed read, or a 0 for them, shows a failed
+    read as a story nobody discussed; dropping the item id leaves the row with no
+    discussion at all.
     """
     item = only_item(hn_fetcher().fetch_content(HN_SOURCE))
 
@@ -210,7 +234,278 @@ def test_a_failed_comment_fetch_records_fetch_failed_and_keeps_the_item(
     assert item.analysis == {
         "fetch_outcome": BLOCKED_ARTICLE,
         "comments_outcome": {"outcome": "fetch_failed", "detail": detail},
+        "metrics": {"hn_item_id": "50033678"},
     }
+
+
+# ---------------------------------------------------------------------------
+# hn-metrics C1, C2: the item id and its counts, stored at fetch
+# ---------------------------------------------------------------------------
+
+EATON_URL = "https://eaton-works.com/2026/12/10/god-mode-at-the-border/"
+
+
+@pytest.mark.usefixtures("http_cassette")
+@pytest.mark.parametrize(
+    ("source", "author"),
+    [
+        pytest.param(HN_SOURCE, None, id="news.ycombinator.com"),
+        pytest.param(
+            {"url": "https://hnrss.org/frontpage", "id": "hnrss-source"},
+            "matteason",
+            id="hnrss.org",
+        ),
+    ],
+)
+def test_an_hn_entry_stores_its_item_id_score_and_comment_count(
+    source: dict[str, str], author: str | None
+) -> None:
+    """
+    hn-metrics C1: an entry of HN's own feed and one of an hnrss.org feed, each
+    whose comments link is item 50850084, whose story item has score 520 and
+    descendants 172: the stored metrics hold hn_item_id "50850084", score 520 and
+    num_comments 172 beside the author the feed names (hnrss names one, HN's own
+    feed none). The cassette holds the story item once and its first comment, so a
+    second read of the story for its counts would be refused and fail the test.
+    BREAKS: a fetch that stores no item id leaves members_of and refetch guessing
+            the item from text; one that drops the counts leaves SOURCES with no
+            engagement for an HN member.
+    """
+    item = only_item(hn_fetcher(max_comments=1).fetch_content(source))
+
+    assert (item.analysis or {}).get("metrics") == {
+        **({"author": author} if author else {}),
+        "hn_item_id": "50850084",
+        "score": 520,
+        "num_comments": 172,
+    }
+    assert comment_authors(content_of(item)) == ["PeterStuer"]
+
+
+# ---------------------------------------------------------------------------
+# hn-metrics C5, C6: `prismis-daemon backfill-hn`
+# ---------------------------------------------------------------------------
+
+NEVER_ON_HN_URL = "https://blog.example.org/never-on-hn"
+# Row (b)'s fetch falls between EATON_URL's two real submissions: 50838939, created
+# 2026-12-10T14:48:13Z, before it, and 50850084, created 2026-12-11T08:17:03Z, after it.
+# The cassette's hand-written hits fall before it too and are later than 50838939: one
+# whose objectID is not an item id, one submitting EATON_URL with a query string.
+B_FETCHED_AT = datetime(2026, 12, 11, tzinfo=UTC)
+
+
+def _backfill_rows(storage: Storage) -> dict[str, str]:
+    """C5's rows, by letter. An open written story led by (e), a blog feed's row whose
+    text cites an HN thread, holds (a) an HN feed row whose content links its item,
+    (b) an hnrss.org row whose content links none and whose url Algolia finds, (c) an
+    HN feed row whose url Algolia does not find, and (f) one already holding its id.
+    (d), an HN feed row whose content links its item, leads a story closed a month
+    ago. Each carries analysis keys the backfill must keep, (d) only its story record."""
+    hn = storage.add_source("https://news.ycombinator.com/rss", "rss", "Hacker News")
+    hnrss = storage.add_source("https://hnrss.org/frontpage", "rss", "HN mirror")
+    blog = storage.add_source("https://blog.example.org/feed", "rss", "A blog")
+    now = datetime.now(UTC)
+    kept = {"kind": "news", "title_only": True, "fetch_outcome": BLOCKED_ARTICLE}
+    seeds: dict[str, tuple[str, str, str, datetime, dict[str, Any] | None]] = {
+        "e": (
+            blog,
+            "https://blog.example.org/border-systems",
+            "<p>The thread at https://news.ycombinator.com/item?id=50838939 argued"
+            " it.</p>",
+            now - timedelta(hours=1),
+            {"kind": "news"},
+        ),
+        "a": (
+            hn,
+            WSJ_URL,
+            COMMENTS_ANCHOR.format(id=50033678),
+            now - timedelta(hours=2),
+            kept,
+        ),
+        "b": (
+            hnrss,
+            EATON_URL,
+            "<p>The border systems article.</p>",
+            B_FETCHED_AT,
+            {**kept, "metrics": {"author": "jbegley"}},
+        ),
+        "c": (
+            hn,
+            NEVER_ON_HN_URL,
+            "<p>An article HN never saw.</p>",
+            now - timedelta(hours=3),
+            kept,
+        ),
+        "f": (
+            hn,
+            "https://arxiv.org/abs/2606.24083",
+            COMMENTS_ANCHOR.format(id=50036322),
+            now - timedelta(hours=4),
+            {**kept, "metrics": {"hn_item_id": "50036322"}},
+        ),
+        "d": (
+            hn,
+            "https://example.com/a-month-old-story",
+            COMMENTS_ANCHOR.format(id=50034715),
+            now - timedelta(days=30),
+            None,
+        ),
+    }
+    rows = {
+        letter: add_pending_content(
+            storage,
+            {
+                "source_id": source_id,
+                "external_id": f"row-{letter}",
+                "title": f"Row {letter}",
+                "url": url,
+                "content": content,
+                "fetched_at": fetched_at,
+                "analysis": analysis,
+            },
+        )
+        for letter, (source_id, url, content, fetched_at, analysis) in seeds.items()
+    }
+    assert storage.start_story(rows["e"])
+    for letter in "abcf":
+        assert storage.join_story(rows[letter], rows["e"]) == rows["e"]
+    assert storage.store_composite(
+        rows["e"],
+        "Border systems.",
+        {"headline": "Border systems", "members": [rows[x] for x in "eabcf"]},
+    )
+    assert storage.start_story(rows["d"])
+    return rows
+
+
+def _analyses(storage: Storage, rows: dict[str, str]) -> dict[str, Any]:
+    stored = dict(storage.conn.execute("SELECT id, analysis FROM content").fetchall())
+    return {
+        letter: json.loads(stored[row]) if stored[row] else None
+        for letter, row in rows.items()
+    }
+
+
+def _backfill(*args: str) -> str:
+    result = CliRunner().invoke(app, ["backfill-hn", *args])
+    assert result.exit_code == 0, result.output
+    return " ".join(result.output.split())
+
+
+@pytest.mark.usefixtures("http_cassette")
+def test_backfill_hn_stamps_searches_and_counts_each_row_once(test_db: Path) -> None:
+    """
+    hn-metrics C5: (a) and (d) take the id their content links; (b) takes 50838939,
+    the submission of its url created latest at or before its fetched_at -- never
+    50850084 (created after), the non-digit objectID or the hit under another url;
+    (a) and (b) take their story item's score and descendants, (d) none; (c), (e) and
+    (f) are unchanged, and only (c) is looked up (the cassette holds one search for
+    each of (b) and (c), one item read for each of (a) and (b), and a second search
+    for (c); any other request is refused and fails the test). Every other analysis
+    key is kept. The report counts 2 stamped, 1 found, 2 given counts and 1 not found,
+    naming (c). A second run changes no row and finds (c) not found again.
+    BREAKS: a backfill that searches every member, or reads text of another feed,
+            spends requests and stamps a cited thread; one that takes the newest hit
+            gives (b) a submission its feed could not have carried; one that rewrites
+            the analysis from a stale read loses the keys another writer set.
+    """
+    storage = Storage(test_db)
+    rows = _backfill_rows(storage)
+    before = _analyses(storage, rows)
+
+    first = _backfill()
+
+    after = _analyses(storage, rows)
+    assert after == {
+        **before,
+        "a": {
+            **before["a"],
+            "metrics": {"hn_item_id": "50033678", "score": 136, "num_comments": 53},
+        },
+        "b": {
+            **before["b"],
+            "metrics": {
+                "author": "jbegley",
+                "hn_item_id": "50838939",
+                "score": 19,
+                "num_comments": 3,
+            },
+        },
+        "d": {**before["d"], "metrics": {"hn_item_id": "50034715"}},
+    }
+    assert "Stamped 2 row(s) with the item id their content links" in first
+    assert "Found 1 row(s) by URL search" in first
+    assert "Gave 2 row(s) their points and comments" in first
+    assert f"Not found by URL search: 1 Row c ({NEVER_ON_HN_URL})" in first
+    assert f"Row b ({EATON_URL}) -> item 50838939" in first
+
+    second = _backfill()
+
+    assert _analyses(storage, rows) == after
+    assert "Stamped 0 row(s)" in second
+    assert "Found 0 row(s)" in second
+    assert "Gave 0 row(s)" in second
+    assert "Not found by URL search: 1 Row c" in second
+
+
+@pytest.mark.usefixtures("http_cassette")
+def test_backfill_hn_dry_run_reports_its_lookups_and_makes_no_request_or_write(
+    test_db: Path,
+) -> None:
+    """
+    hn-metrics C6: over C5's rows, `backfill-hn --dry-run` reports 2 rows to stamp
+    from content ((a), (d)), 2 open-story members to search by URL ((b), (c)) and up
+    to 3 story items to read ((a), and (b) and (c) if found). Its cassette is empty,
+    so any request is refused and fails the test, and every row's content, analysis
+    and updated_at are as they were.
+    BREAKS: a dry run that looks anything up spends the requests it was asked to
+            count; one that stamps the content ids writes what the operator only
+            asked to see.
+    """
+    storage = Storage(test_db)
+    _backfill_rows(storage)
+    before = storage.conn.execute(
+        "SELECT id, content, analysis, updated_at FROM content ORDER BY id"
+    ).fetchall()
+
+    output = _backfill("--dry-run")
+
+    assert "Would stamp 2 row(s) with the item id their content links" in output
+    assert "Would search 2 open-story member(s) by URL" in output
+    assert "Would read up to 3 story item(s) for points and comments" in output
+    after = storage.conn.execute(
+        "SELECT id, content, analysis, updated_at FROM content ORDER BY id"
+    ).fetchall()
+    assert [tuple(r) for r in after] == [tuple(r) for r in before]
+
+
+@pytest.mark.usefixtures("no_network")
+def test_backfill_hn_never_reports_a_write_json_set_cannot_make(test_db: Path) -> None:
+    """
+    An HN feed row whose content links its item but whose analysis.metrics is not an
+    object: json_set writes nothing under it, so the backfill leaves the row out
+    rather than counting it stamped.
+    BREAKS: a backfill that selects the row reports it stamped while its analysis
+            still holds no item id.
+    """
+    storage = Storage(test_db)
+    hn = storage.add_source("https://news.ycombinator.com/rss", "rss", "Hacker News")
+    row = add_pending_content(
+        storage,
+        {
+            "source_id": hn,
+            "external_id": "row-legacy-metrics",
+            "title": "Row with legacy metrics",
+            "url": WSJ_URL,
+            "content": COMMENTS_ANCHOR.format(id=50033678),
+            "analysis": {"metrics": "legacy"},
+        },
+    )
+
+    output = _backfill()
+
+    assert "Stamped 0 row(s)" in output
+    assert _analyses(storage, {"row": row}) == {"row": {"metrics": "legacy"}}
 
 
 # ---------------------------------------------------------------------------

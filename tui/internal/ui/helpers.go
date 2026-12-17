@@ -4,61 +4,17 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// wrapText wraps text to lines of at most width display cells, splitting a word wider
-// than a line so none of its characters is lost.
+// wrapText wraps text, its runs of whitespace read as one space, to lines of at most
+// width display cells. ansi.Wrap breaks between words and splits a word wider than a
+// line between graphemes, so none of its characters is lost.
 func wrapText(text string, width int) string {
 	if width <= 0 {
 		return text
 	}
-
-	words := strings.Fields(text)
-	if len(words) == 0 {
-		return ""
-	}
-	return strings.Join(wrapWords(words, width, width), "\n")
-}
-
-// wrapWords lays words on lines a space apart, the first line at most firstWidth display
-// cells and every later one contWidth, each width taken as at least 1 so a line always
-// holds something. A word wider than a whole line starts a line of its own and is split
-// rune by rune into pieces that fit, so every character is kept.
-func wrapWords(words []string, firstWidth, contWidth int) []string {
-	var lines []string
-	var line strings.Builder
-	used, limit := 0, max(firstWidth, 1)
-	breakLine := func() {
-		lines = append(lines, line.String())
-		line.Reset()
-		used, limit = 0, max(contWidth, 1)
-	}
-
-	for _, word := range words {
-		wordWidth := lipgloss.Width(word)
-		if used > 0 && used+1+wordWidth > limit {
-			breakLine()
-		}
-		if used > 0 {
-			line.WriteByte(' ')
-			used++
-		}
-		if used+wordWidth <= limit {
-			line.WriteString(word)
-			used += wordWidth
-			continue
-		}
-		for _, r := range word {
-			runeWidth := lipgloss.Width(string(r))
-			if used > 0 && used+runeWidth > limit {
-				breakLine()
-			}
-			line.WriteRune(r)
-			used += runeWidth
-		}
-	}
-
-	return append(lines, line.String())
+	return ansi.Wrap(strings.Join(strings.Fields(text), " "), width, "")
 }
 
 // renderSimpleMarkdown renders our consistent markdown format with proper wrapping
@@ -225,9 +181,11 @@ func wrapTextWithPrefix(text string, width int, firstPrefix, contPrefix string) 
 		return firstPrefix
 	}
 
-	// The room each line leaves its words, measured in display cells: the diamond and
-	// the bar prefixes are one cell but several bytes.
-	lines := wrapWords(words, width-lipgloss.Width(firstPrefix), width-lipgloss.Width(contPrefix))
+	// The room each line leaves its words, in display cells (the diamond and the bar are
+	// one cell but several bytes), under the wider prefix so no line runs over, and at
+	// least one cell so a prefix as wide as the line still leaves its words a column.
+	room := max(width-max(lipgloss.Width(firstPrefix), lipgloss.Width(contPrefix)), 1)
+	lines := strings.Split(wrapText(strings.Join(words, " "), room), "\n")
 	for i := range lines {
 		prefix := contPrefix
 		if i == 0 {

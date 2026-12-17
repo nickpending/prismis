@@ -16,27 +16,34 @@ import (
 // the paragraph indent are kept, and each separator line is filled to its display width
 // (a list item's lines to 56 cells, as renderSimpleMarkdown wraps a list item at the
 // width less 4; a paragraph's to 60), so no line could have taken the next line's first
-// word.
+// word. A paragraph that is one word of 40 "woman technologist" emoji (each a ZWJ
+// sequence, one grapheme of two cells) breaks only between graphemes, so every line holds
+// whole emoji.
 // BREAKS: a word longer than the reader stays on one line wider than the pane, and the
-// viewport cuts its tail (#113); multi-byte text wraps short of the pane.
+// viewport cuts its tail (#113); multi-byte text wraps short of the pane; a long word is
+// cut inside a grapheme, leaving half an emoji at a line's end.
 func TestRenderSimpleMarkdownWrapsAtDisplayWidthAndKeepsEveryCharacter(t *testing.T) {
 	const width = 60
 	url := "https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-" +
 		"government-websites?utm_medium=social&utm_campaign=missions&utm_source=reddit"
 	separated := strings.Repeat("alpha · beta — gamma · delta — ", 6) + "end"
+	const technologist = "\U0001F469\u200d\U0001F4BB" // woman, zero-width joiner, laptop
+	emoji := strings.Repeat(technologist, 40)
 	tests := []struct {
 		name        string
 		line        string
 		first, cont string // the prefix of the first rendered line and of every later one
-		url         string // the URL that must read whole across the lines, "" for none
+		url         string // the word that must read whole across the lines, "" for none
 		fill        int    // the cells each line but the last fills to, 0 for no check
+		grapheme    string // every line's text is whole copies of this grapheme, "" for no check
 	}{
-		{"list item", "- See " + url + " for the report", "  ◆ ", "    ", url, 0},
+		{"list item", "- See " + url + " for the report", "  ◆ ", "    ", url, 0, ""},
 		{"sources line", "- r/news — Hackers breach 80 sites · article " + url + " (42 points, 1 comment)",
-			"  ◆ ", "    ", url, 0},
-		{"paragraph", "The report is at " + url + " today.", "  ", "  ", url, 0},
-		{"separated list item", "- " + separated, "  ◆ ", "    ", "", width - 4},
-		{"separated paragraph", separated, "  ", "  ", "", width},
+			"  ◆ ", "    ", url, 0, ""},
+		{"paragraph", "The report is at " + url + " today.", "  ", "  ", url, 0, ""},
+		{"separated list item", "- " + separated, "  ◆ ", "    ", "", width - 4, ""},
+		{"separated paragraph", separated, "  ", "  ", "", width, ""},
+		{"emoji paragraph", emoji, "  ", "  ", emoji, 0, technologist},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,6 +66,9 @@ func TestRenderSimpleMarkdownWrapsAtDisplayWidthAndKeepsEveryCharacter(t *testin
 					t.Errorf("line %d lost its prefix %q: %q", i, prefix, line)
 				}
 				joined.WriteString(text)
+				if tt.grapheme != "" && strings.ReplaceAll(text, tt.grapheme, "") != "" {
+					t.Errorf("line %d cuts a grapheme: %q", i, text)
+				}
 				if tt.fill > 0 && i+1 < len(lines) {
 					next := strings.Fields(lines[i+1])[0]
 					if lipgloss.Width(line)+1+lipgloss.Width(next) <= tt.fill {

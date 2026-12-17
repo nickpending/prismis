@@ -1,0 +1,26 @@
+stamped rows with item link 1325
+rows whose content holds 2+ distinct item ids 43
+rows holding the feed Comments anchor 1127
+of those, stamped id differs from the anchor id 0
+stamped rows without the feed Comments anchor 198
+stamped item types {'comment': 23, 'story': 175}
+rows stamped with a non-story item 23
+  ('f144d5a7-6331-4ab9-9c94-9f7c09f0dc7a', '46164360', 'comment')
+  ('cc536bd8-c15a-4976-ac49-8c0dd9600384', '45419234', 'comment')
+  ('c08d169b-b1bd-4cbb-b5df-df27fcd274d9', '46608577', 'comment')
+  ('919a7adc-6450-4008-b942-427975bcf328', '26946830', 'comment')
+  ('2f9b2402-7747-4969-a3c9-5054b7743fff', '47687884', 'comment')
+  ('a37c60ca-12bd-4067-bfd6-7831fea6196b', '49883353', 'comment')
+  ('c3324e8c-ab7b-472e-9aaa-94060c7b7b7e', '50169109', 'comment')
+  ('3397671c-9919-47a6-bc3e-2fc3262883b8', '50272530', 'comment')
+  ('753c51e0-2b14-4f9d-af66-4549958f7703', '47317123', 'comment')
+  ('95276a4c-9973-4df9-86a7-a840601fac24', '50355424', 'comment')
+story-typed stamps without the anchor: url matches the row 15 ; differs 160
+  ('Tell HN: HN Was Down', 'https://news.ycombinator.com/item?id=46301921', 'https://simonwillison.net/2025/Dec/16/new-chatgpt-images/')
+  ('Ask HN: Could you share your personal website here', 'https://news.ycombinator.com/item?id=46618714', 'https://news.ycombinator.com/item?id=36575081')
+  ('Ask HN: How can we solve the loneliness epidemic?', 'https://news.ycombinator.com/item?id=46635345', 'https://melmagazine.com/en-us/story/the-loneliness-epidemic-is-so-bad-')
+  ('Ask HN: Who is hiring? (February 2026)', 'https://news.ycombinator.com/item?id=46857488', 'https://news.ycombinator.com/item?id=46857487')
+  ('Launch HN: Modelence (YC S25) – App Builder with T', 'https://news.ycombinator.com/item?id=46872733', 'https://github.com/modelence/modelence')
+  ('Thank HN: You helped save 33k lives', 'https://news.ycombinator.com/item?id=47049824', 'http://watsi.org/')
+  ('Ask HN: Who is hiring? (March 2026)', 'https://news.ycombinator.com/item?id=47219668', 'https://news.ycombinator.com/item?id=47219667')
+  ('Launch HN: Voygr (YC W26) – A better maps API for ', 'https://news.ycombinator.com/item?id=47401042', 'https://voygr-tech.github.io/llm-local-search-benchmark-report/')

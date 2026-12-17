@@ -1,0 +1,15 @@
+cycle 04:58:25 to 06:06:31 host time (UTC)
+story.write events 191 {'success': 183, 'withheld': 8}
+distinct stories written 183
+story.write cost_usd sum 0.6437
+llm.call by action {'adds_facts': (1, 0.0001), 'ask_interest': (2, 0.0007), 'check_injection': (5, 0.0003), 'classify_kind': (185, 0.0193), 'composite': (214, 0.6426), 'condense': (1, 0.001), 'same_story': (2, 0.0001)}
+all llm cost in cycle 0.664
+composite stop_reason {'stop': 214} max completion 18422
+failed writes []
+open written stories by version [(3, 183)]
+withheld stories 8 of which hold a composite 0
+C4: open stories with >=10 members 2
+   35 members written this cycle GPT-6.3 Astra
+   17 members written this cycle Skydive
+0b243f93-aa6a-4f31-ac3e-92caef4a2e6a|2026-12-17T02:22:39.839433+00:00|1
+adf5be0c-cca5-474e-860f-2344df33f3bd|2026-12-17T04:58:38.706614+00:00|1

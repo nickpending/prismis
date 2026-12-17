@@ -55,7 +55,7 @@
       "then": "(a) takes its link's id; (b) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (a) and (b) each take score and num_comments from their story item; (d) takes its link's id and no counts; (c), (e) and (f) are unchanged and need no lookup; every other analysis key of each row is kept; and the report counts the rows stamped from content, found by search, given counts and not found, naming each one not found",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
       "proof": [
-        "daemon/tests/integration/test_hn_backfill_integration.py"
+        "daemon/tests/unit/test_hackernews_unit.py"
       ],
       "atBase": "At base there is no backfill-hn command, so the test cannot import or run it."
     },
@@ -66,7 +66,7 @@
       "then": "it reports how many rows it would stamp from content, how many open-story members it would search for by URL, and how many story items it would read, and makes no HTTP request and no write",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
       "proof": [
-        "daemon/tests/integration/test_hn_backfill_integration.py"
+        "daemon/tests/unit/test_hackernews_unit.py"
       ],
       "atBase": "At base there is no backfill-hn command."
     }
@@ -138,5 +138,12 @@
     "A search hit matches only when its url equals the row's url exactly; among several, the one created latest at or before the row's fetched_at wins; with none, the row is reported not found.",
     "Tests replay HN and Algolia exchanges from vcrpy cassettes (http_cassette) and use real Storage and SQLite; only the LLM is mocked.",
     "API.md's discussion_url wording, the storage and refetch docstrings, the hackernews module docstring and docs/architecture/components.md's daemon command list state the stored id as the one source."
+  ],
+  "product": [
+    "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_an_hn_entry_stores_its_item_id_score_and_comment_count[news.ycombinator.com].yaml",
+    "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_an_hn_entry_stores_its_item_id_score_and_comment_count[hnrss.org].yaml",
+    "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_backfill_hn_stamps_searches_and_counts_each_row_once.yaml",
+    "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_backfill_hn_dry_run_reports_its_lookups_and_makes_no_request_or_write.yaml",
+    "daemon/tests/fixtures/http_cassettes/test_refetch_integration/test_a_refetch_reads_the_hn_story_from_the_stored_item_id.yaml"
   ]
 }

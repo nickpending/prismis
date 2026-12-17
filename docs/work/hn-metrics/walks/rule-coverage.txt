@@ -1,0 +1,4 @@
+HN-feed rows holding an id 1372
+url is the item page 31 stored id disagrees 30
+else Comments anchor 1126 stored id disagrees 0
+neither 215 of which fetched since deploy 1

@@ -23,8 +23,10 @@ from .publisher import KEEP_SQL
 from .readability import REDDIT_LINK_PREFIX, is_readable
 from .source_health import backoff_minutes, classify
 
-# The host of Hacker News's own feed. Only a row of that feed has an item page of its
-# own: an item link in any other feed's text is a thread it cites.
+# The host of Hacker News's own feed, the one feed whose rows' stored item link is
+# taken as their own discussion. A row stores no HN item id, so an item link in any
+# other feed's text may be a thread it only cites; a mirror feed's row (hnrss.org)
+# therefore gets no discussion either.
 HN_FEED_HOST = "news.ycombinator.com"
 
 
@@ -2334,8 +2336,9 @@ class Storage:
         row's own url when it differs from the article; a row of Hacker News's own
         feed (HN_FEED_HOST), its item page, from the item link its content holds; else
         None), and its comments, score and views from analysis.metrics (num_comments,
-        score, view_count), each an integer or None. Any other feed's row has no
-        discussion: an item link in its text is a thread it cites, not its own."""
+        score, view_count), each an integer or None. Any other feed's row, a mirror
+        of HN's included, has no discussion: an item link in its text may be a thread
+        it only cites."""
         article = cls._link_target(row)
         discussion = None
         if row["source_type"] == "reddit":

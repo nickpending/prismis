@@ -4184,6 +4184,8 @@ _PERMALINK = "https://www.reddit.com/r/netsec/comments/abc123/agents_find_keys/"
 _HN_ARTICLE = "https://blog.example.org/keys-in-firmware"
 _HN_ITEM = "50846306"
 _VIDEO = "https://www.youtube.com/watch?v=abc123"
+_MIRROR_ARTICLE = "https://news.example.net/keys-leak"
+_MIRROR_ITEM = "50846399"
 
 
 # Each member kind: its source type, content, analysis and url.
@@ -4207,17 +4209,29 @@ _LINKED: dict[str, tuple[str, str, dict[str, Any] | None, str]] = {
         {"metrics": {"view_count": 52000, "duration": 600}},
         _VIDEO,
     ),
+    "mirror": (
+        "rss",
+        f"<p>Article URL: {_MIRROR_ARTICLE}</p>"
+        f"<p>Comments URL: https://news.ycombinator.com/item?id={_MIRROR_ITEM}</p>",
+        None,
+        _MIRROR_ARTICLE,
+    ),
 }
 
 
-# Hacker News's own feed, the source an HN member is fetched from.
+# Hacker News's own feed, the source an HN member is fetched from, and a mirror feed
+# of HN, another feed whose text cites an HN item link.
 _HN_FEED = "https://news.ycombinator.com/rss"
+_MIRROR_FEED = "https://hnrss.org/frontpage"
 
 
 def _linked_source(storage: Storage, kind: str) -> str:
-    """A source for a member of `kind`: an HN member's is Hacker News's own feed."""
+    """A source for a member of `kind`: an HN member's is Hacker News's own feed, a
+    mirror member's the HN mirror feed."""
     if kind == "hn":
         return storage.add_source(_HN_FEED, "rss", "Hacker News")
+    if kind == "mirror":
+        return storage.add_source(_MIRROR_FEED, "rss", "HN mirror")
     return _source(storage, f"linked-{kind}-{next(_STORY_NUMBERS)}", _LINKED[kind][0])
 
 
@@ -4245,16 +4259,19 @@ def test_members_of_reads_each_members_article_discussion_and_engagement(
     """
     story-depth C16: a story of a Reddit link post (score 1204, 412 comments, content
     opening with its link line), a row of Hacker News's own feed whose content holds
-    its news.ycombinator.com item link, and a YouTube row with 52000 views: members_of
-    gives the Reddit member the linked article as article_url, its permalink as
-    discussion_url, score 1204 and comments 412; the HN member its url as article_url
-    and its item page as discussion_url; the YouTube member its url as article_url, no
-    discussion_url and views 52000; and none of them its content or analysis.
-    BREAKS: SOURCES cannot reach a member's article or its discussion, or shows no
-            sign of how a source was received.
+    its news.ycombinator.com item link, a row of another feed (an HN mirror) whose text
+    cites an HN item link, and a YouTube row with 52000 views: members_of gives the
+    Reddit member the linked article as article_url, its permalink as discussion_url,
+    score 1204 and comments 412; the HN member its url as article_url and its item
+    page as discussion_url; the other feed's row no discussion_url; the YouTube member
+    its url as article_url, no discussion_url and views 52000; and none of them its
+    content or analysis.
+    BREAKS: SOURCES cannot reach a member's article or its discussion, shows no sign
+            of how a source was received, or calls a thread another feed's row cites
+            that row's discussion.
     """
     storage = Storage(test_db)
-    rows = _linked_story(storage, ["reddit", "hn", "youtube"])
+    rows = _linked_story(storage, ["reddit", "hn", "mirror", "youtube"])
 
     members = storage.members_of(rows["hn"])
 
@@ -4275,6 +4292,13 @@ def test_members_of_reads_each_members_article_discussion_and_engagement(
     assert shown("hn") == {
         "article_url": _HN_ARTICLE,
         "discussion_url": f"https://news.ycombinator.com/item?id={_HN_ITEM}",
+        "comments": None,
+        "score": None,
+        "views": None,
+    }
+    assert shown("mirror") == {
+        "article_url": _MIRROR_ARTICLE,
+        "discussion_url": None,
         "comments": None,
         "score": None,
         "views": None,

@@ -1,7 +1,7 @@
 {
   "workOrder": "hn-metrics",
   "what": "Store each Hacker News entry's item id, score and comment count at fetch; read the discussion link and engagement from the stored id and counts in members_of and refetch instead of scanning content; and backfill stored rows once, for free, from HN's API and Algolia's HN search by URL.",
-  "why": "docs/work/hn-metrics/shape/design.json, for docs/work/hn-metrics/shape/problem.json: SOURCES (story-depth, #142) promises each member's discussion and engagement. For Hacker News, only 6 of the 57 HN members of open stories can show a discussion link, and none can show engagement, because no stored field names the HN item. prismis-4e's D75 ships this with story-depth (#143).",
+  "why": "docs/work/hn-metrics/shape/design.json, for docs/work/hn-metrics/shape/problem.json: SOURCES (story-depth, #142) promises each member's discussion and engagement, and for Hacker News it can show them only when a stored field names the HN item; prismis-4e's D75 ships this with story-depth (#143). The C5 walk on <host> found the first backfill stamping 183 of 198 rows without the feed's Comments anchor from a cited thread or comment (docs/work/hn-metrics/walks/c5-walk.md), so the backfill takes the id only from the row's url or its anchor, else search, and repairs those stamps.",
   "criteria": [
     {
       "id": "C1",
@@ -50,32 +50,44 @@
     },
     {
       "id": "C5",
-      "given": "stored rows with no hn_item_id: (a) an HN-feed member of an open written story whose content holds its item link; (b) an HN-feed member of an open written story whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after, beside a hit for the same url whose objectID is not all digits; (c) an HN-feed member of an open written story whose url the search does not find; (d) an HN-feed row outside any open written story whose content holds its item link; (e) a row of another feed whose content cites an HN item link; plus (f) an HN-feed member of an open written story whose metrics already hold hn_item_id",
-      "when": "`prismis-daemon backfill-hn` runs",
-      "then": "(a) takes its link's id; (b) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (a) and (b) each take score and num_comments from their story item; (d) takes its link's id and no counts; (c), (e) and (f) are unchanged and need no lookup; every other analysis key of each row is kept; and the report counts the rows stamped from content, found by search, given counts and not found, naming each one not found",
+      "given": "stored HN-feed rows with no hn_item_id: (a) a row outside any open written story whose content holds the feed's Comments anchor for item 111 after a link to item 999 in the text; (b) a member of an open written story whose url is item 222's HN page and whose text cites item 998; (c) an open-story member with no item url or anchor whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after, beside a hit for the same url whose objectID is not all digits; (d) an open-story member with no item url or anchor that the search does not find; (e) a row of another feed whose content cites an HN item link; (f) an open-story member holding an id, score and num_comments; (g) an open-story member holding an id and no counts",
+      "when": "`prismis-daemon backfill-hn` runs, then runs again",
+      "then": "(a) takes 111, never 999; (b) takes 222, never 998; (c) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (b), (c) and (g) take score and num_comments from their story item; (d), (e) and (f) are unchanged and need no request; every other analysis key of each row is kept; the report counts rows stamped by url, stamped by anchor, found by search, given counts and not found, naming each not found; the second run makes no request and no write",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
       "proof": [
         "daemon/tests/unit/test_hackernews_unit.py"
       ],
-      "atBase": "At base there is no backfill-hn command, so the test cannot import or run it."
+      "atBase": "At base backfill-hn stamps the first item link in content, so (a) takes 999 and (b) takes nothing from its url and 998 from its text."
     },
     {
       "id": "C6",
       "given": "the same stored rows",
       "when": "`prismis-daemon backfill-hn --dry-run` runs",
-      "then": "it reports how many rows it would stamp from content, how many open-story members it would search for by URL, and how many story items it would read, and makes no HTTP request and no write",
+      "then": "it reports how many rows it would stamp by url and by anchor, re-stamp, verify by reading their item, search by URL and read for counts, and makes no HTTP request and no write",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
       "proof": [
         "daemon/tests/unit/test_hackernews_unit.py"
       ],
-      "atBase": "At base there is no backfill-hn command."
+      "atBase": "At base the dry run reports no re-stamp or verify counts and counts rows stamped from any content link."
+    },
+    {
+      "id": "C7",
+      "given": "HN-feed rows holding ids the first backfill stamped: (r1) an open-story self post whose url is item 222's page holding hn_item_id 998, score 5 and num_comments 1; (r2) an open-story member with no item url or anchor holding hn_item_id 50310886, the first item link in its content, whose item is a comment, and whose url the search finds as item 333; (r3) a row with no item url or anchor holding the first item link in its content, whose item is a story whose url equals the row's; (r4) a row holding an id its content does not link (found by search)",
+      "when": "`prismis-daemon backfill-hn` runs, then runs again",
+      "then": "(r1) holds 222 with score and num_comments read from item 222; (r2) holds 333 with its counts; (r3) and (r4) keep their ids, and (r4) makes no request; the report lists (r1) re-stamped 998 to 222 and (r2) cleared 50310886 then found 333; the second run writes nothing",
+      "unit": "daemon/src/prismis_daemon/hn_backfill.py",
+      "proof": [
+        "daemon/tests/unit/test_hackernews_unit.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base a row already holding an id is never selected, so (r1) keeps 998 and (r2) keeps the comment's id 50310886."
     }
   ],
   "walks": [
     {
-      "criterion": "C5",
-      "when": "story-depth and this change are deployed to <host>, `prismis-daemon backfill-hn --dry-run` has reported its counts to the orchestrator, and `prismis-daemon backfill-hn` has run",
-      "then": "the report and a read-only count show every HN-feed member of an open written story holding hn_item_id, score and num_comments (57 measured before deploy, plus any added meanwhile), except those the report names as not found; and every HN-feed row whose content holds its item link holds hn_item_id (1,324 measured)",
+      "criterion": "C7",
+      "when": "the fixed change is deployed to <host>, `prismis-daemon backfill-hn --dry-run` has reported its counts to the orchestrator, and `prismis-daemon backfill-hn` has run",
+      "then": "the item-type check of docs/work/hn-metrics/walks/stamp-ambiguity.txt, re-run, finds no stored hn_item_id on an HN-feed row that is a comment or a story whose url differs from the row's, other than a self post's own item, and every HN-feed member of an open written story holds hn_item_id, score and num_comments except those the report names not found",
       "by": "driver"
     },
     {
@@ -108,13 +120,13 @@
     },
     {
       "kind": "cost",
-      "summary": "An HN-feed row outside any open written story gets its item id from the link its content holds and no score or comment count; one whose content holds no item link gets neither, so it shows no HN discussion, as it shows none today.",
+      "summary": "An HN-feed row outside any open written story gets its item id from its own url or its feed Comments anchor, and no score or comment count; one with neither gets no id, so it shows no HN discussion.",
       "frequency": {
         "kind": "measured",
-        "command": "sqlite3 -readonly on <host>'s prismis.db, HN-feed rows outside open written stories with and without their item link (docs/work/hn-metrics/evidence/counts.txt)",
-        "records": "HN-feed rows on the production database",
-        "count": 12927,
-        "total": 12984
+        "command": "sqlite3 -readonly on <host>'s prismis.db through python3, HN-feed rows outside open written stories with and without an item url or Comments anchor (docs/work/hn-metrics/walks/rule-frequencies.txt)",
+        "records": "HN-feed rows outside open written stories",
+        "count": 11631,
+        "total": 12928
       }
     },
     {
@@ -122,10 +134,21 @@
       "summary": "An open story's HN member whose URL Algolia's HN search does not find, or finds only after its fetch, keeps no HN discussion or engagement; the backfill names each one.",
       "frequency": {
         "kind": "measured",
-        "command": "sqlite3 -readonly on <host>'s prismis.db, HN-feed members of open written stories without their item link (docs/work/hn-metrics/evidence/counts.txt); one search probe (docs/work/hn-metrics/evidence/algolia-probe.txt) found its URL",
+        "command": "sqlite3 -readonly on <host>'s prismis.db through python3, open-story HN members without an item url or Comments anchor (docs/work/hn-metrics/walks/rule-frequencies.txt); the first run found 47 of 51 searched and missed 4 (docs/work/hn-metrics/walks/backfill-run.txt)",
         "records": "HN-feed members of open written stories",
-        "count": 51,
-        "total": 57
+        "count": 56,
+        "total": 58
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A first-run stamp the repair keeps after reading its item is read again on every later backfill-hn run, since nothing records that it was checked.",
+      "frequency": {
+        "kind": "measured",
+        "command": "HN item API type and url read for every stamped row without the feed's Comments anchor (docs/work/hn-metrics/walks/stamp-ambiguity.txt)",
+        "records": "stamped HN-feed rows without the feed's Comments anchor",
+        "count": 15,
+        "total": 198
       }
     }
   ],

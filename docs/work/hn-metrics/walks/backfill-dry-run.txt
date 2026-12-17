@@ -1,0 +1,24 @@
+                                                                                
+ Usage: prismis-daemon backfill-hn [OPTIONS]                                    
+                                                                                
+ Store the Hacker News item id, points and comments on rows fetched before the  
+ fetch stored them.                                                             
+                                                                                
+ Stamps every HN feed row whose content links its item with that id; looks up   
+ each open story's remaining HN members on Algolia's HN search by URL; reads    
+ each                                                                           
+ open-story member's story item for its points and comments. Makes only free    
+ requests to HN's API and Algolia, and writes only those three metrics keys.    
+ Exits                                                                          
+ 1 if any lookup failed on a real run.                                          
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --dry-run          Report what would be stamped, searched and read; make no  │
+│                    request or write                                          │
+│ --help             Show this message and exit.                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+---
+Would stamp 1324 row(s) with the item id their content links
+Would search 51 open-story member(s) by URL
+Would read up to 57 story item(s) for points and comments

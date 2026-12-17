@@ -1,0 +1,125 @@
+Stamped 1324 row(s) with the item id their content links
+Found 47 row(s) by URL search
+  MacBooks can feel what you type: read keystrokes from the bu 
+(https://github.com/ds-kimi/keytremor) -> item 50896804
+  Ace Music V1 Flash: Local open weight text to song 
+(https://github.com/ACE-Music/ACE-Music-V1-Flash) -> item 50874344
+  Gemini Decision 2 
+(https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-
+decision-2/) -> item 50911482
+  Compromising Global Passport, Visa and Immigration Systems 
+(https://eaton-works.com/2026/12/10/god-mode-at-the-border/) -> item 50850084
+  What insurance claims say about Waymo safety 
+(https://www.swissre.com/reinsurance/insights/waymo-safety.html) -> item 
+50857341
+  We call upon Congress to protect open source and open-weight 
+(https://openintelligence.foundation/protect-open-models/) -> item 50913048
+  Gemini Agent (https://gemini.google/overview/agent/) -> item 50893169
+  GPT-6.3 Astra (https://openai.com/index/introducing-gpt-6-3-astra/) -> item 
+50857431
+  Allstate has been attacked almost continuously by AI tools 
+(https://www.allstate.com/serviceupdate) -> item 50921788
+  Upcoming Critical PHP Security Release (https://www.php.net/archive/2026.php) 
+-> item 50925121
+  Pwned Rewind (https://rewind.haveibeenpwned.com/) -> item 50909809
+  Engineered fabric cools skin by up to 12°C in extreme heat 
+(https://www.kaust.edu.sa/en/news/engineered-fabric-cools-skin-by-up-to-12-degre
+es-celsius-in-extreme-heat) -> item 50875205
+  Muse Ember 1.1 (https://dev.meta.ai/models/muse-ember) -> item 50925648
+  Principles of Loop Engineering 
+(https://jonathannen.com/principles-of-loop-engineering/) -> item 50903585
+  Linux privilege escalation on every kernel from v4.20 
+(https://seclists.org/oss-sec/2026/q4/1214) -> item 50928210
+  I asked my agent for a Kubernetes cluster. It built me Buube 
+(https://blog.nginx.org/blog/i-asked-my-agent-for-a-kubernetes-cluster-it-built-
+me-buubernetes-complete-with-nginx-gateway-fabric-your-agent-can-do-it-to) -> 
+item 50855832
+  Where does P-256 live in a passport? 
+(https://unmitigatedrisk.com/2026/12/where-does-p-256-live-in-a-passport/) -> 
+item 50872367
+  LakeFS Outperformed Mountpoint for Amazon S3 on MLPerf Stora 
+(https://lakefs.io/blog/s3-fuse-mount-performance-lakefs-mount/) -> item 
+50864368
+  Gemini Live 1 and Gemini Live Duplex 1 
+(https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-
+live-duplex-1/) -> item 50925298
+  OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at 
+(https://artificialanalysis.ai/articles/gpt-6-3-astra-new-number-two-intelligenc
+e) -> item 50859326
+  AI undermines decades of research on effective problem solvi 
+(https://www.fast.ai/posts/2026-12-09-problem-finding/) -> item 50921804
+  DeepSeek-v4.1-Flash-1214 (https://api-docs.deepseek.com/zh-cn/updates/) -> 
+item 50889013
+  The first week of 23/5 overnight trading 
+(https://massive.com/blog/inside-the-first-week-of-23-5-overnight-trading) -> 
+item 50853917
+  Researcher releases iOS zero-day after no response from Appl 
+(https://github.com/lostfnm/hotd0g) -> item 50906571
+  Tapping Don't Allow did not stop an app from accessing camer 
+(https://dbg.re/posts/cve-2026-86990-cmcapture-camera-permission-bypass/) -> 
+item 50924548
+  PostHog got attacked and what we're doing about it 
+(https://posthog.com/blog/posthog-attack-dec-2026) -> item 50860362
+  GPT-6.3 Astra is a <host> at video creation and 3D modeling 
+(https://simonwillison.net/2026/Dec/13/astra-is-a-<host>/) -> item 50899404
+  Google Antigravity CLI: 287 GB written in ~3.5h for a 25 MB  
+(https://github.com/google-antigravity/antigravity-cli/issues/1641) -> item 
+50888073
+  Unauthorized access to the information system of France's Mi 
+(https://presse.economie.gouv.fr/acces-illegitime-au-systeme-dinformation-de-la-
+direction-generale-du-tresor/) -> item 50897197
+  Skydive (https://openai.com/index/meet-skydive/) -> item 50895017
+  Cryptography for normies – A brief primer on keys, tactics,  
+(https://www.theverge.com/tech/1053594/explainer-cryptography-terms-elliptic-cur
+ve-post-quantum-ai) -> item 50843049
+  I turned my hometown into a 144 km² open world by talking to 
+(https://quesma.com/blog/i-talked-my-hometown-into-a-3d-game-with-an-old-echo-do
+t/) -> item 50876644
+  A Statement from Cryptography Researchers (https://cryptography-letter.ai) -> 
+item 50852427
+  Show HN: Grad – open-source post-training stack for develope 
+(https://github.com/gradiated/grad) -> item 50893397
+  Redis confirms breach: 8.4 MB of backups from 26 customer da 
+(https://redis.io/blog/security-incident-redis-development-systems-122026/) -> 
+item 50923985
+  Which UK city leaves you with the most money after rent? 
+(https://priceplanet.org/blog/uk-take-home-pay-after-rent-2026) -> item 50865159
+  Agent Orange Associated with Higher Myelodysplastic Syndrome 
+(https://news.med.miami.edu/agent-orange-exposure-higher-risk-myelodysplastic-sy
+ndromes-vietnam-veterans/) -> item 50892628
+  Gemini Titanium 
+(https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-
+titanium-frontier-cyber-defense/) -> item 50921547
+  S-Transistors Reports 99.86% Pilot-Line Wafer Yield for Grap 
+(https://quantumcomputingreport.com/s-transistors-reports-99-86-pilot-line-wafer
+-yield-for-graphene-based-superconducting-transistors/) -> item 50871717
+  A patching playbook built from 500 merged fixes 
+(https://blog.trailofbits.com/2026/12/08/a-patching-playbook-built-from-500-merg
+ed-fixes/) -> item 50814615
+  Go Contributions in the LLM Era (https://go.dev/blog/llm-era) -> item 50905666
+  Play accordion on your laptop keyboard (https://tylerwhughes.com/accordion/) 
+-> item 50827153
+  AI attack tools are making margin calls on tech debt 
+(https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-
+tech-debt/) -> item 50914441
+  HashiCorp HCP Terraform is still down after the weekend 
+(https://status.hashicorp.com) -> item 50889233
+  AI was cheap until we couldn't work without it 
+(https://www.thepricer.org/ai-was-cheap-until-we-couldnt-work-without-it/) -> 
+item 50911359
+  Crush v1.0.0 (https://github.com/charmbracelet/crush/releases/tag/v1.0.0) -> 
+item 50856699
+  Kill Your Darlings: Your Network Edge Needs to Go 
+(https://taggart-tech.com/edge/) -> item 50899866
+Gave 52 row(s) their points and comments
+Not found by URL search: 4
+  Tell HN: Canada just passed privacy-destroying Bill C-22, co 
+(https://news.ycombinator.com/item?id=50927980)
+  Launch HN: AgentJam (YC W25) – Allow your agent to speak to  
+(https://agentjam.com)
+  Ask HN: How do I stop getting dumber 
+(https://news.ycombinator.com/item?id=50906074)
+  Revealed: UK Police Are Using Phone-Extraction Technology Ag 
+(https://zeteo.uk/p/revealed-how-uk-police-use-phone)
+Lookup failed: 0
+exit=0

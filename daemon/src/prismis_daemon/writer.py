@@ -1445,10 +1445,12 @@ def compose(
             "composite reply's summary is empty once its unsupported names are cut"
         )
     headline = "" if UNVERIFIED_NUMBER in reply["headline"] else cut(reply["headline"])
+    # A comprehension's walrus binds in compose's own scope, so its names must not be
+    # compose's: `title` is the lead's title the headline falls back to.
     body = [
-        {"title": cut(section["title"]), "text": text}
+        {"title": cut(section["title"]), "text": section_text}
         for section in reply["body"]
-        if (text := cut(section["text"]))
+        if (section_text := cut(section["text"]))
     ]
     own = set().union(*(_urls_of(m) for m in members))
     quotes = []
@@ -1465,12 +1467,12 @@ def compose(
             )
     links = _unique_links(
         [
-            {"title": title, "url": link["url"]}
+            {"title": link_title, "url": link["url"]}
             for link in reply["links"]
             if link["url"] in rendered
             and link["url"] in full
             and _norm_url(link["url"]) not in own
-            and (title := cut(link["title"]))
+            and (link_title := cut(link["title"]))
         ]
     )[:MAX_LINKS]
     tools = [

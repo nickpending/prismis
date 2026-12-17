@@ -644,8 +644,9 @@ API key is refused with 403 and no row, like every `/api/entries` route.
 
 Each member carries where it can be read and how it was received: `article_url` (a Reddit link
 post's target, else its own `url`), `discussion_url` (a Reddit post's own thread when it differs
-from the article, a Hacker News feed row's item page, else null), and `comments`, `score` and
-`views` from its stored metrics, each an integer or null.
+from the article; for a row of Hacker News's own feed, news.ycombinator.com, the item page its
+stored text links; else null), and `comments`, `score` and `views` from its stored metrics, each
+an integer or null.
 
 **Response:**
 ```json

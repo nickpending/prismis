@@ -1094,7 +1094,7 @@ def test_entry_serves_a_written_storys_sources_and_story(
     BREAKS: no surface can show a story's sources, or THE STORY, because the entry the
             surfaces read carries neither.
     """
-    hn = storage.add_source("https://hnrss.example/feed", "rss", "Hacker News")
+    hn = storage.add_source("https://news.ycombinator.com/rss", "rss", "Hacker News")
     reddit = storage.add_source("https://www.reddit.com/r/netsec", "reddit", "r/netsec")
     now = datetime.now(UTC)
     lead = add_pending_content(

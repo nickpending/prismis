@@ -11,6 +11,7 @@ from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, TypedDict, Unpack
+from urllib.parse import urlsplit
 
 from .database import get_db_connection
 from .interest import piece_text
@@ -21,6 +22,10 @@ from .observability import log as obs_log
 from .publisher import KEEP_SQL
 from .readability import REDDIT_LINK_PREFIX, is_readable
 from .source_health import backoff_minutes, classify
+
+# The host of Hacker News's own feed. Only a row of that feed has an item page of its
+# own: an item link in any other feed's text is a thread it cites.
+HN_FEED_HOST = "news.ycombinator.com"
 
 
 def _keep_row_story(analysis_sql: str) -> str:
@@ -2303,7 +2308,7 @@ class Storage:
         """
         rows = self.conn.execute(
             "SELECT c.id, c.title, c.url, c.fetched_at, c.content, c.analysis,"
-            " s.name AS source_name, s.type AS source_type,"
+            " s.name AS source_name, s.type AS source_type, s.url AS source_url,"
             " c.id = COALESCE(c.story_id, c.id) AS lead"
             " FROM content c LEFT JOIN sources s ON c.source_id = s.id"
             " WHERE c.story_id = (SELECT story_id FROM content WHERE id = :row)"
@@ -2326,15 +2331,19 @@ class Storage:
     @classmethod
     def _member_links(cls, row: sqlite3.Row) -> dict[str, Any]:
         """A story member's article_url (_link_target), its discussion_url (a Reddit
-        row's own url when it differs from the article; a Hacker News feed row's item
-        page, from the item link its content holds; else None), and its comments,
-        score and views from analysis.metrics (num_comments, score, view_count), each
-        an integer or None."""
+        row's own url when it differs from the article; a row of Hacker News's own
+        feed (HN_FEED_HOST), its item page, from the item link its content holds; else
+        None), and its comments, score and views from analysis.metrics (num_comments,
+        score, view_count), each an integer or None. Any other feed's row has no
+        discussion: an item link in its text is a thread it cites, not its own."""
         article = cls._link_target(row)
         discussion = None
         if row["source_type"] == "reddit":
             discussion = row["url"]
-        elif row["source_type"] == "rss":
+        elif (
+            row["source_type"] == "rss"
+            and urlsplit(row["source_url"] or "").hostname == HN_FEED_HOST
+        ):
             item = find_story_id(row["content"])
             if item:
                 discussion = f"https://news.ycombinator.com/item?id={item}"

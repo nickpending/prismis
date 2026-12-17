@@ -3987,6 +3987,39 @@ def test_an_invented_name_is_cut_from_the_body_lenses_and_link_titles(
     assert _ZORBLAX not in json.dumps(_stored(storage, rows[0]))
 
 
+def test_a_headline_the_name_cut_empties_is_the_leads_title_beside_a_kept_link(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-depth C8, review F-1-2: composite replies, first and retried, whose headline
+    is one sentence naming Zorblax Industries, which no member writes, and whose one
+    link, titled "the advisory", is grounded: the stored headline is the lead's own
+    title, and the link is kept.
+    BREAKS: a headline the name cut empties is replaced by a link's title, not the
+            lead's title the writer promises.
+    """
+    storage = Storage(test_db)
+    advisory = "https://www.nsa.gov/advisory/pqc"
+    texts = [THREE_TEXTS[0], f"The agency published its advisory at {advisory}."]
+    rows = _members_story(storage, texts)
+    link = {"title": "the advisory", "url": advisory}
+    messages_server.answer = writer_answer(
+        condense=lambda body: {**an_extract(condensed_title(body)), "urls": [advisory]},
+        composite=lambda body: {
+            **a_composite(body),
+            "headline": f"{_ZORBLAX} ships the fix",
+            "links": [link],
+        },
+    )
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.written == [rows[0]]
+    composite = _composite_of(storage, rows[0])
+    assert composite["links"] == [link]
+    assert composite["headline"] == _stored(storage, rows[0])["title"]
+
+
 def test_a_composite_is_stored_with_its_body_and_titled_grounded_links(
     test_db: Path, writer: WriterServices, messages_server: MessagesServer
 ) -> None:
@@ -4177,13 +4210,21 @@ _LINKED: dict[str, tuple[str, str, dict[str, Any] | None, str]] = {
 }
 
 
+# Hacker News's own feed, the source an HN member is fetched from.
+_HN_FEED = "https://news.ycombinator.com/rss"
+
+
+def _linked_source(storage: Storage, kind: str) -> str:
+    """A source for a member of `kind`: an HN member's is Hacker News's own feed."""
+    if kind == "hn":
+        return storage.add_source(_HN_FEED, "rss", "Hacker News")
+    return _source(storage, f"linked-{kind}-{next(_STORY_NUMBERS)}", _LINKED[kind][0])
+
+
 def _linked_story(storage: Storage, kinds: Sequence[str]) -> dict[str, str]:
     """A story of one member of each of `kinds` (_LINKED), the first leading; its rows
     by member kind."""
-    sources = [
-        _source(storage, f"linked-{kind}-{next(_STORY_NUMBERS)}", _LINKED[kind][0])
-        for kind in kinds
-    ]
+    sources = [_linked_source(storage, kind) for kind in kinds]
     rows = _story(
         storage,
         sources,
@@ -4203,8 +4244,8 @@ def test_members_of_reads_each_members_article_discussion_and_engagement(
 ) -> None:
     """
     story-depth C16: a story of a Reddit link post (score 1204, 412 comments, content
-    opening with its link line), a Hacker News RSS row whose content holds its
-    news.ycombinator.com item link, and a YouTube row with 52000 views: members_of
+    opening with its link line), a row of Hacker News's own feed whose content holds
+    its news.ycombinator.com item link, and a YouTube row with 52000 views: members_of
     gives the Reddit member the linked article as article_url, its permalink as
     discussion_url, score 1204 and comments 412; the HN member its url as article_url
     and its item page as discussion_url; the YouTube member its url as article_url, no
@@ -4247,6 +4288,38 @@ def test_members_of_reads_each_members_article_discussion_and_engagement(
     }
     for member in members:
         assert "content" not in member and "analysis" not in member
+
+
+def test_members_of_gives_a_feed_row_citing_an_hn_thread_no_discussion(
+    test_db: Path,
+) -> None:
+    """
+    story-depth C16, review F-1-1: an RSS row from a blog's own feed whose article text
+    cites a news.ycombinator.com item link, in a story beside a row of Hacker News's
+    own feed holding its item link: members_of gives the blog row no discussion_url
+    and the HN row its item page.
+    BREAKS: SOURCES calls an HN thread a blog post merely cites that post's discussion.
+    """
+    storage = Storage(test_db)
+    blog = storage.add_source("https://blog.example.org/feed", "rss", "A blog")
+    hn = storage.add_source(_HN_FEED, "rss", "Hacker News")
+    rows = _story(
+        storage,
+        [blog, hn],
+        contents=[
+            "<p>As the thread at https://news.ycombinator.com/item?id=777 argued,"
+            " keys leak.</p>",
+            f'<a href="https://news.ycombinator.com/item?id={_HN_ITEM}">Comments</a>',
+        ],
+    )
+
+    members = storage.members_of(rows[0]) or []
+
+    discussions = {member["id"]: member["discussion_url"] for member in members}
+    assert discussions == {
+        rows[0]: None,
+        rows[1]: f"https://news.ycombinator.com/item?id={_HN_ITEM}",
+    }
 
 
 def _laid_out(storage: Storage, content_id: str) -> dict[str, Any]:

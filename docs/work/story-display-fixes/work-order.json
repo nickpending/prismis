@@ -37,7 +37,7 @@
         "daemon/tests/integration/test_web_browser_integration.py"
       ],
       "reproduces": true,
-      "atBase": "At base openDetail counts duplicate_count, so the line reads 'composite' with no count or a feed count of 1."
+      "atBase": "At base openDetail counts entry.duplicate_count, which _item_story_sources in api.py gives as 1 for a story record whose source_count is under 2, so the line reads 'composite · written from 1 source'."
     },
     {
       "id": "C4",

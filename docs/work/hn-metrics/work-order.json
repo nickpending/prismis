@@ -1,0 +1,128 @@
+{
+  "workOrder": "hn-metrics",
+  "what": "Store each Hacker News entry's item id, score and comment count at fetch; read the discussion link and engagement from the stored id and counts in members_of and refetch instead of scanning content; and backfill stored rows once, for free, from HN's API and Algolia's HN search by URL.",
+  "why": "docs/work/hn-metrics/shape/problem.json: SOURCES (story-depth, #142) promises each member's discussion and engagement. For Hacker News, only 6 of the 57 HN members of open stories can show a discussion link, and none can show engagement, because no stored field names the HN item. prismis-4e's D75 ships this with story-depth (#143).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an entry of news.ycombinator.com/rss and an entry of an hnrss.org feed, each whose comments link is an HN item link, whose story item has score 520 and descendants 172",
+      "when": "RSSFetcher.fetch_content fetches each feed",
+      "then": "each stored item's analysis.metrics holds hn_item_id (the item id as a digit string), score 520 and num_comments 172, beside the author it already holds",
+      "unit": "daemon/src/prismis_daemon/fetchers/rss.py",
+      "proof": ["daemon/tests/unit/test_hackernews_unit.py"],
+      "reproduces": true,
+      "atBase": "At base the fetcher stores the author alone in metrics, with no hn_item_id, score or num_comments, so the test sees those keys absent."
+    },
+    {
+      "id": "C2",
+      "given": "an HN entry whose story item read fails (the API answers with something that is not an item)",
+      "when": "RSSFetcher.fetch_content fetches it",
+      "then": "the stored metrics hold its hn_item_id and no score or num_comments, and analysis.comments_outcome records the failed read",
+      "unit": "daemon/src/prismis_daemon/fetchers/rss.py",
+      "proof": ["daemon/tests/unit/test_hackernews_unit.py"],
+      "atBase": "At base no hn_item_id is stored, so the test sees it absent."
+    },
+    {
+      "id": "C3",
+      "given": "a story with a member from an hnrss.org feed whose metrics hold hn_item_id 50850084, score 520 and num_comments 172; a member of news.ycombinator.com/rss whose content holds an HN item link and whose metrics hold no hn_item_id; and a member of another feed whose text cites an HN item link",
+      "when": "Storage.members_of reads the story",
+      "then": "the hnrss member has discussion_url https://news.ycombinator.com/item?id=50850084, score 520 and comments 172; the other two members have no discussion_url",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "atBase": "At base the feed-host gate gives the hnrss member no discussion_url, and the news.ycombinator.com member gets one read from its content."
+    },
+    {
+      "id": "C4",
+      "given": "a stored unreadable RSS row whose metrics hold hn_item_id N and whose content holds no item link, and a stored unreadable row of another feed whose content cites an HN item link and holds no hn_item_id",
+      "when": "refetch re-extracts both",
+      "then": "the first row's content gains item N's discussion and its metrics take that read's score and num_comments; the second row gets no HN discussion",
+      "unit": "daemon/src/prismis_daemon/refetch.py",
+      "proof": ["daemon/tests/integration/test_refetch_integration.py"],
+      "atBase": "At base refetch reads the id from content: the first row gets no discussion, and the second gets the cited thread's discussion."
+    },
+    {
+      "id": "C5",
+      "given": "stored rows with no hn_item_id: (a) an HN-feed member of an open written story whose content holds its item link; (b) an HN-feed member of an open written story whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after; (c) an HN-feed member of an open written story whose url the search does not find; (d) an HN-feed row outside any open written story whose content holds its item link; (e) a row of another feed whose content cites an HN item link; plus (f) an HN-feed member of an open written story whose metrics already hold hn_item_id",
+      "when": "`prismis-daemon backfill-hn` runs",
+      "then": "(a) takes its link's id; (b) takes the id of the hit created latest at or before its fetched_at; (a) and (b) each take score and num_comments from their story item; (d) takes its link's id and no counts; (c), (e) and (f) are unchanged and need no lookup; every other analysis key of each row is kept; and the report counts the rows stamped from content, found by search, given counts and not found, naming each one not found",
+      "unit": "daemon/src/prismis_daemon/hn_backfill.py",
+      "proof": ["daemon/tests/integration/test_hn_backfill_integration.py"],
+      "atBase": "At base there is no backfill-hn command, so the test cannot import or run it."
+    },
+    {
+      "id": "C6",
+      "given": "the same stored rows",
+      "when": "`prismis-daemon backfill-hn --dry-run` runs",
+      "then": "it reports how many rows it would stamp from content, how many open-story members it would search for by URL, and how many story items it would read, and makes no HTTP request and no write",
+      "unit": "daemon/src/prismis_daemon/hn_backfill.py",
+      "proof": ["daemon/tests/integration/test_hn_backfill_integration.py"],
+      "atBase": "At base there is no backfill-hn command."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C5",
+      "when": "story-depth and this change are deployed to <host>, `prismis-daemon backfill-hn --dry-run` has reported its counts to the orchestrator, and `prismis-daemon backfill-hn` has run",
+      "then": "the report and a read-only count show every HN-feed member of an open written story holding hn_item_id, score and num_comments (57 measured before deploy, plus any added meanwhile), except those the report names as not found; and every HN-feed row whose content holds its item link holds hn_item_id (1,324 measured)",
+      "by": "driver"
+    },
+    {
+      "criterion": "C1",
+      "when": "the first fetch cycle after deploy has run",
+      "then": "every HN-feed row it stored holds hn_item_id, and score and num_comments unless its comments_outcome records a failed read",
+      "by": "driver"
+    },
+    {
+      "criterion": "C3",
+      "when": "the backfill has run",
+      "then": "`prismis-cli get` for an open story with an HN member prints that member's SOURCES line with its discussion link and its points and comments",
+      "by": "driver"
+    }
+  ],
+  "issues": [143],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A Hacker News row's score and comment count are its story item's at fetch time (or at the backfill), never refreshed, as Reddit's score and num_comments already are.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, HN-feed rows (docs/work/hn-metrics/evidence/counts.txt)",
+        "records": "HN-feed rows on the production database",
+        "count": 12984,
+        "total": 12984
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "An HN-feed row outside any open written story gets its item id from the link its content holds and no score or comment count; one whose content holds no item link gets neither, so it shows no HN discussion, as it shows none today.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, HN-feed rows outside open written stories with and without their item link (docs/work/hn-metrics/evidence/counts.txt)",
+        "records": "HN-feed rows on the production database",
+        "count": 12927,
+        "total": 12984
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "An open story's HN member whose URL Algolia's HN search does not find, or finds only after its fetch, keeps no HN discussion or engagement; the backfill names each one.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, HN-feed members of open written stories without their item link (docs/work/hn-metrics/evidence/counts.txt); one search probe (docs/work/hn-metrics/evidence/algolia-probe.txt) found its URL",
+        "records": "HN-feed members of open written stories",
+        "count": 51,
+        "total": 57
+      }
+    }
+  ],
+  "stakes": [
+    "The fetch stores the HN item id as analysis.metrics.hn_item_id (a digit string), and score and num_comments from the story item's score and descendants, in the same metrics where Reddit keeps score and num_comments; fetch_discussion returns them from the story item it already reads, with no extra request.",
+    "A failed story-item read stores the item id and no counts, so a failed read is never shown as zero engagement.",
+    "members_of reads the HN discussion only from the stored hn_item_id; the content scan and HN_FEED_HOST leave storage.py, and the existing count reader gives the engagement.",
+    "refetch reads the stored hn_item_id to decide that a row is an HN story and which one; a re-read discussion refreshes its score and num_comments.",
+    "backfill-hn is one daemon command with --dry-run, makes only free HTTP requests (HN's Firebase item API and Algolia's HN search), through a deadline-bounded session as fetch_discussion does, writes only the metrics keys hn_item_id, score and num_comments and keeps every other analysis key, is idempotent, and reports what it found and what it could not.",
+    "A search hit matches only when its url equals the row's url exactly; among several, the one created latest at or before the row's fetched_at wins; with none, the row is reported not found.",
+    "Tests replay HN and Algolia exchanges from vcrpy cassettes (http_cassette) and use real Storage and SQLite; only the LLM is mocked.",
+    "API.md's discussion_url wording, the storage and refetch docstrings, the hackernews module docstring and docs/architecture/components.md's daemon command list state the stored id as the one source."
+  ]
+}

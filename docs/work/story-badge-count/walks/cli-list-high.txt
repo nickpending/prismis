@@ -1,0 +1,115 @@
+
+
+┏━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ID         ┃ Title                                                        ┃ Priority ┃    Kind    ┃ Published           ┃ Note       ┃ Sources                        ┃
+┡━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 23422f90   │ OpenAI ships GPT-6.3 Astra: cheaper at near-frontier,... ×36 │   HIGH   │     -      │ 2026-12-11 18:57    │            │ 36 sources: Hacker News,       │
+│            │                                                              │          │            │                     │            │ @matthew_berman +4             │
+│ a760ffdd   │ OpenAI launches Skydive, voice-driven Mac control at ... ×17 │   HIGH   │     -      │ 2026-12-14 19:02    │            │ 17 sources: Hacker News,       │
+│            │                                                              │          │            │                     │            │ r/OpenAI +2                    │
+│ c6278b88   │ Google launches Gemini Titanium, a vetted-only cyber m... ×4 │   HIGH   │     -      │ 2026-12-16 16:03    │            │ 4 sources: Hacker News,        │
+│            │                                                              │          │            │                     │            │ r/cybersecurity +1             │
+│ a74615c5   │ Acronis TRU: eight operations used NemesIIS in 48 hour... ×5 │   HIGH   │     -      │ 2026-12-11 07:17    │            │ 5 sources: r/cybersecurity,    │
+│            │                                                              │          │            │                     │            │ Ars Tecnica +1                 │
+│ 40519823   │ Vector 35's Xusheng Li: AI agent pulled 12 HDCP 2.x ke... ×3 │   HIGH   │ vulnerabi… │ 2026-12-11 10:54    │            │ 3 sources: r/netsec, Hacker    │
+│            │                                                              │          │            │                     │            │ News +1                        │
+│ 27c634e8   │ OpenAI's GPT-6 Cyber writes its own NGINX HTTP/2 explo... ×2 │   HIGH   │     -      │ 2026-12-15 22:59    │            │ 2 sources: r/netsec, Hacker    │
+│            │                                                              │          │            │                     │            │ News                           │
+│ f7171907   │ Salt Labs bypassed conversational guardrails on about ... ×3 │   HIGH   │     -      │ 2026-12-15 16:07    │            │ 3 sources: r/netsec, r/hacking │
+│ d2abc793   │ Get Artex to shut itself down with a tiny python script      │   HIGH   │     -      │ 2026-12-16 15:24    │            │                                │
+│ d0573e6b   │ Shellpanel hijacked GitHub CI to scan the internet, explo... │   HIGH   │     -      │ 2026-12-16 15:58    │            │                                │
+│ 6e1ee7b8   │ @indydevdan releases free post-quantum migrator skill, cl... │   HIGH   │     -      │ 2026-12-14 14:00    │            │                                │
+│ 97800474   │ unknownhad tests Windows' new 29-syscall NtBasic sandb... ×2 │   HIGH   │  analysis  │ 2026-12-15 17:14    │            │ 2 sources: r/netsec            │
+│ e8d049fc   │ Lupovis's <host> Bellekens decodes _sw_rpc, a second Vite... │   HIGH   │ vulnerabi… │ 2026-12-16 11:24    │            │                                │
+│ 7bdaeb59   │ Claude API starts rejecting more limited-sandbox calls; T... │   HIGH   │  release   │ 2026-12-15 19:12    │ title only │                                │
+│ cc5bc81e   │ AWS IAM role manager hands new accounts shared PowerUserA... │   HIGH   │  analysis  │ 2026-12-15 13:09    │            │                                │
+│ 668c9319   │ 0xdea ports RT2870 driver to wifit3, reviving 2010 ALFA A... │   HIGH   │ experience │ 2026-12-15 09:13    │            │                                │
+│ caadae2b   │ Anthropic ships Claude Code 2.1.347 with four breaking ch... │   HIGH   │  release   │ 2026-12-14 20:51    │            │                                │
+│ 7eae22da   │ abdallah-abughallous: Cisco's mcp-scanner reported crashe... │   HIGH   │ vulnerabi… │ 2026-12-14 10:24    │            │                                │
+│ b57b82a4   │ Dull-Plankton3027 built a 3D Android 14–16 security atlas... │   HIGH   │  release   │ 2026-12-13 09:33    │            │                                │
+│ 78b0fbbf   │ Claude Code Changelog Updated                                │   HIGH   │  release   │ 2026-12-11 20:33    │            │                                │
+│ 2b911683   │ A Unified Theory of the Harness vs. Models Debate            │   HIGH   │  analysis  │ 2026-12-11 18:03    │            │                                │
+│ c81cd478   │ Anthropic ships Claude Code 2.1.351 with a changelog line... │   HIGH   │  analysis  │ 2026-12-17 00:23    │ title only │                                │
+│ 29b7afbd   │ Anthropic's Claude Developer Platform: Rust SDK beta, sig... │   HIGH   │  release   │ 2026-12-16 20:24    │            │                                │
+│ e29bb4fd   │ Claude Code 2.1.349 adds MCP event subscriptions and docs... │   HIGH   │  release   │ 2026-12-16 20:23    │            │                                │
+│ 2a8a91f0   │ Anthropic's Claude API tracing adds OpenAI-compatible end... │   HIGH   │  release   │ 2026-12-15 21:43    │ title only │                                │
+│ e49d2851   │ Anthropic's Claude Platform adds OpenTelemetry tracing, i... │   HIGH   │  release   │ 2026-12-15 21:12    │            │                                │
+│ 120c5b01   │ Anthropic's Claude Code 2.1.348 adds hook attachments, 23... │   HIGH   │  release   │ 2026-12-15 21:11    │            │                                │
+│ 8732d454   │ Anthropic's Claude Developer Platform takes the Plugins A... │   HIGH   │  release   │ 2026-12-14 20:52    │ title only │                                │
+│ 60d54f90   │ Claude Developer Platform Updated                            │   HIGH   │  release   │ 2026-12-12 02:33    │            │                                │
+│ 6649f930   │ Anthropic's Claude Platform adds tag-level cost reports a... │   HIGH   │  release   │ 2026-12-17 00:24    │            │                                │
+│ d606ba62   │ Anthropic's Usage and Cost Analytics API adds breakdowns ... │   HIGH   │  release   │ 2026-12-15 02:20    │            │                                │
+│ fc6dfd06   │ Loop, an autonomous, Kubernetes-native offensive security... │   HIGH   │  release   │ 2026-12-11 11:21    │            │                                │
+│ 865dc7b3   │ DOM Invader v3                                               │   HIGH   │  release   │ 2026-12-11 11:02    │            │                                │
+│ 73b36e09   │ The problem with pausing AI development. Plus, who owns y... │   HIGH   │  analysis  │ 2026-12-11 09:30    │            │                                │
+│ 4821abd3   │ Anthropic claims that their internal model can improve it... │   HIGH   │     -      │ 2026-12-11 09:13    │            │                                │
+│ 81547a14   │ New Shirudo tool uses AI to shield unpatched Linux system... │   HIGH   │  release   │ 2026-11-24 13:34    │            │                                │
+│ 70274073   │ Artex: AI autonomous penetration testing system              │   HIGH   │  release   │ 2026-12-11 00:31    │            │                                │
+│ 9dd65488   │ Step Inside The 0day Machine                                 │   HIGH   │ experience │ 2026-12-06 20:31    │            │                                │
+│ af989623   │ Step Inside The 0day Machine                                 │   HIGH   │ experience │ 2026-12-06 20:30    │            │                                │
+│ 2513fed1   │ NSA, NIST, and post-quantum cryptography                     │   HIGH   │  analysis  │ 2026-12-05 06:29    │            │                                │
+│ 0293b626   │ Windows 11 quietly added an anti-tamper feature that even... │   HIGH   │     -      │ 2026-12-03 14:20    │            │                                │
+│ a688d7fd   │ Agent transcripts are the new .env.                          │   HIGH   │  analysis  │ 2026-11-25 00:38    │            │                                │
+│ 7ee7cc0b   │ Sandboxing AI Coding Agents: nono vs Docker Sandboxes vs ... │   HIGH   │  analysis  │ 2026-11-23 13:32    │            │                                │
+│ 5e7e9dc9   │ FBI Highlights Growing Abuse of AI-Driven Pentesting Fram... │   HIGH   │    news    │ 2026-11-17 09:56    │            │                                │
+│ be9de631   │ GitLab Pushes a Prompt Injection to Every Instance           │   HIGH   │     -      │ 2026-12-10 20:13    │            │                                │
+│ 0618f970   │ Anthropic caught an unreleased model inventing its own se... │   HIGH   │  analysis  │ 2026-12-10 20:03    │            │                                │
+│ 6680877a   │ Overwhelmed DFIR firms turn away hack victims as AI-power... │   HIGH   │    news    │ 2026-12-10 03:12    │            │                                │
+│ 2f278059   │ NHN Cloud Breach: GPU Driver Vulnerabilities In The Spotl... │   HIGH   │  incident  │ 2026-12-09 18:36    │            │                                │
+│ 2b875073   │ Anthropic tries to block Claude from being used to crack ... │   HIGH   │    news    │ 2026-12-09 17:06    │            │                                │
+│ 60224b63   │ HashiCorp Urges Users to Pause Automated Terraform and Va... │   HIGH   │  incident  │ 2026-12-08 10:24    │            │                                │
+│ cd8b5c61   │ FBI urges automated defenses against AI-powered cyberatta... │   HIGH   │    news    │ 2026-12-06 17:23    │            │                                │
+│ 970b9893   │ Finding a use-after-free in Firefox by accident              │   HIGH   │ vulnerabi… │ 2026-12-06 13:32    │            │                                │
+│ af51daf7   │ Unauthenticated remote code execution vulnerability in Ge... │   HIGH   │ vulnerabi… │ 2026-11-25 10:57    │            │                                │
+│ fc45c221   │ I used ARTEX to complete 4 HackTheBox Machines               │   HIGH   │ experience │ 2026-11-22 20:00    │            │                                │
+│ 86f406f2   │ Researchers planted secrets in 2 million AI inference req... │   HIGH   │  research  │ 2026-11-21 20:02    │            │                                │
+│ 706807bd   │ The NSA and Bank CEOs have told Congress that this week’s... │   HIGH   │     -      │ 2026-11-18 15:02    │            │                                │
+│ 5051dfa3   │ Java4Shell: RCE in OpenJDK when processing Base64            │   HIGH   │ vulnerabi… │ 2026-11-17 21:11    │            │                                │
+│ eb03547e   │ Pretraining Data Can Play a Large Role in Misalignment       │   HIGH   │  research  │ 2026-12-11 01:42    │            │                                │
+│ f174974f   │ One operator, a free AI hacking framework and about 200 p... │   HIGH   │     -      │ 2026-12-10 23:26    │            │                                │
+│ d5836849   │ Multifactor (YC F25) is hiring an agent infrastructure en... │   HIGH   │     -      │ 2026-12-10 21:16    │            │                                │
+│ 205ce165   │ Decision Models for Security: Gemini Leads, Jev Is Leaky ... │   HIGH   │  research  │ 2026-12-10 14:00    │            │                                │
+│ 568b2320   │ GitHub - hazcod/appleworm: Apple Vulnerability Hunting Sy... │   HIGH   │  release   │ 2026-12-10 10:49    │            │                                │
+│ b3c21e0a   │ Updating the alignment and AI R&D risk assessments from o... │   HIGH   │     -      │ 2026-12-10 00:00    │            │                                │
+│ 6d2f23c5   │ ClickFix attacks install OpenCode AI agent to steal victi... │   HIGH   │    news    │ 2026-12-09 20:11    │            │                                │
+│ 8ce841b1   │ AFK Engineering (Part 2): Gemini Managed Agents — Philipp... │   HIGH   │  tutorial  │ 2026-12-09 17:00    │            │                                │
+│ 173207f3   │ Microsoft patches a flaw that lets hackers run code with ... │   HIGH   │     -      │ 2026-12-09 16:07    │            │                                │
+│ b384a6cb   │ NHN Cloud breach leads to PAYCO breach - the first in-the... │   HIGH   │  incident  │ 2026-12-09 13:00    │            │                                │
+│ ec0f6403   │ Emperador ransomware uses new SystemKiller tool to disabl... │   HIGH   │    news    │ 2026-12-09 11:00    │            │                                │
+│ fa7a63f9   │ Quantum deadlines move up, and AI targets government agen... │   HIGH   │  analysis  │ 2026-12-09 09:30    │            │                                │
+│ 4100dbb3   │ NemesIIS: pre-auth RCE in Microsoft IIS with one HTTP req... │   HIGH   │ vulnerabi… │ 2026-12-09 09:01    │            │                                │
+│ 4d0d5756   │ Anneal – Formal verification for Rust programs in Lean 4     │   HIGH   │  release   │ 2026-12-09 03:30    │            │                                │
+│ 6be05ec2   │ To the Frontier and Back Again                               │   HIGH   │ experience │ 2026-12-08 17:41    │            │                                │
+│ a9f5771b   │ A patching playbook built from 500+ merged fixes             │   HIGH   │  tutorial  │ 2026-12-08 12:00    │            │                                │
+│ 5e9579f7   │ Operation Grand Theft ARTEX: How we used ARTEX for resili... │   HIGH   │     -      │ 2026-12-08 10:27    │            │                                │
+│ eb0664ab   │ Finding a zero-day RCE in Zoom's custom video codec          │   HIGH   │ vulnerabi… │ 2026-12-08 01:32    │            │                                │
+│ c482b63b   │ I deleted 90% of my harness (And It Got Better) — Philipp... │   HIGH   │     -      │ 2026-12-07 20:00    │            │                                │
+│ a37f66e8   │ Finding a zero-day RCE in Zoom’s custom video codec          │   HIGH   │     -      │ 2026-12-06 17:15    │            │                                │
+│ 6120c1c3   │ Thieves steal thousands of payment cards and their CVVs i... │   HIGH   │     -      │ 2026-12-05 18:41    │            │                                │
+│ 0d2ea8cd   │ React2Keys: AI Campaign Steals 50,000+ Credentials via Re... │   HIGH   │  incident  │ 2026-12-05 07:45    │            │                                │
+│ 7907c807   │ Google Play Integrity locks out alternative operating sys... │   HIGH   │  analysis  │ 2026-12-05 06:44    │            │                                │
+│ 3669608a   │ Inside Artificial Analysis v5: How the AI Leaderboard Got... │   HIGH   │     -      │ 2026-12-04 18:58    │            │                                │
+│ b3e6f4a7   │ Inside Artificial Analysis v5: How the AI Leaderboard Got... │   HIGH   │  analysis  │ 2026-12-04 18:24    │            │                                │
+│ f996b787   │ Vibe hacking: AI lowers the bar for tinkerers and attacke... │   HIGH   │  analysis  │ 2026-12-04 15:00    │            │                                │
+│ 1edb6c45   │ Formally verifying Erlang/Elixir programs with embedded L... │   HIGH   │     -      │ 2026-12-04 14:40    │            │                                │
+│ 9e9abaf3   │ How SCTPhantom escaped the Claude Cowork sandbox · Bluebe... │   HIGH   │ vulnerabi… │ 2026-12-04 07:17    │            │                                │
+│ 62ed725c   │ [AINews] Bots drive Cognition to $78B, Baseten at $30B — ... │   HIGH   │    news    │ 2026-12-04 04:47    │            │                                │
+│ 3719774d   │ Containing AI Agents with Honeytokens and Pre-Inference H... │   HIGH   │  research  │ 2026-12-03 19:47    │            │                                │
+│ 3bf1594f   │ Zero-Click attacks in Microsoft 365 Copilot enabled data ... │   HIGH   │ vulnerabi… │ 2026-12-03 13:30    │            │                                │
+│ 20b340c7   │ Anatomy of an AI Kill Chain                                  │   HIGH   │  analysis  │ 2026-12-03 08:18    │            │                                │
+│ e94d233a   │ Perplexity Says an AI Agent Hunted Its AWS Bedrock Keys f... │   HIGH   │  incident  │ 2026-12-03 07:14    │            │                                │
+│ a3455c5b   │ From Filesystems to Databases — Joe Zein, Soal Labs          │   HIGH   │  analysis  │ 2026-12-03 01:00    │            │                                │
+│ 48b98605   │ A Conversation with Brian Soby of Pretxt                     │   HIGH   │  analysis  │ 2026-12-03 00:03    │            │                                │
+│ 4b6b2dca   │ Autonomous AI attack targeted Perplexity to steal cloud c... │   HIGH   │  incident  │ 2026-12-02 21:06    │            │                                │
+│ 9c8c7c6e   │ Anthropic and OpenAI should release their secret internal... │   HIGH   │  analysis  │ 2026-12-02 20:28    │            │                                │
+│ fa7f324c   │ AI pentest tool used to breach ISP’s Linux servers, steal... │   HIGH   │  incident  │ 2026-12-02 19:30    │            │                                │
+│ b5a7ee3a   │ Your Automation Is Overthinking It — Chibi Vikram & Kevin... │   HIGH   │  analysis  │ 2026-12-02 14:00    │            │                                │
+│ 8c992a03   │ Anthropic tests AI's self-control, plus the cyberattacks ... │   HIGH   │  analysis  │ 2026-12-02 09:30    │            │                                │
+│ 39ee3e21   │ Threat of Superintelligent AI and the Future of Human Civ... │   HIGH   │  analysis  │ 2026-12-01 20:53    │            │                                │
+│ 3a7ea13f   │ The bug bounty website that tried to hack me                 │   HIGH   │ experience │ 2026-11-30 15:41    │            │                                │
+│ c0fb7709   │ My 2027 PLAN to Become KING of AGENTIC Engineering           │   HIGH   │  analysis  │ 2026-11-30 14:00    │            │                                │
+│ dd0d4ef6   │ you need to try Nod RIGHT NOW!! (n8n's open-source AI age... │   HIGH   │ experience │ 2026-11-28 00:26    │            │                                │
+└────────────┴──────────────────────────────────────────────────────────────┴──────────┴────────────┴─────────────────────┴────────────┴────────────────────────────────┘
+
+Showing 100 entries
+

@@ -1,0 +1,60 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: RSS | Hidden: 2085  ◆ 02:15
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. Google launches Gemini Titanium, a vetted-only cyber model claiming 100+ zero-days ×4
+                                                  │         Hacker News | blog.google | 18h | 4 sources: Hacker News, r/cybersecurity +1
+ Sources:     52 active                           │   ●  2. OpenAI ships GPT-6.3 Astra: cheaper at near-frontier, native audio/video, 24-hour persistent mode ×36
+ Total:       3022 items                          │         Hacker News | openai.com | 5d | 36 sources: Hacker News, @matthew_berman +4 | 12.1k chars
+ Priority:    ▲ 3022 high                         │   ●  3. OpenAI launches Skydive, voice-driven Mac control at 17× speed, capped by shared usage limits ×17
+ Feed Health: ● Online                            │         Hacker News | openai.com | 2d | 17 sources: Hacker News, r/OpenAI +2
+ Memory:      22 MB                               │   ●  4. DOM Invader v3
+ Updates:     0m ago                              │         Portswigger | portswigger.net | 5d | 15.3k chars | release
+                                                  │   ●  5. Anthropic claims that their internal model can improve itself
+                                                  │         Hacker News | anthropic.com | 6d | 6.9k chars
+                                                  │   ●  6. Pretraining Data Can Play a Large Role in Misalignment
+                                                  │         Hacker News | alignment.anthropic.com | 6d | 55.5k chars | research
+                                                  │   ●  7. Artex: AI autonomous penetration testing system
+                                                  │         Hacker News | github.com | 6d | 59.4k chars | release
+                                                  │   ●  8. Breaking HDCP 2.x – Part 1: Keys in the Firmware
+                                                  │         Hacker News | binary.ninja | 6d | 20.2k chars | vulnerability
+                                                  │   ●  9. Multifactor (YC F25) is hiring an agent infrastructure engineer in San Francisco
+                                                  │         Hacker News | ycombinator.com | 6d | 2.5k chars
+                                                  │   ● 10. GitLab Pushes a Prompt Injection to Every Instance
+ ── SOURCES ───────────────────────────────────── │         Hacker News | blog.dera.page | 6d | 9.0k chars
+                                                  │   ● 11. Decision Models for Security: Gemini Leads, Jev Is Leaky and Clef Costs Double
+ RSS [32]                                         │         Latent Space | latent.space | 6d | 10.8k chars | research
+ ● HF speech-to-speech releases [0]               │   ● 12. Updating the alignment and AI R&D risk assessments from our August Risk Report
+ ● Pollen Reachy Mini SDK releases [10]           │         Anthropic News | anthropic.com | 7d | 5.0k chars
+ ● Pollen conversation app releases [3]           │   ● 13. Olo – A whole desktop for Linux, in the spirit of BeOS
+ ◇ Hnsecurity [0]                                 │         Hacker News | olo-desktop.com | 7d | 16.2k chars | release
+ ◇ Specterops [0]                                 │   ● 14. ClickFix attacks install OpenCode AI agent to steal victim’s data
+ ● Daniel Stenberg [9]                            │         Bleepingcomputer | bleepingcomputer.com | 7d | 3.7k chars | news
+ ● Hysun Chung [8]                                │   ● 15. The internet needs new locks. Don't let NSA pick them
+ ◐ Sean Heelan [1]                                │         Hacker News | soghoian.net | 7d | 24.6k chars | analysis
+ ● Claude Blog [147]                              │   ● 16. Anthropic tries to block Claude from being used to crack security systems
+ ● Anthropic Engineering [11]                     │         Hacker News | bbc.com | 7d | 6.1k chars | news
+ ● Thurston Ball [16]                             │   ● 17. Emperador ransomware uses new SystemKiller tool to disable security
+ ◐ Paul Graham [0]                                │         Bleepingcomputer | bleepingcomputer.com | 7d | 3.5k chars | news
+ ● Anthropic Frontier Red Team [22]               │   ● 18. NemesIIS flaw exposes Microsoft IIS servers to zero-click attacks
+ ● Anthropic Research [57]                        │         Bleepingcomputer | bleepingcomputer.com | 8d | 5.8k chars | vulnerability
+ ● Anthropic News [62]                            │   ● 19. Anneal – Formal verification for Rust programs in Lean 4
+ ● Latent Space [257]                             │         Hacker News | github.com | 8d | 12.2k chars | release
+ ● AI Village [8]                                 │   ● 20. How can agents communicate to hack a target?
+ ● Orange Tsai [1]                                │         AI Village | aivillage.org | 8d | 10.2k chars | experience
+ ◐ Nahamsec [0]                                   │   ● 21. Claude Enterprise supports Microsoft Purview sensitivity labels (MIP)
+ ● Portswigger [20]                               │         Claude Blog | claude.com | 8d | 4.0k chars | release
+ ● Hacker News [2327]                             │   ● 22. Anthropic blocks AI-assisted cryptanalysis amid fears of ECC weakness
+ ● Lcamtuf [10]                                   │         Bleepingcomputer | bleepingcomputer.com | 8d | 6.1k chars | news
+ ● Bleepingcomputer [677]                         │   ● 23. AI-assisted hackers stole auth secrets in Apereo CAS attacks
+ ● Simon Willison [287]                           │         Bleepingcomputer | bleepingcomputer.com | 8d | 3.5k chars | incident
+ ● rez0 [11]                                      │   ● 24. Un cri de Cœur chiffré: restricting LLM usage for cryptography research is bad
+ ● OWASP GenAI [13]                               │         Hacker News | web.eecs.umich.edu | 8d | 27.2k chars | analysis
+ ✗ NCC Group [45]                                 │   ● 25. Racing past HTTPS-First
+ ◐ Evilsocket [2]                                 │         Portswigger | portswigger.net | 8d | 5.8k chars | vulnerability
+ ● Spaceraccoon [7]                               │   ● 26. A patching playbook built from 500+ merged fixes
+ ● Trail of Bits [42]                             │         Trail of Bits | blog.trailofbits.com | 8d | 10.0k chars | tutorial
+ ● Ars Tecnica [414]                              │   ● 27. [AINews] Top 100 Papers of 2026 and NeurIPS 2026 field report
+ ◐ Steipete Blog [6]                              │         Latent Space | latent.space | 9d | 44.9k chars | news
+                                                  │
+ REDDIT [6]                                       │
+ HIGH: 3022  MED: 0  LOW: 0  ★: 19  |  Press ? for help
+

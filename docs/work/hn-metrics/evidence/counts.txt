@@ -3,3 +3,5 @@ HN-feed members of open written stories|57|6
 HN-feed rows all|12984|1324
 HN-feed rows with metrics score or num_comments|0
 non-HN rss rows citing an HN item link|0
+HN-feed rows outside open written stories holding their item link|1318
+HN-feed rows outside open written stories without their item link|11609

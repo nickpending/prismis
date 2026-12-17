@@ -1,7 +1,7 @@
 {
   "workOrder": "hn-metrics",
   "what": "Store each Hacker News entry's item id, score and comment count at fetch; read the discussion link and engagement from the stored id and counts in members_of and refetch instead of scanning content; and backfill stored rows once, for free, from HN's API and Algolia's HN search by URL.",
-  "why": "docs/work/hn-metrics/shape/problem.json: SOURCES (story-depth, #142) promises each member's discussion and engagement. For Hacker News, only 6 of the 57 HN members of open stories can show a discussion link, and none can show engagement, because no stored field names the HN item. prismis-4e's D75 ships this with story-depth (#143).",
+  "why": "docs/work/hn-metrics/shape/design.json, for docs/work/hn-metrics/shape/problem.json: SOURCES (story-depth, #142) promises each member's discussion and engagement. For Hacker News, only 6 of the 57 HN members of open stories can show a discussion link, and none can show engagement, because no stored field names the HN item. prismis-4e's D75 ships this with story-depth (#143).",
   "criteria": [
     {
       "id": "C1",
@@ -9,7 +9,9 @@
       "when": "RSSFetcher.fetch_content fetches each feed",
       "then": "each stored item's analysis.metrics holds hn_item_id (the item id as a digit string), score 520 and num_comments 172, beside the author it already holds",
       "unit": "daemon/src/prismis_daemon/fetchers/rss.py",
-      "proof": ["daemon/tests/unit/test_hackernews_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_hackernews_unit.py"
+      ],
       "reproduces": true,
       "atBase": "At base the fetcher stores the author alone in metrics, with no hn_item_id, score or num_comments, so the test sees those keys absent."
     },
@@ -19,7 +21,9 @@
       "when": "RSSFetcher.fetch_content fetches it",
       "then": "the stored metrics hold its hn_item_id and no score or num_comments, and analysis.comments_outcome records the failed read",
       "unit": "daemon/src/prismis_daemon/fetchers/rss.py",
-      "proof": ["daemon/tests/unit/test_hackernews_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_hackernews_unit.py"
+      ],
       "atBase": "At base no hn_item_id is stored, so the test sees it absent."
     },
     {
@@ -28,7 +32,9 @@
       "when": "Storage.members_of reads the story",
       "then": "the hnrss member has discussion_url https://news.ycombinator.com/item?id=50850084, score 520 and comments 172; the other two members have no discussion_url",
       "unit": "daemon/src/prismis_daemon/storage.py",
-      "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
       "atBase": "At base the feed-host gate gives the hnrss member no discussion_url, and the news.ycombinator.com member gets one read from its content."
     },
     {
@@ -37,16 +43,20 @@
       "when": "refetch re-extracts both",
       "then": "the first row's content gains item N's discussion and its metrics take that read's score and num_comments; the second row gets no HN discussion",
       "unit": "daemon/src/prismis_daemon/refetch.py",
-      "proof": ["daemon/tests/integration/test_refetch_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_refetch_integration.py"
+      ],
       "atBase": "At base refetch reads the id from content: the first row gets no discussion, and the second gets the cited thread's discussion."
     },
     {
       "id": "C5",
-      "given": "stored rows with no hn_item_id: (a) an HN-feed member of an open written story whose content holds its item link; (b) an HN-feed member of an open written story whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after; (c) an HN-feed member of an open written story whose url the search does not find; (d) an HN-feed row outside any open written story whose content holds its item link; (e) a row of another feed whose content cites an HN item link; plus (f) an HN-feed member of an open written story whose metrics already hold hn_item_id",
+      "given": "stored rows with no hn_item_id: (a) an HN-feed member of an open written story whose content holds its item link; (b) an HN-feed member of an open written story whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after, beside a hit for the same url whose objectID is not all digits; (c) an HN-feed member of an open written story whose url the search does not find; (d) an HN-feed row outside any open written story whose content holds its item link; (e) a row of another feed whose content cites an HN item link; plus (f) an HN-feed member of an open written story whose metrics already hold hn_item_id",
       "when": "`prismis-daemon backfill-hn` runs",
-      "then": "(a) takes its link's id; (b) takes the id of the hit created latest at or before its fetched_at; (a) and (b) each take score and num_comments from their story item; (d) takes its link's id and no counts; (c), (e) and (f) are unchanged and need no lookup; every other analysis key of each row is kept; and the report counts the rows stamped from content, found by search, given counts and not found, naming each one not found",
+      "then": "(a) takes its link's id; (b) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (a) and (b) each take score and num_comments from their story item; (d) takes its link's id and no counts; (c), (e) and (f) are unchanged and need no lookup; every other analysis key of each row is kept; and the report counts the rows stamped from content, found by search, given counts and not found, naming each one not found",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
-      "proof": ["daemon/tests/integration/test_hn_backfill_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_hn_backfill_integration.py"
+      ],
       "atBase": "At base there is no backfill-hn command, so the test cannot import or run it."
     },
     {
@@ -55,7 +65,9 @@
       "when": "`prismis-daemon backfill-hn --dry-run` runs",
       "then": "it reports how many rows it would stamp from content, how many open-story members it would search for by URL, and how many story items it would read, and makes no HTTP request and no write",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
-      "proof": ["daemon/tests/integration/test_hn_backfill_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_hn_backfill_integration.py"
+      ],
       "atBase": "At base there is no backfill-hn command."
     }
   ],
@@ -79,7 +91,9 @@
       "by": "driver"
     }
   ],
-  "issues": [143],
+  "issues": [
+    143
+  ],
   "outOfScope": [
     {
       "kind": "cost",

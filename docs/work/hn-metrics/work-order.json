@@ -52,7 +52,7 @@
       "id": "C5",
       "given": "stored HN-feed rows with no hn_item_id: (a) a row outside any open written story whose content holds the feed's Comments anchor for item 111 after a link to item 999 in the text; (b) a member of an open written story whose url is item 222's HN page and whose text cites item 998; (c) an open-story member with no item url or anchor whose url Algolia's HN search returns twice, once created before the row's fetched_at and once after, beside a hit for the same url whose objectID is not all digits; (d) an open-story member with no item url or anchor that the search does not find; (e) a row of another feed whose content cites an HN item link; (f) an open-story member holding an id, score and num_comments; (g) an open-story member holding an id and no counts",
       "when": "`prismis-daemon backfill-hn` runs, then runs again",
-      "then": "(a) takes 111, never 999; (b) takes 222, never 998; (c) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (b), (c) and (g) take score and num_comments from their story item; (d), (e) and (f) are unchanged and need no request; every other analysis key of each row is kept; the report counts rows stamped by url, stamped by anchor, found by search, given counts and not found, naming each not found; the second run makes no request and no write",
+      "then": "(a) takes 111, never 999; (b) takes 222, never 998; (c) takes the id of the hit created latest at or before its fetched_at, never the non-digit one; (b), (c) and (g) take score and num_comments from their story item; (d), (e) and (f) are unchanged and need no request; every other analysis key of each row is kept; the report counts rows stamped by url, stamped by anchor, found by search, given counts and not found, naming each not found; the second run writes nothing, and its only request is the search for (d), which a rerun repeats since nothing may record a miss",
       "unit": "daemon/src/prismis_daemon/hn_backfill.py",
       "proof": [
         "daemon/tests/unit/test_hackernews_unit.py"
@@ -157,16 +157,19 @@
     "A failed story-item read stores the item id and no counts, so a failed read is never shown as zero engagement.",
     "members_of reads the HN discussion only from the stored hn_item_id; the content scan and HN_FEED_HOST leave storage.py, and the existing count reader gives the engagement.",
     "refetch reads the stored hn_item_id to decide that a row is an HN story and which one; a re-read discussion refreshes its score and num_comments.",
-    "backfill-hn is one daemon command with --dry-run, makes only free HTTP requests (HN's Firebase item API and Algolia's HN search), through a deadline-bounded session as fetch_discussion does, writes only the metrics keys hn_item_id, score and num_comments and keeps every other analysis key, is idempotent, and reports what it found and what it could not.",
-    "A search hit matches only when its url equals the row's url exactly; among several, the one created latest at or before the row's fetched_at wins; with none, the row is reported not found.",
     "Tests replay HN and Algolia exchanges from vcrpy cassettes (http_cassette) and use real Storage and SQLite; only the LLM is mocked.",
-    "API.md's discussion_url wording, the storage and refetch docstrings, the hackernews module docstring and docs/architecture/components.md's daemon command list state the stored id as the one source."
+    "API.md's discussion_url wording, the storage and refetch docstrings, the hackernews module docstring and docs/architecture/components.md's daemon command list state the stored id as the one source.",
+    "A pre-change HN-feed row's item id comes from its own url when that is an HN item page, else from the feed entry's Comments anchor in its content, else, for an open-story member, from Algolia's HN search; never from another item link in its content.",
+    "A search hit matches only when its url equals the row's url exactly and its objectID is all digits; among several, the one created latest at or before the row's fetched_at wins; with none, the row is reported not found.",
+    "backfill-hn repairs the first run's stamps: a stored id that differs from the row's url or anchor id is re-stamped to it with its counts removed; a stored id no url or anchor confirms and equal to the first item link in the content is kept only when its item is a story whose url equals the row's, else removed with its counts; each re-stamp and removal is reported with the old id.",
+    "backfill-hn is one daemon command with --dry-run, makes only free HTTP requests (HN's Firebase item API and Algolia's HN search) through a deadline-bounded session, writes and removes only the metrics keys hn_item_id, score and num_comments, keeps every other analysis key, retries a failed count read on the next run, and reports what it found, changed and could not."
   ],
   "product": [
     "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_an_hn_entry_stores_its_item_id_score_and_comment_count[news.ycombinator.com].yaml",
     "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_an_hn_entry_stores_its_item_id_score_and_comment_count[hnrss.org].yaml",
     "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_backfill_hn_stamps_searches_and_counts_each_row_once.yaml",
     "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_backfill_hn_dry_run_reports_its_lookups_and_makes_no_request_or_write.yaml",
-    "daemon/tests/fixtures/http_cassettes/test_refetch_integration/test_a_refetch_reads_the_hn_story_from_the_stored_item_id.yaml"
+    "daemon/tests/fixtures/http_cassettes/test_refetch_integration/test_a_refetch_reads_the_hn_story_from_the_stored_item_id.yaml",
+    "daemon/tests/fixtures/http_cassettes/test_hackernews_unit/test_backfill_hn_repairs_first_run_stamps_and_runs_once.yaml"
   ]
 }

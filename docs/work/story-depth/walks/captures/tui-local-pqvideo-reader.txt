@@ -1,21 +1,21 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                           Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: YOUTUBE | Hidden: 24410 | Archived: 13694  ◆ 07:10
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                        Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: YOUTUBE | Hidden: 24410 | Archived: 13694  ◆ 09:06
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 12 of 882
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 10 of 879
                                                   │
  Sources:     52 active                           │ ● @indydevdan releases free post-quantum migrator skill, claims AI labs broke classical crypto
- Total:       882 items                           │ @indydevdan • 2d
+ Total:       879 items                           │ @indydevdan • 2d
  Priority:    ▲ 801 high                          │
  Feed Health: ● Online                            │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Memory:      70 MB                               │
- Updates:     17m ago                             │ ▸ SUMMARY
+ Memory:      791 MB                              │
+ Updates:     8m ago                              │ ▸ SUMMARY
                                                   │
                                                   │
                                                   │   In a 27-minute video, the channel @indydevdan (Indie Dev Dan) says Anthropic, OpenAI and Google have all found breaks in RSA and elliptic-curve
                                                   │   cryptography, and that a joint industry warning now tells engineers to migrate to post-quantum algorithms immediately — claims he offers no
                                                   │   primary evidence for and partly labels his own suspicion. What he does show is a free "PQ migrator" skill he built, run in Claude Code over his
                                                   │   own machines with a second, local DeepSeek agent in parallel, producing a scorecard of 11 classical-crypto items needing update and one
-                                                  │   demonstrated fix: an OpenSSH upgrade to hybrid ML-KEM plus X25519. The claims about the labs are the loud part; the usable part is a
-                                                  │   lint-and-migrate workflow and the observation that endpoints he does not control, starting with github.com, refuse hybrid post-quantum at all.
+                                                  │   demonstrated fix: an OpenSSH upgrade to hybrid ML-KEM plus X25519. The claims about the labs are the loud part; the usable part is a lint-and-
+                                                  │   migrate workflow and the observation that endpoints he does not control, starting with github.com, refuse hybrid post-quantum at all.
                                                   │
                                                   │ ▸ THE STORY
                                                   │
@@ -46,11 +46,11 @@
                                                   │   technologies, open the explainer guide, or run a full sweep, which can be scoped to the machine, the repo, named hosts, or cloud accounts (AWS,
                                                   │   GCP, Azure, Vercel). He chose just his own machine.
                                                   │
-                                                  │   In parallel he ran a second agent, the Pi coding agent, on a local DeepSeek model with a read-only classifier toggle he says he
-                                                  │   harness-engineered; its `ls` was classified safe read-only at 96% confidence. That second agent also produced a report, he says, and he
-                                                  │   recommends running multiple agents over the same process because they find different things — while conceding a state-of-the-art model is
-                                                  │   what you want for finding every last classical algorithm. The skill emits a scorecard with a "requires action" column and the exact command per
-                                                  │   service, as a markdown file and an HTML report.
+                                                  │   In parallel he ran a second agent, the Pi coding agent, on a local DeepSeek model with a read-only classifier toggle he says he harness-
+                                                  │   engineered; its `ls` was classified safe read-only at 96% confidence. That second agent also produced a report, he says, and he recommends
+                                                  │   running multiple agents over the same process because they find different things — while conceding a state-of-the-art model is what you want
+                                                  │   for finding every last classical algorithm. The skill emits a scorecard with a "requires action" column and the exact command per service, as a
+                                                  │   markdown file and an HTML report.
                                                   │
                                                   │ What the sweep found on his own network
                                                   │
@@ -72,34 +72,34 @@
                                                   │   their own agent vet any skill before installing it, including his, because randomly installed skills could prompt-inject you.
                                                   │
                                                   │   Around the demo he sells: IA3 (Infinite Agentic Engineering), organized as in-loop, near-loop and fully out-of-loop work; and Tiny Software
-                                                  │   Factories, the near-loop layer — a durable Pi agent inside a UI inside an always-on service, with a Kanban board of services needing
-                                                  │   attention, waiting on a provider, secured, or not in use, and cron jobs (audit tools, research technology, agentic secure) he schedules on 13-
-                                                  │   and 40-minute intervals. He argues the fix must be a system that keeps evolving rather than a one-time migration, notes Anthropic published
- ── SOURCES ───────────────────────────────────── │   math proofs on lattices, and predicts engineering becomes "plan build test secure, secure, secure, secure, secure ship."
+                                                  │   Factories, the near-loop layer — a durable Pi agent inside a UI inside an always-on service, with a Kanban board of services needing attention,
+                                                  │   waiting on a provider, secured, or not in use, and cron jobs (audit tools, research technology, agentic secure) he schedules on 13- and 40-
+                                                  │   minute intervals. He argues the fix must be a system that keeps evolving rather than a one-time migration, notes Anthropic published math
+ ── SOURCES ───────────────────────────────────── │   proofs on lattices, and predicts engineering becomes "plan build test secure, secure, secure, secure, secure ship."
                                                   │
  RSS [32]                                         │ ▸ DEEP SYNTHESIS
  ● AI Village [9]                                 │
  ● Anthropic Engineering [12]                     │
  ● Anthropic Frontier Red Team [24]               │   Counterintuitive: The more dramatic a claim is in this video, the less of it is demonstrated. The assertion that frontier labs broke RSA and
- ● Anthropic News [135]                           │   elliptic curves — no quantum computer, tens of millions in compute — arrives with no artifact, while the actually verifiable content is a
- ● Anthropic Research [99]                        │   skill that greps a laptop for old ciphers. And the migration he prescribes, hybrid ML-KEM plus X25519, deliberately keeps the classical
- ● Ars Tecnica [3724]                             │   algorithm in the handshake; if elliptic curves were truly broken, that hedge would not save anyone.
+ ● Anthropic News [135]                           │   elliptic curves — no quantum computer, tens of millions in compute — arrives with no artifact, while the actually verifiable content is a skill
+ ● Anthropic Research [99]                        │   that greps a laptop for old ciphers. And the migration he prescribes, hybrid ML-KEM plus X25519, deliberately keeps the classical algorithm in
+ ● Ars Tecnica [3724]                             │   the handshake; if elliptic curves were truly broken, that hedge would not save anyone.
  ● Bleepingcomputer [3065]                        │
  ● Claude Blog [274]                              │   Buried lede: His own sweep found the worst exposure not in some server but on his local network: plain HTTP between his own machines, and
  ● Daniel Stenberg [39]                           │   github.com:443 refusing hybrid post-quantum outright. You cannot migrate your way out of a problem where the counterparty won't negotiate, and
  ◐ Evilsocket [2]                                 │   his deliverable to viewers is invisible against that. Also worth noting: the man telling you the security fabric has collapsed demonstrates a
  ● HF speech-to-speech releases [1]               │   workflow that needs his approval before editing an SSH config, then asks you to trust a free skill he wrote with agents, having just warned
- ● Hacker News [12978]                            │   that skills are a prompt-injection vector.
+ ● Hacker News [12981]                            │   that skills are a prompt-injection vector.
  ◇ Hnsecurity [0]                                 │
  ● Hysun Chung [11]                               │   So what: Whatever the labs did or didn't find, hybrid post-quantum key exchange is already shipping in Chromium and is cheap to turn on, so the
- ● Latent Space [384]                             │   advice to move key exchange and signatures now carries little downside for a technical team — the harvest-now-decrypt-later argument stands
- ● Lcamtuf [66]                                   │   on its own without the lab claims. The practical limit is the dependency list: until GitHub and the other services you rent negotiate hybrid,
- ✗ NCC Group [145]                                │   the highest-value thing a sweep produces is a list of tickets you can't close. And the pattern of a frontier-capability rumor being repackaged
- ◐ Nahamsec [0]                                   │   as a product launch in under two weeks is itself worth recognizing.
+ ● Latent Space [385]                             │   advice to move key exchange and signatures now carries little downside for a technical team — the harvest-now-decrypt-later argument stands on
+ ● Lcamtuf [66]                                   │   its own without the lab claims. The practical limit is the dependency list: until GitHub and the other services you rent negotiate hybrid, the
+ ✗ NCC Group [145]                                │   highest-value thing a sweep produces is a list of tickets you can't close. And the pattern of a frontier-capability rumor being repackaged as a
+ ◐ Nahamsec [0]                                   │   product launch in under two weeks is itself worth recognizing.
  ● OWASP GenAI [13]                               │
  ● Orange Tsai [1]                                │   Pushback: One source, and it is an advertisement: the same video sells IA3 and Tiny Software Factories, and the free skill is the funnel. The
- ◐ Paul Graham [2]                                │   core claim is explicitly unfalsifiable as stated — the labs "won't tell us exactly what their models found" — and the presenter himself
- ● Pollen Reachy Mini SDK releases [11]           │   files the mechanics under "what we suspect," guessing at cost with "millions of millions of millions." He gives two different deadlines (2029
+ ◐ Paul Graham [2]                                │   core claim is explicitly unfalsifiable as stated — the labs "won't tell us exactly what their models found" — and the presenter himself files
+ ● Pollen Reachy Mini SDK releases [11]           │   the mechanics under "what we suspect," guessing at cost with "millions of millions of millions." He gives two different deadlines (2029
  ● Pollen conversation app releases [5]           │   earliest, then 2027 latest) in one sitting, the transcript mangles every algorithm name, the sweep counts are corrected mid-video, the report
  ● Portswigger [21]                               │   is blurred, and the parallel DeepSeek agent's independent findings are asserted but never shown. The technical advice may still be sound; the
  ◐ Sean Heelan [1]                                │   news hook is not evidence.
@@ -107,18 +107,18 @@
  ● Spaceraccoon [8]                               │ ▸ QUOTES
  ◇ Specterops [0]                                 │
  ◐ Steipete Blog [9]                              │
- ● Thurston Ball [46]                             │   │ Anthropic and OpenAI just cracked the fabric of modern software security. They won't tell us exactly what their models found, but what
- ● Trail of Bits [63]                             │   │ we do know is that every major tech company has unanimously agreed to issue an urgent warning.
+ ● Thurston Ball [46]                             │   │ Anthropic and OpenAI just cracked the fabric of modern software security. They won't tell us exactly what their models found, but what we
+ ● Trail of Bits [63]                             │   │ do know is that every major tech company has unanimously agreed to issue an urgent warning.
  ● rez0 [18]                                      │   │ — @indydevdan
                                                   │
  REDDIT [6]                                       │   │ We're predicting that 2029 is the earliest in which quantum computers can break modern cryptography.
  ● r/ChatGPT [4616]                               │   │ — @indydevdan
  ● r/ClaudeAI [4464]                              │
- ● r/OpenAI [4892]                                │   │ The solution is move your key exchange to hybrid post quantum right now. That's it.
+ ● r/OpenAI [4893]                                │   │ The solution is move your key exchange to hybrid post quantum right now. That's it.
  ● r/cybersecurity [4528]                         │   │ — @indydevdan
  ● r/hacking [1839]                               │
- ● r/netsec [1823]                                │   │ Of course, you know, have your agent vet my skill. Don't trust anyone's skills that you randomly install off the internet or randomly
-                                                  │   │ use because they could be prompt injecting you very easily.
+ ● r/netsec [1824]                                │   │ Of course, you know, have your agent vet my skill. Don't trust anyone's skills that you randomly install off the internet or randomly use
+                                                  │   │ because they could be prompt injecting you very easily.
  YOUTUBE [12]                                     │   │ — @indydevdan
  ● @DwarkeshPatel [14]                            │
  ● @IBMTechnology [58]                            │   │ In the future, a lot of software engineering isn't going to be plan build test ship. It's going to be plan build test secure, secure,
@@ -135,8 +135,8 @@
                                                   │ ▸ SOURCES
  FILES [2]                                        │
  ● Claude Code Changelog [357]                    │
- ● Claude Developer Platform [190]                │   ◆ @indydevdan — Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide · article
-                                                  │     https://www.youtube.com/watch?v=rOdwPZjrRAQ (332 views)
+ ● Claude Developer Platform [190]                │   ◆ @indydevdan — Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide · article https://www.youtube.com/watch?v=rOdwPZjrRAQ
+                                                  │     (332 views)
                                                   │
                                                   │
                                                   │
@@ -216,4 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 801  MED: 78  LOW: 3  ★: 47  |  Press ? for help
+ HIGH: 801  MED: 78  LOW: 0  ★: 47  |  Press ? for help
+

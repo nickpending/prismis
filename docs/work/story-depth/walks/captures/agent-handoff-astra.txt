@@ -85,7 +85,7 @@ SOURCES
 - @matthew_berman — ASTRA 6.3!!!!! · article https://www.youtube.com/watch?v=udNj8ZVGWgo (41,127 views)
 - r/OpenAI — Introducing GPT-6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion https://reddit.com/r/OpenAI/comments/1yijkgk/introducing_gpt63_astra/ (309 points, 112 comments)
 - r/OpenAI — Introducing GPT‑6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion https://reddit.com/r/OpenAI/comments/1yiji7d/introducing_gpt63_astra/ (113 points, 24 comments)
-- r/OpenAI — Introducing GPT-6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion https://reddit.com/r/OpenAI/comments/1yijt9t/introducing_gpt63_astra/ (14 points, 1 comments)
+- r/OpenAI — Introducing GPT-6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion https://reddit.com/r/OpenAI/comments/1yijt9t/introducing_gpt63_astra/ (14 points, 1 comment)
 - r/OpenAI — OpenAI officially launches GPT-6.3 · article https://runtimewire.com/article/openai-quietly-lists-gpt-6-3-astra-as-its-flagship-at-6-2-s-price · discussion https://reddit.com/r/OpenAI/comments/1yijrs4/openai_officially_launches_gpt63/ (37 points, 3 comments)
 - r/ChatGPT — Astra 6.3 rolling out · article https://x.com/OpenAI/status/2131466959531442389 · discussion https://reddit.com/r/ChatGPT/comments/1yijrd8/astra_63_rolling_out/ (75 points, 33 comments)
 - Hacker News — OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at ~4x lower Cost/Task · article https://artificialanalysis.ai/articles/gpt-6-3-astra-new-number-two-intelligence · discussion https://news.ycombinator.com/item?id=50859326 (530 points, 244 comments)
@@ -105,7 +105,7 @@ SOURCES
 - r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. · article https://reddit.com/r/OpenAI/comments/1yju2gl/credit_where_credits_due_gpt63_astra_is_seriously/ (55 points, 28 comments)
 - r/ChatGPT — GPT-6.3 Astra - I no longer need smarter models. I need a service I can rely on. · article https://reddit.com/r/ChatGPT/comments/1yjyevm/gpt63_astra_i_no_longer_need_smarter_models_i/ (43 points, 64 comments)
 - Simon Willison — GPT-6.3 Astra is a <host> at video creation and 3D modeling · article https://simonwillison.net/2026/Dec/13/astra-is-a-<host>/
-- r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. · article https://reddit.com/r/OpenAI/comments/1yk54tz/credit_where_credits_due_gpt63_astra_is_seriously/ (15 points, 1 comments)
+- r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. · article https://reddit.com/r/OpenAI/comments/1yk54tz/credit_where_credits_due_gpt63_astra_is_seriously/ (15 points, 1 comment)
 - r/OpenAI — GPT-6.3 Astra just blew my mind with a tiny detail I never asked for. · article https://reddit.com/r/OpenAI/comments/1ykde9i/gpt63_astra_just_blew_my_mind_with_a_tiny_detail/ (21 points, 2 comments)
 - r/OpenAI — 6.3 Astra is great in codex, but could use a tweak · article https://reddit.com/r/OpenAI/comments/1yk9x4r/63_astra_is_great_in_codex_but_could_use_a_tweak/ (13 points, 15 comments)
 - r/OpenAI — GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff: 207 days old on day one, and older than the cheaper GPT-6.2 Sol's · article https://reddit.com/r/OpenAI/comments/1ykmn89/gpt63_astra_launched_dec_11_with_a_may_18/ (26 points, 9 comments)
@@ -116,6 +116,7 @@ SOURCES
 - r/ChatGPT — 3x Usage Announced w/ 6.3 Astra is a Rugpull · article https://reddit.com/r/ChatGPT/comments/1ymko0p/3x_usage_announced_w_63_astra_is_a_rugpull/ (53 points, 22 comments)
 - r/ChatGPT — Restore the old Chatgpt · article https://reddit.com/r/ChatGPT/comments/1yml8s0/restore_the_old_chatgpt/ (148 points, 42 comments)
 - r/ChatGPT — Are we seriously just accepting these new limits? · article https://reddit.com/r/ChatGPT/comments/1ymqbtp/are_we_seriously_just_accepting_these_new_limits/ (157 points, 231 comments)
+- r/OpenAI — What the Hell Is Going On With the New Usage Limits? · article https://reddit.com/r/OpenAI/comments/1ymuqxx/what_the_hell_is_going_on_with_the_new_usage/ (14 points, 6 comments)
 </article>
 
 For more, run:

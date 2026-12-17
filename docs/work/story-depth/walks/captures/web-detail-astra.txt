@@ -1,6 +1,6 @@
 ✕ Close
 HIGH
-composite · written from 6 sources
+composite · written from 36 sources
 OpenAI ships GPT-6.3 Astra: cheaper at near-frontier, native audio/video, 24-hour persistent mode
 Hacker News • 5d ago
 SUMMARY
@@ -102,7 +102,7 @@ Hacker News — GPT-6.3 Astra · discussion (1,777 points, 1,009 comments)
 @matthew_berman — ASTRA 6.3!!!!! (41,127 views)
 r/OpenAI — Introducing GPT-6.3 Astra · discussion (309 points, 112 comments)
 r/OpenAI — Introducing GPT‑6.3 Astra · discussion (113 points, 24 comments)
-r/OpenAI — Introducing GPT-6.3 Astra · discussion (14 points, 1 comments)
+r/OpenAI — Introducing GPT-6.3 Astra · discussion (14 points, 1 comment)
 r/OpenAI — OpenAI officially launches GPT-6.3 · discussion (37 points, 3 comments)
 r/ChatGPT — Astra 6.3 rolling out · discussion (75 points, 33 comments)
 Hacker News — OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at ~4x lower Cost/Task · discussion (530 points, 244 comments)
@@ -122,7 +122,7 @@ r/OpenAI — Astra 6.3 is the “Opus 5.5 Moment” for OpenAI (49 points, 18 co
 r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. (55 points, 28 comments)
 r/ChatGPT — GPT-6.3 Astra - I no longer need smarter models. I need a service I can rely on. (43 points, 64 comments)
 Simon Willison — GPT-6.3 Astra is a <host> at video creation and 3D modeling
-r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. (15 points, 1 comments)
+r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. (15 points, 1 comment)
 r/OpenAI — GPT-6.3 Astra just blew my mind with a tiny detail I never asked for. (21 points, 2 comments)
 r/OpenAI — 6.3 Astra is great in codex, but could use a tweak (13 points, 15 comments)
 r/OpenAI — GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff: 207 days old on day one, and older than the cheaper GPT-6.2 Sol's (26 points, 9 comments)
@@ -133,3 +133,4 @@ r/ChatGPT — GPT is dead now (310 points, 163 comments)
 r/ChatGPT — 3x Usage Announced w/ 6.3 Astra is a Rugpull (53 points, 22 comments)
 r/ChatGPT — Restore the old Chatgpt (148 points, 42 comments)
 r/ChatGPT — Are we seriously just accepting these new limits? (157 points, 231 comments)
+r/OpenAI — What the Hell Is Going On With the New Usage Limits? (14 points, 6 comments)

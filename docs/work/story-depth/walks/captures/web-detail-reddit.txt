@@ -1,6 +1,6 @@
 ✕ Close
 MEDIUM
-composite · written from 1 source
+composite · written from 3 sources
 Chinese-speaking hackers used Artex AI agent to breach 81 US government servers in 13 hours, Infrawatch says
 r/cybersecurity • 5d ago
 SUMMARY
@@ -74,5 +74,5 @@ Artex
 Microsoft IIS
 SOURCES
 r/cybersecurity — Chinese-speaking hackers used AI to breach 80 different US government websites in hours, researchers say · discussion (139 points, 14 comments)
-r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies - caught only because the hackers exposed their own data · discussion (42 points, 1 comments)
+r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies - caught only because the hackers exposed their own data · discussion (42 points, 1 comment)
 r/cybersecurity — NASA reportedly hit as hackers use AI to breach 81 US government servers via NemesIIS · discussion (34 points, 0 comments)

@@ -1,13 +1,13 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 24410 | Archived: 13694  ◆ 07:08
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                         Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: REDDIT | Hidden: 24410 | Archived: 13694  ◆ 09:06
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 78 of 7914
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 16 of 3209
                                                   │
  Sources:     52 active                           │ ● Chinese-speaking hackers used Artex AI agent to breach 81 US government servers in 13 hours, Infrawatch says
- Total:       7914 items                          │ r/cybersecurity • 5d • ↑139 • 14c
- Priority:    ▲ 7415 high                         │ composite · written from 1 source
+ Total:       3209 items                          │ r/cybersecurity • 5d • ↑139 • 14c
+ Priority:    ▲ 3070 high                         │ composite · written from 3 sources
  Feed Health: ● Online                            │
- Memory:      594 MB                              │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Updates:     15m ago                             │
+ Memory:      79 MB                               │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Updates:     7m ago                              │
                                                   │ ▸ SUMMARY
                                                   │
                                                   │
@@ -89,10 +89,10 @@
  ● Daniel Stenberg [39]                           │ Why patching is not enough
  ◐ Evilsocket [2]                                 │
  ● HF speech-to-speech releases [1]               │   Installing the fix does not remove a web shell already planted. In SOCRadar's count, 52 of the backdoored hosts still answered commands at the
- ● Hacker News [12978]                            │   attacker's last check. Infrawatch and Microsoft say the shells could also extract the secret keys a site uses to encrypt user sessions;
+ ● Hacker News [12981]                            │   attacker's last check. Infrawatch and Microsoft say the shells could also extract the secret keys a site uses to encrypt user sessions;
  ◇ Hnsecurity [0]                                 │   Microsoft says that with those keys attackers could regain access even after the vulnerability is patched, and Infrawatch tells administrators
  ● Hysun Chung [11]                               │   to rotate the keys whether or not a shell turns up. For the government bodies in the register, each backdoored server needs its planted files
- ● Latent Space [384]                             │   found and its keys replaced, or a full rebuild.
+ ● Latent Space [385]                             │   found and its keys replaced, or a full rebuild.
  ● Lcamtuf [66]                                   │
  ✗ NCC Group [145]                                │   Beyond government, Huntress has counted at least 3,395 servers at about 3,066 organizations hit since Dec 8, with new compromises down about 98
  ◐ Nahamsec [0]                                   │   percent from their peak by Dec 11. Huntress researchers note a server is not patched until it reboots, and Windows Server 2012 and its R2
@@ -114,10 +114,10 @@
  REDDIT [6]                                       │   unnamed. On r/cybersecurity, one commenter dismissed the activity as the usual bots spamming IP ranges with the vulnerability to find who had
  ● r/ChatGPT [4616]                               │   not patched yet; others blamed gutted federal cyber capabilities, mocked the attribution or asked why this was not treated as an act of war.
  ● r/ClaudeAI [4464]                              │
- ● r/OpenAI [4892]                                │   CNN placed the wave in a broader context: a flurry of AI-enabled hacks in the last month left some incident-response specialists turning away
+ ● r/OpenAI [4893]                                │   CNN placed the wave in a broader context: a flurry of AI-enabled hacks in the last month left some incident-response specialists turning away
  ● r/cybersecurity [4528]                         │   work for lack of time or personnel; the FAA, banks and the NSA had technology outages that were not maliciously caused but in some cases
  ● r/hacking [1839]                               │   appeared to stem partly from applying fixes to AI-discovered vulnerabilities. The Trump administration had recently been without two key
- ● r/netsec [1823]                                │   Senate-confirmed cybersecurity positions, White House national cyber director and CISA director, after Trump fired the former White House cyber
+ ● r/netsec [1824]                                │   Senate-confirmed cybersecurity positions, White House national cyber director and CISA director, after Trump fired the former White House cyber
                                                   │   director last month; his nominees for both cleared Senate committee on Friday, but their path to confirmation was uncertain.
  YOUTUBE [12]                                     │
  ● @DwarkeshPatel [14]                            │ ▸ DEEP SYNTHESIS
@@ -166,8 +166,7 @@
                                                   │ ▸ LINKS
                                                   │
                                                   │
-                                                  │   ◆ Infrawatch: ARTEX actor gains access to over 80 US government servers —
-                                                  │     https://infrawatch.com/blog/artex-us-government-servers-nemesiis
+                                                  │   ◆ Infrawatch: ARTEX actor gains access to over 80 US government servers — https://infrawatch.com/blog/artex-us-government-servers-nemesiis
                                                   │
                                                   │ ▸ TOOLS
                                                   │
@@ -179,12 +178,13 @@
                                                   │
                                                   │
                                                   │   ◆ r/cybersecurity — Chinese-speaking hackers used AI to breach 80 different US government websites in hours, researchers say · article
-                                                  │     https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-government-websites?utm_medium=social&utm_campaign=missions&
-                                                  │     · discussion https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_ai_to_breach_80/ (139 points, 14 comments)
-                                                  │   ◆ r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies -
-                                                  │     caught only because the hackers exposed their own data · article
-                                                  │     https://www.reuters.com/legal/government/us-space-energy-patent-agencies-hit-by-new-ai-hacking-wave-data-shows-2026-12-14/ · discussion
-                                                  │     https://reddit.com/r/cybersecurity/comments/1ykupnc/aipowered_microsoft_iis_hacking_wave_hits_nasa/ (42 points, 1 comments)
+                                                  │     https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-government-
+                                                  │     websites?utm_medium=social&utm_campaign=missions&utm_source=reddit · discussion
+                                                  │     https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_ai_to_breach_80/ (139 points, 14 comments)
+                                                  │   ◆ r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies - caught
+                                                  │     only because the hackers exposed their own data · article https://www.reuters.com/legal/government/us-space-energy-patent-agencies-hit-
+                                                  │     by-new-ai-hacking-wave-data-shows-2026-12-14/ · discussion
+                                                  │     https://reddit.com/r/cybersecurity/comments/1ykupnc/aipowered_microsoft_iis_hacking_wave_hits_nasa/ (42 points, 1 comment)
                                                   │   ◆ r/cybersecurity — NASA reportedly hit as hackers use AI to breach 81 US government servers via NemesIIS · article
                                                   │     https://maccus.fr/en/nemesiis-government-servers/ · discussion
                                                   │     https://reddit.com/r/cybersecurity/comments/1ylby3c/nasa_reportedly_hit_as_hackers_use_ai_to_breach/ (34 points, 0 comments)
@@ -216,4 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 7415  MED: 433  LOW: 66  ★: 47  |  Press ? for help
+ HIGH: 3070  MED: 139  LOW: 0  ★: 47  |  Press ? for help
+

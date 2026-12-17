@@ -1,13 +1,13 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2085  ◆ 23:04
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: HIGH | View: UNREAD | Sort: NEWEST | Filter: RSS | Hidden: 2085  ◆ 01:01
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 4 of 7914
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 2 of 3022
                                                   │
  Sources:     52 active                           │ ● OpenAI ships GPT-6.3 Astra: cheaper at near-frontier, native audio/video, 24-hour persistent mode
- Total:       7914 items                          │ Hacker News • openai.com • 5d
- Priority:    ▲ 7415 high                         │ composite · written from 6 sources
+ Total:       3022 items                          │ Hacker News • openai.com • 5d
+ Priority:    ▲ 3022 high                         │ composite · written from 36 sources
  Feed Health: ● Online                            │
- Memory:      21 MB                               │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Updates:     11m ago                             │
+ Memory:      30 MB                               │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Updates:     2m ago                              │
                                                   │ ▸ SUMMARY
                                                   │
                                                   │
@@ -40,21 +40,21 @@
                                                   │ The benchmark picture, self-reported and independent
                                                   │
                                                   │   OpenAI's launch numbers are self-reported. It says Astra beats Gemini 4 Neon and Claude Fable 5.2 on Terminal-Bench 4.1 at one-tenth Fable's
-                                                  │   cost per task (the X thread says one-third of Opus 5.5's estimated cost), and that at medium effort — the setting it says people mostly use
-                                                  │   — Astra has the highest scores and lowest cost per task across key benchmarks. It reports 89.6% on Vals AI Code Migration, a new high;
-                                                  │   reviewers preferred its websites over 6.2's in nearly four out of five of 855 prompts; and it beat 6.2 on internal open math problems and
-                                                  │   KernelGen 1P in persistent mode. A summary of OpenAI's numbers circulating on X gives Terminal-Bench 4.1 at 67.3% for Astra against 65.8% for
-                                                  │   Fable 5.2 and Opus 5.5 and 61.2% for Gemini 4 Neon, at $4.40 per task versus $49.98 for Fable.
+                                                  │   cost per task (the X thread says one-third of Opus 5.5's estimated cost), and that at medium effort — the setting it says people mostly use —
+                                                  │   Astra has the highest scores and lowest cost per task across key benchmarks. It reports 89.6% on Vals AI Code Migration, a new high; reviewers
+                                                  │   preferred its websites over 6.2's in nearly four out of five of 855 prompts; and it beat 6.2 on internal open math problems and KernelGen 1P in
+                                                  │   persistent mode. A summary of OpenAI's numbers circulating on X gives Terminal-Bench 4.1 at 67.3% for Astra against 65.8% for Fable 5.2 and
+                                                  │   Opus 5.5 and 61.2% for Gemini 4 Neon, at $4.40 per task versus $49.98 for Fable.
                                                   │
                                                   │   Artificial Analysis, which tested the model itself, puts Astra #2 on its Intelligence Index at 64 with max effort, one point behind Claude
                                                   │   Fable 5.2 (65) and ahead of Gemini 4 Neon (62), a two-point gain over 6.2. At max effort it costs $6.13 per task against $26.54 for Fable and
                                                   │   $6.44 for Neon, and uses about 6x fewer output tokens than Fable. Its two-point gain over 6.2 cost about 4k extra output tokens per task, while
                                                   │   Fable spends about 230k more output tokens per task for its one-point lead. Most of Astra's cost is input — $4.28 in cache reads and writes
-                                                  │   versus $1.79 in reasoning and answer tokens — because agentic tasks carry long contexts, AA says. Four of its effort levels sit on AA's
-                                                  │   cost-per-task Pareto frontier.
+                                                  │   versus $1.79 in reasoning and answer tokens — because agentic tasks carry long contexts, AA says. Four of its effort levels sit on AA's cost-
+                                                  │   per-task Pareto frontier.
                                                   │
-                                                  │   AA also has Astra leading Terminal-Bench-Science 0.1 at 83%, with 6.2 second at 78%; an AA-Briefcase Elo of 1755, the highest of any
-                                                  │   non-Anthropic model; 48% on FrontierCode-AA 2.0, a point behind Fable; and Codex with Astra at 55 on the Coding Agent Index, fifth behind
+                                                  │   AA also has Astra leading Terminal-Bench-Science 0.1 at 83%, with 6.2 second at 78%; an AA-Briefcase Elo of 1755, the highest of any non-
+                                                  │   Anthropic model; 48% on FrontierCode-AA 2.0, a point behind Fable; and Codex with Astra at 55 on the Coding Agent Index, fifth behind
                                                   │   Antigravity CLI with Gemini 4 Neon (59) and Claude Code with Fable 5.2 (58). AA-PersonalityBench shows big jumps in Warmth (63rd to 81st
                                                   │   percentile) and Imagination (59th to 83rd), with slop still near the bottom. The regressions: AA-Omniscience hallucination rate rises five
                                                   │   points to 64%, above 6.2 and Fable's 59%, because Astra knows slightly less but abstains less often, so more wrong answers are confident;
@@ -79,31 +79,31 @@
                                                   │   a tennis ball from a single behind-the-server video, listening for racket hits. Berman's estimate of the cost win is $511 per answer for the
  RSS [32]                                         │   frame-by-frame 6.2 workaround versus 26 cents, though he said accuracy was not significantly better.
  ● HF speech-to-speech releases [0]               │
- ● Pollen Reachy Mini SDK releases [10]           │   Persistent mode, in Codex and the Responses API, replaces effort levels with a time budget — you send reasoning={"experimental":
- ● Pollen conversation app releases [3]           │   {"persistent": {"deadline": "24h"}}} — and lets the model work independently for hours, sometimes more than a day, ending early if it thinks
- ◇ Hnsecurity [0]                                 │   it is done. OpenAI reports that given up to 24 hours per problem, persistent Astra scored 78.5% on difficult open mathematical research
- ◇ Specterops [0]                                 │   problems, up from 67.3% at max effort, and 76.5% on KernelGen 1P, up from 60.8%. Berman said that in his hands max effort worked 45 minutes for
- ● Daniel Stenberg [9]                            │   67% on the math set while persistent mode ran 13 hours for about 10 more points. Artificial Analysis's test was less kind: it found persistent
- ● Hysun Chung [8]                                │   mode scored 63 on the Intelligence Index, between xhigh and max and at 3x the cost of max; on FrontierCode-AA 2.0 it helped Codex to 48 from
- ◐ Sean Heelan [1]                                │   45, still a point behind Claude Code with Fable; and on Terminal-Bench-Science it scored 79%, below max's 83%. AA's caveat is that the mode
- ● Claude Blog [147]                              │   takes a deadline and AA set it to each evaluation's time limit, often below 24 hours, so it did not test the longest runs. Noam Brown says the
- ● Anthropic Engineering [11]                     │   longer run 'leads to better outputs'; critics note persistent mode roughly doubles token use and a system-card plot reportedly shows more
- ● Thurston Ball [16]                             │   persistence helps work around blockers but makes the model worse at stopping.
+ ● Pollen Reachy Mini SDK releases [10]           │   Persistent mode, in Codex and the Responses API, replaces effort levels with a time budget — you send reasoning={"experimental": {"persistent":
+ ● Pollen conversation app releases [3]           │   {"deadline": "24h"}}} — and lets the model work independently for hours, sometimes more than a day, ending early if it thinks it is done.
+ ◇ Hnsecurity [0]                                 │   OpenAI reports that given up to 24 hours per problem, persistent Astra scored 78.5% on difficult open mathematical research problems, up from
+ ◇ Specterops [0]                                 │   67.3% at max effort, and 76.5% on KernelGen 1P, up from 60.8%. Berman said that in his hands max effort worked 45 minutes for 67% on the math
+ ● Daniel Stenberg [9]                            │   set while persistent mode ran 13 hours for about 10 more points. Artificial Analysis's test was less kind: it found persistent mode scored 63
+ ● Hysun Chung [8]                                │   on the Intelligence Index, between xhigh and max and at 3x the cost of max; on FrontierCode-AA 2.0 it helped Codex to 48 from 45, still a point
+ ◐ Sean Heelan [1]                                │   behind Claude Code with Fable; and on Terminal-Bench-Science it scored 79%, below max's 83%. AA's caveat is that the mode takes a deadline and
+ ● Claude Blog [147]                              │   AA set it to each evaluation's time limit, often below 24 hours, so it did not test the longest runs. Noam Brown says the longer run 'leads to
+ ● Anthropic Engineering [11]                     │   better outputs'; critics note persistent mode roughly doubles token use and a system-card plot reportedly shows more persistence helps work
+ ● Thurston Ball [16]                             │   around blockers but makes the model worse at stopping.
  ◐ Paul Graham [0]                                │
  ● Anthropic Frontier Red Team [22]               │ What people built with it
  ● Anthropic Research [57]                        │
  ● Anthropic News [62]                            │   User reports, mostly from Reddit and X, describe a model unusually strong at 3D, games and visual work, with wide disagreement on coding and
- ● Latent Space [257]                             │   reliability. Simon Willison ran Berman's 'make the most AI slop video you possibly can' prompt in ChatGPT Work on Astra Ultra and got a
- ● AI Village [8]                                 │   30-second video made from six generated images (each a triptych) plus a custom C++ animation engine: 1,635 lines of C++, 660 Python and 158
+ ● Latent Space [257]                             │   reliability. Simon Willison ran Berman's 'make the most AI slop video you possibly can' prompt in ChatGPT Work on Astra Ultra and got a 30-
+ ● AI Village [8]                                 │   second video made from six generated images (each a triptych) plus a custom C++ animation engine: 1,635 lines of C++, 660 Python and 158
  ● Orange Tsai [1]                                │   JavaScript, with tears.h a fluid simulator, money.h generating coins and banknotes in code, cycling.h deforming a pelican's legs, CMU Flite for
  ◐ Nahamsec [0]                                   │   narration and FluidSynth for a score. He flagged that ChatGPT's memory had invisibly injected his pelican-on-a-bicycle benchmark into the
- ● Portswigger [20]                               │   session. Timisageek's TinyWorld test — four runs of a one-line prompt for a cartoon 3D planet in three.js — finished 4/4 in 10.2–13.2
- ● Hacker News [2327]                             │   minutes at $2.50–$3.53 list (average $2.99), with Astra taking 12–19 screenshots of its own page and fixing what it saw; it was better than
- ● Lcamtuf [10]                                   │   GPT-6.2 Astra, on par with Opus 5.5 at similar cost, costlier than Gemini 4 Neon ($2.52) and Hydrogen ($0.80), and fastest on his Blender
- ● Bleepingcomputer [677]                         │   warship test at every effort level (3.6/5.9/11.7 min, $0.61/$1.06/$2.67). He also found it no faster or better than 6.2 on a small coding set
- ● Simon Willison [287]                           │   (229s vs 192s over three tasks). On Hacker News, a commenter working on WW2 industrial 3D designs said Opus 5.5 had been the clear winner and
- ● rez0 [11]                                      │   now Astra 6.3 is 'by far' better, at 20–30% of a $200 monthly allowance versus a full week's allowance before; another said it is 'wildly
- ● OWASP GenAI [13]                               │   good at creating environments and effects, but a frustrating mess as soon as you want things to move other than the camera'.
+ ● Portswigger [20]                               │   session. Timisageek's TinyWorld test — four runs of a one-line prompt for a cartoon 3D planet in three.js — finished 4/4 in 10.2–13.2 minutes
+ ● Hacker News [2327]                             │   at $2.50–$3.53 list (average $2.99), with Astra taking 12–19 screenshots of its own page and fixing what it saw; it was better than GPT-6.2
+ ● Lcamtuf [10]                                   │   Astra, on par with Opus 5.5 at similar cost, costlier than Gemini 4 Neon ($2.52) and Hydrogen ($0.80), and fastest on his Blender warship test
+ ● Bleepingcomputer [677]                         │   at every effort level (3.6/5.9/11.7 min, $0.61/$1.06/$2.67). He also found it no faster or better than 6.2 on a small coding set (229s vs 192s
+ ● Simon Willison [287]                           │   over three tasks). On Hacker News, a commenter working on WW2 industrial 3D designs said Opus 5.5 had been the clear winner and now Astra 6.3
+ ● rez0 [11]                                      │   is 'by far' better, at 20–30% of a $200 monthly allowance versus a full week's allowance before; another said it is 'wildly good at creating
+ ● OWASP GenAI [13]                               │   environments and effects, but a frustrating mess as soon as you want things to move other than the camera'.
  ✗ NCC Group [45]                                 │
  ◐ Evilsocket [2]                                 │   The most concrete engineering anecdote is an electronics engineer building an FM1 synth add-on board (2MF): after placing parts in EasyEDA Pro
  ● Spaceraccoon [7]                               │   and locking 145, he asked Astra 6.3 to route more than 100 components on two layers. GPT-6.2 Astra ran an hour, used 20% of a $200 Pro plan's
@@ -130,11 +130,11 @@
  ● @LiveOverflow [14]                             │   biological and cyber risks. One commenter noted the system card lacks the perplexity/loss figures OpenAI promised to publish.
  ● @indydevdan [58]                               │
  ● @LowLevelTV [88]                               │   The fine print: above 272,000 input tokens, AA and a Turing Post summary say requests are billed at $16/$60 per million, applied to the full
- ● @networkchuck [25]                             │   request, not just the excess. Azure's model catalog lists a training cutoff of May 18, 2026 — 207 days before the Dec 11 launch, and older
- ● @unsupervised-learning [54]                    │   than the June 1 cutoff of the cheaper GPT-6.2 Sol released Nov 17 — a 1,050,000-token context window (Vals says 1M context and 128k max
-                                                  │   output), and text, image and audio input with text output. Azure did not have it at launch: its listing said it needed 'more time for
- FILES [2]                                        │   additional red teaming' and was 'completing final safety testing' despite a 'Day 0' commitment, while Reddit commenters said they were already
- ● Claude Developer Platform [180]                │   running it on AWS the same day. Some Reddit users reported staggered rollout in ChatGPT hours after the announcement.
+ ● @networkchuck [25]                             │   request, not just the excess. Azure's model catalog lists a training cutoff of May 18, 2026 — 207 days before the Dec 11 launch, and older than
+ ● @unsupervised-learning [54]                    │   the June 1 cutoff of the cheaper GPT-6.2 Sol released Nov 17 — a 1,050,000-token context window (Vals says 1M context and 128k max output), and
+                                                  │   text, image and audio input with text output. Azure did not have it at launch: its listing said it needed 'more time for additional red
+ FILES [2]                                        │   teaming' and was 'completing final safety testing' despite a 'Day 0' commitment, while Reddit commenters said they were already running it on
+ ● Claude Developer Platform [180]                │   AWS the same day. Some Reddit users reported staggered rollout in ChatGPT hours after the announcement.
  ● Claude Code Changelog [343]                    │
                                                   │ The usage backlash
                                                   │
@@ -169,8 +169,7 @@
                                                   │   Buried lede: The 'same pricing' headline hides tiered billing: above 272K input tokens the whole request is charged at $16/$60 per million, and
                                                   │   cache writes cost $10 or $20 per million. The published May 18, 2026 training cutoff makes the new flagship 207 days stale at launch and older
                                                   │   than the cheaper GPT-6.2 Sol's June 1 cutoff. And Azure's own catalog page says it held the model back for extra red teaming and final safety
-                                                  │   testing — an admission of exactly the kind of capability question the launch benchmarks do not settle — while AWS reportedly served it day
-                                                  │   one.
+                                                  │   testing — an admission of exactly the kind of capability question the launch benchmarks do not settle — while AWS reportedly served it day one.
                                                   │
                                                   │   So what: For anyone buying or budgeting frontier models, the unit of comparison is now cost per completed task and effort level, not list
                                                   │   price: AA found four of Astra's effort levels on the cost Pareto frontier, and its $6.13 per task against Fable's $26.54 changes the economics
@@ -187,21 +186,20 @@
                                                   │
                                                   │   Where sources disagree: Artificial Analysis ranks Astra #2 behind Claude Fable 5.2 (64 vs 65), while OpenAI's launch post says Astra scores
                                                   │   higher than Fable on Terminal-Bench 4.1 at one-tenth the cost per task, and Vals AI says Astra is #1 on its index. On persistent mode, OpenAI
-                                                  │   reports large gains (78.5% vs 67.3% on open math; 76.5% vs 60.8% on KernelGen), while AA measures 63 on its Intelligence Index — below max's
-                                                  │   64 — and 79% versus 83% on Terminal-Bench-Science, because its deadlines were shorter. On usage, OpenAI and Tibo say the 3x increase is
-                                                  │   permanent; users measure 10–15% extra or 2–3x faster burn, and some call it a rugpull; Berman and tedsanders say it is a higher limit, not
-                                                  │   a slower meter. On 6.2, Altman says people did not like it and one r/OpenAI user calls it the worst model, while another calls 6.2 Astra
-                                                  │   fantastic. On availability, Azure's catalog says more red teaming is needed while commenters say AWS had it at day one.
+                                                  │   reports large gains (78.5% vs 67.3% on open math; 76.5% vs 60.8% on KernelGen), while AA measures 63 on its Intelligence Index — below max's 64
+                                                  │   — and 79% versus 83% on Terminal-Bench-Science, because its deadlines were shorter. On usage, OpenAI and Tibo say the 3x increase is permanent;
+                                                  │   users measure 10–15% extra or 2–3x faster burn, and some call it a rugpull; Berman and tedsanders say it is a higher limit, not a slower meter.
+                                                  │   On 6.2, Altman says people did not like it and one r/OpenAI user calls it the worst model, while another calls 6.2 Astra fantastic. On
+                                                  │   availability, Azure's catalog says more red teaming is needed while commenters say AWS had it at day one.
                                                   │
                                                   │ ▸ QUOTES
                                                   │
                                                   │
-                                                  │   │ On Terminal-Bench 4.1, GPT‑6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, at one-tenth of Fable’s cost per
-                                                  │   │ task.
+                                                  │   │ On Terminal-Bench 4.1, GPT‑6.3 Astra scores higher than both Gemini 4 Neon and Claude Fable 5.2, at one-tenth of Fable’s cost per task.
                                                   │   │ — Hacker News
                                                   │
-                                                  │   │ However, in some evaluations, it was also more likely to continue past warnings or take actions beyond what the user had asked it to
-                                                  │   │ do. These regressions were primarily in lower-severity behaviors.
+                                                  │   │ However, in some evaluations, it was also more likely to continue past warnings or take actions beyond what the user had asked it to do.
+                                                  │   │ These regressions were primarily in lower-severity behaviors.
                                                   │   │ — Hacker News
                                                   │
                                                   │   │ clearly there was stuff people didn't like about 6.2
@@ -214,33 +212,33 @@
                                                   │   │ tokens per task than GPT-6.3 Astra for its 1-point lead
                                                   │   │ — Simon Willison
                                                   │
-                                                  │   │ In persistent reasoning, the model gets a deadline instead of an effort level. We set the deadline to each evaluation's time limit,
-                                                  │   │ which is often below the 24-hour maximum, so these results don't test the mode's longest runs
+                                                  │   │ In persistent reasoning, the model gets a deadline instead of an effort level. We set the deadline to each evaluation's time limit, which
+                                                  │   │ is often below the 24-hour maximum, so these results don't test the mode's longest runs
                                                   │   │ — Hacker News
-                                                  │
-                                                  │   │ I generated six images, then wrote a custom animation engine in C++ specifically for this 30-second video.
-                                                  │   │ — Hacker News
-                                                  │
-                                                  │   │ Astra 6.3: Finished the whole routing job in 37 minutes starting from my block placement, using about 1% of my ChatGPT Pro quota
-                                                  │   │ ($200/month).
+ ● r/netsec [709]                                 │
+ ● r/ClaudeAI [1292]                              │   │ I generated six images, then wrote a custom animation engine in C++ specifically for this 30-second video.
+ ● r/hacking [259]                                │   │ — Hacker News
+ ● r/cybersecurity [781]                          │
+ ● r/ChatGPT [483]                                │   │ Astra 6.3: Finished the whole routing job in 37 minutes starting from my block placement, using about 1% of my ChatGPT Pro quota
+ ● r/OpenAI [573]                                 │   │ ($200/month).
                                                   │   │ — r/ChatGPT
+ YOUTUBE [12]                                     │
+ ● @lexfridman [3]                                │   │ 62% usage on 3 basic prompts i used to be able to do this all day every day with no stopping or touching my usage.
+ ● @IBMTechnology [27]                            │   │ — r/ChatGPT
+ ● @DwarkeshPatel [7]                             │
+ ● @aiDotEngineer [210]                           │   │ It used 33% on Astra medium for one task which was simply changing some updated numbers in a document.
+ ● @matthew_berman [100]                          │   │ — r/ChatGPT
+ ● @LatentSpacePod [87]                           │
+ ● @NateBJones [233]                              │   │ I feel it's misleading that OpenAI will advertise generous usage and then, at the very next moment, slash it in half, despite saying the
+ ● @LiveOverflow [14]                             │   │ usage is permanent.
+ ● @indydevdan [58]                               │   │ — r/ChatGPT
+ ● @LowLevelTV [88]                               │
+ ● @networkchuck [25]                             │   │ The 3X is permanent
+ ● @unsupervised-learning [54]                    │   │ — r/ChatGPT
                                                   │
-                                                  │   │ 62% usage on 3 basic prompts i used to be able to do this all day every day with no stopping or touching my usage.
-                                                  │   │ — r/ChatGPT
-                                                  │
-                                                  │   │ It used 33% on Astra medium for one task which was simply changing some updated numbers in a document.
-                                                  │   │ — r/ChatGPT
-                                                  │
-                                                  │   │ I feel it's misleading that OpenAI will advertise generous usage and then, at the very next moment, slash it in half, despite saying
-                                                  │   │ the usage is permanent.
-                                                  │   │ — r/ChatGPT
-                                                  │
-                                                  │   │ The 3X is permanent
-                                                  │   │ — r/ChatGPT
-                                                  │
-                                                  │   │ GPT-6.3 Astra: released Dec 11, cutoff May 18, 2026. That's 207 days between the two.
-                                                  │   │ — r/OpenAI
-                                                  │
+ FILES [2]                                        │   │ GPT-6.3 Astra: released Dec 11, cutoff May 18, 2026. That's 207 days between the two.
+ ● Claude Developer Platform [180]                │   │ — r/OpenAI
+ ● Claude Code Changelog [343]                    │
                                                   │   │ A 3x usage boost is a really big deal. I expect I'll be getting a whole lot done with the new Astra over the next few weeks.
                                                   │   │ — Simon Willison
                                                   │
@@ -266,36 +264,36 @@
                                                   │   ◆ r/OpenAI — Introducing GPT‑6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion
                                                   │     https://reddit.com/r/OpenAI/comments/1yiji7d/introducing_gpt63_astra/ (113 points, 24 comments)
                                                   │   ◆ r/OpenAI — Introducing GPT-6.3 Astra · article https://openai.com/index/introducing-gpt-6-3-astra/ · discussion
-                                                  │     https://reddit.com/r/OpenAI/comments/1yijt9t/introducing_gpt63_astra/ (14 points, 1 comments)
-                                                  │   ◆ r/OpenAI — OpenAI officially launches GPT-6.3 · article
-                                                  │     https://runtimewire.com/article/openai-quietly-lists-gpt-6-3-astra-as-its-flagship-at-6-2-s-price · discussion
-                                                  │     https://reddit.com/r/OpenAI/comments/1yijrs4/openai_officially_launches_gpt63/ (37 points, 3 comments)
+                                                  │     https://reddit.com/r/OpenAI/comments/1yijt9t/introducing_gpt63_astra/ (14 points, 1 comment)
+                                                  │   ◆ r/OpenAI — OpenAI officially launches GPT-6.3 · article https://runtimewire.com/article/openai-quietly-lists-gpt-6-3-astra-as-its-
+                                                  │     flagship-at-6-2-s-price · discussion https://reddit.com/r/OpenAI/comments/1yijrs4/openai_officially_launches_gpt63/ (37 points, 3
+                                                  │     comments)
                                                   │   ◆ r/ChatGPT — Astra 6.3 rolling out · article https://x.com/OpenAI/status/2131466959531442389 · discussion
                                                   │     https://reddit.com/r/ChatGPT/comments/1yijrd8/astra_63_rolling_out/ (75 points, 33 comments)
                                                   │   ◆ Hacker News — OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at ~4x lower Cost/Task · article
                                                   │     https://artificialanalysis.ai/articles/gpt-6-3-astra-new-number-two-intelligence · discussion
                                                   │     https://news.ycombinator.com/item?id=50859326 (530 points, 244 comments)
-                                                  │   ◆ r/OpenAI — GPT-6.3 Astra is a <host> at 3D and costs nothing? :o · article https://ohmyunicorn.com/labs/dream-loop/tinyworld-astra63/
-                                                  │     · discussion https://reddit.com/r/OpenAI/comments/1yioji0/gpt63_astra_is_a_<host>_at_3d_and_costs_nothing_o/ (42 points, 9 comments)
+                                                  │   ◆ r/OpenAI — GPT-6.3 Astra is a <host> at 3D and costs nothing? :o · article https://ohmyunicorn.com/labs/dream-loop/tinyworld-astra63/ ·
+                                                  │     discussion https://reddit.com/r/OpenAI/comments/1yioji0/gpt63_astra_is_a_<host>_at_3d_and_costs_nothing_o/ (42 points, 9 comments)
                                                   │   ◆ Simon Willison — GPT-6.3 Astra · article https://simonwillison.net/2026/Dec/11/gpt-63-astra/
-                                                  │   ◆ Latent Space — [AINews] GPT-6.3 Astra: OpenAI's 11th Birthday gift is smarter, 3x cheaper cost per task, native audio/video,
-                                                  │     incredible at 3D rendering, persistent mode · article https://latent.space/p/ainews-template-substack-style-c0d3c3f9f64c1b07/
-                                                  │   ◆ r/ChatGPT — They cooked with Astra 6.3 · article https://reddit.com/r/ChatGPT/comments/1yiyn4b/they_cooked_with_astra_63/ (14
-                                                  │     points, 9 comments)
+                                                  │   ◆ Latent Space — [AINews] GPT-6.3 Astra: OpenAI's 11th Birthday gift is smarter, 3x cheaper cost per task, native audio/video, incredible
+                                                  │     at 3D rendering, persistent mode · article https://latent.space/p/ainews-template-substack-style-c0d3c3f9f64c1b07/
+                                                  │   ◆ r/ChatGPT — They cooked with Astra 6.3 · article https://reddit.com/r/ChatGPT/comments/1yiyn4b/they_cooked_with_astra_63/ (14 points, 9
+                                                  │     comments)
                                                   │   ◆ r/OpenAI — Today Astra 6.3 did my job I couldn’t do · article
                                                   │     https://reddit.com/r/OpenAI/comments/1yj1wvm/today_astra_63_did_my_job_i_couldnt_do/ (34 points, 6 comments)
                                                   │   ◆ r/ChatGPT — Today Astra 6.3 did my job I couldn’t do · article
                                                   │     https://reddit.com/r/ChatGPT/comments/1yj1z92/today_astra_63_did_my_job_i_couldnt_do/ (8 points, 5 comments)
-                                                  │   ◆ r/OpenAI — GPT-6.3 Astra is Phenomenal · article https://reddit.com/r/OpenAI/comments/1yj3195/gpt63_astra_is_phenomenal/ (25 points,
-                                                  │     5 comments)
+                                                  │   ◆ r/OpenAI — GPT-6.3 Astra is Phenomenal · article https://reddit.com/r/OpenAI/comments/1yj3195/gpt63_astra_is_phenomenal/ (25 points, 5
+                                                  │     comments)
                                                   │   ◆ r/OpenAI — Is the 3x usage of Astra 6.3 temporary or permanent? · article
                                                   │     https://reddit.com/r/OpenAI/comments/1yj92js/is_the_3x_usage_of_astra_63_temporary_or_permanent/ (14 points, 7 comments)
                                                   │   ◆ r/ChatGPT — 6.3 is new and has restored my faith in openai · article
                                                   │     https://reddit.com/r/ChatGPT/comments/1yjadkn/63_is_new_and_has_restored_my_faith_in_openai/ (31 points, 21 comments)
-                                                  │   ◆ r/ChatGPT — Astra 6.3 made a John Wick side scrolling shooter in 15 min · article https://baba-yaga.rudee023.chatgpt.site/ ·
-                                                  │     discussion https://reddit.com/r/ChatGPT/comments/1yjer80/astra_63_made_a_john_wick_side_scrolling_shooter/ (36 points, 18 comments)
-                                                  │   ◆ r/OpenAI — Why is 6.2 and 6.3 soooo different? · article
-                                                  │     https://reddit.com/r/OpenAI/comments/1yjeb6m/why_is_62_and_63_soooo_different/ (23 points, 21 comments)
+                                                  │   ◆ r/ChatGPT — Astra 6.3 made a John Wick side scrolling shooter in 15 min · article https://baba-yaga.rudee023.chatgpt.site/ · discussion
+                                                  │     https://reddit.com/r/ChatGPT/comments/1yjer80/astra_63_made_a_john_wick_side_scrolling_shooter/ (36 points, 18 comments)
+                                                  │   ◆ r/OpenAI — Why is 6.2 and 6.3 soooo different? · article https://reddit.com/r/OpenAI/comments/1yjeb6m/why_is_62_and_63_soooo_different/
+                                                  │     (23 points, 21 comments)
                                                   │   ◆ r/OpenAI — The threat to video editors is here with 6.3 Astra · article
                                                   │     https://reddit.com/r/OpenAI/comments/1yjjqr1/the_threat_to_video_editors_is_here_with_63_astra/ (89 points, 31 comments)
                                                   │   ◆ r/OpenAI — Astra 6.3 is the “Opus 5.5 Moment” for OpenAI · article
@@ -304,22 +302,21 @@
                                                   │     https://reddit.com/r/OpenAI/comments/1yju2gl/credit_where_credits_due_gpt63_astra_is_seriously/ (55 points, 28 comments)
                                                   │   ◆ r/ChatGPT — GPT-6.3 Astra - I no longer need smarter models. I need a service I can rely on. · article
                                                   │     https://reddit.com/r/ChatGPT/comments/1yjyevm/gpt63_astra_i_no_longer_need_smarter_models_i/ (43 points, 64 comments)
-                                                  │   ◆ Simon Willison — GPT-6.3 Astra is a <host> at video creation and 3D modeling · article
-                                                  │     https://simonwillison.net/2026/Dec/13/astra-is-a-<host>/
+                                                  │   ◆ Simon Willison — GPT-6.3 Astra is a <host> at video creation and 3D modeling · article https://simonwillison.net/2026/Dec/13/astra-is-a-
+                                                  │     <host>/
                                                   │   ◆ r/OpenAI — Credit where credit’s due: GPT-6.3 Astra is seriously impressive. · article
-                                                  │     https://reddit.com/r/OpenAI/comments/1yk54tz/credit_where_credits_due_gpt63_astra_is_seriously/ (15 points, 1 comments)
+                                                  │     https://reddit.com/r/OpenAI/comments/1yk54tz/credit_where_credits_due_gpt63_astra_is_seriously/ (15 points, 1 comment)
                                                   │   ◆ r/OpenAI — GPT-6.3 Astra just blew my mind with a tiny detail I never asked for. · article
                                                   │     https://reddit.com/r/OpenAI/comments/1ykde9i/gpt63_astra_just_blew_my_mind_with_a_tiny_detail/ (21 points, 2 comments)
                                                   │   ◆ r/OpenAI — 6.3 Astra is great in codex, but could use a tweak · article
                                                   │     https://reddit.com/r/OpenAI/comments/1yk9x4r/63_astra_is_great_in_codex_but_could_use_a_tweak/ (13 points, 15 comments)
-                                                  │   ◆ r/OpenAI — GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff: 207 days old on day one, and older than the cheaper GPT-6.2
-                                                  │     Sol's · article https://reddit.com/r/OpenAI/comments/1ykmn89/gpt63_astra_launched_dec_11_with_a_may_18/ (26 points, 9 comments)
-                                                  │   ◆ r/OpenAI — Azure: gpt-6.3-astra | Model Catalog - still not available? · article
-                                                  │     https://ai.azure.com/catalog/models/gpt-6.3-astra?publisher=openai · discussion
-                                                  │     https://reddit.com/r/OpenAI/comments/1yklw94/azure_gpt63astra_model_catalog_still_not_available/ (10 points, 6 comments)
-                                                  │   ◆ Hacker News — GPT-6.3 Astra is a <host> at video creation and 3D modeling · article
-                                                  │     https://simonwillison.net/2026/Dec/13/astra-is-a-<host>/ · discussion https://news.ycombinator.com/item?id=50899404 (944 points, 454
-                                                  │     comments)
+                                                  │   ◆ r/OpenAI — GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff: 207 days old on day one, and older than the cheaper GPT-6.2 Sol's
+                                                  │     · article https://reddit.com/r/OpenAI/comments/1ykmn89/gpt63_astra_launched_dec_11_with_a_may_18/ (26 points, 9 comments)
+                                                  │   ◆ r/OpenAI — Azure: gpt-6.3-astra | Model Catalog - still not available? · article https://ai.azure.com/catalog/models/gpt-6.3-
+                                                  │     astra?publisher=openai · discussion https://reddit.com/r/OpenAI/comments/1yklw94/azure_gpt63astra_model_catalog_still_not_available/ (10
+                                                  │     points, 6 comments)
+                                                  │   ◆ Hacker News — GPT-6.3 Astra is a <host> at video creation and 3D modeling · article https://simonwillison.net/2026/Dec/13/astra-is-a-
+                                                  │     <host>/ · discussion https://news.ycombinator.com/item?id=50899404 (944 points, 454 comments)
                                                   │   ◆ r/OpenAI — Astra 6.3 on Pro Plan Feels Like Unlimited Usage · article
                                                   │     https://reddit.com/r/OpenAI/comments/1ym6g5w/astra_63_on_pro_plan_feels_like_unlimited_usage/ (96 points, 103 comments)
                                                   │   ◆ r/ChatGPT — GPT is dead now · article https://reddit.com/r/ChatGPT/comments/1ymjg0p/gpt_is_dead_now/ (310 points, 163 comments)
@@ -329,5 +326,8 @@
                                                   │     comments)
                                                   │   ◆ r/ChatGPT — Are we seriously just accepting these new limits? · article
                                                   │     https://reddit.com/r/ChatGPT/comments/1ymqbtp/are_we_seriously_just_accepting_these_new_limits/ (157 points, 231 comments)
+                                                  │   ◆ r/OpenAI — What the Hell Is Going On With the New Usage Limits? · article
+                                                  │     https://reddit.com/r/OpenAI/comments/1ymuqxx/what_the_hell_is_going_on_with_the_new_usage/ (14 points, 6 comments)
                                                   │
- HIGH: 7415  MED: 433  LOW: 66  ★: 46  |  Press ? for help
+ HIGH: 3022  MED: 0  LOW: 0  ★: 19  |  Press ? for help
+

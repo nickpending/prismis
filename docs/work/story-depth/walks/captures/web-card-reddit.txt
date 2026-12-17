@@ -1,0 +1,10 @@
+# Not in the live list: the page lists the last 24 h (since_hours=24) and this item's surfaced_at is 2026-12-15. This card was rendered by the page's own renderContentItem from the item's /api/entries row (since_hours=240), on the live page; duplicate_count is 1, so no source badge.
+Chinese-speaking hackers used Artex AI agent to breach 81 US government servers in 13 hours, Infrawatch says
+👍
+👎
+Mark Read
+MEDIUM
+r/cybersecurity
+5d ago
+1 interest matched
+Infrawatch says a Chinese-speaking actor using the AI attack framework Artex exploited CVE-2026-142748 in Microsoft IIS/ASP.NET and, in under 13 hours on Dec 9-10, planted web shells that answered on 81 servers belonging to 65 US government bodies, one day after Microsoft's fix. The count comes from the attacker's own staging register, left open to the internet, and covers 7 federal agencies, 3 courts, 10 state agencies and 45 local bodies; NASA and Kentucky were reported hit, and USPTO confirmed an intrusion. The campaign shows AI agents compressing intrusion time and leaving persistence that survives patching, because extracted session keys can allow re-entry and 52 hosts still answered at one check. Caveats matter: Hudson Rock cannot independently confirm NASA, victims have not confirmed most of the tally, and the AI share of the work is disputed.

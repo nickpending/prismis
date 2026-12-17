@@ -1,13 +1,13 @@
- PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2085  ◆ 23:05
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                            Priority: MEDIUM+ | View: UNREAD | Sort: NEWEST | Filter: REDDIT | Hidden: 2085  ◆ 01:02
 
- ── SYSTEM ────────────────────────────────────── │ ARTICLE 78 of 7914
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 16 of 3209
                                                   │
  Sources:     52 active                           │ ● Chinese-speaking hackers used Artex AI agent to breach 81 US government servers in 13 hours, Infrawatch says
- Total:       7914 items                          │ r/cybersecurity • 5d • ↑139 • 14c
- Priority:    ▲ 7415 high                         │ composite · written from 1 source
+ Total:       3209 items                          │ r/cybersecurity • 5d • ↑139 • 14c
+ Priority:    ▲ 3070 high                         │ composite · written from 3 sources
  Feed Health: ● Online                            │
- Memory:      33 MB                               │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Updates:     12m ago                             │
+ Memory:      23 MB                               │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Updates:     4m ago                              │
                                                   │ ▸ SUMMARY
                                                   │
                                                   │
@@ -166,8 +166,7 @@
                                                   │ ▸ LINKS
                                                   │
                                                   │
-                                                  │   ◆ Infrawatch: ARTEX actor gains access to over 80 US government servers —
-                                                  │     https://infrawatch.com/blog/artex-us-government-servers-nemesiis
+                                                  │   ◆ Infrawatch: ARTEX actor gains access to over 80 US government servers — https://infrawatch.com/blog/artex-us-government-servers-nemesiis
                                                   │
                                                   │ ▸ TOOLS
                                                   │
@@ -179,12 +178,13 @@
                                                   │
                                                   │
                                                   │   ◆ r/cybersecurity — Chinese-speaking hackers used AI to breach 80 different US government websites in hours, researchers say · article
-                                                  │     https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-government-websites?utm_medium=social&utm_campaign=missions&
-                                                  │     · discussion https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_ai_to_breach_80/ (139 points, 14 comments)
-                                                  │   ◆ r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies -
-                                                  │     caught only because the hackers exposed their own data · article
-                                                  │     https://www.reuters.com/legal/government/us-space-energy-patent-agencies-hit-by-new-ai-hacking-wave-data-shows-2026-12-14/ · discussion
-                                                  │     https://reddit.com/r/cybersecurity/comments/1ykupnc/aipowered_microsoft_iis_hacking_wave_hits_nasa/ (42 points, 1 comments)
+                                                  │     https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-government-
+                                                  │     websites?utm_medium=social&utm_campaign=missions&utm_source=reddit · discussion
+                                                  │     https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_ai_to_breach_80/ (139 points, 14 comments)
+                                                  │   ◆ r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 other U.S. government agencies - caught
+                                                  │     only because the hackers exposed their own data · article https://www.reuters.com/legal/government/us-space-energy-patent-agencies-hit-
+                                                  │     by-new-ai-hacking-wave-data-shows-2026-12-14/ · discussion
+                                                  │     https://reddit.com/r/cybersecurity/comments/1ykupnc/aipowered_microsoft_iis_hacking_wave_hits_nasa/ (42 points, 1 comment)
                                                   │   ◆ r/cybersecurity — NASA reportedly hit as hackers use AI to breach 81 US government servers via NemesIIS · article
                                                   │     https://maccus.fr/en/nemesiis-government-servers/ · discussion
                                                   │     https://reddit.com/r/cybersecurity/comments/1ylby3c/nasa_reportedly_hit_as_hackers_use_ai_to_breach/ (34 points, 0 comments)
@@ -216,4 +216,5 @@
                                                   │
                                                   │
                                                   │
- HIGH: 7415  MED: 433  LOW: 66  ★: 46  |  Press ? for help
+ HIGH: 3070  MED: 139  LOW: 0  ★: 16  |  Press ? for help
+

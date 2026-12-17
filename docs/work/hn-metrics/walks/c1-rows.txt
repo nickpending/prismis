@@ -1,0 +1,7 @@
+fetched_at|src|url|id|score|comments|outcome
+2026-12-17T04:58:38.706614+00:00|https://news.ycombinator.com/rss|https://windscribe.com/blog/windscribe-is-leaving-canada/|50926931|201|22|
+2026-12-17T06:52:46.567448+00:00|https://news.ycombinator.com/rss|https://proofsandprompts.com/2026/12/16/condemn-alpoge-and-anthropics-anti-scientific-behavior/|50930674|178|129|
+2026-12-17T06:52:47.799629+00:00|https://news.ycombinator.com/rss|https://www.freebsd.org/releases/15.2R/relnotes/|50900902|31|2|
+2026-12-17T04:58:25 daemon.cycle.start 
+2026-12-17T06:06:31 daemon.cycle.complete 2
+2026-12-17T06:52:33 daemon.cycle.start 

@@ -1,4 +1,4 @@
-# prismis-cli 0.8.0 on the host
+# prismis-cli 0.8.0 on the host, checkout c286f59
 
 
   ID           23422f90-e1fd-4d01-91d0-01c5a6217bcb                             
@@ -7,7 +7,7 @@
   URL          https://openai.com/index/introducing-gpt-6-3-astra/              
   Priority     HIGH                                                             
   Source       Hacker News                                                      
-  Sources      6 sources: Hacker News, @matthew_berman +4                       
+  Sources      36 sources: Hacker News, @matthew_berman +4                      
   Published    2026-12-11 18:57                                                 
 composite · written from 36 sources
 List its sources with: prismis-cli members 23422f90-e1fd-4d01-91d0-01c5a6217bcb

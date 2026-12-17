@@ -40,7 +40,7 @@ None of the four items changed state: read, archived, favorited and vote read th
 - Each line carries the article link, the discussion link and engagement where stored. For example, Astra's HN member shows discussion item 50857431 with 1,777 points and 1,009 comments.
 - On the web, clicking the reddit story's second source name opened that member (f6d25ae3) in the panel with "← Back to story".
 
-**Composite mark.** It counts the SOURCES lines beneath it: reddit "composite · written from 3 sources", astra "written from 36 sources", on the CLI, both TUIs and the web. The list card's badge still counts distinct feeds (astra "6 sources: Hacker News, @matthew_berman +4"), which is a different fact, kept as decided in docs/work/story-display-fixes/shape/problem.json.
+**Composite mark.** It counts the SOURCES lines beneath it: reddit "composite · written from 3 sources", astra "written from 36 sources", on the CLI, both TUIs and the web. The list badge counts the same members since story-badge-count (c286f59): astra's web card, CLI list and TUI list row read "×36" and "36 sources: Hacker News, @matthew_berman +4", the names its feeds (docs/work/story-badge-count/walks/c1-walk.md). The astra card and CLI get captures are retaken at c286f59.
 
 **Counts.** No capture holds "1 points", "1 comments" or "1 views"; the singular reads "(42 points, 1 comment)" on reddit and "(14 points, 1 comment)" on astra.
 

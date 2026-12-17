@@ -1,10 +1,11 @@
-OpenAI ships GPT-6.3 Astra: cheaper at near-frontier, native audio/video, 24-hour persistent mode ×6
+# Live list card at c286f59 (story-badge-count), headless Chromium
+OpenAI ships GPT-6.3 Astra: cheaper at near-frontier, native audio/video, 24-hour persistent mode ×36
 👍
 👎
 Mark Read
 HIGH
 Hacker News
 5d ago
-6 sources: Hacker News, @matthew_berman +4
+36 sources: Hacker News, @matthew_berman +4
 1 interest matched
 OpenAI released GPT-6.3 Astra on Dec 11, 2026, as its new flagship, keeping GPT-6.2's API prices ($8/$40 per million tokens), adding native audio and video understanding and a 24-hour persistent mode, and raising Plus/Pro/Business usage 3x. OpenAI's benchmark claims put it ahead of Gemini 4 Neon and Claude Fable 5.2 on cost per task; independent Artificial Analysis ranks it second, one point behind Fable, at $6.13 per task versus $26.54. Within days, enthusiastic 3D and game demos were competing with user reports that the '3x usage' did not hold in practice, and Azure delayed the model for extra red-teaming.

@@ -1,0 +1,161 @@
+
+
+  ID           6e1ee7b8-c490-43f4-85ad-9320a00a9e7e                                                 
+  Title        @indydevdan releases free post-quantum migrator skill, claims AI labs broke          
+               classical crypto                                                                     
+  URL          https://www.youtube.com/watch?v=rOdwPZjrRAQ                                          
+  Priority     HIGH                                                                                 
+  Source       @indydevdan                                                                          
+  Published    2026-12-14 14:00                                                                     
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ SUMMARY                                                                                          │
+│ In a 27-minute video, the channel @indydevdan (Indie Dev Dan) says Anthropic, OpenAI and Google  │
+│ have all found breaks in RSA and elliptic-curve cryptography, and that a joint industry warning  │
+│ now tells engineers to migrate to post-quantum algorithms immediately — claims he offers no      │
+│ primary evidence for and partly labels his own suspicion. What he does show is a free "PQ        │
+│ migrator" skill he built, run in Claude Code over his own machines with a second, local DeepSeek │
+│ agent in parallel, producing a scorecard of 11 classical-crypto items needing update and one     │
+│ demonstrated fix: an OpenSSH upgrade to hybrid ML-KEM plus X25519. The claims about the labs are │
+│ the loud part; the usable part is a lint-and-migrate workflow and the observation that endpoints │
+│ he does not control, starting with github.com, refuse hybrid post-quantum at all.                │
+│                                                                                                  │
+│ THE STORY                                                                                        │
+│ What he says the labs found                                                                      │
+│ The framing claim, stated in the video's opening and repeated: "Anthropic and OpenAI just        │
+│ cracked the fabric of modern software security," that they "won't tell us exactly what their     │
+│ models found," and that every major tech company has "unanimously agreed to issue an urgent      │
+│ warning" telling engineers to move to post-quantum cryptography now. He adds that Anthropic,     │
+│ OpenAI and Google found flaws in classical algorithms "nearly in unison," that Google patched    │
+│ Chromium 11 days before the announcement, that Chromium now supports hybrid post-quantum         │
+│ signatures, and that Cloudflare will be fully post-quantum by the end of 2027.                   │
+│                                                                                                  │
+│ He does not cite a statement, paper or advisory for any of this in what is captured. His own     │
+│ framing is "what we know, what we don't know and what we suspect," and the specifics sit in the  │
+│ last bucket: he suspects RSA and elliptic curves are "completely broken," that no quantum        │
+│ computer is needed, and that the labs could do it right now with tens of millions of dollars of  │
+│ compute and agent swarms — "millions of millions of millions," he guesses, or nation-state scale │
+│ at $10 million to a billion. He names the migration targets as ML-KEM, ML-DSA, SLH-DSA and       │
+│ "Hybrid X255" (transcribed inconsistently through the video), and says hashing is fine for now   │
+│ while key exchange, signatures and firmware need moving. He moves his own predicted date for     │
+│ quantum computers breaking modern crypto from 2029 to "the very latest 2027" on the strength of  │
+│ the model findings. The threat model he keeps returning to is harvest-now-decrypt-later: traffic │
+│ captured today opened later, with a powerful open-weight model or a quantum computer, and he     │
+│ expects frontier capability to reach cheap models like DeepSeek, Qwen, GLM, Kimi and MiniMax.    │
+│                                                                                                  │
+│ What he actually built and ran                                                                   │
+│ The demonstrable part is a skill he calls the post-quantum cryptography migrator, invoked as /pq │
+│ migrate inside Claude Code on what he calls an Opus 5.5 model. He says he built it for himself,  │
+│ with help from "Fable, Astra and Neon," and released it free with the link first in the          │
+│ description; the Tiny Software Factory codebase that runs it on a schedule is members-only. The  │
+│ skill is a Q&A loop: name specific technologies, open the explainer guide, or run a full sweep,  │
+│ which can be scoped to the machine, the repo, named hosts, or cloud accounts (AWS, GCP, Azure,   │
+│ Vercel). He chose just his own machine.                                                          │
+│                                                                                                  │
+│ In parallel he ran a second agent, the Pi coding agent, on a local DeepSeek model with a         │
+│ read-only classifier toggle he says he harness-engineered; its `ls` was classified safe          │
+│ read-only at 96% confidence. That second agent also produced a report, he says, and he           │
+│ recommends running multiple agents over the same process because they find different things —    │
+│ while conceding a state-of-the-art model is what you want for finding every last classical       │
+│ algorithm. The skill emits a scorecard with a "requires action" column and the exact command per │
+│ service, as a markdown file and an HTML report.                                                  │
+│                                                                                                  │
+│ What the sweep found on his own network                                                          │
+│ His first-pass Opus sweep returned 11 pre-quantum items needing update, three he says he can't   │
+│ do anything about, and six already migrated — figures that a later restatement in the same video │
+│ gives as unverified numbers, so the count is soft. The 11 include curl HTTPS (flagged as X25519, │
+│ classic elliptic curve), the Pi agents, his M5 Mac Studio and Mac minis speaking plain HTTP on   │
+│ his local area network, Python, Ruby, OS-level defaults, and a list transcribed as "Bontel,      │
+│ scale, Claude code, codex."                                                                      │
+│                                                                                                  │
+│ The three he can't fix are GitHub, "Dino" and "Olama" (Deno and Ollama by the likely reading);   │
+│ his own report shows github.com:443 refusing the hybrid post-quantum algorithm. That is the      │
+│ structural point buried under the crypto framing: for the services you don't operate, migration  │
+│ is not yours to do. He also blurs parts of the on-screen report, saying he is taking a risk      │
+│ showing his own system's weaknesses publicly, and says he will move his machines onto Tailscale  │
+│ and a separate VPN because they are otherwise on the LAN "completely unencrypted."               │
+│                                                                                                  │
+│ The demonstrated fix, and the pitch around it                                                    │
+│ The worked example is an OpenSSH upgrade in the key-exchange bucket: the agent made a backup,    │
+│ required his approval of the command, showed the diff, and ran a proof command against GitHub.   │
+│ Re-running it himself returned ML-KEM plus X25519 — the hybrid his report prescribes for curl    │
+│ HTTPS too, and the same combination he says Google rolled into Chromium. He stresses the system  │
+│ logs every diff, and warns viewers to have their own agent vet any skill before installing it,   │
+│ including his, because randomly installed skills could prompt-inject you.                        │
+│                                                                                                  │
+│ Around the demo he sells: IA3 (Infinite Agentic Engineering), organized as in-loop, near-loop    │
+│ and fully out-of-loop work; and Tiny Software Factories, the near-loop layer — a durable Pi      │
+│ agent inside a UI inside an always-on service, with a Kanban board of services needing           │
+│ attention, waiting on a provider, secured, or not in use, and cron jobs (audit tools, research   │
+│ technology, agentic secure) he schedules on 13- and 40-minute intervals. He argues the fix must  │
+│ be a system that keeps evolving rather than a one-time migration, notes Anthropic published math │
+│ proofs on lattices, and predicts engineering becomes "plan build test secure, secure, secure,    │
+│ secure, secure ship."                                                                            │
+│                                                                                                  │
+│ DEEP SYNTHESIS                                                                                   │
+│ Counterintuitive: The more dramatic a claim is in this video, the less of it is demonstrated.    │
+│ The assertion that frontier labs broke RSA and elliptic curves — no quantum computer, tens of    │
+│ millions in compute — arrives with no artifact, while the actually verifiable content is a skill │
+│ that greps a laptop for old ciphers. And the migration he prescribes, hybrid ML-KEM plus X25519, │
+│ deliberately keeps the classical algorithm in the handshake; if elliptic curves were truly       │
+│ broken, that hedge would not save anyone.                                                        │
+│                                                                                                  │
+│ Buried lede: His own sweep found the worst exposure not in some server but on his local network: │
+│ plain HTTP between his own machines, and github.com:443 refusing hybrid post-quantum outright.   │
+│ You cannot migrate your way out of a problem where the counterparty won't negotiate, and his     │
+│ deliverable to viewers is invisible against that. Also worth noting: the man telling you the     │
+│ security fabric has collapsed demonstrates a workflow that needs his approval before editing an  │
+│ SSH config, then asks you to trust a free skill he wrote with agents, having just warned that    │
+│ skills are a prompt-injection vector.                                                            │
+│                                                                                                  │
+│ So what: Whatever the labs did or didn't find, hybrid post-quantum key exchange is already       │
+│ shipping in Chromium and is cheap to turn on, so the advice to move key exchange and signatures  │
+│ now carries little downside for a technical team — the harvest-now-decrypt-later argument stands │
+│ on its own without the lab claims. The practical limit is the dependency list: until GitHub and  │
+│ the other services you rent negotiate hybrid, the highest-value thing a sweep produces is a list │
+│ of tickets you can't close. And the pattern of a frontier-capability rumor being repackaged as a │
+│ product launch in under two weeks is itself worth recognizing.                                   │
+│                                                                                                  │
+│ Pushback: One source, and it is an advertisement: the same video sells IA3 and Tiny Software     │
+│ Factories, and the free skill is the funnel. The core claim is explicitly unfalsifiable as       │
+│ stated — the labs "won't tell us exactly what their models found" — and the presenter himself    │
+│ files the mechanics under "what we suspect," guessing at cost with "millions of millions of      │
+│ millions." He gives two different deadlines (2029 earliest, then 2027 latest) in one sitting,    │
+│ the transcript mangles every algorithm name, the sweep counts are corrected mid-video, the       │
+│ report is blurred, and the parallel DeepSeek agent's independent findings are asserted but never │
+│ shown. The technical advice may still be sound; the news hook is not evidence.                   │
+│                                                                                                  │
+│ QUOTES                                                                                           │
+│ Anthropic and OpenAI just cracked the fabric of modern software security. They won't tell us     │
+│ exactly what their models found, but what we do know is that every major tech company has        │
+│ unanimously agreed to issue an urgent warning.                                                   │
+│ — @indydevdan                                                                                    │
+│                                                                                                  │
+│ We're predicting that 2029 is the earliest in which quantum computers can break modern           │
+│ cryptography.                                                                                    │
+│ — @indydevdan                                                                                    │
+│                                                                                                  │
+│ The solution is move your key exchange to hybrid post quantum right now. That's it.              │
+│ — @indydevdan                                                                                    │
+│                                                                                                  │
+│ Of course, you know, have your agent vet my skill. Don't trust anyone's skills that you randomly │
+│ install off the internet or randomly use because they could be prompt injecting you very easily. │
+│ — @indydevdan                                                                                    │
+│                                                                                                  │
+│ In the future, a lot of software engineering isn't going to be plan build test ship. It's going  │
+│ to be plan build test secure, secure, secure, secure, secure ship because this is unique value   │
+│ you as the engineer can add that others cannot.                                                  │
+│ — @indydevdan                                                                                    │
+│                                                                                                  │
+│ TOOLS                                                                                            │
+│ - Claude Code                                                                                    │
+│ - OpenSSH                                                                                        │
+│ - Tailscale                                                                                      │
+│                                                                                                  │
+│ SOURCES                                                                                          │
+│ - @indydevdan — Engineers... Don't Get EXPLOITED: My Post Quantum Cryptography Guide · article   │
+│ https://www.youtube.com/watch?v=rOdwPZjrRAQ (332 views)                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+

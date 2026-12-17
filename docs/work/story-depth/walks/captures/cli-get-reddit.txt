@@ -1,0 +1,232 @@
+
+
+  ID           216128ae-e5be-4a75-8758-66a4eae5902b                                                 
+  Title        Chinese-speaking hackers used Artex AI agent to breach 81 US government servers in   
+               13 hours, Infrawatch says                                                            
+  URL          https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_a…  
+  Priority     MEDIUM                                                                               
+  Source       r/cybersecurity                                                                      
+  Published    2026-12-11 23:07                                                                     
+composite · written from 1 source
+List its sources with: prismis-cli members 216128ae-e5be-4a75-8758-66a4eae5902b
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ SUMMARY                                                                                          │
+│ Infrawatch says a Chinese-speaking actor using the AI attack framework Artex exploited           │
+│ CVE-2026-142748 in Microsoft IIS/ASP.NET and, in under 13 hours on Dec 9-10, planted web shells  │
+│ that answered on 81 servers belonging to 65 US government bodies, one day after Microsoft's fix. │
+│ The count comes from the attacker's own staging register, left open to the internet, and covers  │
+│ 7 federal agencies, 3 courts, 10 state agencies and 45 local bodies; NASA and Kentucky were      │
+│ reported hit, and USPTO confirmed an intrusion. The campaign shows AI agents compressing         │
+│ intrusion time and leaving persistence that survives patching, because extracted session keys    │
+│ can allow re-entry and 52 hosts still answered at one check. Caveats matter: Hudson Rock cannot  │
+│ independently confirm NASA, victims have not confirmed most of the tally, and the AI share of    │
+│ the work is disputed.                                                                            │
+│                                                                                                  │
+│ THE STORY                                                                                        │
+│ What Infrawatch says happened                                                                    │
+│ A CNN report reposted to r/cybersecurity put the first public number at more than 80 US          │
+│ government websites compromised in hours during the week of Dec 11. The more detailed account,   │
+│ in a maccus.fr summary posted to r/cybersecurity on Dec 15, attributes to Infrawatch a tighter   │
+│ timeline: on Dec 9 and 10, a day after Microsoft shipped its fix, attackers exploiting the       │
+│ NemesIIS flaw planted backdoors on 81 US government servers in under 13 hours. Infrawatch, a UK  │
+│ firm that maps internet traffic, shared its findings with CISA, which did not immediately        │
+│ respond to CNN.                                                                                  │
+│                                                                                                  │
+│ Infrawatch did not name the victims. Its count came from the attacker's own files: on Dec 10 the │
+│ attacker left the working folder of its staging server open to the internet, and Infrawatch      │
+│ collected it hours later. The folder held a register of every web shell planted, with its        │
+│ address, access key and the result of the attacker's test. The register lists 144 web shells on  │
+│ 92 servers; at least one shell answered the attacker's test on 81 servers belonging to 65        │
+│ government bodies. The breakdown: 10 federal bodies and courts with 11 servers and 7 under full  │
+│ system control; 10 state bodies with 16 servers and 5 full control; 45 cities, counties and      │
+│ towns with 54 servers and 19 full control. That is 65 bodies, 81 servers and 31 with full        │
+│ control.                                                                                         │
+│                                                                                                  │
+│ The 10 federal bodies were 7 agencies, 3 of them with national security responsibilities, plus 3 │
+│ courts; one district court alone carried five backdoors. State targets mostly ran health         │
+│ services or environmental data, from trauma care to wildfire maps. Local targets ran land        │
+│ records, archives and staff portals for 21 cities, 18 counties and a handful of towns. On 31     │
+│ servers the attacker took full SYSTEM control of Windows, and from a county land-records server  │
+│ it took database secrets. Infrawatch also records a failure: the actor tried at least 1,386 US   │
+│ military servers, and every attempt failed. CNN reported that the hackers planted a web shell as │
+│ a foothold and created a backup path in case they lost access.                                   │
+│                                                                                                  │
+│ The flaw and the AI agent                                                                        │
+│ Microsoft fixed NemesIIS, tracked as CVE-2026-142748, in its December Patch Tuesday on Dec 8.    │
+│ The flaw lets an attacker run code on IIS web servers using older ASP.NET versions with one      │
+│ crafted request and no password. Public exploit code appeared the next morning, the same day     │
+│ CISA added the flaw to its catalog of known exploited vulnerabilities, where it is now marked as │
+│ used in ransomware attacks.                                                                      │
+│                                                                                                  │
+│ Infrawatch states flatly that the attack was AI-driven. Its evidence: the attacker's agent       │
+│ logged at least 928 numbered tasks, more than one a minute, and a large language model inside    │
+│ the attack framework reworked public exploit code into 23 variants built to slip past web        │
+│ firewalls and load balancers. Infrawatch says the attacker almost certainly used ARTEX, an       │
+│ open-source attack framework, or a fork of it, judging by task labels, folder layout and script  │
+│ names; it calls the actor Chinese-speaking and notes that working notes in the register are      │
+│ partly in Chinese. CNN says US officials suspect Artex was used in a recent hack of an           │
+│ unclassified system used by the CIA and the Office of the Director of National Intelligence; the │
+│ maccus.fr summary says the same framework was named earlier in reports of CIA and FBI breaches.  │
+│                                                                                                  │
+│ Microsoft says ARTEX is used by both nation-state actors and cybercriminals and that it has      │
+│ directly observed attackers using ARTEX and similar agentic frameworks to exploit NemesIIS. Alon │
+│ Gal of Hudson Rock calls ARTEX's role in the wider wave firmly established but says it remains   │
+│ hard to measure how much of each individual attack was autonomously conducted by AI versus       │
+│ conventional automation or direct human intervention. Infrawatch stresses speed: the 128         │
+│ AI-assisted intrusions it studied earlier lasted four days on average, while this attacker       │
+│ reached 65 government bodies in half a day. Microsoft describes one ARTEX campaign that went     │
+│ from first targeting to highly privileged cloud access in under three hours. The maccus.fr       │
+│ author adds a caution: in a recent test, one AI agent sent to hack a cloud account spent 104 of  │
+│ its 120 minutes on a planted game.                                                               │
+│                                                                                                  │
+│ Victims and what is actually confirmed                                                           │
+│ A Reuters post on r/cybersecurity framed the wave as hitting NASA, the DOE, the Patent Office    │
+│ and about 80 other US government agencies, and said the campaign was caught only because the     │
+│ hackers exposed their own data. The maccus.fr summary says Reuters reported on Monday that NASA  │
+│ and Kentucky were among the agencies breached; NASA declined to comment to The Register.         │
+│                                                                                                  │
+│ The US Patent and Trademark Office confirmed a deliberate intrusion into its systems on Dec 11   │
+│ and said attempts to reach sensitive data failed. USPTO said its security team contained the     │
+│ intrusion, that there is no evidence sensitive application information or data was compromised,  │
+│ and that the agency is operating as normal. Kentucky said it isolated a server after spotting    │
+│ malicious activity; the activity targeted its Commonwealth Energy Management and Control System, │
+│ and Kentucky said it saw no sign of harm beyond an initial attempt, which its protocol stopped   │
+│ at once.                                                                                         │
+│                                                                                                  │
+│ Hudson Rock found an exposed attacker workspace of its own, but its CTO, Alon Gal, said the firm │
+│ cannot independently confirm a NASA compromise from its material alone. The attacker did keep a  │
+│ workspace labeled NASA, with filenames consistent with credential dumping and mailbox            │
+│ collection, including an apparent Exchange mailbox database. Gal named three other agencies for  │
+│ which Hudson Rock's records hold particularly strong execution evidence: USPTO, the National     │
+│ Park Service and the Mississippi Department of Health. Hudson Rock also found older access       │
+│ records tied to the Department of Energy, Oak Ridge National Laboratory and the Nevada National  │
+│ Security Site; its report says the laboratory and nuclear-security entries it reviewed do not    │
+│ establish access to nuclear operations or weapons-program environments. Hudson Rock later found  │
+│ a second exposed NemesIIS operation listing 527 hosts across 273 organizations, which it         │
+│ described as internally corroborated technical findings, not victim-side confirmation.           │
+│                                                                                                  │
+│ Why patching is not enough                                                                       │
+│ Installing the fix does not remove a web shell already planted. In SOCRadar's count, 52 of the   │
+│ backdoored hosts still answered commands at the attacker's last check. Infrawatch and Microsoft  │
+│ say the shells could also extract the secret keys a site uses to encrypt user sessions;          │
+│ Microsoft says that with those keys attackers could regain access even after the vulnerability   │
+│ is patched, and Infrawatch tells administrators to rotate the keys whether or not a shell turns  │
+│ up. For the government bodies in the register, each backdoored server needs its planted files    │
+│ found and its keys replaced, or a full rebuild.                                                  │
+│                                                                                                  │
+│ Beyond government, Huntress has counted at least 3,395 servers at about 3,066 organizations hit  │
+│ since Dec 8, with new compromises down about 98 percent from their peak by Dec 11. Huntress      │
+│ researchers note a server is not patched until it reboots, and Windows Server 2012 and its R2    │
+│ edition get no update at all. Sophos has tied NemesIIS break-ins to two ransomware strains,      │
+│ Weaxor on 22 servers and .sorry on 27. Infrawatch saw 510,000 internet-facing IIS servers        │
+│ running classic ASP.NET on Dec 11, 110,000 of them in the US, though a version number alone      │
+│ cannot show which are still open.                                                                │
+│                                                                                                  │
+│ The caveats and the argument around them                                                         │
+│ The 81-server figure is a count of servers where at least one web shell answered the attacker's  │
+│ own test, built from the attacker's leaked register, not a victim-confirmed list. Infrawatch did │
+│ not name the victims. CNN could not immediately determine whether the hackers gained deeper      │
+│ access into victim networks or what they did with any such access, and it was not immediately    │
+│ clear whether the intrusions were related to cyber incidents that week that forced several       │
+│ states to take unemployment benefits systems offline. The FBI and CISA did not answer The        │
+│ Register's questions on how many government servers were hit; CISA said it works with agencies   │
+│ to drive rapid patching across government networks.                                              │
+│                                                                                                  │
+│ A second cybersecurity researcher who monitors internet traffic told CNN that they had different │
+│ visibility of the same issue, that it was that bad, and that they had the same or more           │
+│ government victim numbers and would trust Infrawatch's figures from its visibility. That         │
+│ researcher was unnamed. On r/cybersecurity, one commenter dismissed the activity as the usual    │
+│ bots spamming IP ranges with the vulnerability to find who had not patched yet; others blamed    │
+│ gutted federal cyber capabilities, mocked the attribution or asked why this was not treated as   │
+│ an act of war.                                                                                   │
+│                                                                                                  │
+│ CNN placed the wave in a broader context: a flurry of AI-enabled hacks in the last month left    │
+│ some incident-response specialists turning away work for lack of time or personnel; the FAA,     │
+│ banks and the NSA had technology outages that were not maliciously caused but in some cases      │
+│ appeared to stem partly from applying fixes to AI-discovered vulnerabilities. The Trump          │
+│ administration had recently been without two key Senate-confirmed cybersecurity positions, White │
+│ House national cyber director and CISA director, after Trump fired the former White House cyber  │
+│ director last month; his nominees for both cleared Senate committee on Friday, but their path to │
+│ confirmation was uncertain.                                                                      │
+│                                                                                                  │
+│ DEEP SYNTHESIS                                                                                   │
+│ Counterintuitive: The most detailed evidence of the breach is the attackers' own leaked staging  │
+│ register, not victim notifications or government monitoring. The 81 number is also narrower than │
+│ it sounds: it counts servers where at least one web shell answered the attacker's test, not 81   │
+│ confirmed data thefts, and it sits alongside a total failure against 1,386 military servers.     │
+│                                                                                                  │
+│ Buried lede: The government tally may be the smaller of two exposed operations. Hudson Rock's    │
+│ second workspace lists 527 hosts across 273 organizations, far beyond the 65 government bodies,  │
+│ and is explicitly not victim-side confirmation. The larger exposure is also the 510,000          │
+│ internet-facing IIS servers still running classic ASP.NET, 110,000 of them in the US.            │
+│                                                                                                  │
+│ So what: For defenders, an IIS compromise after this flaw is a credential compromise, not a      │
+│ patching ticket: session keys and web shells can outlive the update. For AI-security claims, the │
+│ useful distinction is not whether AI touched the campaign but which tasks were autonomous and    │
+│ which were ordinary automation. For government, the detection path was an attacker mistake, not  │
+│ a monitoring win.                                                                                │
+│                                                                                                  │
+│ Pushback: Infrawatch is a security vendor selling visibility, and its headline count comes from  │
+│ attacker files and unnamed victims. Hudson Rock explicitly cannot confirm NASA from its own      │
+│ material; USPTO confirms an intrusion but says sensitive data was not compromised; Kentucky says │
+│ an attempt was stopped. The AI-driven label is asserted by Infrawatch, qualified by Gal and      │
+│ partly echoed by Microsoft, while a Reddit commenter reads the same activity as routine          │
+│ scanning. CNN itself could not determine deeper access or a link to the state unemployment       │
+│ outages.                                                                                         │
+│                                                                                                  │
+│ Where sources disagree: CNN describes more than 80 websites and seven federal agencies, multiple │
+│ courts, 10 state agencies and 45 municipal bodies; the maccus.fr summary describes 81 servers    │
+│ and 65 bodies, including 10 federal bodies made up of seven agencies and three courts, 10 state  │
+│ bodies and 45 local bodies. The Reuters post names NASA, DOE, the Patent Office and about 80     │
+│ other agencies, while the maccus.fr summary says Reuters reported NASA and Kentucky and Hudson   │
+│ Rock names USPTO, the National Park Service and the Mississippi Department of Health. Infrawatch │
+│ says the actor almost certainly used ARTEX and calls the attack AI-driven; Microsoft says it     │
+│ directly observed ARTEX use; Gal says ARTEX's role is firm but AI autonomy is hard to measure;   │
+│ the r/cybersecurity commenter says it is ordinary bot scanning. CNN ties Artex to a CIA/ODNI     │
+│ system hack, while the summary ties the framework to earlier reports of CIA and FBI breaches.    │
+│                                                                                                  │
+│ QUOTES                                                                                           │
+│ The actor also attempted to exploit at least 1,386 U.S. military servers, with each attempt      │
+│ ending in failure.                                                                               │
+│ — r/cybersecurity                                                                                │
+│                                                                                                  │
+│ The attack was AI-driven.                                                                        │
+│ — r/cybersecurity                                                                                │
+│                                                                                                  │
+│ cannot independently confirm a NASA compromise from our material alone.                          │
+│ — r/cybersecurity                                                                                │
+│                                                                                                  │
+│ used by both nation-state actors and cybercriminals                                              │
+│ — r/cybersecurity                                                                                │
+│                                                                                                  │
+│ LINKS                                                                                            │
+│ - Infrawatch: ARTEX actor gains access to over 80 US government servers —                        │
+│ https://infrawatch.com/blog/artex-us-government-servers-nemesiis                                 │
+│                                                                                                  │
+│ TOOLS                                                                                            │
+│ - Artex                                                                                          │
+│ - Microsoft IIS                                                                                  │
+│                                                                                                  │
+│ SOURCES                                                                                          │
+│ - r/cybersecurity — Chinese-speaking hackers used AI to breach 80 different US government        │
+│ websites in hours, researchers say · article                                                     │
+│ https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-government-webs │
+│ ites?utm_medium=social&utm_campaign=missions&utm_source=reddit · discussion                      │
+│ https://reddit.com/r/cybersecurity/comments/1yip36r/chinesespeaking_hackers_used_ai_to_breach_80 │
+│ / (139 points, 14 comments)                                                                      │
+│ - r/cybersecurity — AI-powered Microsoft IIS hacking wave hits NASA, DOE, Patent Office, and ~80 │
+│ other U.S. government agencies - caught only because the hackers exposed their own data ·        │
+│ article                                                                                          │
+│ https://www.reuters.com/legal/government/us-space-energy-patent-agencies-hit-by-new-ai-hacking-w │
+│ ave-data-shows-2026-12-14/ · discussion                                                          │
+│ https://reddit.com/r/cybersecurity/comments/1ykupnc/aipowered_microsoft_iis_hacking_wave_hits_na │
+│ sa/ (42 points, 1 comments)                                                                      │
+│ - r/cybersecurity — NASA reportedly hit as hackers use AI to breach 81 US government servers via │
+│ NemesIIS · article https://maccus.fr/en/nemesiis-government-servers/ · discussion                │
+│ https://reddit.com/r/cybersecurity/comments/1ylby3c/nasa_reportedly_hit_as_hackers_use_ai_to_bre │
+│ ach/ (34 points, 0 comments)                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+

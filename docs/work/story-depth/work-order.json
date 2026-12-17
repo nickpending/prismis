@@ -172,9 +172,9 @@
     },
     {
       "id": "C16",
-      "given": "a story of a Reddit link post (score 1204, 412 comments, content opening with the link line), a Hacker News RSS row whose content holds its news.ycombinator.com item link, and a YouTube row with 52000 views",
+      "given": "a story of a Reddit link post (score 1204, 412 comments, content opening with the link line), a row of Hacker News's own feed (source url host news.ycombinator.com) whose content holds its news.ycombinator.com item link, and a row of another feed whose text cites an HN item link, and a YouTube row with 52000 views",
       "when": "Storage.members_of reads the story",
-      "then": "the Reddit member has article_url the linked article, discussion_url its permalink, score 1204 and comments 412; the HN member has article_url its url and discussion_url https://news.ycombinator.com/item?id=<its id>; the YouTube member has article_url its url, no discussion_url and views 52000",
+      "then": "the Reddit member has article_url the linked article, discussion_url its permalink, score 1204 and comments 412; the HN member has article_url its url and discussion_url https://news.ycombinator.com/item?id=<its id>; the YouTube member has article_url its url, no discussion_url and views 52000; the other feed's row has no discussion_url",
       "unit": "daemon/src/prismis_daemon/storage.py",
       "proof": [
         "daemon/tests/integration/test_storage_deduplication_integration.py"
@@ -369,6 +369,17 @@
       "frequency": {
         "kind": "not-a-case",
         "reason": "The modal is the TUI's way to open a member in the reader, which the SOURCES text section cannot do; it is a navigation control, not a second rendering of the section."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A row from a Hacker News mirror feed (hnrss.org or another host) gets no discussion link in SOURCES until #143 stores the HN item id at fetch; story-depth ships together with #143.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly on <host>'s prismis.db, sources whose url names hnrss or ycombinator (docs/work/story-depth/evidence/frequencies.txt)",
+        "records": "HN sources on the production database",
+        "count": 0,
+        "total": 1
       }
     }
   ],

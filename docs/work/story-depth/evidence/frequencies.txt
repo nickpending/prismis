@@ -9,3 +9,5 @@ unarchived unwritten rows|32630
 archived written leads|0
 Microsoft=6 Azure=39 Independent=0 Artificial=68 Analysis=68 OpenAI=475 Terminal=31 Sam=0 Altman=7 Codex=81 Coding=8 Agent=11 Index=24 Other=0 Timisageek=40 TinyWorld=4 
 independent(any case)=0 other(any)=31
+32
+1

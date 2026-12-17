@@ -62,6 +62,7 @@ Net product lines: +380
 - A version-2 composite still shown (archived) carries its key points and claims as THE STORY sections rather than as prose. (0 of 175 written story leads on the production database)
 - A first name the model adds at a sentence's opening before a surname the sources write passes the name check ("Sam Altman" opening a sentence where the sources write "Altman"). (1 of 7 names flagged by the name check in the writer-prompt-depth experiment)
 - The TUI story modal (the x key) still lists a story's members beside the reader's new SOURCES section, as its navigation to open each member. (not a case: The modal is the TUI's way to open a member in the reader, which the SOURCES text section cannot do; it is a navigation control, not a second rendering of the section.)
+- A row from a Hacker News mirror feed (hnrss.org or another host) gets no discussion link in SOURCES until #143 stores the HN item id at fetch; story-depth ships together with #143. (0 of 1 HN sources on the production database)
 
 ## Risk
 

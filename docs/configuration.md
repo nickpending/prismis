@@ -140,14 +140,13 @@ pinned by `hosts` to zero-data-retention hosts in order: Modal fp8, then PrimeIn
 backup, then Crusoe fp8 for `fallback_model`, which answers when the model cannot. Its cost is
 the one OpenRouter bills.
 The composite service writes the story's one entry from those, in the layout: a headline, a
-summary, key points, a deep synthesis on rung 1 only, the central claims marked confirmed,
-reported, disputed or unconfirmed with who stands behind each, quotes, links and tools. A claim is
-confirmed only by the acting party's own statement; a source describing another party's action is
-reported. Code holds what the prompt cannot: every name in the entry, a claim's `by` included,
-must be in a source's text, or its sentence is cut or its claim dropped; a headline is under 110
-characters, cut at a space and marked "…" when a retry does not shorten it; "[unverified number]"
-never reaches the entry; and the links are every source's own URL, then at most 8 a source's text
-gives. A headline the checks leave empty is the story's title. The template's `writer` service
+summary, the story retold in titled sections, a deep synthesis of lenses on rungs 1 and 2, quotes,
+links with their titles and tools. Code holds what the prompt cannot: every name in the entry must
+be in a source's text or metadata, or its sentence is cut, and a section or link title it empties
+is dropped; a headline is under 110 characters, cut at a space and marked "…" when a retry does
+not shorten it; "[unverified number]" never reaches the entry; and the links are at most 8 a
+source's text gives, never a source's own URL. An entry written before the current layout is
+rewritten once by a cycle, without moving the story up the feed. A headline the checks leave empty is the story's title. The template's `writer` service
 runs deepseek/deepseek-v4.1-flash-1214 through OpenRouter, pinned to Crusoe fp8, then
 inference-net fp8 as the backup, then Parasail fp8 for `fallback_model` z-ai/glm-5.3-flash, and
 its cost is the one OpenRouter bills. The entry is stored on the story's

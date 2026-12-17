@@ -12,7 +12,7 @@ reconciled_at: 63b9bfb39d2adc238ebd82f893cd28d2d3f37e1c
 - **Fetchers** — Source adapters: RSS, Reddit, YouTube, static-URL change monitoring.
 - **Summarizer** — LLM content summarization with structured insights.
 - **Evaluator** — LLM content prioritization against user interests.
-- **Writer** — Writes every rung 1-3 story once from all its sources (condense per source, one composite in the layout, a deep synthesis on rung 1 only), rewritten when a source joins, when a rung-1 story lacks its synthesis, and once for a composite written before the layout.
+- **Writer** — Writes every rung 1-3 story once from all its sources (condense per source, one composite in the layout: a body of titled sections, a deep synthesis on rungs 1 and 2), rewritten when a source joins, when a rung-1 or rung-2 story lacks its synthesis, and once for a composite below layout version 3 (a version-2 one from its sources' stored extracts).
 - **Context System** — User interest profile (context.md), re-read every fetch cycle; suggested topics from upvotes.
 - **LLM Client** — Direct openai-SDK client for every daemon LLM call.
 - **Kind Classifier** — Optional ten-kind item tagging via OpenRouter Decisions; fail-open.

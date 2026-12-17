@@ -357,7 +357,7 @@ EXAMPLE: dict[str, Any] = {
             "url": "https://www.tomshardware.com/tech-industry/cyber-security/ai-agent-cracks-hdmi-video-encryption-with-private-keys-pulled-from-monitor-firmwares-intercepts-and-records-4k-netflix-video-keys-decrypt-hdcp-2-x-protected-hdmi-video-revoking-them-could-cut-off-owners-of-up-to-303-models",
         },
         {
-            "title": "Hacker News discussion of the MLQ.ai summary",
+            "title": "Hacker News discussion of the Binary Ninja post",
             "url": "https://news.ycombinator.com/item?id=50846306",
         },
     ],

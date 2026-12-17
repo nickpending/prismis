@@ -841,7 +841,7 @@ func readerHeader(m Model, width int, theme StyleTheme) string {
 
 	// Composite mark: the text is a story written from several articles, not one
 	// article's summary. On its own line, like the discussion notice.
-	if mark := compositeMark(m.layoutOf(item.ID), parseMetadata(item.Analysis)); mark != "" {
+	if mark := compositeMark(m.layoutOf(item.ID)); mark != "" {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Cyan).Render(mark))
 	}
 
@@ -862,14 +862,18 @@ func readerHeader(m Model, width int, theme StyleTheme) string {
 }
 
 // compositeMark is the reader's "composite · written from N sources" for a story its
-// layout says was written from more than one member, N its story's source count by
-// storySources, in singular agreement at 1 as the web page and the CLI print it. An item
-// whose layout is no composite, or whose layout is not loaded, has no mark.
-func compositeMark(layout *api.Layout, md ContentMetadata) string {
+// layout says was written from more than one member, N the layout's sources, the members
+// its SOURCES lines render, in singular agreement at 1 as the web page and the CLI print
+// it; the bare "composite" when the layout lists no sources. An item whose layout is no
+// composite, or whose layout is not loaded, has no mark.
+func compositeMark(layout *api.Layout) string {
 	if layout == nil || !layout.Composite {
 		return ""
 	}
-	n, _ := storySources(md)
+	n := len(layout.Sources)
+	if n == 0 {
+		return "composite"
+	}
 	return fmt.Sprintf("composite · written from %d source%s", n, pluralize(n))
 }
 

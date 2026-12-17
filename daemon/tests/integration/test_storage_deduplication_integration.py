@@ -3232,6 +3232,33 @@ def test_the_composite_prompt_is_the_want_one_worked_example_and_the_output(
         assert absent not in system.lower(), absent
 
 
+def test_the_worked_example_titles_its_hn_link_by_the_post_it_discusses(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    story-display-fixes C8: a story written from one member: the composite request's
+    worked example titles https://news.ycombinator.com/item?id=50846306, the Hacker
+    News submission of the Binary Ninja post, 'Hacker News discussion of the Binary
+    Ninja post', and the prompt holds no 'Hacker News discussion of the MLQ.ai
+    summary'.
+    BREAKS: the one example the writer copies titles a link by a page it is not, and
+            the writer learns to mislabel its own LINKS.
+    """
+    storage = Storage(test_db)
+    _members_story(storage, THREE_TEXTS[:1])
+
+    write_stories(storage, WRITTEN_AT, services=writer)
+
+    [body] = _composites(messages_server)
+    system = body["system"]
+    links = _example_in(system)["links"]
+    assert {
+        "title": "Hacker News discussion of the Binary Ninja post",
+        "url": "https://news.ycombinator.com/item?id=50846306",
+    } in links, links
+    assert "Hacker News discussion of the MLQ.ai summary" not in system
+
+
 @pytest.mark.parametrize("newcomer", [False, True], ids=["no-newcomer", "a-newcomer"])
 def test_a_layout_story_raised_to_rung_1_is_rewritten_with_its_synthesis(
     test_db: Path,

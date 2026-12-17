@@ -217,7 +217,7 @@ func layoutMarkdown(l *api.Layout) string {
 
 // sourceLine is one SOURCES line: "<source name> — <title> · article <url> · discussion
 // <url> (<engagement>)", each part only when the member has it, every part made one
-// line by oneLine.
+// line by oneLine. Each engagement count's unit is singular at one.
 func sourceLine(source api.LayoutSource, oneLine func(string) string) string {
 	line := joinNonEmpty(" · ",
 		joinNonEmpty(" — ", oneLine(source.SourceName), oneLine(source.Title)),
@@ -227,9 +227,9 @@ func sourceLine(source api.LayoutSource, oneLine func(string) string) string {
 	for _, count := range []struct {
 		n    *int
 		unit string
-	}{{source.Score, "points"}, {source.Comments, "comments"}, {source.Views, "views"}} {
+	}{{source.Score, "point"}, {source.Comments, "comment"}, {source.Views, "view"}} {
 		if count.n != nil {
-			engagement = append(engagement, thousands(*count.n)+" "+count.unit)
+			engagement = append(engagement, thousands(*count.n)+" "+count.unit+pluralize(*count.n))
 		}
 	}
 	if len(engagement) > 0 {

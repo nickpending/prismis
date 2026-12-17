@@ -1477,6 +1477,100 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
     expect(page.locator("#detailContent")).not_to_contain_text("composite")
 
 
+ONE_FEED_HEADLINE = "Harbour wall repairs finish a month early"
+
+
+@pytest.fixture
+def one_feed_story(test_db: Path) -> str:
+    """A written story of three members all carried by one feed, so its story record's
+    source_count is 1, each member with the engagement its analysis.metrics stores: the
+    lead a score and a comment count of 1, the second 1777 points and 1009 comments, the
+    third none. Returns the lead's id."""
+    storage = Storage(test_db)
+    now = datetime.now(UTC)
+    feed = storage.add_source("https://harbour.example.org/rss", "rss", "Harbour Wire")
+    metrics: list[dict[str, Any]] = [
+        {"score": 1, "num_comments": 1},
+        {"score": 1777, "num_comments": 1009},
+        {},
+    ]
+    lead = ""
+    members: list[str] = []
+    for n, counts in enumerate(metrics):
+        members.append(
+            story_row(
+                storage,
+                feed,
+                f"Harbour wall report {n}",
+                story=lead or "lead",
+                summary=f"Harbour wall report {n}: a summary.",
+                analysis={"metrics": counts},
+                priority="medium",
+                published_at=now - timedelta(hours=n),
+                fetched_at=now - timedelta(hours=n),
+            )
+        )
+        lead = members[0]
+    assert storage.store_composite(
+        lead,
+        "The harbour wall is repaired.",
+        {
+            "headline": ONE_FEED_HEADLINE,
+            "summary": "The harbour wall is repaired.",
+            "members": members,
+            "version": 3,
+        },
+    )
+    storage.refresh_story(lead)
+    return lead
+
+
+def test_the_composite_mark_counts_the_sources_lines_not_the_feeds(
+    pages: PageFactory, one_feed_story: str
+) -> None:
+    """
+    story-display-fixes C3: a written story of three members from one feed, its story
+    record's source_count 1: the detail panel's composite line reads "composite ·
+    written from 3 sources" above three Sources lines, and the list card keeps the
+    badge a single-feed story has, none.
+    BREAKS: the mark counts distinct feeds, so it reads "written from 1 source" above
+            three Sources lines.
+    """
+    page = pages.open()
+    _summary_of(page, one_feed_story).click()
+
+    _expect_detail_title(page, ONE_FEED_HEADLINE)
+    expect(page.locator("#detailContent .detail-sources li")).to_have_count(3)
+    expect(page.locator("#detailContent .detail-composite")).to_have_text(
+        "composite · written from 3 sources"
+    )
+    row = _row(page, one_feed_story)
+    expect(row.locator(".duplicate-badge")).to_have_count(0)
+    expect(row.locator(".item-meta")).not_to_contain_text("sources")
+
+
+def test_a_sources_line_gives_a_count_of_one_its_singular_unit(
+    pages: PageFactory, one_feed_story: str
+) -> None:
+    """
+    story-display-fixes C6: a written story whose lead holds a score and a comment
+    count of 1 and whose second member holds 1777 points and 1009 comments: the first
+    Sources line reads "(1 point, 1 comment)" and the second "(1,777 points, 1,009
+    comments)".
+    BREAKS: a member with one comment reads "1 comments".
+    """
+    page = pages.open()
+
+    sources = _open_sources(page, one_feed_story, 3)
+
+    def line(n: int) -> Locator:
+        return sources.filter(has_text=f"Harbour wall report {n}")
+
+    expect(line(0)).to_contain_text("(1 point, 1 comment)")
+    expect(line(1)).to_contain_text("(1,777 points, 1,009 comments)")
+    expect(line(2)).not_to_contain_text("(")
+
+
 def _written_story(
     test_db: Path, source: str, published_at: datetime, composite: dict[str, Any]
 ) -> str:

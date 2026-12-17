@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/viewport"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/db"
 )
 
@@ -586,5 +587,48 @@ func TestReaderSourceLineIsBelowAWrappedTitle(t *testing.T) {
 	}
 	if next := pane[title[len(title)-1]+1]; !strings.Contains(next, "Hacker News") || !strings.Contains(next, "2h") {
 		t.Errorf("the line after the title is %q, want the source name and the time", next)
+	}
+}
+
+// TestReaderCompositeMarkCountsTheLayoutsSources (story-display-fixes C2): a written
+// story whose story record has source_count 1 (its members share one feed): with 3
+// layout sources the reader header reads "composite · written from 3 sources", with 1
+// "composite · written from 1 source", and with none the bare "composite".
+// BREAKS: the mark counts distinct feeds, so it reads "written from 1 source" above three
+// SOURCES lines.
+func TestReaderCompositeMarkCountsTheLayoutsSources(t *testing.T) {
+	analysis := `{"kind":"news","story":{"members":["a","b","c"],"source_count":1,"sources":["Feed"]}}`
+	sources := []api.LayoutSource{
+		{ID: "a", SourceName: "Feed", Title: "First"},
+		{ID: "b", SourceName: "Feed", Title: "Second"},
+		{ID: "c", SourceName: "Feed", Title: "Third"},
+	}
+	tests := []struct {
+		name    string
+		sources []api.LayoutSource
+		want    string
+	}{
+		{"three sources", sources, "composite · written from 3 sources"},
+		{"one source", sources[:1], "composite · written from 1 source"},
+		{"no sources", nil, "composite"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			layout := &api.Layout{Title: "Headline", Composite: true, Summary: "S.", Sources: tt.sources}
+			m := Model{items: []db.ContentItem{{ID: "s", Title: "Headline", Analysis: analysis}},
+				view: "reader", width: 120, height: 40, theme: CleanCyberTheme, viewport: viewport.New(80, 30),
+				hydrated: map[string]hydratedFields{"s": {Analysis: analysis, Layout: layout}}}
+			m.updateReaderContent()
+
+			var marks []string
+			for _, line := range paneLines(m.View()) {
+				if strings.Contains(line, "composite") {
+					marks = append(marks, strings.TrimSpace(line))
+				}
+			}
+			if len(marks) != 1 || marks[0] != tt.want {
+				t.Errorf("the reader's composite lines are %q, want [%q]", marks, tt.want)
+			}
+		})
 	}
 }

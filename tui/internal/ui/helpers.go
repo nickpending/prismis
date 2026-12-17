@@ -6,7 +6,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// wrapText wraps text to fit within the specified width
+// wrapText wraps text to lines of at most width display cells, splitting a word wider
+// than a line so none of its characters is lost.
 func wrapText(text string, width int) string {
 	if width <= 0 {
 		return text
@@ -16,36 +17,48 @@ func wrapText(text string, width int) string {
 	if len(words) == 0 {
 		return ""
 	}
+	return strings.Join(wrapWords(words, width, width), "\n")
+}
 
+// wrapWords lays words on lines a space apart, the first line at most firstWidth display
+// cells and every later one contWidth, each width taken as at least 1 so a line always
+// holds something. A word wider than a whole line starts a line of its own and is split
+// rune by rune into pieces that fit, so every character is kept.
+func wrapWords(words []string, firstWidth, contWidth int) []string {
 	var lines []string
-	var currentLine strings.Builder
+	var line strings.Builder
+	used, limit := 0, max(firstWidth, 1)
+	breakLine := func() {
+		lines = append(lines, line.String())
+		line.Reset()
+		used, limit = 0, max(contWidth, 1)
+	}
 
 	for _, word := range words {
-		// Check if adding this word would exceed the width
-		potentialLength := currentLine.Len() + len(word)
-		if currentLine.Len() > 0 {
-			potentialLength++ // Account for space
+		wordWidth := lipgloss.Width(word)
+		if used > 0 && used+1+wordWidth > limit {
+			breakLine()
 		}
-
-		if potentialLength > width && currentLine.Len() > 0 {
-			// Start a new line
-			lines = append(lines, currentLine.String())
-			currentLine.Reset()
+		if used > 0 {
+			line.WriteByte(' ')
+			used++
 		}
-
-		// Add space if not at the beginning of a line
-		if currentLine.Len() > 0 {
-			currentLine.WriteString(" ")
+		if used+wordWidth <= limit {
+			line.WriteString(word)
+			used += wordWidth
+			continue
 		}
-		currentLine.WriteString(word)
+		for _, r := range word {
+			runeWidth := lipgloss.Width(string(r))
+			if used > 0 && used+runeWidth > limit {
+				breakLine()
+			}
+			line.WriteRune(r)
+			used += runeWidth
+		}
 	}
 
-	// Add the last line if it has content
-	if currentLine.Len() > 0 {
-		lines = append(lines, currentLine.String())
-	}
-
-	return strings.Join(lines, "\n")
+	return append(lines, line.String())
 }
 
 // renderSimpleMarkdown renders our consistent markdown format with proper wrapping
@@ -199,65 +212,28 @@ func renderHeaderLine(headerText string, lines []string, i, width int, theme Sty
 	return []string{styled, ""}, 0 // Add space after header
 }
 
-// wrapTextWithPrefix wraps text with different prefixes for first and continuation lines
+// wrapTextWithPrefix wraps text to lines of at most width display cells, prefixes
+// included: firstPrefix starts the first line and contPrefix every later one. A word
+// wider than a line is split so none of its characters is lost.
 func wrapTextWithPrefix(text string, width int, firstPrefix, contPrefix string) string {
 	if width <= 0 {
 		return firstPrefix + text
 	}
-
-	// Calculate available width after prefixes
-	firstWidth := width - len(firstPrefix)
-	contWidth := width - len(contPrefix)
 
 	words := strings.Fields(text)
 	if len(words) == 0 {
 		return firstPrefix
 	}
 
-	var lines []string
-	var currentLine strings.Builder
-	currentLine.WriteString(firstPrefix)
-
-	lineWidth := firstWidth
-	isFirstLine := true
-
-	for _, word := range words {
-		wordLen := len(word)
-		currentLen := currentLine.Len() - len(firstPrefix)
-		if !isFirstLine {
-			currentLen = currentLine.Len() - len(contPrefix)
+	// The room each line leaves its words, measured in display cells: the diamond and
+	// the bar prefixes are one cell but several bytes.
+	lines := wrapWords(words, width-lipgloss.Width(firstPrefix), width-lipgloss.Width(contPrefix))
+	for i := range lines {
+		prefix := contPrefix
+		if i == 0 {
+			prefix = firstPrefix
 		}
-
-		// Check if adding this word would exceed width
-		needSpace := currentLen > 0
-		spaceLen := 0
-		if needSpace {
-			spaceLen = 1
-		}
-
-		if currentLen+spaceLen+wordLen > lineWidth {
-			// Start new line
-			if currentLine.Len() > 0 {
-				lines = append(lines, currentLine.String())
-				currentLine.Reset()
-				currentLine.WriteString(contPrefix)
-				isFirstLine = false
-				lineWidth = contWidth
-			}
-			currentLine.WriteString(word)
-		} else {
-			// Add to current line
-			if needSpace {
-				currentLine.WriteString(" ")
-			}
-			currentLine.WriteString(word)
-		}
+		lines[i] = prefix + lines[i]
 	}
-
-	// Add remaining line
-	if currentLine.Len() > 0 {
-		lines = append(lines, currentLine.String())
-	}
-
 	return strings.Join(lines, "\n")
 }

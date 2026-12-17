@@ -3,7 +3,76 @@ package ui
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
+
+// TestRenderSimpleMarkdownWrapsAtDisplayWidthAndKeepsEveryCharacter (story-display-fixes
+// C7): at width 60, a list item, a SOURCES-style line and a paragraph, each holding a URL
+// longer than 60, and a list item and a paragraph of words separated by "·" and "—":
+// every rendered line is at most 60 display cells, each URL reads char for char across
+// the lines once their prefixes are taken off, the list prefixes "  ◆ " and "    " and
+// the paragraph indent are kept, and each separator line is filled to its display width
+// (a list item's lines to 56 cells, as renderSimpleMarkdown wraps a list item at the
+// width less 4; a paragraph's to 60), so no line could have taken the next line's first
+// word.
+// BREAKS: a word longer than the reader stays on one line wider than the pane, and the
+// viewport cuts its tail (#113); multi-byte text wraps short of the pane.
+func TestRenderSimpleMarkdownWrapsAtDisplayWidthAndKeepsEveryCharacter(t *testing.T) {
+	const width = 60
+	url := "https://www.cnn.com/2026/12/11/politics/chinese-speaking-hackers-ai-breach-80-us-" +
+		"government-websites?utm_medium=social&utm_campaign=missions&utm_source=reddit"
+	separated := strings.Repeat("alpha · beta — gamma · delta — ", 6) + "end"
+	tests := []struct {
+		name        string
+		line        string
+		first, cont string // the prefix of the first rendered line and of every later one
+		url         string // the URL that must read whole across the lines, "" for none
+		fill        int    // the cells each line but the last fills to, 0 for no check
+	}{
+		{"list item", "- See " + url + " for the report", "  ◆ ", "    ", url, 0},
+		{"sources line", "- r/news — Hackers breach 80 sites · article " + url + " (42 points, 1 comment)",
+			"  ◆ ", "    ", url, 0},
+		{"paragraph", "The report is at " + url + " today.", "  ", "  ", url, 0},
+		{"separated list item", "- " + separated, "  ◆ ", "    ", "", width - 4},
+		{"separated paragraph", separated, "  ", "  ", "", width},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lines := strings.Split(ansi.Strip(renderSimpleMarkdown(tt.line, width, CleanCyberTheme)), "\n")
+			if len(lines) < 2 {
+				t.Fatalf("precondition: the line wraps, but it renders as %q", lines)
+			}
+
+			var joined strings.Builder
+			for i, line := range lines {
+				if w := lipgloss.Width(line); w > width {
+					t.Errorf("line %d is %d cells wide, over %d: %q", i, w, width, line)
+				}
+				prefix := tt.cont
+				if i == 0 {
+					prefix = tt.first
+				}
+				text, ok := strings.CutPrefix(line, prefix)
+				if !ok {
+					t.Errorf("line %d lost its prefix %q: %q", i, prefix, line)
+				}
+				joined.WriteString(text)
+				if tt.fill > 0 && i+1 < len(lines) {
+					next := strings.Fields(lines[i+1])[0]
+					if lipgloss.Width(line)+1+lipgloss.Width(next) <= tt.fill {
+						t.Errorf("line %d (%d cells) wraps before %q, which fits: %q",
+							i, lipgloss.Width(line), next, line)
+					}
+				}
+			}
+			if tt.url != "" && !strings.Contains(joined.String(), tt.url) {
+				t.Errorf("the URL does not read whole across the lines:\n%s", strings.Join(lines, "\n"))
+			}
+		})
+	}
+}
 
 // TestRenderHeaderLine_PlainHeader verifies a non-Overview header renders as a
 // single styled "▸ Header" line followed by a blank spacer line, and consumes

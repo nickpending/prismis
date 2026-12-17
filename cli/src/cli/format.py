@@ -76,27 +76,29 @@ def story_sources_text(count: int | None, names: list[str] | None) -> str:
 
 
 def _counted(number: int, noun: str) -> str:
-    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
+    """`number` with thousands separators, then `noun`, plural unless it is one."""
+    return f"{number:,} {noun}" if number == 1 else f"{number:,} {noun}s"
 
 
-def composite_mark(layout: object, count: int | None) -> str:
+def composite_mark(layout: object) -> str:
     """Mark an entry its layout says was written from more than one member.
 
     Args:
         layout: The entry's `layout` (GET /api/entries/{id}); its `composite` is true
-            for a story written from more than one member.
-        count: The entry's `duplicate_count`, or None when the daemon does not
-            report it.
+            for a story written from more than one member, and its `sources` lists
+            the members its SOURCES lines render.
 
     Returns:
-        "composite · written from N sources", singular for one, or "composite" when
-        the count is missing; "" when the layout is no composite or is absent.
+        "composite · written from N sources", N the length of the layout's sources
+        list and singular for one, or "composite" when that list is absent or empty;
+        "" when the layout is no composite or is absent.
     """
     if not isinstance(layout, dict) or layout.get("composite") is not True:
         return ""
-    if not isinstance(count, int):
+    sources = layout.get("sources")
+    if not isinstance(sources, list) or not sources:
         return "composite"
-    return f"composite · written from {_counted(count, 'source')}"
+    return f"composite · written from {_counted(len(sources), 'source')}"
 
 
 def _one_line(text: str) -> str:
@@ -146,7 +148,8 @@ def _links(value: object) -> list[str]:
 def _source_line(source: dict[str, object]) -> str:
     """One SOURCES line: "<source name> — <title> · article <url> · discussion <url>
     (<engagement>)", each part only when the member has it; engagement is "N points",
-    "N comments" and "N views" joined by ", ", with thousands separators."""
+    "N comments" and "N views" joined by ", ", with thousands separators, each unit
+    singular at a count of one."""
 
     def text(key: str) -> str:
         value = source.get(key)
@@ -160,11 +163,11 @@ def _source_line(source: dict[str, object]) -> str:
     ]
     line = " · ".join(part for part in parts if part)
     counts = [
-        f"{count:,} {unit}"
+        _counted(count, unit)
         for key, unit in (
-            ("score", "points"),
-            ("comments", "comments"),
-            ("views", "views"),
+            ("score", "point"),
+            ("comments", "comment"),
+            ("views", "view"),
         )
         if isinstance(count := source.get(key), int) and not isinstance(count, bool)
     ]

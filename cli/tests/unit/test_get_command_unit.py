@@ -6,13 +6,15 @@ Protects:
 - `get` prints an entry's layout: its title as Title and its sections in the approved
   order in the panel; it names a multi-source story's sources, marks only a story
   written from more than one member a composite, with the sources it stands on, and
-  points at `members` only for a story of more than one member; the count the daemon
-  does not send is left out.
+  points at `members` only for a story of more than one member; the composite mark
+  counts the SOURCES lines its layout renders, and is the bare 'composite' when the
+  layout has no sources list.
 - `get` prints publisher text with its brackets as written and links nothing.
 - `format.layout_lines` prints SUMMARY, THE STORY (each section's title before its
   text), DEEP SYNTHESIS, QUOTES, LINKS ("- title — url"), TOOLS and SOURCES (one line
   per member) in that order; it puts each quote's "— source" on its own line, a blank
-  line between quotes, and the tools in a TOOLS section after LINKS.
+  line between quotes, and the tools in a TOOLS section after LINKS; a SOURCES
+  line's engagement count of one takes its singular unit.
 - `get` prints the layout's Markdown bold in bold, with no ** markers.
 - `members <id>` lists a story lead first, each row with its source, fetched date,
   title and full id; `--json` writes the same rows; an unknown id exits 1.
@@ -154,8 +156,9 @@ def test_composite_mark_leaves_out_the_count_a_daemon_does_not_send(
     entry_server: str,
 ) -> None:
     """
-    INVARIANT: against a daemon that sends no duplicate_count, a composite layout is
-               marked 'composite', with no sources clause
+    INVARIANT: against a daemon that sends no duplicate_count and a composite layout
+               with no sources list, the layout is marked 'composite', with no
+               sources clause
     BREAKS: an entry reads 'None sources', or loses its composite mark
     """
     _Handler.extra = {"layout": {"title": "Entry", "composite": True, "summary": "S."}}
@@ -165,6 +168,45 @@ def test_composite_mark_leaves_out_the_count_a_daemon_does_not_send(
     assert result.exit_code == 0, result.output
     marks = [line for line in result.output.splitlines() if "composite" in line]
     assert marks == ["composite"], result.output
+
+
+def _member(name: str) -> dict[str, Any]:
+    return {"id": name, "source_name": "Feed", "title": name}
+
+
+@pytest.mark.parametrize(
+    ("sources", "mark"),
+    [
+        (
+            [_member("a"), _member("b"), _member("c")],
+            "composite · written from 3 sources",
+        ),
+        ([_member("a")], "composite · written from 1 source"),
+        (None, "composite"),
+    ],
+    ids=["three-members", "one-member", "no-sources-list"],
+)
+def test_composite_mark_counts_the_sources_lines_the_layout_renders(
+    entry_server: str, sources: list[dict[str, Any]] | None, mark: str
+) -> None:
+    """
+    story-display-fixes C1: a composite layout on an entry whose duplicate_count is 1
+    (one distinct feed): with 3 sources `get` prints 'composite · written from 3
+    sources', with 1 source '... 1 source', and with no sources list the bare
+    'composite'.
+    BREAKS: the mark counts distinct feeds, so a story of three members from one feed
+            reads 'written from 1 source' above three SOURCES lines.
+    """
+    layout: dict[str, Any] = {"title": "Entry", "composite": True, "summary": "S."}
+    if sources is not None:
+        layout["sources"] = sources
+    _Handler.extra = {"duplicate_count": 1, "layout": layout}
+
+    result = runner.invoke(_app, [_ENTRY_ID])
+
+    assert result.exit_code == 0, result.output
+    marks = [line for line in result.output.splitlines() if "composite" in line]
+    assert marks == [mark], result.output
 
 
 # ---------------------------------------------------------------------------
@@ -482,6 +524,29 @@ def test_layout_lines_lists_tools_in_their_own_section_after_links() -> None:
         "TOOLS",
         "- toolkit",
         "- scanr",
+    ]
+
+
+def test_layout_lines_gives_a_count_of_one_its_singular_unit() -> None:
+    """
+    story-display-fixes C4: a source with score 1, comments 1 and views 1, and one with
+    score 1777 and comments 1009: the first SOURCES line ends '(1 point, 1 comment,
+    1 view)' and the second '(1,777 points, 1,009 comments)'.
+    BREAKS: a member with one comment reads '1 comments'.
+    """
+    lines = layout_lines(
+        {
+            "sources": [
+                {"source_name": "One", "score": 1, "comments": 1, "views": 1},
+                {"source_name": "Many", "score": 1777, "comments": 1009},
+            ]
+        }
+    )
+
+    assert lines == [
+        "SOURCES",
+        "- One (1 point, 1 comment, 1 view)",
+        "- Many (1,777 points, 1,009 comments)",
     ]
 
 

@@ -121,7 +121,7 @@ def get(
 
             # A composite says what it was written from; a story of more than one
             # member points at the command that lists them
-            mark = composite_mark(layout, count)
+            mark = composite_mark(layout)
             if mark:
                 console.print(mark)
                 story = analysis.get("story") if isinstance(analysis, dict) else None

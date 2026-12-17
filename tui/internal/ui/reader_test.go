@@ -245,6 +245,27 @@ func TestLayoutMarkdownRendersTheStoryLinksAndSourcesInOrder(t *testing.T) {
 	}
 }
 
+// TestLayoutMarkdownGivesACountOfOneItsSingularUnit (story-display-fixes C5): a source
+// with score 1, comments 1 and views 1, and one with score 1777 and comments 1009: the
+// first SOURCES line ends "(1 point, 1 comment, 1 view)" and the second "(1,777 points,
+// 1,009 comments)".
+// BREAKS: a member with one comment reads "1 comments".
+func TestLayoutMarkdownGivesACountOfOneItsSingularUnit(t *testing.T) {
+	var layout api.Layout
+	if err := json.Unmarshal([]byte(`{"sources":[`+
+		`{"source_name":"One","score":1,"comments":1,"views":1},`+
+		`{"source_name":"Many","score":1777,"comments":1009,"views":null}]}`), &layout); err != nil {
+		t.Fatalf("the layout does not decode: %v", err)
+	}
+
+	got := layoutMarkdown(&layout)
+
+	want := "## SOURCES\n\n- One (1 point, 1 comment, 1 view)\n- Many (1,777 points, 1,009 comments)"
+	if !strings.Contains(got, want) {
+		t.Errorf("layoutMarkdown = %q, want it to hold %q", got, want)
+	}
+}
+
 // TestReaderRendersTheLayoutFromTheDaemonInLocalMode (story-layout-display C6, with the
 // story-depth sections): a layout story opened in local mode is loaded from the daemon
 // (its GET /api/entries/{id} arrives) and the reader shows its headline, then SUMMARY,
@@ -330,15 +351,21 @@ func TestReaderOmitsTheSectionsALayoutHasNothingFor(t *testing.T) {
 }
 
 // TestReaderMarksOnlyAStoryOfSeveralMembers (story-layout-display C8): a written story of
-// one member and one of three, each with a story record of three sources: only the
-// three-member story's reader header carries the composite mark.
+// one member and one of three, each with a story record of three sources and a layout
+// listing its members as sources: only the three-member story's reader header carries
+// the composite mark.
 // BREAKS: a story written from one article is labelled a composite.
 func TestReaderMarksOnlyAStoryOfSeveralMembers(t *testing.T) {
-	layout := func(composite bool) string {
+	layout := func(composite bool, members int) string {
+		sources := make([]string, members)
+		for i := range sources {
+			sources[i] = fmt.Sprintf(`{"id":"m%d","source_name":"Feed","title":"Member %d"}`, i, i)
+		}
 		return fmt.Sprintf(`{"title":"Headline","composite":%v,"summary":"S","story":[],`+
-			`"deep_synthesis":"","quotes":[],"links":[],"tools":[],"sources":[]}`, composite)
+			`"deep_synthesis":"","quotes":[],"links":[],"tools":[],"sources":[%s]}`,
+			composite, strings.Join(sources, ","))
 	}
-	ld := newLayoutDaemon(t, map[string]string{"one": layout(false), "three": layout(true)})
+	ld := newLayoutDaemon(t, map[string]string{"one": layout(false, 1), "three": layout(true, 3)})
 	m := localReader(t, ld,
 		db.ContentItem{ID: "one", Title: "One", DisplayTitle: "Headline"},
 		db.ContentItem{ID: "three", Title: "Three", DisplayTitle: "Headline"})

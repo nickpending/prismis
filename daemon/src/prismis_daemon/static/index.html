@@ -2242,8 +2242,10 @@
                     // One line per member of the story, lead first: its source name, which
                     // opens that member in the panel when its id is one storage makes; its
                     // title, an anchor to its article; its discussion page; and how it was
-                    // received. A URL that is no plain http(s) URL shows as text.
-                    const count = (n, unit) => (Number.isInteger(n) ? `${n.toLocaleString('en-US')} ${unit}` : '');
+                    // received, each count's unit singular at one. A URL that is no plain
+                    // http(s) URL shows as text.
+                    const count = (n, unit) => (Number.isInteger(n)
+                        ? `${n.toLocaleString('en-US')} ${unit}${n === 1 ? '' : 's'}` : '');
                     const sourceLines = objects(layout.sources).map(m => {
                         const id = typeof m.id === 'string' && ITEM_ID.test(m.id) ? m.id : '';
                         const name = this.escapeHtml(text(m.source_name) || 'Unknown Source');
@@ -2262,8 +2264,8 @@
                                 ? `· ${anchor(discussion, 'discussion')}`
                                 : `· discussion ${this.escapeHtml(discussion)}`);
                         }
-                        const engagement = [count(m.score, 'points'), count(m.comments, 'comments'),
-                            count(m.views, 'views')].filter(Boolean);
+                        const engagement = [count(m.score, 'point'), count(m.comments, 'comment'),
+                            count(m.views, 'view')].filter(Boolean);
                         if (engagement.length > 0) parts.push(`(${engagement.join(', ')})`);
                         return parts.join(' ');
                     });
@@ -2280,11 +2282,11 @@
                     const sourceHtml = sourceParts.length > 0
                         ? `<div class="detail-source">${sourceParts.map(p => this.escapeHtml(p)).join(' • ')}</div>` : '';
 
-                    // A story written from several members is marked with how many sources
-                    // carried it; a count the daemon does not send is left out.
+                    // A story written from several members is marked with how many Sources
+                    // lines its layout renders; a layout with no sources is marked bare.
                     let compositeHtml = '';
                     if (layout.composite === true) {
-                        const n = Number.isInteger(entry.duplicate_count) ? entry.duplicate_count : 0;
+                        const n = sourceLines.length;
                         const written = n > 0 ? ` · written from ${n} source${n === 1 ? '' : 's'}` : '';
                         compositeHtml = `<div class="detail-composite">composite${written}</div>`;
                     }

@@ -1,0 +1,6 @@
+Would stamp 142 row(s) by their url
+Would stamp 0 row(s) by their feed's Comments anchor
+Would re-stamp 30 row(s) to the item their url or Comments anchor names
+Would verify 167 row(s) by reading their item
+Would search 2 open-story member(s) by URL
+Would read up to 10 story item(s) for points and comments

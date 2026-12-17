@@ -1,0 +1,34 @@
+import sqlite3,json,re,os,urllib.request
+from collections import Counter
+db=sqlite3.connect("file:"+os.path.expanduser("~/.local/share/prismis/prismis.db")+"?mode=ro",uri=True)
+item=re.compile(r"^https?://news\.ycombinator\.com/item\?id=([0-9]+)$",re.I)
+anchor=re.compile(r'<a href="https?://news\.ycombinator\.com/item\?id=([0-9]+)">Comments</a>',re.I)
+rows=db.execute("""SELECT c.id,c.url,c.content,json_extract(c.analysis,'$.metrics.hn_item_id') FROM content c JOIN sources s ON c.source_id=s.id
+ WHERE (s.url LIKE '%news.ycombinator.com%' OR s.url LIKE '%hnrss.org%') AND json_extract(c.analysis,'$.metrics.hn_item_id') IS NOT NULL""").fetchall()
+by_url=by_anchor=checked=0; bad=[]; types=Counter()
+for id_,url,content,hid in rows:
+    m=item.match((url or "").strip()); a=anchor.search(content or "")
+    if m:
+        by_url+=1
+        if m.group(1)!=hid: bad.append((id_,hid,"url says "+m.group(1)))
+    elif a:
+        by_anchor+=1
+        if a.group(1)!=hid: bad.append((id_,hid,"anchor says "+a.group(1)))
+    else:
+        checked+=1
+        d=json.load(urllib.request.urlopen(f"https://hacker-news.firebaseio.com/v0/item/{hid}.json",timeout=10)) or {}
+        types[d.get("type")]+=1
+        iu=(d.get("url") or "").rstrip("/"); ru=(url or "").rstrip("/")
+        if d.get("type")!="story" or iu!=ru:
+            bad.append((id_,hid,"item %s url %s row %s"%(d.get("type"),iu[:60],ru[:60])))
+print("HN-feed rows holding hn_item_id",len(rows))
+print("confirmed by own url",by_url,"; by Comments anchor",by_anchor,"; checked against HN item API",checked,dict(types))
+print("rows whose stored id is a comment or another url",len(bad))
+for b in bad[:15]: print(" ",b)
+op=db.execute("""SELECT c.title,c.url,json_extract(c.analysis,'$.metrics.hn_item_id'),json_extract(c.analysis,'$.metrics.score'),json_extract(c.analysis,'$.metrics.num_comments')
+ FROM content c JOIN sources s ON c.source_id=s.id JOIN content l ON l.id=c.story_id
+ WHERE s.url='https://news.ycombinator.com/rss' AND l.archived_at IS NULL AND json_extract(l.analysis,'$.composite') IS NOT NULL""").fetchall()
+full=[r for r in op if r[2] and r[3] is not None and r[4] is not None]
+print("HN-feed members of open written stories",len(op),"holding id, score and num_comments",len(full))
+for r in op:
+    if r not in full: print("  missing:",r[0][:60],r[1][:60],r[2:])

@@ -1,0 +1,6 @@
+HN-feed rows holding hn_item_id 1368
+confirmed by own url 173 ; by Comments anchor 1126 ; checked against HN item API 69 {'story': 69}
+rows whose stored id is a comment or another url 0
+HN-feed members of open written stories 58 holding id, score and num_comments 56
+  missing: Revealed: UK Police Are Using Phone-Extraction Technology Ag https://zeteo.uk/p/revealed-how-uk-police-use-phone (None, None, None)
+  missing: Launch HN: AgentJam (YC W25) – Allow your agent to speak to  https://agentjam.com (None, None, None)

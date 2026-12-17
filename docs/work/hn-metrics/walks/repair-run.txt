@@ -1,0 +1,469 @@
+Stamped 142 row(s) by their url
+Stamped 0 row(s) by their feed's Comments anchor
+Re-stamped 30 row(s) to the item their url or Comments anchor names
+  Ask HN: Could you share your personal website here? 
+(https://news.ycombinator.com/item?id=46618714) re-stamped 36575081 to 46618714
+  Ask HN: Who is hiring? (June 2026) 
+(https://news.ycombinator.com/item?id=48357725) re-stamped 48357724 to 48357725
+  Ask HN: Who is hiring? (October 2026) 
+(https://news.ycombinator.com/item?id=49922569) re-stamped 49922568 to 49922569
+  Ask HN: Who is hiring? (November 2026) 
+(https://news.ycombinator.com/item?id=50338728) re-stamped 50338726 to 50338728
+  Ask HN: What Are You Working On? (April 2026) 
+(https://news.ycombinator.com/item?id=47741527) re-stamped 47738827 to 47741527
+  Ask HN: How can we solve the loneliness epidemic? 
+(https://news.ycombinator.com/item?id=46635345) re-stamped 20468767 to 46635345
+  Tell HN: Lots of Ask HNs again (https://news.ycombinator.com/item?id=50649864)
+re-stamped 49984484 to 50649864
+  Ask HN: Who is hiring? (April 2026) 
+(https://news.ycombinator.com/item?id=47601859) re-stamped 47601858 to 47601859
+  Ask HN: Who is hiring? (August 2026) 
+(https://news.ycombinator.com/item?id=49156683) re-stamped 49156682 to 49156683
+  Ask HN: Who is hiring? (September 2026) 
+(https://news.ycombinator.com/item?id=49522897) re-stamped 49522896 to 49522897
+  Tell HN: HN Was Down (https://news.ycombinator.com/item?id=46301921) 
+re-stamped 46301823 to 46301921
+  Ask HN: What are you working on? (May 2026) 
+(https://news.ycombinator.com/item?id=48085993) re-stamped 47801255 to 48085993
+  Ask HN: Who is hiring? (February 2026) 
+(https://news.ycombinator.com/item?id=46857488) re-stamped 46857487 to 46857488
+  Ten years ago I asked HN for help 
+(https://news.ycombinator.com/item?id=50805617) re-stamped 13134183 to 50805617
+  Ask HN: Who is hiring? (March 2026) 
+(https://news.ycombinator.com/item?id=47219668) re-stamped 47219667 to 47219668
+  Launch HN: Voygr (YC W26) – A better maps API for agents and 
+(https://news.ycombinator.com/item?id=47401042) re-stamped 47366423 to 47401042
+  Ask HN: Can we please limit the AI news flood? 
+(https://news.ycombinator.com/item?id=49657850) re-stamped 49580229 to 49657850
+  Show HN: 48 absurd web projects – one every month 
+(https://news.ycombinator.com/item?id=47792026) re-stamped 44162363 to 47792026
+  Thanks HN for 15 years of support and helping me find my lif 
+(https://news.ycombinator.com/item?id=48949551) re-stamped 3435183 to 48949551
+  Tell HN: Gemini trains on chat history, even for subscribers 
+(https://news.ycombinator.com/item?id=50363461) re-stamped 50355424 to 50363461
+  Thank You HN: Six Years of Mathematics 
+(https://news.ycombinator.com/item?id=50798828) re-stamped 22407624 to 50798828
+  Ask HN: What are you working on? (November 2026) 
+(https://news.ycombinator.com/item?id=50417407) re-stamped 49829812 to 50417407
+  The $LANG Programming Language (https://news.ycombinator.com/item?id=46610557)
+re-stamped 46608577 to 46610557
+  Ask HN: Who is hiring? (May 2026) 
+(https://news.ycombinator.com/item?id=47975571) re-stamped 47975570 to 47975571
+  Launch HN: Modelence (YC S25) – App Builder with TypeScript  
+(https://news.ycombinator.com/item?id=46872733) re-stamped 44902227 to 46872733
+  Show HN: Librario, a book metadata API that aggregates G Boo 
+(https://news.ycombinator.com/item?id=46571149) re-stamped 45419234 to 46571149
+  Ask HN: Who is hiring? (July 2026) 
+(https://news.ycombinator.com/item?id=48747976) re-stamped 48747975 to 48747976
+  Launch HN: Kino AI (YC S23) – AI media manager and video edi 
+(https://news.ycombinator.com/item?id=50368804) re-stamped 50198052 to 50368804
+  Thank HN: You helped save 33k lives 
+(https://news.ycombinator.com/item?id=47049824) re-stamped 4424081 to 47049824
+  Ask HN: Should "I asked $AI, and it said" replies be forbidd 
+(https://news.ycombinator.com/item?id=46206457) re-stamped 46164360 to 46206457
+Cleared 153 row(s) whose stored item is not their story
+  Grafana 12.4.16, 13.0.14, 13.1.11, 13.2.7 and 13.3.2 (multip 
+(https://grafana.com/grafana/download) cleared 50633196
+  21-Year-Old Linux Kernel Flaw Enables Firewall Bypass via Cr 
+(https://orca.security/resources/blog/21-year-old-linux-kernel-flaw-enables-fire
+wall-bypass-via-crafted-ipv6-packets/) cleared 50762116
+  Dogs seem to agree with humans that 'bouba' is round and 'ki 
+(https://www.sciencealert.com/dogs-seem-to-agree-with-humans-that-bouba-is-round
+-and-kiki-is-spiky) cleared 47105198
+  Acorn Computers co-founder Chris Curry dies aged 80 
+(https://www.bbc.co.uk/news/articles/cw62p1pevy79o) cleared 50831093
+  No Source Code? No Problem (https://queue.acm.org/doi/10.1145/945131.945155) 
+cleared 50152466
+  Bitwarden Dual License Model 
+(https://community.bitwarden.com/t/published-version-update-in-app-stores/102750
+) cleared 48163389
+  Disruption with GitHub Actions 
+(https://www.githubstatus.com/incidents/53t083fsgv4t) cleared 47548243
+  Pac-Man's Siren Call (https://unsung.aresluna.org/pac-mans-siren-call/) 
+cleared 10577601
+  El Niño Is Flooding California's Coasts with the Highest Tid 
+(https://gizmodo.com/el-nino-is-already-flooding-californias-coasts-and-the-year
+s-highest-tides-havent-arrived-2000832574) cleared 50236455
+  Quad9 pulled their DNS service from France 
+(https://quad9.net/news/blog/quad9-service-deactivation-in-france/) cleared 
+50195959
+  GitHub Incident with Actions, Pages, and Webhooks 
+(https://www.githubstatus.com/incidents/pwxsjgnvrk6b) cleared 50305573
+  Permission received from Arm to keep running this site 
+(https://arm.jonpalmisc.com/?date=20261214) cleared 50618435
+  Gemini 4 Carbon is the new #1 on the Artificial Analysis Int 
+(https://artificialanalysis.ai/articles/gemini-4-carbon-new-number-1) cleared 
+49901736
+  Backdoors in official Claude Code extensions 
+(https://cyberplace.social/@GossiTheDog/117528831681803563) cleared 50301983
+  Optimizely hack infected CNN, Fox News, BBC, Salesforce site 
+(https://www.bleepingcomputer.com/news/security/optimizely-supply-chain-attack-d
+elivers-malware-to-cnn-fox-news-bbc-salesforce-sites/) cleared 50524767
+  Eight Bits of Trust; eMudhra's CA keys cracked in millisecon 
+(https://scotthelme.co.uk/eight-bits-of-trust-emudhras-ca-keys-cracked-in-millis
+econds/) cleared 50166579
+  Formally verifying Erlang/Elixir programs with embedded Lean 
+(https://dashbit.co/blog/formally-verifying-erlang-elixir-programs-with-lean) 
+cleared 49753898
+  Meta's GB{2,3}00 Cluster 
+(https://engineering.fb.com/2026/10/19/data-center-engineering/inside-prometheus
+-meta-gigawatt-scale-supercluster/) cleared 49921118
+  Notes on the TRACE Act (https://neilmacintyre.com/posts/trace-act/) cleared 
+50852005 then found 50862859
+  Development statistics for the 7.2 kernel (https://lwn.net/Articles/1088776/) 
+cleared 49929391
+  Gemini 4 Hydrogen and Orchestrator 
+(https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) 
+cleared 50471431
+  Mystery of 60-Second Fluctuations in Power Grids Solved 
+(https://www.fz-juelich.de/en/news/archive/press-release/2026/mystery-of-60-seco
+nd-fluctuations-in-power-grids-solved) cleared 50314617
+  WireGuard makes new Windows release following Microsoft sign 
+(https://lists.zx2c4.com/pipermail/wireguard/2026-April/009561.html) cleared 
+47687884
+  I never authorized an integration that scans my secrets 
+(https://github.com/home-assistant/home-assistant.io/issues/49314) cleared 
+27505277
+  Chained PHP2Shell Exploit Roots 25 Servers, Including US Gov 
+(https://dreamgroup.com/blog/chained-php2shell-exploit-roots-25-servers) cleared
+50272530
+  Nvidia is preparing to oust Jensen Huang 
+(https://www.wsj.com/business/nvidia-is-preparing-to-oust-nvidia-ceo-jensen-huan
+g-30f421ad) cleared 50418016
+  .name Grandfathered (https://neil.fraser.name/news/2026/11/10/) cleared 
+49550772
+  US banks are sharing Social Security numbers with advertisin 
+(https://www.melurna.com/research/psa-online-forms-can-collect-your-data-even-if
+-you-never-hit-submit/) cleared 50144520
+  Stop the STOP CSAM Act 
+(https://blog.cryptographyengineering.com/2026/12/11/stop-the-stop-csam-act/) 
+cleared 50849638 then found 50854703
+  Two high-speed trains collide near Toledo, Spain 
+(https://www.euronews.com/video/2026/10/28/spain-first-footage-reveals-wreckage-
+of-deadly-high-speed-train-crash) cleared 50271032
+  Proton's CEO Cancels AI 'Re-Interviews' 
+(https://www.404media.co/protons-ceo-cancels-ai-re-interviews/) cleared 50289692
+  Why the Vulnerability Flood Is 40 Years of Willful Technical 
+(https://ieeexplore.ieee.org/document/11839121) cleared 50842801
+  OpenSSH 10.6p2 Critical workaround for alpine without PAM 
+(https://www.openssh.org/releasenotes.html#10.6p2) cleared 50378228
+  Conductor is joining Meta (https://www.conductor.build/announcement) cleared 
+44594584
+  AI startup hacks Anthropic, gains access to employee details 
+(https://www.indiatoday.in/technology/news/story/ai-startup-hacks-anthropic-in-1
+2-hours-gains-access-to-employee-details-and-internal-messages-3025452-2026-10-2
+6) cleared 50241543
+  Leak Exposes 41,000 Homeland Security Workers–Including Unde 
+(https://www.wired.com/story/massive-leak-exposes-41000-homeland-security-worker
+s-including-undercover-ice-agents/) cleared 50280691
+  TV4 postpones show after AI agent erases edited material 
+(https://swedenherald.com/article/tv4-postpones-the-challenge-until-2027-after-t
+echnical-failure-erases-edited-footage) cleared 50085259
+  Serbia just elected the world's brainiest parliament 
+(https://www.science.org/content/article/serbia-just-elected-world-s-brainiest-p
+arliament) cleared 50300051
+  NTSB Preliminary Report: Prime Air 767 Runway Overrun [pdf] 
+(https://www.ntsb.gov/investigations/Documents/DCA26MA352%20Prelim.pdf) cleared 
+49650418
+  Five memorable books about programming (2008) 
+(https://prog21.dadgum.com/19.html) cleared 3917165
+  North Korean fake job interview led to $6.3B Binance heist 
+(https://www.theregister.com/security/2026/11/03/north-korean-fake-job-interview
+-led-to-63b-binance-heist/5307398) cleared 50359377
+  Apify Was Hacked (https://status.apify.com/incidents/sxd1dj5j6749) cleared 
+50469719
+  SSH is a GUI framework (https://zydra.sh/articles/ssh-is-a-gui-framework/) 
+cleared 48728766
+  Doing Show HN generates a ton of automated email pitches 
+(https://petervandijck.com/post/pbrgs-ev0bc) cleared 50513451
+  Volumetric clouds in WebGL 2, rendered in real time in the b 
+(https://cloud-lab-lovis.vercel.app) cleared 50918965
+  Pill to treat pancreatic cancer hailed as 'biggest breakthro 
+(https://www.theguardian.com/society/2026/nov/20/pill-pancreatic-cancer-breakthr
+ough-daraxonrasib) cleared 50563066
+  Java4Shell: RCE in OpenJDK when processing Base64 
+(https://calif.io/java4shell/) cleared 50532118
+  Memdoor: A team of 5 Qwen3.8-27B models beats Fable 5 on Liv 
+(https://github.com/guregodevo/memdoor/tree/main/examples/workflows/team-solve) 
+cleared 50228167
+  HashiCorp has identified unauthorized access to HCP Terrafor 
+(https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashico
+rp-ci-systems-updated-december-9-2026/78844) cleared 50824594
+  GitHub needs collective moderation primitives 
+(https://blog.yossarian.net/2026/12/07/github-needs-collective-moderation-primit
+ives) cleared 47269450
+  LLM agents work for their parent companies, not for you 
+(https://michaelharley.net/posts/2026/11/01/llm-agents-work-for-their-parent-com
+panies-not-for-you/) cleared 50060269
+  Measuring model capabilities for pacing the frontier 
+(https://www.anthropic.com/research/measuring-capabilities-pacing-frontier) 
+cleared 50601525
+  Donald Knuth, Near the End 
+(https://www.lesswrong.com/posts/g4fRpj6S9joAhSkWk/donald-knuth-near-the-end) 
+cleared 50755200
+  Moist-Electric Wallpaper for Indoor Energy Harvesting and Hu 
+(https://advanced.onlinelibrary.wiley.com/doi/10.1002/aenm.71603) cleared 
+45444514
+  .NET Framework flaw lets unauthenticated attackers run code 
+(https://radar.cloudflare.com/zero-wire/dotnet-framework-aspnet-iis-rce) cleared
+50814270
+  Kodak Revives Microfilm Manufacturing in Fight Against Cyber 
+(https://www.manufacturing.net/operations/video/22979924/kodak-revives-microfilm
+-to-combat-cyberattacks) cleared 50818663
+  DeepSeek: DeepSeek v4.1 Flash 1017 
+(https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017) cleared 50129045
+  An Agreement with André, and What's Next 
+(https://rubycentral.org/news/an-agreement-and-whats-next/) cleared 50871311
+  How the Telephone Changed the World 
+(https://newrepublic.com/article/218036/telephone-changed-world) cleared 
+50501887
+  HashiCorp Has Been Breached 
+(https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashico
+rp-ci-systems/78844) cleared 50793412
+  US govt and frontier AI labs plotting to quickly kill off op 
+(https://twitter.com/franzbruckhoff/status/2130839147124519241) cleared 50833479
+  Apple tests locking iPhone apps over missed device payments 
+(https://geekspin.co/apple-tests-locking-iphone-apps-over-missed-device-payments
+/) cleared 50818115
+  The smooth 4D Poincaré conjecture is false 
+(https://kim-em.github.io/blog/2026-12-5-the-smooth-4d-poincar-conjecture-is-app
+arently-false/) cleared 50769342
+  Show HN: Live map of U.S. flights during tonight's FAA natio 
+(https://grounds.top/) cleared 50489641
+  Un cri de Cœur chiffré: restricting LLM usage for cryptograp 
+(https://web.eecs.umich.edu/~paulgrub/essay.html) cleared 50811208
+  Claude Is Down (https://status.claude.com/history) cleared 50481187
+  AI agent cracks HDMI's HDCP 2.x encryption with keys from 30 
+(https://mlq.ai/news/ai-agent-cracks-hdcp-2x-hdmi-encryption-using-private-keys-
+from-303-monitor-models/) cleared 50846306 then found 50869724
+  How to make almost anything (https://pub.cba.mit.edu/863.26/site/) cleared 
+44775830
+  More on Anthropic's Scion ripping off Mononoke 
+(https://sunshowers.io/posts/anthropic-mononoke-2/) cleared 50094694
+  How Hot Are Mitochondria? 
+(https://matthewleighton.substack.com/p/how-hot-are-mitochondria) cleared 
+50762542
+  macOS 27 does not support CoreStorage volumes 
+(https://wadetregaskis.com/macos-27-golden-gate-does-not-actually-support-corest
+orage-or-hfs-volumes/) cleared 47317123
+  Critical security update in Home Assistant 2026.12.2 
+(https://www.home-assistant.io/blog/2026/12/11/critical-security-update-in-home-
+assistant-2026-12-2/) cleared 50837317
+  Gödel Enigma 
+(https://www.helsinki.fi/en/researchgroups/godel-enigma/research/project-descrip
+tion) cleared 50486748
+  LLMs are making formal software verification feasible at a m 
+(https://www.anthropic.com/research/formal-verification) cleared 49909056
+  OpenAI: Smooth four-dimensional Poincaré conjecture disprove 
+(https://github.com/openai/math/blob/main/preprints/Exotic-four-spheres-detected
+-by-Khovanov-homology-December-4-2026/paper.pdf) cleared 50769076
+  Jolt – Clojure that speaks C (https://jolt-lang.net/) cleared 50202762
+  AWS Emulator and the engineer's job when agents write the co 
+(https://www.allthingsdistributed.com/2026/11/aws-emulator-and-the-engineers-job
+-when-agents-write-the-code.html) cleared 50456631
+  Why the heck are we still using Markdown? 
+(https://bgslabs.org/blog/why-are-we-using-markdown/) cleared 4700160
+  RAM Altman: Linux Script Emails Sam Altman Daily How Much Un 
+(https://respawnfirst.com/linux-script-emails-sam-altman-unused-ram-ram-altman/)
+cleared 50414839
+  Show HN: HackerBooks – HackerTube, but for books recommended 
+(https://hackerbooks.org) cleared 28595967
+  Ruby2ßhell: Pre-authentication RCE on stock Rails 
+(https://verialabs.com/ruby2shell/) cleared 50554038
+  Future of Cancer Care Today (FCCT) (https://sijbrandijfoundation.org/fcct) 
+cleared 50093568
+  Git for US Legislation (https://lexifina.com/blog/git-for-the-us-code) cleared
+7817357
+  SpeedCrunch 1.1 (https://www.speedcrunch.org/) cleared 29661485
+  Preserving 30 Years of Salon Journalism 
+(https://blog.archive.org/2026/11/12/preserving-30-years-of-salon-journalism/) 
+cleared 50383739
+  The Great Automatic Grammatizator (By Roald Dahl), 1954 [pdf 
+(https://gwern.net/doc/fiction/science-fiction/1953-dahl-thegreatautomaticgramma
+tizator.pdf) cleared 50239957
+  OpenAI: Dynamic Weird Machine Programming 
+(https://openai.com/index/dynamic-weird-machine-programming/) cleared 50310886 
+then found 50919046
+  US imposes sanctions on ICC hours after former judge wins No 
+(https://www.reuters.com/world/us-imposes-sanctions-international-criminal-court
+-hours-after-former-judge-wins-2026-10-09/) cleared 50018420
+  AI Is a Tool. Using It Well Takes Skill. 
+(https://yyhh.org/blog/2026/10/ai-is-a-tool/) cleared 50060269
+  Pragtical v3.14 Lua-based text editor adds menus, floating v 
+(https://pragtical.dev/blog/pragtical-v3140-release) cleared 41297609
+  Kolibri – Tech Report [pdf] 
+(https://aleph-alpha.com/downloads/tech-report.pdf) cleared 49942706
+  OpenAI math papers: exotic four-spheres, smooth Poincaré con 
+(https://github.com/openai/math/tree/main/preprints/Exotic-four-spheres-detected
+-by-Khovanov-homology-December-4-2026) cleared 50257092
+  What is Plan 9? (https://fqa.9front.org/fqa0.html#0.1) cleared 26946830
+  I posted to HN, and then my website was flooded with AI bot  
+(https://www.sammystraus.com/#i-posted-to-hn-and-then-my-website-was-flooded-wit
+h-ai-bot-traffic) cleared 46590958
+  Detecting unreported random number generation in scientific  
+(https://moreisdifferent.blog/p/detecting-random-number-generator) cleared 
+50846518
+  Intel One Mono font (https://github.com/intel/intel-one-mono) cleared 39841823
+  The Vulnerability Flood Is 40 Years of Technical Debt by Gen 
+(https://spaf.cerias.purdue.edu/pers/Spafford-DontBlameTheAuditor-preprint.pdf) 
+cleared 50364336
+  $11.4M in Nvidia hardware vanishes during shipment from CA t 
+(https://www.freightwaves.com/news/11-4-million-in-nvidia-hardware-vanishes-duri
+ng-shipment-from-california-to-texas) cleared 50394165
+  'Human' Is Cambridge Dictionary's Word of the Year 2026 
+(https://www.cam.ac.uk/news/cambridge-dictionary-reveals-word-of-the-year-2026) 
+cleared 50474081
+  OpenAI's agents talked to each other through the CPU Cache 
+(https://the-decoder.com/openais-isolated-ai-agents-found-ways-to-talk-to-each-o
+ther-through-cpu-cache/) cleared 50214416
+  Herdr has released native app (https://github.com/herdrdev/herdr-app) cleared 
+49652188
+  Codex Pricing: Pro has unlimited 5.6 usage 
+(https://chatgpt.com/codex/pricing/) cleared 49883353
+  Silicon Valley Promises AI Will Cure Disease. Drugmaker CEOs 
+(https://www.wsj.com/tech/ai/silicon-valley-promises-ai-will-cure-disease-drugma
+ker-ceos-arent-buying-it-5218511c) cleared 49329717
+  Archive Team is archiving the Apple Support Community (close 
+(https://wiki.archiveteam.org/index.php/Apple_Discussions) cleared 50449440
+  A false smoke alarm almost drowned Jane Street's only NYC da 
+(https://michael.bacarella.com/2026/11/10/false-smoke-alarm-jane-street-datacent
+er/) cleared 4720388
+  Consider the Lobster (2004) [pdf] 
+(https://www.columbia.edu/~col8/lobsterarticle.pdf) cleared 29414726
+  Phosphor3D (rendering 3D in HTML5 like it's 1996) 
+(https://engineersneedart.com/blog/phosphor/phosphor.html) cleared 39934881
+  At least 68 killed in Spanish high-speed train crash 
+(https://www.bbc.com/news/live/cv1j309d4g98t) cleared 50271032
+  45°C inlets just killed the chiller. Most people haven't not 
+(https://www.theregister.com/hpc/2026/11/26/45c-inlets-just-killed-the-chiller-m
+ost-people-havent-noticed-yet/5311831) cleared 48660178
+  Supermarket freezers across Europe hit by second suspected c 
+(https://www.theguardian.com/world/2026/nov/02/supermarket-freezers-across-europ
+e-hit-by-second-suspected-cyber-attack) cleared 50335602
+  Zero-Click Spyware Delivered via Targeted Ads: AdFection 
+(https://citizenlab.ca/research/how-discover-tech-turned-targeted-ads-into-a-pip
+eline-for-spyware/) cleared 50103000
+  Sovereign Agents: The Pathway to Irreversible Loss of Contro 
+(https://www.cnas.org/publications/reports/sovereign-agents) cleared 50769052
+  Nintendo takes Picofly firmware down from GitHub [video] 
+(https://www.youtube.com/watch?v=-TLCGUpoD6c) cleared 50451252
+  Cyberattack campaign compromising Check Point servers across 
+(https://www.greynoise.io/blog/check-point-security-management-servers-intrusion
+-campaign) cleared 50341462
+  Today's PHP Security Release, and How We're Strengthening PH 
+(https://thephp.foundation/blog/2026/10/21/todays-php-security-release-and-how-w
+ere-strengthening-php-security/) cleared 50180836
+  Google illegally cut down 250K trees in Finland for data cen 
+(https://nypost.com/2026/10/24/business/google-illegally-tore-down-250k-trees-fo
+r-finland-data-center-infuriating-locals-report/) cleared 50048638
+  What goes into making an animated film? 
+(https://www.disneyanimation.com/process/) cleared 30241966
+  Memory safe C and C++, checked at compile time 
+(https://safe-c-project.github.io/) cleared 50869995 then found 50873078
+  We Took over ChatGPT Accounts 
+(https://www.parameter.ai/labs/we-found-a-gap-at-openai) cleared 50078284
+  Alpine Linux Security advisory: OpenSSH-server password auth 
+(https://alpinelinux.org/posts/2026-11-05-openssh-password-authentication-bypass
+/) cleared 50377221
+  LLM UI Smells and How to Avoid Them 
+(https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb) cleared 
+49764791
+  Nikon photography contest winner loses title after scientist 
+(https://www.techspot.com/news/114171-nikon-photography-contest-winner-loses-tit
+le-after-scientists.html) cleared 50038640
+  Quad9 Is Leaving France: Why DNS Resolvers Are the Wrong Pla 
+(https://techstackups.com/articles/quad9-leaves-france-dns-blocking/) cleared 
+50195959
+  EMudhra Intermediate CA Compromise (https://emudhra.we-have-a-problem.com/) 
+cleared 50169109
+  Wayland desktop for Linux with skeuomorphic design 
+(https://github.com/fyzugx/DEsk) cleared 50082470
+  Chimera Vocal Synth (https://chimera-vocal-synth.vercel.app/) cleared 50410728
+  Vitalik Buterin: How to hard-fork to save most funds in a qu 
+(https://ethresear.ch/t/how-to-hard-fork-to-save-most-users-funds-in-a-quantum-e
+mergency/18901) cleared 50744304
+  Making a dumb TV just smart enough 
+(https://qsantos.fr/2026/11/19/making-a-dumb-tv-just-smart-enough/) cleared 
+50623020
+  Keep Android Open (https://keepandroidopen.org/cta/) cleared 47091419
+  Anthropic discloses 2 months old fake tip to police among ne 
+(https://www.reuters.com/world/us/anthropic-ai-model-submits-false-homicide-tip-
+police-website-2026-10-09/) cleared 50027118
+  GPUI Has Its Own Repository (https://zed.dev/blog/gpui-own-repository) cleared
+50619103
+  Wonder where generic drug names come from? Two women in Chic 
+(https://www.latimes.com/business/lazarus/la-fi-lazarus-drug-names-20190719-stor
+y.html) cleared 49545776
+  Cryptography rumors are getting more specific 
+(https://www.johndcook.com/blog/2026/12/05/dlp-attack/) cleared 50775641
+  Two House bills target open-weight AI with KYC checks and we 
+(https://twitter.com/superalesha/status/2130956967006908910) cleared 50833479
+  Competitive Programmer's Handbook (2018) [pdf] (https://cses.fi/book/book.pdf)
+cleared 17605395
+  Oxford Handbooks 
+(https://global.oup.com/academic/content/series/o/oxford-handbooks-ohbk) cleared
+50872658
+  It wasn't AI that flipped Proton's charge 
+(https://blog.raed.dev/posts/proton-loser-thinking/) cleared 50289692
+  DeepSeek reportedly seeks a $250B valuation in a Shanghai IP 
+(https://maccus.fr/en/deepseek-ipo-250-billion/) cleared 50836838
+  SimCity, but with Permits (https://permit.petercai.com/) cleared 50036864
+  Tencent Launches Hy4, One of the Leading Open-Source AI Mode 
+(https://www.tencent.com/tencent-launches-hy4-joining-the-ranks-of-the-worlds-le
+ading-open-source-ai-models/) cleared 50365780
+  Tesla, SpaceX Call Off Merger Talks 
+(https://www.wsj.com/livecoverage/stock-market-today-dow-sp-500-nasdaq-12-07-202
+6/card/tesla-spacex-call-off-merger-talks-ZLBQIjMhclrcAMynQJPV) cleared 50794287
+  Search Browser – Minimalist WebKit browser with Chrome exten 
+(https://searchbrowser.app/) cleared 49828120
+  YouTuber builds 'Flock-like' camera to track police vehicles 
+(https://www.tomshardware.com/tech-industry/cyber-security/canadian-youtuber-bui
+lds-flock-like-camera-to-exclusively-track-police-vehicles-officers-visit-his-ho
+me-to-express-privacy-concerns) cleared 50026555
+  Amazon to buy satellite firm Globalstar in $11.57B deal 
+(https://www.reuters.com/business/media-telecom/amazon-signs-1157-billion-deal-s
+atellite-firm-globalstar-challenge-starlink-2026-04-14/1157-billion-deal-satelli
+te-firm-globalstar-challenge-starlink-2026-04-14/) cleared 47775183
+  Blender 5.3 released with Gaussian Splat support 
+(https://www.blender.org/download/releases/5-3/) cleared 46670024
+  Show HN: Gemini 4 Argon plays StarCraft (https://starskirmish.com/bench/v0-2/)
+cleared 49766966
+  Nvidia prepares to fire CEO Jensen Huang, WSJ reports 
+(https://twitter.com/watcherguru/status/2120645607866188008) cleared 50459703
+  I built a programming language that LLMs can't use 
+(https://blog.picheta.me/post/killswitch-lang/) cleared 50127274
+  Want to Rent an Internet Address at the White House? 
+(https://krebsonsecurity.com/2026/11/want-to-rent-an-internet-address-at-the-whi
+te-house/) cleared 50371246
+  Amazon identifies Oct 17 PHP2Shell exploitation prior to pub 
+(https://aws.amazon.com/blogs/security/amazon-threat-intelligence-identifies-php
+2shell-exploitation-prior-to-public-disclosure-in-madpot/) cleared 50190603
+  The 'Astra can read and write weights to improve Qwen' post  
+(https://honnibal.dev/blog/astra-read-write-misleading) cleared 50341174
+  NSA Internal Network Down 
+(https://www.reuters.com/technology/highly-classified-us-national-security-commu
+nications-network-is-down-cnn-2026-11-17/) cleared 50532849
+  SlopCodeBench 10/2026 – Opus 5.5, Astra wins overall, xhigh  
+(https://github.com/humanlayer/advanced-context-engineering-for-coding-agents/bl
+ob/main/benchmarking-new-models-on-slop-code-bench.md) cleared 49076391
+Found 5 row(s) by URL search
+  Notes on the TRACE Act (https://neilmacintyre.com/posts/trace-act/) -> item 
+50862859
+  Stop the STOP CSAM Act 
+(https://blog.cryptographyengineering.com/2026/12/11/stop-the-stop-csam-act/) ->
+item 50854703
+  AI agent cracks HDMI's HDCP 2.x encryption with keys from 30 
+(https://mlq.ai/news/ai-agent-cracks-hdcp-2x-hdmi-encryption-using-private-keys-
+from-303-monitor-models/) -> item 50869724
+  OpenAI: Dynamic Weird Machine Programming 
+(https://openai.com/index/dynamic-weird-machine-programming/) -> item 50919046
+  Memory safe C and C++, checked at compile time 
+(https://safe-c-project.github.io/) -> item 50873078
+Gave 7 row(s) their points and comments
+Not found by URL search: 2
+  Launch HN: AgentJam (YC W25) – Allow your agent to speak to  
+(https://agentjam.com)
+  Revealed: UK Police Are Using Phone-Extraction Technology Ag 
+(https://zeteo.uk/p/revealed-how-uk-police-use-phone)
+Lookup failed: 0
+exit=0

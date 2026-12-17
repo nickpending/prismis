@@ -1,0 +1,152 @@
+{
+  "workOrder": "story-display-fixes",
+  "what": "Make the reader's composite mark count the layout's sources on the CLI, TUI and web, give engagement counts their singular on all three, break over-long words in the TUI wrap helpers, and retitle the writer example's HN link.",
+  "why": "docs/work/story-display-fixes/shape/design.json, for docs/work/story-display-fixes/shape/problem.json: the self-check of story-depth's deployed captures (docs/work/story-depth/walks/README.md) found these on rudy's screens before his look, and prismis-4e ruled they are fixed first.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a layout whose composite is true and whose sources list holds 3 members, on an entry whose duplicate_count is 1",
+      "when": "the CLI's composite_mark renders the mark for prismis-cli get",
+      "then": "it prints 'composite · written from 3 sources'; a layout with 1 source prints 'composite · written from 1 source'; a composite layout with no sources list prints 'composite'",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base composite_mark counts duplicate_count, so the 3-member layout prints 'composite · written from 1 source'."
+    },
+    {
+      "id": "C2",
+      "given": "a layout whose composite is true with 3 sources, for an item whose analysis story record has source_count 1",
+      "when": "the TUI reader's compositeMark renders the mark",
+      "then": "it returns 'composite · written from 3 sources'; with 1 source, 'composite · written from 1 source'",
+      "unit": "tui/internal/ui/feed.go",
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ],
+      "reproduces": true,
+      "atBase": "At base compositeMark counts storySources, so it returns 'composite · written from 1 source'."
+    },
+    {
+      "id": "C3",
+      "given": "a written story of 3 members from one feed, served by the daemon, its story record's source_count 1",
+      "when": "the web page opens its detail panel",
+      "then": "the panel's composite line reads 'composite · written from 3 sources', and the list card's source badge is unchanged",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base openDetail counts duplicate_count, so the line reads 'composite' with no count or a feed count of 1."
+    },
+    {
+      "id": "C4",
+      "given": "a layout source with score 1, comments 1 and views 1, and another with score 1777 and comments 1009",
+      "when": "the CLI's _source_line renders them",
+      "then": "the first ends '(1 point, 1 comment, 1 view)' and the second '(1,777 points, 1,009 comments)'",
+      "unit": "cli/src/cli/format.py",
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base the first ends '(1 points, 1 comments, 1 views)'."
+    },
+    {
+      "id": "C5",
+      "given": "the same two layout sources",
+      "when": "the TUI's sourceLine renders them",
+      "then": "the first ends '(1 point, 1 comment, 1 view)' and the second '(1,777 points, 1,009 comments)'",
+      "unit": "tui/internal/ui/reader.go",
+      "proof": [
+        "tui/internal/ui/reader_test.go"
+      ],
+      "reproduces": true,
+      "atBase": "At base the first ends '(1 points, 1 comments, 1 views)'."
+    },
+    {
+      "id": "C6",
+      "given": "a written story served by the daemon whose members hold a score of 1 and a comment count of 1, and another member with 1777 points",
+      "when": "the web page opens its detail panel",
+      "then": "its Sources lines read '(1 point, 1 comment)' and '(1,777 points, …)'",
+      "unit": "daemon/src/prismis_daemon/static/index.html",
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base the line reads '(1 points, 1 comments)'."
+    },
+    {
+      "id": "C7",
+      "given": "a reader text holding a list item and a SOURCES-style line, each with a URL longer than the width, and a line of '·' and '—' separated words",
+      "when": "the TUI renders it at width 60 through renderSimpleMarkdown and wrapTextWithPrefix",
+      "then": "every character of each URL appears in the output in order across lines, no rendered line is wider than 60 display cells, the prefixes are kept, and the line of multi-byte separators wraps at display width",
+      "unit": "tui/internal/ui/helpers.go",
+      "proof": [
+        "tui/internal/ui/helpers_test.go"
+      ],
+      "reproduces": true,
+      "atBase": "At base the long URL stays on one line wider than 60 cells, which the reader's viewport cuts (#113)."
+    },
+    {
+      "id": "C8",
+      "given": "the composite service's system prompt",
+      "when": "it is built for any story",
+      "then": "its worked example titles https://news.ycombinator.com/item?id=50846306 'Hacker News discussion of the Binary Ninja post' and holds no 'Hacker News discussion of the MLQ.ai summary'",
+      "unit": "daemon/src/prismis_daemon/writer.py",
+      "proof": [
+        "daemon/tests/integration/test_storage_deduplication_integration.py"
+      ],
+      "reproduces": true,
+      "atBase": "At base the example titles that link 'Hacker News discussion of the MLQ.ai summary'."
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the change is deployed to <host>",
+      "then": "prismis-cli get for the Reddit-led story 216128ae prints 'composite · written from 3 sources' above its 3 SOURCES lines and '(42 points, 1 comment)' on its second, and for Astra 23422f90 'written from 35 sources'",
+      "by": "driver"
+    },
+    {
+      "criterion": "C2",
+      "when": "the change is deployed to <host>",
+      "then": "the TUI reader, remote from the Mac and local on <host>, shows the same marks for 216128ae and 23422f90 and '1 comment' on 216128ae's second source",
+      "by": "driver"
+    },
+    {
+      "criterion": "C3",
+      "when": "the change is deployed to <host>",
+      "then": "the live web detail panel shows the same marks and '1 comment' for those two stories, and their list cards keep their source badges",
+      "by": "driver"
+    },
+    {
+      "criterion": "C7",
+      "when": "the change is deployed to <host>",
+      "then": "the TUI reader for 216128ae shows its CNN article URL whole, ending 'utm_source=reddit', in remote and local mode",
+      "by": "driver"
+    }
+  ],
+  "issues": [
+    113
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "The writer's own mislabel of a cited comment in a written story's LINKS (27c634e8 titles HN comment 50310886 'Hacker News discussion of the OpenAI post') stays until that story is rewritten; this change corrects only the prompt's example.",
+      "frequency": {
+        "kind": "measured",
+        "command": "HN item links in written LINKS of open version-3 stories, each read from HN's item API (docs/work/story-depth/walks/README.md, Defects found 4)",
+        "records": "HN item links in LINKS of open written stories",
+        "count": 1,
+        "total": 6
+      }
+    }
+  ],
+  "stakes": [
+    "The composite mark on the CLI's get, the TUI reader and the web detail panel states as its count the number of SOURCES lines the same layout renders, singular at one, and is the bare 'composite' when the layout has no sources list.",
+    "The list card's source badge, which counts and names distinct feeds, is unchanged on every surface.",
+    "A source line's engagement reads '1 point', '1 comment' and '1 view' at a count of one and the plural with thousands separators otherwise, on the CLI, the TUI and the web.",
+    "The TUI's wrap helpers break at display width and split a word longer than the line, so the reader shows every character of every line, prefixes kept.",
+    "The writer prompt's worked example titles each of its links by what its URL is, and keeps its one-real-story form (adr-006)."
+  ]
+}

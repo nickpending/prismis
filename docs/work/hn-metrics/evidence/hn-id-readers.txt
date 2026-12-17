@@ -1,0 +1,11 @@
+daemon/src/prismis_daemon/hackernews.py:12:story with `find_story_id` and calls the same fetcher method.
+daemon/src/prismis_daemon/hackernews.py:38:# text (`find_story_id`).
+daemon/src/prismis_daemon/hackernews.py:67:def find_story_id(text: str | None) -> str | None:
+daemon/src/prismis_daemon/storage.py:18:from .hackernews import find_story_id
+daemon/src/prismis_daemon/storage.py:30:HN_FEED_HOST = "news.ycombinator.com"
+daemon/src/prismis_daemon/storage.py:2337:        feed (HN_FEED_HOST), its item page, from the item link its content holds; else
+daemon/src/prismis_daemon/storage.py:2348:            and urlsplit(row["source_url"] or "").hostname == HN_FEED_HOST
+daemon/src/prismis_daemon/storage.py:2350:            item = find_story_id(row["content"])
+daemon/src/prismis_daemon/refetch.py:45:from .hackernews import find_story_id, is_item_link
+daemon/src/prismis_daemon/refetch.py:226:        hn_id = find_story_id(row.get("content"))
+daemon/src/prismis_daemon/fetchers/rss.py:195:                    hn_id = story_id(entry.get("comments"))

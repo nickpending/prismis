@@ -1,0 +1,82 @@
+Warning: Reddit credentials not configured. Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET environment variables to use Reddit sources.
+1 @matthew_berman False False ASTRA 6.3!!!!!
+2 r/OpenAI True True Introducing GPT-6.3 Astra
+3 r/OpenAI True True Introducing GPT‑6.3 Astra
+4 r/OpenAI True True OpenAI officially launches GPT-6.3
+6 r/ChatGPT True True Astra 6.3 rolling out
+7 Hacker News False True OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at
+8 r/OpenAI True False GPT-6.3 Astra is a <host> at 3D and costs nothing? :o
+9 Simon Willison False True GPT-6.3 Astra
+10 Latent Space False True [AINews] GPT-6.3 Astra: OpenAI's 11th Birthday gift is smart
+11 r/ChatGPT True False They cooked with Astra 6.3
+12 r/OpenAI True False Today Astra 6.3 did my job I couldn’t do
+13 r/ChatGPT True False Today Astra 6.3 did my job I couldn’t do
+14 r/OpenAI True False GPT-6.3 Astra is Phenomenal
+15 r/OpenAI True False Is the 3x usage of Astra 6.3 temporary or permanent?
+17 r/ChatGPT True False Astra 6.3 made a John Wick side scrolling shooter in 15 min
+18 r/OpenAI True False Why is 6.2 and 6.3 soooo different?
+19 r/OpenAI True False The threat to video editors is here with 6.3 Astra
+20 r/OpenAI True False Astra 6.3 is the “Opus 5.5 Moment” for OpenAI
+21 r/OpenAI True False Credit where credit’s due: GPT-6.3 Astra is seriously impres
+22 r/ChatGPT True False GPT-6.3 Astra - I no longer need smarter models. I need a se
+23 Simon Willison False True GPT-6.3 Astra is a <host> at video creation and 3D modeling
+24 r/OpenAI True False Credit where credit’s due: GPT-6.3 Astra is seriously impres
+25 r/OpenAI True False GPT-6.3 Astra just blew my mind with a tiny detail I never a
+26 r/OpenAI True False 6.3 Astra is great in codex, but could use a tweak
+27 r/OpenAI True True GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff:
+28 r/OpenAI True True Azure: gpt-6.3-astra | Model Catalog - still not available?
+29 Hacker News False False GPT-6.3 Astra is a <host> at video creation and 3D modeling
+30 r/OpenAI True False Astra 6.3 on Pro Plan Feels Like Unlimited Usage
+31 r/ChatGPT True False GPT is dead now
+32 r/ChatGPT True True 3x Usage Announced w/ 6.3 Astra is a Rugpull
+33 r/ChatGPT True False Restore the old Chatgpt
+34 r/ChatGPT True False Are we seriously just accepting these new limits?
+35 r/OpenAI True False What the Hell Is Going On With the New Usage Limits?
+36 r/OpenAI True False OpenAI removed Astra 6.3 from DOT
+37 r/ChatGPT True False Disgusting update
+38 r/ChatGPT True False The Plus plan has become very bad.
+39 r/OpenAI True False What AI are you guys moving to now that ChatGPT is basically
+40 r/ChatGPT True False The end of ChatGPT...
+41 r/OpenAI True False Are the people complaining about the new usage limits just t
+42 r/ChatGPT True False First time ever hitting usage limit, and I'm only 2 hours in
+43 r/ChatGPT True False Goodbye. Cancelled
+44 r/ChatGPT True False Merging Work and Chat mode completely ruined ChatGPT
+45 r/OpenAI True False The decision to merge the limits was a terrible one
+46 r/ChatGPT True False Anyone else frustrated with the new Plus limits?
+47 r/ChatGPT True False To those who keep asking what Plus users do to hit limit,
+48 r/OpenAI True False Weekly limits now ?
+49 r/ChatGPT True False It feels like the developers are openly laughing at users wh
+50 r/OpenAI True True Apparently, OpenAI projected an 80% decline in Plus subscrib
+51 r/OpenAI True False GPT-6.2 Sol High: 10–20x higher usage consumption overnight.
+52 r/ChatGPT True True OpenAI did not merge Chat and Work. They killed off Chat + T
+53 r/ChatGPT True False We need to organize a mass cancellation of ChatGPT Plus. The
+54 @NateBJones False False You Can Show GPT-6.3 Astra What You Want Instead Of Typing I
+55 r/ChatGPT True False They removed the “Chat” of CHATGPT
+56 r/ChatGPT True False I just cancelled my subscription too.
+57 r/ChatGPT True False Where are all Plus users going next?
+58 r/OpenAI True True OpenAI's unified limits are just a pre-IPO purge of anyone w
+59 r/OpenAI True False What are you guys doing in Chat mode that's blowing through 
+60 r/ChatGPT True False How many people have actually cancelled their ChatGPT subscr
+61 r/OpenAI True False I feel let down
+62 r/ChatGPT True False I burned through half my weekly usage in an afternoon so you
+63 r/OpenAI True False THEY CUT THE LIMITS IN HALF
+64 r/ChatGPT True False THEY CUT THE LIMITS IN HALF
+65 r/OpenAI True False Is OpenAI Finally Bringing Back Separate Chat and Work Limit
+66 r/OpenAI True False What’s going on, usage is horrible now on every way.
+67 r/ChatGPT True False This update is absolutely outrageous
+68 r/ChatGPT True False Europe should serve a warning notice to OpenAI
+69 r/ChatGPT True False This update needs to be reverted.
+70 r/ChatGPT True False Just wait until Monday. OpenAI's usage limit backlash is onl
+71 r/OpenAI True False Are ChatGPT’s new usage limits exposing the real cost of AI,
+72 r/ChatGPT True False They're taking the "Chat" out of ChatGPT
+73 r/ChatGPT True False Global Reset has dropped per Tibo. Don't let this fool you t
+74 r/OpenAI True False Astra 6.3 is a monster
+75 r/OpenAI True False OpenAI has seriously lowered usage limits.. it's horrible.
+76 r/ChatGPT True False ChatGPT Plus: Are we seriously rationing regular Thinking co
+77 r/ChatGPT True False Is it me, or Open AI decided to double down on their merge c
+78 r/OpenAI True False chatgpt plus suddenly feels very minus
+79 r/ChatGPT True False Limit Reached within 30 minutes
+80 r/ChatGPT True False ChatGPT has turned into trash.
+yes 14 of 78
+demoted 71: yes 10
+cost $0.0188

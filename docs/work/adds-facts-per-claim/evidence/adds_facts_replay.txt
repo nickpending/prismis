@@ -1,0 +1,105 @@
+Warning: Reddit credentials not configured. Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET environment variables to use Reddit sources.
+1 | @matthew_berman | False | 1.0 | 93 | 63 | 2 | ASTRA 6.3!!!!!
+      + He says his full written review of Astra 6.3 is published on X and a YouTube review video is being rendered an
+      + GPT-6.3 Astra went live and dropped about 30 seconds before the stream began; the stream is titled "ASTRA 6.3!
+2 | r/OpenAI | True | 1.0 | 37 | 26 | 0 | Introducing GPT-6.3 Astra
+3 | r/OpenAI | True | 1.0 | 79 | 61 | 1 | Introducing GPT‑6.3 Astra
+      + OpenAI released GPT-6.3 Astra across the API, ChatGPT and Codex, just 24 days after 6.2.
+4 | r/OpenAI | True | 1.0 | 12 | 9 | 4 | OpenAI officially launches GPT-6.3
+      + OpenAI officially launches GPT-6.3 Astra; the post links to a RuntimeWire article headlined that OpenAI quietl
+      + OpenAI has added GPT-6.3 Astra to its official API pricing page, calling it "our flagship model for your harde
+6 | r/ChatGPT | True | 1.0 | 36 | 25 | 7 | Astra 6.3 rolling out
+      + OpenAI's post says GPT-6.3 Astra can build things end to end that no model could before, and that it includes 
+      + OpenAI says GPT-6.3 Astra is rolling out that day, with 3x more usage for Plus, Pro and Business versus GPT-6.
+7 | Hacker News | False | 1.0 | 45 | 41 | 39 | OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5
+      + Below 272K input tokens, GPT-6.3 Astra is priced at $8/$40, same as GPT-6.2 Astra.
+      + GPT-6.3 Astra uses tiered pricing, with requests above 272K input tokens priced at $16/$60, applied to the ful
+8 | r/OpenAI | True | 1.0 | 49 | 40 | 1 | GPT-6.3 Astra is a <host> at 3D and costs nothing? :o
+      + On the planet test Astra finished 4/4 and costs a bit more than Neon and Opus ($2.99 vs about $2.50) at about 
+9 | Simon Willison | False | 1.0 | 22 | 15 | 1 | GPT-6.3 Astra
+      + Video understanding is tool-based: you either upload the video to OpenAI first, or implement your own client-s
+10 | Latent Space | False | 1.0 | 173 | 73 | 56 | [AINews] GPT-6.3 Astra: OpenAI's 11th Birthday gift is 
+      + OpenAI shipped GPT-6.3 Astra on its 11th anniversary, a few weeks after a poorly received GPT-6.2 Astra; the r
+      + Altman said "clearly there was stuff people didn't like about 6.2".
+11 | r/ChatGPT | True | 1.0 | 20 | 13 | 0 | They cooked with Astra 6.3
+12 | r/OpenAI | True | 1.0 | 11 | 8 | 0 | Today Astra 6.3 did my job I couldn’t do
+13 | r/ChatGPT | True | 1.0 | 16 | 12 | 0 | Today Astra 6.3 did my job I couldn’t do
+14 | r/OpenAI | True | 1.0 | 5 | 1 | 0 | GPT-6.3 Astra is Phenomenal
+15 | r/OpenAI | True | 1.0 | 8 | 1 | 0 | Is the 3x usage of Astra 6.3 temporary or permanent?
+17 | r/ChatGPT | True | 1.0 | 23 | 5 | 0 | Astra 6.3 made a John Wick side scrolling shooter in 15
+18 | r/OpenAI | True | 1.0 | 37 | 0 | 0 | Why is 6.2 and 6.3 soooo different?
+19 | r/OpenAI | True | 1.0 | 31 | 13 | 0 | The threat to video editors is here with 6.3 Astra
+20 | r/OpenAI | True | 1.0 | 9 | 0 | 0 | Astra 6.3 is the “Opus 5.5 Moment” for OpenAI
+21 | r/OpenAI | True | 1.0 | 9 | 0 | 0 | Credit where credit’s due: GPT-6.3 Astra is seriously i
+22 | r/ChatGPT | True | 1.0 | 33 | 2 | 0 | GPT-6.3 Astra - I no longer need smarter models. I need
+23 | Simon Willison | False | 1.0 | 13 | 10 | 0 | GPT-6.3 Astra is a <host> at video creation and 3D model
+24 | r/OpenAI | True | 1.0 | 6 | 5 | 0 | Credit where credit’s due: GPT-6.3 Astra is seriously i
+25 | r/OpenAI | True | 1.0 | 22 | 11 | 0 | GPT-6.3 Astra just blew my mind with a tiny detail I ne
+26 | r/OpenAI | True | 1.0 | 14 | 2 | 0 | 6.3 Astra is great in codex, but could use a tweak
+27 | r/OpenAI | True | 1.0 | 29 | 20 | 1 | GPT-6.3 Astra launched Dec 11 with a May 18 training cu
+      + GPT-6.2 Sol, released Nov 17, lists June 1, so the newest flagship (GPT-6.3 Astra) has an older cutoff than th
+28 | r/OpenAI | True | 1.0 | 31 | 23 | 3 | Azure: gpt-6.3-astra | Model Catalog - still not availa
+      + The Azure listing carries the notice: "We're excited about OpenAI's GPT-6.3 Astra. We remain committed to Day 
+      + Key model capabilities listed: following a project's conventions when writing and testing code; translating co
+29 | Hacker News | False | 1.0 | 68 | 46 | 0 | GPT-6.3 Astra is a <host> at video creation and 3D model
+30 | r/OpenAI | True | 1.0 | 62 | 0 | 0 | Astra 6.3 on Pro Plan Feels Like Unlimited Usage
+31 | r/ChatGPT | True | 1.0 | 78 | 62 | 0 | GPT is dead now
+32 | r/ChatGPT | True | 1.0 | 37 | 7 | 1 | 3x Usage Announced w/ 6.3 Astra is a Rugpull
+      + Tibo said "The 3X is permanent" (linking to x.com/thsottiaux/status/2131981965352116608).
+33 | r/ChatGPT | True | 1.0 | 54 | 10 | 0 | Restore the old Chatgpt
+34 | r/ChatGPT | True | 1.0 | 81 | 5 | 0 | Are we seriously just accepting these new limits?
+35 | r/OpenAI | True | 1.0 | 8 | 0 | 0 | What the Hell Is Going On With the New Usage Limits?
+36 | r/OpenAI | True | 1.0 | 17 | 7 | 0 | OpenAI removed Astra 6.3 from DOT
+37 | r/ChatGPT | True | 1.0 | 17 | 6 | 0 | Disgusting update
+38 | r/ChatGPT | True | 1.0 | 18 | 1 | 0 | The Plus plan has become very bad.
+39 | r/OpenAI | True | 1.0 | 9 | 0 | 0 | What AI are you guys moving to now that ChatGPT is basi
+40 | r/ChatGPT | True | 1.0 | 42 | 4 | 0 | The end of ChatGPT...
+41 | r/OpenAI | True | 1.0 | 44 | 21 | 0 | Are the people complaining about the new usage limits j
+42 | r/ChatGPT | True | 1.0 | 16 | 4 | 0 | First time ever hitting usage limit, and I'm only 2 hou
+43 | r/ChatGPT | True | 1.0 | 13 | 7 | 0 | Goodbye. Cancelled
+44 | r/ChatGPT | True | 1.0 | 17 | 0 | 0 | Merging Work and Chat mode completely ruined ChatGPT
+45 | r/OpenAI | True | 1.0 | 12 | 1 | 0 | The decision to merge the limits was a terrible one
+46 | r/ChatGPT | True | 1.0 | 22 | 9 | 0 | Anyone else frustrated with the new Plus limits?
+47 | r/ChatGPT | True | 1.0 | 38 | 8 | 0 | To those who keep asking what Plus users do to hit limi
+48 | r/OpenAI | True | 1.0 | 8 | 0 | 0 | Weekly limits now ?
+49 | r/ChatGPT | True | 1.0 | 26 | 7 | 0 | It feels like the developers are openly laughing at use
+50 | r/OpenAI | True | 1.0 | 15 | 4 | 1 | Apparently, OpenAI projected an 80% decline in Plus sub
+      + The April 28, 2026 The Information article is headlined around OpenAI seeing 8 ChatGPT driving consumer subscr
+51 | r/OpenAI | True | 1.0 | 25 | 7 | 0 | GPT-6.2 Sol High: 10–20x higher usage consumption overn
+52 | r/ChatGPT | True | 1.0 | 48 | 17 | 3 | OpenAI did not merge Chat and Work. They killed off Cha
+      + OpenAI announced about 1.5 months ago via email that it is going to "unify the experience" in ChatGPT and that
+      + OpenAI announced about 1.5 months ago, via email, that it would 'unify the experience' in ChatGPT and that the
+53 | r/ChatGPT | True | 1.0 | 29 | 1 | 0 | We need to organize a mass cancellation of ChatGPT Plus
+54 | @NateBJones | False | 1.0 | 27 | 13 | 0 | You Can Show GPT-6.3 Astra What You Want Instead Of Typ
+55 | r/ChatGPT | True | 1.0 | 18 | 1 | 0 | They removed the “Chat” of CHATGPT
+56 | r/ChatGPT | True | 1.0 | 11 | 1 | 0 | I just cancelled my subscription too.
+57 | r/ChatGPT | True | 1.0 | 41 | 4 | 0 | Where are all Plus users going next?
+58 | r/OpenAI | True | 1.0 | 38 | 12 | 8 | OpenAI's unified limits are just a pre-IPO purge of any
+      + Bloomberg and CNBC reported that Greg Brockman sent an internal memo on Dec 3 making revenue the number one me
+      + Per Danske Bank and Bloomberg, consumer made up 50% of Q3 revenue ($5B out of $10B).
+59 | r/OpenAI | True | 1.0 | 14 | 1 | 0 | What are you guys doing in Chat mode that's blowing thr
+60 | r/ChatGPT | True | 1.0 | 53 | 0 | 0 | How many people have actually cancelled their ChatGPT s
+61 | r/OpenAI | True | 1.0 | 7 | 0 | 0 | I feel let down
+62 | r/ChatGPT | True | 1.0 | 51 | 33 | 0 | I burned through half my weekly usage in an afternoon s
+63 | r/OpenAI | True | 1.0 | 11 | 6 | 0 | THEY CUT THE LIMITS IN HALF
+64 | r/ChatGPT | True | 1.0 | 11 | 0 | 0 | THEY CUT THE LIMITS IN HALF
+65 | r/OpenAI | True | 1.0 | 10 | 0 | 0 | Is OpenAI Finally Bringing Back Separate Chat and Work 
+66 | r/OpenAI | True | 1.0 | 6 | 0 | 0 | What’s going on, usage is horrible now on every way.
+67 | r/ChatGPT | True | 1.0 | 15 | 2 | 0 | This update is absolutely outrageous
+68 | r/ChatGPT | True | 1.0 | 13 | 1 | 0 | Europe should serve a warning notice to OpenAI
+69 | r/ChatGPT | True | 1.0 | 15 | 5 | 0 | This update needs to be reverted.
+70 | r/ChatGPT | True | 1.0 | 52 | 5 | 0 | Just wait until Monday. OpenAI's usage limit backlash i
+71 | r/OpenAI | True | 1.0 | 23 | 6 | 0 | Are ChatGPT’s new usage limits exposing the real cost o
+72 | r/ChatGPT | True | 1.0 | 14 | 1 | 0 | They're taking the "Chat" out of ChatGPT
+73 | r/ChatGPT | True | 1.0 | 18 | 0 | 0 | Global Reset has dropped per Tibo. Don't let this fool 
+74 | r/OpenAI | True | 1.0 | 12 | 0 | 0 | Astra 6.3 is a monster
+75 | r/OpenAI | True | 1.0 | 7 | 0 | 0 | OpenAI has seriously lowered usage limits.. it's horrib
+76 | r/ChatGPT | True | 1.0 | 14 | 7 | 0 | ChatGPT Plus: Are we seriously rationing regular Thinki
+77 | r/ChatGPT | True | 1.0 | 27 | 2 | 0 | Is it me, or Open AI decided to double down on their me
+78 | r/OpenAI | True | 1.0 | 17 | 0 | 0 | chatgpt plus suddenly feels very minus
+79 | r/ChatGPT | True | 1.0 | 14 | 7 | 0 | Limit Reached within 30 minutes
+80 | r/ChatGPT | True | 1.0 | 17 | 3 | 0 | ChatGPT has turned into trash.
+
+demoted 71: old rewrite 71, new rewrite 10
+other 7: old rewrite 7, new rewrite 4
+cost $0.0196

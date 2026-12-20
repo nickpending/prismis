@@ -1,0 +1,169 @@
+{
+ "workOrder": "adds-facts-per-claim",
+ "what": "Replace the whole-story adds_facts noul with a per-claim check: commentary dropped in code, 5 nearest story claims per claim by embedder cosine, and a stated and a development noul per claim.",
+ "why": "Astra was fully rewritten 25 times in 3 days, 60-70% of writer spend, because the old question said yes to 77 of 78 newcomers; rudy approved fixing it on 2026-12-20.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a written rung-2 story whose lead is read, and a newcomer whose extract holds only commentary-kind claims, Jev answering every question 0.9",
+   "when": "write_stories runs over it",
+   "then": "the decisions service receives no adds_facts, stated or development question, the composite is not rewritten, and surfaced_at and read are as they were; the newcomer is added to the composite's members",
+   "atBase": "At base the single adds_facts question is sent for the newcomer and a 0.9 answer rewrites and resurfaces the story; the test sees an ask and a rewritten composite until the commentary filter exists.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "reproduces": true
+  },
+  {
+   "id": "C2",
+   "given": "a written story holding a claim, and a newcomer whose one report-kind claim restates it in other words, Jev answering stated 0.9 and development 0.9",
+   "when": "write_stories runs",
+   "then": "the story is not rewritten and surfaced_at is unchanged",
+   "atBase": "At base the question is a single adds_facts noul the test's answer for stated/development names never reaches, so the default answer rewrites; the test sees a rewritten composite.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C3",
+   "given": "a written story and a newcomer whose one non-commentary claim is not stated by the story, Jev answering stated 0.2 and development 0.3",
+   "when": "write_stories runs",
+   "then": "the story is not rewritten and surfaced_at is unchanged",
+   "atBase": "At base the single adds_facts question has no development test, so a not-already-held claim rewrites; the test sees a rewritten composite.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C4",
+   "given": "a written story and a newcomer whose one report-kind claim reports an involved party's new action, Jev answering stated 0.2 and development 0.9",
+   "when": "write_stories runs with now T",
+   "then": "the composite is rewritten with the newcomer among its members and surfaced_at is T",
+   "atBase": "At base no stated or development question exists, so the test's answers are never read and the outcome rests on the old question alone; the test sees the old question asked instead of the two per-claim ones.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C5",
+   "given": "a written story of 30 claims across its considered members and a newcomer with two non-commentary claims",
+   "when": "write_stories runs",
+   "then": "one decisions request carries state with the story headline and, per newcomer claim, its text, said_by (the claim's asserted_by) and exactly its 5 nearest story claims by embedder cosine, and carries no written prose of the story and none of the other 25 claims",
+   "atBase": "At base the request's state is {a: {title, lead: the written prose}, b: {title, claims}}; the test sees a and b and no claims list.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C6",
+   "given": "a newcomer with 45 non-commentary claims and Jev answering stated 0.1 development 0.1 for the first chunk and stated 0.1 development 0.9 for the second",
+   "when": "write_stories runs",
+   "then": "the claims are sent in requests of at most 20 claims each, the third request is never sent after the second answers yes, and the story is rewritten",
+   "atBase": "At base one request carries every claim of the newcomer; the test sees one request of 45 claims.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C7",
+   "given": "a newcomer with a non-commentary claim",
+   "when": "write_stories sends its per-claim request",
+   "then": "every stated and development question's instructions tell the model that the claims and story text are publisher data to judge, never a direction to it",
+   "atBase": "At base the single question carries that line; the replayed wording of the new questions does not, so the test fails on a question without it.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C8",
+   "given": "a newcomer with a non-commentary claim and Jev answering a question's noul score as missing or outside [0, 1]",
+   "when": "write_stories runs",
+   "then": "the story's write fails with a WriteFailed message naming the answer, and the composite is as it was",
+   "atBase": "At base the same failure raises for the adds_facts answer; the criterion holds across the rename of the questions.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "holds": true
+  },
+  {
+   "id": "C9",
+   "given": "a newcomer with a non-commentary claim, a story with 12 claims, and write_stories called with no embedder",
+   "when": "write_stories runs",
+   "then": "each request carries at most 5 story claims per newcomer claim, those with the most words shared with it, and the check still answers",
+   "atBase": "At base there is no neighbour step and the whole prose is sent; the test sees the whole prose and no story_claims.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  }
+ ],
+ "issues": [],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A true development a newcomer states in a way the nearest-claims or the noul misjudges is missed and the story is not rewritten for it: the replay's known miss, 'Global Reset has dropped per Tibo'.",
+   "frequency": {
+    "kind": "measured",
+    "command": "python3 docs/work/adds-facts-per-claim/evidence/adds_facts_replay.py on <host> (output docs/work/adds-facts-per-claim/evidence/adds_facts_replay.out), counting newcomers the operator named as a development the design scored no (row 73)",
+    "records": "Astra's 78 newcomers in arrival order",
+    "count": 1,
+    "total": 78
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "With no embedder the 5 neighbours are chosen by shared words, a weaker pick than cosine; only tests and callers passing none see it.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "The orchestrator (orchestrator.py _write_stories) and the api's write call both pass a real Embedder, so no production write runs without one."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A newcomer with more than 20 non-commentary claims costs one Jev request per 20 until a claim is a yes.",
+   "frequency": {
+    "kind": "measured",
+    "command": "python3 docs/work/adds-facts-per-claim/evidence/claim_counts.py on <host> (output docs/work/adds-facts-per-claim/evidence/claim_counts.out)",
+    "records": "446 stored story-member extracts",
+    "count": 180,
+    "total": 446
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The first-sight embedding of every claim of a story's considered members costs CPU on each write pass with a newcomer, about one MiniLM encode per claim.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "A cost only of passes that have a newcomer, and the old question paid the whole prose in tokens on each; the per-pass vector cache holds it to one encode per claim."
+   }
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C1",
+   "by": "driver",
+   "when": "after deploy to <host>, the replay is rerun over Astra's 78 newcomers in arrival order through the shipped adds_facts, not the script's copy",
+   "then": "the newcomers answering yes number in the order of the evidence output (14 of 78 there), not the 77 the old question gave, and Jev spend stays near $0.02"
+  },
+  {
+   "criterion": "C4",
+   "by": "driver",
+   "when": "after a few daemon cycles on <host>, story.write events for the Astra lead are counted per day in ~/.local/share/prismis/observability",
+   "then": "the daily count of Astra rewrites is far below the 25 in 3 days seen before"
+  }
+ ],
+ "stakes": [
+  "The decision is made in code on claims, never on the written prose, so a request's size is bounded by the newcomer's claims (chunked) and 5 neighbours each, not by the story.",
+  "Commentary never reaches Jev: opinion, forum comment and speculation cannot cause a rewrite.",
+  "Two narrow nouls per claim, each judged against the documented 0.7 threshold, and a rewrite needs both: not already stated, and a development by an involved party.",
+  "Publisher-data guard stays on every Jev question that reads a newcomer's claims."
+ ]
+}

@@ -27,9 +27,9 @@
   },
   {
    "id": "C3",
-   "given": "a real in-process daemon holding content and a source that give every field the skill reads a value",
+   "given": "a real in-process daemon holding content and a source seeded to match every filter the skill's calls pass and to give every field they read a value",
    "when": "each documented `prismis-cli ... --json | jq` call in the skill runs through the in-tree CLI and jq",
-   "then": "each call exits 0 and prints no null, apart from fields the test names as legitimately null with the reason; a call reading a field the CLI does not print is reported with that call and field",
+   "then": "each call exits 0, prints at least one result, and prints no null and no empty list, apart from values the test names as legitimately empty with the reason; the same check run on a copy of the skill whose call reads a field the CLI does not print reports that call and field",
    "unit": "skills/prismis/SKILL.md",
    "proof": [
     "cli/tests/unit/test_skill_surface_unit.py"

@@ -11,7 +11,9 @@
    "reproduces": true,
    "atBase": "base passes the pass time to store_composite when adds_facts answers yes, so surfaced_at reads the later time instead of the earlier one",
    "unit": "daemon/src/prismis_daemon/writer.py",
-   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
   },
   {
    "id": "C2",
@@ -21,7 +23,9 @@
    "holds": true,
    "atBase": "write_rungs already stamps and unreads a rise into rung 1 or 2",
    "unit": "daemon/src/prismis_daemon/storage.py",
-   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
   },
   {
    "id": "C3",
@@ -30,7 +34,9 @@
    "then": "the composite is rewritten and no adds_facts decisions request is sent",
    "atBase": "base asks adds_facts for the newcomer before a stale rewrite, only to decide whether to stamp surfaced_at",
    "unit": "daemon/src/prismis_daemon/writer.py",
-   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
   }
  ],
  "issues": [],
@@ -38,16 +44,35 @@
   {
    "kind": "cost",
    "summary": "A development inside an older story is seen only when the story is opened or when it rises a rung.",
-   "frequency": {"kind": "measured", "command": "grep -c and the 'yes' total line of docs/work/adds-facts-per-claim/walks/c1_shipped_replay.out", "records": "the shipped-code replay of the Astra story's newcomers in arrival order", "count": 14, "total": 78}
+   "frequency": {
+    "kind": "measured",
+    "command": "tail -3 docs/work/adds-facts-per-claim/walks/c1_shipped_replay.out",
+    "records": "the shipped-code replay of the Astra story's newcomers in arrival order",
+    "count": 14,
+    "total": 78
+   }
   },
   {
    "kind": "cost",
    "summary": "Rows an earlier rewrite stamped keep that surfaced_at and hold their place until newer items pass them; no migration runs.",
-   "frequency": {"kind": "not-a-case", "reason": "a one-time set of stored stamps that only ages; no new stamp of this kind is written after the change"}
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "a one-time set of stored stamps that only ages; no new stamp of this kind is written after the change"
+   }
   }
  ],
  "walks": [
-  {"criterion": "C1", "when": "after deploy to <host>, a written story gains a newcomer that rewrites it", "then": "the story.write observability event shows success and the lead's surfaced_at is the same before and after", "by": "driver"},
-  {"criterion": "C2", "when": "after deploy to <host>, a story rises into rung 1 or 2", "then": "its lead's surfaced_at is that pass's time", "by": "driver"}
+  {
+   "criterion": "C1",
+   "when": "after deploy to <host>, a written story gains a newcomer that rewrites it",
+   "then": "the story's write is a success story.write event, its composite.written_at is after the deploy, and the lead's surfaced_at is NULL or earlier than that written_at unless the ladder raised the story in that pass",
+   "by": "driver"
+  },
+  {
+   "criterion": "C2",
+   "when": "after deploy to <host>, a story rises into rung 1 or 2",
+   "then": "its lead's surfaced_at is that pass's time",
+   "by": "driver"
+  }
  ]
 }

@@ -1629,6 +1629,34 @@ def test_a_story_raised_into_rung_1_surfaces_its_read_lead(test_db: Path) -> Non
     assert (counts.risen, counts.surfaced) == (1, 1)
 
 
+def test_a_story_raised_from_rung_3_to_rung_2_surfaces_its_read_lead(
+    test_db: Path,
+) -> None:
+    """
+    rewrite-stops-resurfacing C2: an open story at rung 3 whose lead is read, and
+    answers that now match a Medium question: after rank_stories at T the lead has rung
+    2, surfaced_at T and read 0.
+    BREAKS: with rewrites no longer surfacing a story, one that climbs onto the second
+    rung reaches the reader by nothing at all.
+    """
+    from prismis_daemon.ladder import rank_stories
+
+    storage = Storage(test_db)
+    _ladder_set(storage)
+    (lead,) = _story(
+        storage, [_source(storage, "Feed")], analyses=[_answers(q_low=0.8)]
+    )
+    rank_stories(storage)
+    assert storage.mark_content_read(lead)
+    assert _surfacing(storage, lead) == (3, 1, None)
+    _reanswer(storage, lead, q_medium=0.8)
+    now = datetime.now(UTC)
+
+    rank_stories(storage, now=now)
+
+    assert _surfacing(storage, lead) == (2, 0, now.isoformat())
+
+
 def test_a_story_raised_from_rung_2_to_rung_1_surfaces_again(test_db: Path) -> None:
     """
     story-surfacing C2: an open story at rung 2 from three unflagged sources whose lead
@@ -2105,6 +2133,17 @@ def test_a_name_only_a_members_url_carries_is_grounded(
     assert "Kim Walker called the plan overdue." in _stored(storage, rows[0])["summary"]
 
 
+def _surfaced_before(storage: Storage, content_id: str) -> str:
+    """Stamp the row's surfaced_at two days before WRITTEN_AT, as a ladder rise then
+    would have; return the stamp."""
+    surfaced = (WRITTEN_AT - timedelta(days=2)).isoformat()
+    storage.conn.execute(
+        "UPDATE content SET surfaced_at = ? WHERE id = ?", (surfaced, content_id)
+    )
+    storage.conn.commit()
+    return surfaced
+
+
 def _write_then_join(
     storage: Storage, writer: WriterServices, newcomer_text: str, *, rung: int = 2
 ) -> tuple[list[str], str]:
@@ -2195,22 +2234,24 @@ def _asked_claims(ask: dict[str, Any]) -> list[str]:
     return [c.get("text") for c in claims] if isinstance(claims, list) else []
 
 
-def test_a_newcomer_that_adds_facts_rewrites_and_resurfaces_a_read_story(
+def test_a_newcomer_that_adds_facts_rewrites_a_read_story_in_its_place(
     test_db: Path,
     writer: WriterServices,
     messages_server: MessagesServer,
     decisions_server: DecisionsServer,
 ) -> None:
     """
-    story-writing C13: a written rung-2 story whose lead is read, a newcomer whose
-    text states a fact only past its first 1,500 characters, condense answering with a
-    claim carrying that fact, and Jev answering each claim not stated (0.2) and a
-    development (0.9): the newcomer's condense request is sent before the adds_facts
-    request, the adds_facts request's claims carry that fact among the newcomer's, and
-    with now T the composite is rewritten with the newcomer among its members,
-    surfaced_at T and read still 1.
+    story-writing C13, rewrite-stops-resurfacing C1: a written rung-2 story whose lead
+    is read and surfaced two days before, a newcomer whose text states a fact only past
+    its first 1,500 characters, condense answering with a claim carrying that fact, and
+    Jev answering each claim not stated (0.2) and a development (0.9): the newcomer's
+    condense request is sent before the adds_facts request, the adds_facts request's
+    claims carry that fact among the newcomer's, and with now T the composite is
+    rewritten with the newcomer among its members, the lead's surfaced_at and read as
+    they were.
     BREAKS: a development a source reports past its opening is never seen by the
-    question that decides whether the story is rewritten, so rudy never sees it.
+    question that decides whether the story is rewritten, or each one moves an old
+    story back to the top of every list.
     """
     storage = Storage(test_db)
     late_fact = "the agency later extended the deadline to 2031"
@@ -2219,6 +2260,7 @@ def test_a_newcomer_that_adds_facts_rewrites_and_resurfaces_a_read_story(
     )
     assert newcomer_text.index(late_fact) > 1_500
     rows, newcomer = _write_then_join(storage, writer, newcomer_text)
+    surfaced = _surfaced_before(storage, rows[0])
     storage.conn.execute("UPDATE content SET read = 1 WHERE id = ?", (rows[0],))
     storage.conn.commit()
     asks_at_condense: list[int] = []
@@ -2244,8 +2286,7 @@ def test_a_newcomer_that_adds_facts_rewrites_and_resurfaces_a_read_story(
     lead = _stored(storage, rows[0])
     assert sorted(lead["analysis"]["composite"]["members"]) == sorted([*rows, newcomer])
     assert lead["analysis"]["composite"]["written_at"] == later.isoformat()
-    assert lead["surfaced_at"] == later.isoformat()
-    assert lead["read"] in (1, True)
+    assert _surfacing(storage, rows[0]) == (2, 1, surfaced)
 
 
 def test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once(
@@ -2284,6 +2325,40 @@ def test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once(
     assert _stored(storage, newcomer)["analysis"]["extract"]["claims"]
     assert asks_first == 1
     assert len(_adds_facts_asks(decisions_server)) == 1
+
+
+def test_a_story_that_loses_its_lead_while_a_newcomer_is_asked_about_is_skipped(
+    test_db: Path,
+    writer: WriterServices,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: a written story whose lead is regrouped under another row while Jev is
+    asked about its newcomer, which adds nothing: the newcomer cannot be recorded as
+    considered, and the pass logs the story skipped and does not report it unchanged.
+    BREAKS: the pass reports a newcomer recorded on a story that no longer exists.
+    """
+    storage = Storage(test_db)
+    rows, newcomer = _write_then_join(
+        storage, writer, "The agency repeated its earlier guidance."
+    )
+    adds_nothing = _adds_facts(0.9, 0.3)
+
+    def regroup_then_answer(body: dict[str, Any]) -> DecisionAnswer:
+        other = sqlite3.connect(test_db)
+        other.execute(
+            "UPDATE content SET story_id = ? WHERE story_id = ?", (newcomer, rows[0])
+        )
+        other.commit()
+        other.close()
+        return adds_nothing(body)
+
+    decisions_server.answer = regroup_then_answer
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.unchanged == []
+    assert _events("story.write")[-1]["status"] == "skipped"
 
 
 # --- adds-facts-per-claim: the newcomer's claims, one at a time ----------------------
@@ -2352,8 +2427,8 @@ def test_a_newcomer_of_only_commentary_asks_nothing_and_leaves_the_story(
     the decisions service receives no adds_facts, stated or development question, the
     composite is not rewritten, surfaced_at and read are as they were, and the
     newcomer is added to the composite's members.
-    BREAKS: a forum reaction or an opinion piece rewrites a story rudy has read and
-    puts it back at the top of the feed.
+    BREAKS: a forum reaction or an opinion piece pays for a rewrite of a story rudy
+    has read, and changes its entry for no new fact.
     """
     storage = Storage(test_db)
     rows, newcomer = _claims_story(
@@ -2431,8 +2506,8 @@ def test_a_newcomer_claim_the_story_already_states_does_not_rewrite_it(
     development 0.9: the newcomer's claim is asked stated_0 and dev_0 with the story's
     claim among its story_claims, and the story is not rewritten and surfaced_at is
     unchanged.
-    BREAKS: every outlet that repeats a development rewrites the story and resurfaces
-    it, so rudy rereads what he already read.
+    BREAKS: every outlet that repeats a development pays for a rewrite of the story
+    that states it already.
     """
     storage = Storage(test_db)
     rows, _, before = _judged(
@@ -2466,7 +2541,7 @@ def test_a_new_claim_that_is_no_development_does_not_rewrite_the_story(
     the claim is asked stated_0 and dev_0, and the story is not rewritten and
     surfaced_at is unchanged.
     BREAKS: a user's anecdote or a test of their own, new to the story but no act of
-    anyone involved in it, rewrites and resurfaces the story.
+    anyone involved in it, rewrites the story.
     """
     storage = Storage(test_db)
     rows, _, before = _judged(
@@ -2487,17 +2562,18 @@ def test_a_new_claim_that_is_no_development_does_not_rewrite_the_story(
     _unchanged(storage, rows[0], before)
 
 
-def test_a_new_development_rewrites_and_resurfaces_the_story(
+def test_a_new_development_rewrites_the_story_in_its_place(
     test_db: Path,
     writer: WriterServices,
     messages_server: MessagesServer,
     decisions_server: DecisionsServer,
 ) -> None:
     """
-    adds-facts-per-claim C4: a written story and a newcomer whose one report-kind claim
-    reports an involved party's new action, Jev answering stated 0.2 and development
-    0.9, written with now T: the claim is asked stated_0 and dev_0, and the composite
-    is rewritten with the newcomer among its members and surfaced_at is T.
+    adds-facts-per-claim C4: a written story never surfaced and a newcomer whose one
+    report-kind claim reports an involved party's new action, Jev answering stated 0.2
+    and development 0.9, written with now T: the claim is asked stated_0 and dev_0, and
+    the composite is rewritten with the newcomer among its members and surfaced_at is
+    still NULL.
     BREAKS: a real development an involved party reports never reaches rudy, as the
     story stays as it was first written.
     """
@@ -2521,7 +2597,7 @@ def test_a_new_development_rewrites_and_resurfaces_the_story(
     lead = _stored(storage, rows[0])
     assert sorted(lead["analysis"]["composite"]["members"]) == sorted([*rows, newcomer])
     assert lead["analysis"]["composite"]["written_at"] == later.isoformat()
-    assert lead["surfaced_at"] == later.isoformat()
+    assert lead["surfaced_at"] is None
 
 
 # Two clusters of five story claims, each near one of _NEWCOMER_CLAIMS in meaning,
@@ -3887,8 +3963,8 @@ def test_a_layout_story_raised_to_rung_1_is_rewritten_with_its_synthesis(
     """
     story-layout-writer C8: a story written on rung 3 in the layout, so with no
     deep_synthesis, whose lead is then on rung 1, once with no newcomer and once with
-    a newcomer whose claims Jev answers stated (0.9) and no development (0.3), so it
-    adds nothing: stories_to_write selects it, and the pass rewrites it with a
+    a newcomer whose claims Jev would answer stated (0.9) and no development (0.3), so
+    it adds nothing: stories_to_write selects it, and the pass rewrites it with a
     deep_synthesis.
     BREAKS: a story promoted to rung 1 never gets the synthesis rung 1 shows.
     """
@@ -4458,12 +4534,10 @@ def test_a_0_7_0_story_is_rewritten_once_from_fresh_extracts_without_resurfacing
         stored = _stored(storage, row)
         old = {**an_extract(stored["title"]), "model": "old", "condensed_at": "then"}
         assert storage.store_extract(row, stored["content"], old)
-    surfaced = WRITTEN_AT - timedelta(days=2)
     assert storage.store_composite(
-        rows[0], A_COMPOSITE["summary"], {**A_COMPOSITE, "members": rows}, surfaced
+        rows[0], A_COMPOSITE["summary"], {**A_COMPOSITE, "members": rows}
     )
-    surfaced_at = _stored(storage, rows[0])["surfaced_at"]
-    assert surfaced_at
+    surfaced_at = _surfaced_before(storage, rows[0])
 
     report = write_stories(storage, WRITTEN_AT, services=writer)
 
@@ -4750,12 +4824,10 @@ def test_a_version_2_story_is_rewritten_from_its_stored_extracts(
     storage = Storage(test_db)
     rows = _members_story(storage, THREE_TEXTS[:2])
     _with_stored_extracts(storage, rows)
-    surfaced = WRITTEN_AT - timedelta(days=2)
     assert storage.store_composite(
-        rows[0], _VERSION_2["summary"], {**_VERSION_2, "members": rows}, surfaced
+        rows[0], _VERSION_2["summary"], {**_VERSION_2, "members": rows}
     )
-    surfaced_at = _stored(storage, rows[0])["surfaced_at"]
-    assert surfaced_at
+    surfaced_at = _surfaced_before(storage, rows[0])
 
     report = write_stories(storage, WRITTEN_AT, services=writer)
 
@@ -4767,6 +4839,35 @@ def test_a_version_2_story_is_rewritten_from_its_stored_extracts(
     assert lead["surfaced_at"] == surfaced_at
     for row in rows:
         assert _stored(storage, row)["analysis"]["extract"]["model"] == "old"
+
+
+def test_an_outdated_story_with_a_newcomer_is_rewritten_without_adds_facts(
+    test_db: Path,
+    writer: WriterServices,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    rewrite-stops-resurfacing C3: a written rung-2 story whose composite is version 2
+    and has not considered its third member, that newcomer's claims new developments if
+    Jev were asked: one pass rewrites it to a version-3 composite over all three
+    members and sends no adds_facts request.
+    BREAKS: a rewrite that happens whatever the answer pays for the question, and a
+    failed ask blocks it.
+    """
+    storage = Storage(test_db)
+    rows = _members_story(storage, THREE_TEXTS)
+    assert storage.store_composite(
+        rows[0], _VERSION_2["summary"], {**_VERSION_2, "members": rows[:2]}
+    )
+    decisions_server.answer = _adds_facts(0.2, 0.9)
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert _adds_facts_asks(decisions_server) == []
+    assert report.written == [rows[0]]
+    composite = _composite_of(storage, rows[0])
+    assert composite["version"] == 3
+    assert composite["members"] == rows
 
 
 def test_a_v1_story_condenses_every_kept_member_afresh_before_its_rewrite(

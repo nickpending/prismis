@@ -2675,15 +2675,10 @@ class Storage:
             raise sqlite3.Error(f"Failed to store an extract: {e}") from e
 
     def store_composite(
-        self,
-        story_id: str,
-        summary: str,
-        composite: dict[str, Any],
-        surfaced_at: datetime | None = None,
+        self, story_id: str, summary: str, composite: dict[str, Any]
     ) -> bool:
-        """Write a story's composite onto its lead: summary, analysis["composite"] and,
-        when `surfaced_at` is given, the lead's surfaced_at. read is left as it is.
-        Only the `composite` key of the analysis is written.
+        """Write a story's composite onto its lead: summary and analysis["composite"],
+        the only key of the analysis written. surfaced_at and read are left as they are.
 
         Returns:
             True if written; False when `story_id` no longer leads its story.
@@ -2691,18 +2686,15 @@ class Storage:
         Raises:
             sqlite3.Error: on write failure
         """
-        stamp = surfaced_at.astimezone(UTC).isoformat() if surfaced_at else None
         try:
             cursor = self.conn.execute(
                 "UPDATE content SET summary = :summary,"
                 " analysis = json_set(COALESCE(analysis, '{}'), '$.composite',"
                 " json(:composite)),"
-                " surfaced_at = COALESCE(:surfaced_at, surfaced_at),"
                 " updated_at = :updated_at WHERE id = :story AND story_id = id",
                 {
                     "summary": summary,
                     "composite": json.dumps(composite),
-                    "surfaced_at": stamp,
                     "updated_at": utc_now_iso(),
                     "story": story_id,
                 },

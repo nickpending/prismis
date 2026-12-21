@@ -9,7 +9,9 @@
       "when": "iter_content_list runs with the default (priority) sort",
       "then": "the rows come high leads newest first by surfaced-else-published time, then the medium, then the low, whatever their source_count or matched_interests",
       "atBase": "At base the HIGH rows sort by analysis.story.source_count then interest count before recency; the test sees the oldest high lead first, until the two ranking terms are deleted from _LIST_ORDER_BY.",
-      "proof": ["daemon/tests/integration/test_storage_get_content_list_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_get_content_list_integration.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -18,7 +20,9 @@
       "when": "get_content_since runs",
       "then": "the rows come high, medium, low, then unprioritized, newest first within a group",
       "atBase": "At base ORDER BY c.priority ASC is a text sort, so low precedes medium; the test sees high, low, medium until the shared rank expression replaces it.",
-      "proof": ["daemon/tests/integration/test_storage.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -27,7 +31,9 @@
       "when": "iter_content_list runs for the list view and for the full view",
       "then": "the first lead's story_source_types is [\"reddit\", \"rss\", \"youtube\"] and the all-demoted story's is [], in both views",
       "atBase": "At base no story_source_types key exists on a list row; the test raises KeyError until the member subquery is selected.",
-      "proof": ["daemon/tests/integration/test_storage_get_content_list_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_storage_get_content_list_integration.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -36,7 +42,9 @@
       "when": "GET /api/entries is called with no sort_by",
       "then": "the items come high newest first, then medium, then low, the newer high lead before the older",
       "atBase": "At base the API's default sort ranks the older, more-sourced high lead first; the test sees that order until C1 lands.",
-      "proof": ["daemon/tests/integration/test_api_entries_invariants.py"],
+      "proof": [
+        "daemon/tests/integration/test_api_entries_invariants.py"
+      ],
       "unit": "daemon/src/prismis_daemon/api.py"
     },
     {
@@ -45,17 +53,21 @@
       "when": "GET /api/entries is called with view=list and with view=full",
       "then": "each item carries story_source_types as a sorted list, [\"reddit\", \"rss\"] for the first and [] for the second",
       "atBase": "At base the response items carry no story_source_types; the test finds the key missing.",
-      "proof": ["daemon/tests/integration/test_api_entries_view_list_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_api_entries_view_list_integration.py"
+      ],
       "unit": "daemon/src/prismis_daemon/api.py"
     },
     {
       "id": "C6",
       "given": "a day's report holding four high leads with differing matched_interests counts and surfaced times",
       "when": "ReportGenerator.generate_daily_report runs",
-      "then": "report.high_priority lists them newest first whatever their interest counts, and the report has no top_3_must_reads attribute",
+      "then": "report.high_priority lists them newest first whatever their interest counts",
       "holds": true,
-      "atBase": "At base the high list is already newest first; the interest-count ranking lives only in top_3_must_reads, which the test's hasattr check reports present until it is deleted, so the criterion holds the order and the deletion is walked, never proxied.",
-      "proof": ["daemon/tests/unit/test_audio_injection_unit.py"],
+      "atBase": "At base the high list is already newest first (get_content_since orders by recency within a priority); the criterion keeps that order while the unused interest-count ranking top_3_must_reads is deleted from the same module.",
+      "proof": [
+        "daemon/tests/unit/test_audio_injection_unit.py"
+      ],
       "unit": "daemon/src/prismis_daemon/reports.py"
     },
     {
@@ -64,7 +76,9 @@
       "when": "the page renders its list",
       "then": "no must-reads section is in the page and the items appear in the order the API returned",
       "atBase": "At base the page draws a 'Top 3 Must-Reads' section ranked by interest count above the list; the test finds it.",
-      "proof": ["daemon/tests/integration/test_web_browser_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_web_browser_integration.py"
+      ],
       "unit": "daemon/src/prismis_daemon/static/index.html"
     },
     {
@@ -73,7 +87,9 @@
       "when": "applyFiltersClientSide runs with sortNewest true, and again with false",
       "then": "the items come high, medium, low, then unprioritized, newest first within each group in the first run and oldest first within each group in the second",
       "atBase": "At base the sort is recency alone across all priorities; the test sees a low item ahead of a high one.",
-      "proof": ["tui/internal/ui/model_test.go"],
+      "proof": [
+        "tui/internal/ui/model_test.go"
+      ],
       "unit": "tui/internal/ui/model.go"
     },
     {
@@ -82,7 +98,9 @@
       "when": "applyFiltersClientSide runs with filterType reddit, and with youtube",
       "then": "the first story is listed under reddit, neither is listed under youtube, and the second is not listed under reddit",
       "atBase": "At base only the lead's own SourceType is compared; the test sees the first story missing under reddit.",
-      "proof": ["tui/internal/ui/model_test.go"],
+      "proof": [
+        "tui/internal/ui/model_test.go"
+      ],
       "unit": "tui/internal/ui/model.go"
     },
     {
@@ -91,7 +109,9 @@
       "when": "apiToDBItem converts each and applyFiltersClientSide runs with filterType rss",
       "then": "the first is listed under rss (the lead's own type) and the second is not listed under any type",
       "atBase": "At base there is no StorySourceTypes, so the test does not compile against the item; once the field exists a bare conversion would leave both empty and list neither.",
-      "proof": ["tui/internal/ui/model_test.go"],
+      "proof": [
+        "tui/internal/ui/model_test.go"
+      ],
       "unit": "tui/internal/ui/model.go"
     },
     {
@@ -100,7 +120,9 @@
       "when": "the API client's FetchEntries decodes them",
       "then": "the first item's types are reddit and rss and the second's are absent, distinguishable from an empty list",
       "atBase": "At base the field is not decoded; the test sees no types on the first item.",
-      "proof": ["tui/internal/api/client_test.go"],
+      "proof": [
+        "tui/internal/api/client_test.go"
+      ],
       "unit": "tui/internal/api/client.go"
     },
     {
@@ -109,7 +131,9 @@
       "when": "GetAllContent reads it",
       "then": "the lead's StorySourceTypes holds reddit, rss and youtube and not file",
       "atBase": "At base ContentItem has no StorySourceTypes; the test sees none.",
-      "proof": ["tui/internal/db/queries_story_test.go"],
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ],
       "unit": "tui/internal/db/queries.go"
     },
     {
@@ -118,7 +142,9 @@
       "when": "GetAllContent reads it",
       "then": "the lead is listed with StorySourceTypes of just reddit",
       "atBase": "At base GetAllContent lists the row but its StorySourceTypes is empty; the test sees none until the older-schema fallback selects the lead's own type.",
-      "proof": ["tui/internal/db/queries_story_test.go"],
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ],
       "unit": "tui/internal/db/queries.go"
     },
     {
@@ -127,7 +153,9 @@
       "when": "renderSimpleMarkdown draws each",
       "then": "exactly one blank line lies between each header line and the first line under it",
       "atBase": "At base the header's own blank and the source blank give two; the test counts two blank lines.",
-      "proof": ["tui/internal/ui/helpers_test.go"],
+      "proof": [
+        "tui/internal/ui/helpers_test.go"
+      ],
       "unit": "tui/internal/ui/helpers.go"
     },
     {
@@ -137,7 +165,9 @@
       "then": "the overview text is drawn in its bordered box directly under the header and the next header follows as before",
       "holds": true,
       "atBase": "At base the Overview box is drawn exactly so; the criterion keeps it unchanged by the blank-line fix.",
-      "proof": ["tui/internal/ui/helpers_test.go"],
+      "proof": [
+        "tui/internal/ui/helpers_test.go"
+      ],
       "unit": "tui/internal/ui/helpers.go"
     },
     {
@@ -146,7 +176,9 @@
       "when": "readerHeader draws each",
       "then": "no priority dot or heart is drawn, and the title line, the source line and the mark all start at the same left column",
       "atBase": "At base the title line starts with a dot and a space and the source line starts at column 0; the test finds the dot.",
-      "proof": ["tui/internal/ui/feed_test.go"],
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ],
       "unit": "tui/internal/ui/feed.go"
     },
     {
@@ -156,7 +188,9 @@
       "then": "each row still starts with its priority dot or heart",
       "holds": true,
       "atBase": "At base list rows draw their dot and heart; the criterion keeps them.",
-      "proof": ["tui/internal/ui/feed_test.go"],
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ],
       "unit": "tui/internal/ui/feed.go"
     }
   ],
@@ -165,7 +199,10 @@
     {
       "kind": "cost",
       "summary": "The 'unread' sort stays read-first and does not group by priority.",
-      "frequency": {"kind": "not-a-case", "reason": "'unread' is an explicit sort the web dropdown offers by name; no surface sends it by default and rudy's order applies to the default."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "'unread' is an explicit sort the web dropdown offers by name; no surface sends it by default and rudy's order applies to the default."
+      }
     },
     {
       "kind": "cost",
@@ -181,7 +218,10 @@
     {
       "kind": "cost",
       "summary": "Against an older daemon that sends no story_source_types, the remote TUI filter falls back to the lead's own type.",
-      "frequency": {"kind": "not-a-case", "reason": "The daemon and the TUI ship in one release and <host> is deployed with it; the fallback is only the pre-change behaviour for a skewed pair."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The daemon and the TUI ship in one release and <host> is deployed with it; the fallback is only the pre-change behaviour for a skewed pair."
+      }
     }
   ],
   "walks": [

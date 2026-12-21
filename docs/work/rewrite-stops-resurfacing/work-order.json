@@ -1,0 +1,53 @@
+{
+ "workOrder": "rewrite-stops-resurfacing",
+ "what": "A story rewrite no longer sets the lead's surfaced_at, so only a ladder rise re-surfaces a story: writer.py stops passing a stamp, storage's store_composite loses its now-unused surfaced_at parameter, a stale rewrite stops asking adds_facts, and writer.py's docstrings, docs/explorations/story-pipeline.md and docs/architecture/boundaries.md say so (adr-007).",
+ "why": "docs/work/rewrite-stops-resurfacing/shape/problem.json: each fact rewrite moved an old story to the top of every list; rudy approved keeping the rewrite and dropping the re-surface on 2026-12-21.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a written rung-2 story whose lead is read and holds an earlier surfaced_at, and a newcomer member whose claim is not already stated and is a development",
+   "when": "the writer pass runs at a later time",
+   "then": "the composite is rewritten with the newcomer among its members, and the lead's surfaced_at and read state are what they were before the pass",
+   "reproduces": true,
+   "atBase": "base passes the pass time to store_composite when adds_facts answers yes, so surfaced_at reads the later time instead of the earlier one",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+  },
+  {
+   "id": "C2",
+   "given": "a story on rung 3 whose lead is read",
+   "when": "the ladder raises it into rung 1 or 2 at a pass time",
+   "then": "the lead's surfaced_at is the pass time and it is unread",
+   "holds": true,
+   "atBase": "write_rungs already stamps and unreads a rise into rung 1 or 2",
+   "unit": "daemon/src/prismis_daemon/storage.py",
+   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+  },
+  {
+   "id": "C3",
+   "given": "a written story whose composite is below the layout version and that has a newcomer member",
+   "when": "the writer pass runs",
+   "then": "the composite is rewritten and no adds_facts decisions request is sent",
+   "atBase": "base asks adds_facts for the newcomer before a stale rewrite, only to decide whether to stamp surfaced_at",
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "proof": ["daemon/tests/integration/test_storage_deduplication_integration.py"]
+  }
+ ],
+ "issues": [],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A development inside an older story is seen only when the story is opened or when it rises a rung.",
+   "frequency": {"kind": "measured", "command": "grep -c and the 'yes' total line of docs/work/adds-facts-per-claim/walks/c1_shipped_replay.out", "records": "the shipped-code replay of the Astra story's newcomers in arrival order", "count": 14, "total": 78}
+  },
+  {
+   "kind": "cost",
+   "summary": "Rows an earlier rewrite stamped keep that surfaced_at and hold their place until newer items pass them; no migration runs.",
+   "frequency": {"kind": "not-a-case", "reason": "a one-time set of stored stamps that only ages; no new stamp of this kind is written after the change"}
+  }
+ ],
+ "walks": [
+  {"criterion": "C1", "when": "after deploy to <host>, a written story gains a newcomer that rewrites it", "then": "the story.write observability event shows success and the lead's surfaced_at is the same before and after", "by": "driver"},
+  {"criterion": "C2", "when": "after deploy to <host>, a story rises into rung 1 or 2", "then": "its lead's surfaced_at is that pass's time", "by": "driver"}
+ ]
+}

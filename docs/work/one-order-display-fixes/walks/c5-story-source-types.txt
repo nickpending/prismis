@@ -1,0 +1,4 @@
+OpenAI launches GPT-6.3 Astra, then unifies ChatGPT and Codex limits a | n=83 | story_source_types=['rss', 'youtube']
+
+The Astra story's 78 Reddit members all come from two sources with standing 'demoted' (<host>, sqlite3 -readonly: reddit|demoted|78|2, rss|-|6|3, youtube|-|2|2), so by the decided rule the story is not listed under reddit; its types are rss and youtube.
+A story whose reddit member is from a non-demoted source: see c4-api-default-order.txt, "Paul Koeck: signed-out Punctual watch streamed Gemini chat t... types=['reddit', 'rss']", whose lead is not reddit-typed.

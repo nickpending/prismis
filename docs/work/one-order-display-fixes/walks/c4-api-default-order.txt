@@ -1,0 +1,62 @@
+GET /api/entries?view=list&limit=300&priority=high,medium,low (no sort_by) on the deployed daemon
+items=300 out-of-order adjacent pairs=0
+high   2026-12-21T01:03:47 n=1 types=['file'] Anthropic retargets eight documentation links in Claude Deve
+high   2026-12-20T16:17:26 n=83 types=['rss', 'youtube'] OpenAI launches GPT-6.3 Astra, then unifies ChatGPT and Code
+high   2026-12-20T12:17:00 n=1 types=['reddit'] FrontMCP transparent auth trusted the token's own issuer and
+high   2026-12-20T08:17:18 n=21 types=['rss'] OpenAI's Skydive drives a Mac by voice and live video, at 5 
+high   2026-12-19T22:21:37 n=2 types=['reddit', 'rss'] Paul Koeck: signed-out Punctual watch streamed Gemini chat t
+high   2026-12-18T22:16:54 n=1 types=['file'] Claude Developer Platform adds MCP tool images in beta, lets
+high   2026-12-18T22:15:52 n=1 types=['file'] Anthropic updates the Claude Code changelog file on GitHub
+high   2026-12-18T20:54:28 n=1 types=['reddit'] Phorcez's Betterleaks v2 adds credential analysis, revocatio
+high   2026-12-18T18:17:46 n=7 types=['reddit', 'rss'] Anthropic opens Claude Conjectures catalog of AI-generated b
+high   2026-12-18T18:16:47 n=1 types=['file'] Anthropic moving Claude API and Console TLS certificates to 
+high   2026-12-17T20:16:55 n=1 types=['file'] Anthropic lets approved companies resell Enterprise Frontier
+high   2026-12-17T20:15:54 n=1 types=['file'] Claude Code 2.1.352: stacked-branch reviews, per-parameter M
+high   2026-12-17T16:18:18 n=6 types=['reddit', 'rss'] Acronis TRU: eight separate crews exploited NemesIIS within 
+high   2026-12-17T08:54:49 n=4 types=['reddit', 'rss'] Google launches Gemini Titanium, a vetted-only cyber model c
+high   2026-12-17T00:24:04 n=1 types=['file'] Anthropic's Claude Platform adds tag-level cost reports and 
+high   2026-12-17T00:23:09 n=1 types=['file'] Anthropic ships Claude Code 2.1.351 with a changelog line an
+high   2026-12-16T20:25:51 n=2 types=['reddit', 'rss'] OpenAI's GPT-6 Cyber writes its own NGINX HTTP/2 exploit on 
+high   2026-12-16T20:24:44 n=1 types=['file'] Anthropic's Claude Developer Platform: Rust SDK beta, sign-i
+high   2026-12-16T20:23:42 n=1 types=['file'] Claude Code 2.1.349 adds MCP event subscriptions and docs pl
+high   2026-12-16T16:26:41 n=2 types=['reddit'] unknownhad tests Windows' new 29-syscall NtBasic sandbox and
+high   2026-12-16T15:58:16 n=1 types=['reddit'] Shellpanel hijacked GitHub CI to scan the internet, exploiti
+high   2026-12-16T15:24:37 n=1 types=['reddit'] Get Artex to shut itself down with a tiny python script
+high   2026-12-16T11:24:45 n=1 types=['reddit'] Lupovis's <host> Bellekens decodes _sw_rpc, a second Vite ki
+high   2026-12-15T21:44:34 n=3 types=['reddit'] Salt Labs bypassed conversational guardrails on about 20 maj
+high   2026-12-15T21:43:48 n=1 types=['file'] Anthropic's Claude API tracing adds OpenAI-compatible endpoi
+high   2026-12-15T21:12:41 n=1 types=['file'] Anthropic's Claude Platform adds OpenTelemetry tracing, incl
+high   2026-12-15T21:11:45 n=1 types=['file'] Anthropic's Claude Code 2.1.348 adds hook attachments, 23 Mi
+high   2026-12-15T19:12:48 n=1 types=['file'] Claude API starts rejecting more limited-sandbox calls; Terr
+high   2026-12-15T13:09:49 n=1 types=['reddit'] AWS IAM role manager hands new accounts shared PowerUserAcce
+high   2026-12-15T09:13:16 n=1 types=['reddit'] 0xdea ports RT2870 driver to wifit3, reviving 2010 ALFA AWUS
+high   2026-12-15T02:20:40 n=1 types=['file'] Anthropic's Usage and Cost Analytics API adds breakdowns by 
+high   2026-12-14T20:52:17 n=1 types=['file'] Anthropic's Claude Developer Platform takes the Plugins API 
+high   2026-12-14T20:51:18 n=1 types=['file'] Anthropic ships Claude Code 2.1.347 with four breaking chang
+high   2026-12-14T14:00:19 n=1 types=['youtube'] @indydevdan releases free post-quantum migrator skill, claim
+high   2026-12-14T10:24:57 n=1 types=['reddit'] abdallah-abughallous: Cisco's mcp-scanner reported crashed a
+high   2026-12-13T09:33:34 n=1 types=['reddit'] Dull-Plankton3027 built a 3D Android 14–16 security atlas wi
+high   2026-12-12T02:33:33 n=1 types=['file'] Claude Developer Platform Updated
+high   2026-12-11T20:33:28 n=1 types=['file'] Claude Code Changelog Updated
+high   2026-12-11T18:03:48 n=1 types=['youtube'] A Unified Theory of the Harness vs. Models Debate
+high   2026-12-11T11:21:32 n=1 types=['reddit'] Loop, an autonomous, Kubernetes-native offensive security fr
+high   2026-12-11T11:02:56 n=1 types=['rss'] DOM Invader v3
+high   2026-12-11T10:54:13 n=3 types=['reddit', 'rss'] Vector 35's Xusheng Li: AI agent pulled 12 HDCP 2.x keys fro
+high   2026-12-11T09:30:11 n=1 types=['youtube'] The problem with pausing AI development. Plus, who owns your
+high   2026-12-11T09:13:04 n=1 types=['rss'] Anthropic claims that their internal model can improve itsel
+high   2026-12-11T01:42:06 n=1 types=['rss'] Pretraining Data Can Play a Large Role in Misalignment
+high   2026-12-11T00:31:36 n=1 types=['rss'] Artex: AI autonomous penetration testing system
+high   2026-12-10T23:32:35 n=1 types=['rss'] Breaking HDCP 2.x – Part 1: Keys in the Firmware
+high   2026-12-10T23:26:13 n=1 types=['reddit'] One operator, a free AI hacking framework and about 200 prom
+high   2026-12-10T22:23:03 n=1 types=['file'] Claude Developer Platform Updated
+high   2026-12-10T22:21:14 n=1 types=['file'] Claude Code Changelog Updated
+high   2026-12-10T21:50:44 n=1 types=['youtube'] Inside Lovable: Engineering the $13B Vibe Coding Machine
+high   2026-12-10T21:16:05 n=1 types=['rss'] Multifactor (YC F25) is hiring an agent infrastructure engin
+high   2026-12-10T20:22:31 n=1 types=['file'] Claude Developer Platform Updated
+high   2026-12-10T20:13:06 n=1 types=['rss'] GitLab Pushes a Prompt Injection to Every Instance
+high   2026-12-10T20:03:26 n=1 types=['reddit'] Anthropic caught an unreleased model inventing its own secre
+high   2026-12-10T18:09:16 n=1 types=['reddit'] GitLab Pushes a Prompt Injection to Every Instance
+high   2026-12-10T14:17:28 n=1 types=['reddit'] Researchers escaped a rented GPU container in Runpod and gai
+high   2026-12-10T14:15:19 n=1 types=['reddit'] Researchers escaped a rented GPU container in Runpod and gai
+high   2026-12-10T14:00:00 n=1 types=['rss'] Decision Models for Security: Gemini Leads, Jev Is Leaky and
+high   2026-12-10T12:18:03 n=1 types=['reddit'] NemesIIS (CVE-2026-142748) exploit timeline

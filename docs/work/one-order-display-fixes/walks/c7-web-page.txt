@@ -1,0 +1,2 @@
+web page on the deployed daemon: items=22, must-reads sections=0, 'Must-Read' text present=False
+first badges=['HIGH', 'HIGH', 'HIGH', 'HIGH', 'MEDIUM', 'MEDIUM', 'MEDIUM', 'MEDIUM']

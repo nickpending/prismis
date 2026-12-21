@@ -1,0 +1,81 @@
+{
+ "workOrder": "skill-drift-check",
+ "what": "Track the prismis agent skill at skills/prismis/SKILL.md and fail the CLI's tests when it drifts from prismis-cli. Start from the drafts in the main checkout's gitignored docs/work/skill-drift-check/shape/drafts/ (read them by that path under the repository's main checkout; a build worktree does not hold them): SKILL.md, taken as drafted except that its frontmatter `hooks` block is removed (its command only echoes and exits 0, so it blocks nothing), and check_surface.py, which becomes cli/tests/skill_surface.py. README.md gains a short note on how an agent user installs the skill: copy or symlink skills/prismis from a checkout into the agent's skills directory (Claude Code: ~/.claude/skills/prismis), with prismis-cli installed. The skill and the note name nothing operator-specific.",
+ "why": "The problem at docs/work/skill-drift-check/shape/problem.json: the skill must stay aligned with the CLI, and only a test in this repository can refuse a push when they drift.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a copy of the skill whose command reference omits a flag or command the CLI has, or states one it lacks, or whose written prismis-cli call names a command or flag that does not exist",
+   "when": "it is compared with the in-tree CLI's own --help",
+   "then": "each disagreement is reported naming the command and the flag, and a CLI whose help cannot be read is reported as unable to check rather than as aligned",
+   "unit": "skills/prismis/SKILL.md",
+   "proof": [
+    "cli/tests/unit/test_skill_surface_unit.py"
+   ],
+   "atBase": "cli/tests/skill_surface.py does not exist, so the test cannot load it."
+  },
+  {
+   "id": "C2",
+   "given": "the tracked skill and the in-tree prismis-cli",
+   "when": "the CLI unit's tests run",
+   "then": "the skill's command reference states exactly the CLI's commands and long flags and every prismis-cli call written in it is real, so there is no disagreement",
+   "unit": "skills/prismis/SKILL.md",
+   "proof": [
+    "cli/tests/unit/test_skill_surface_unit.py"
+   ],
+   "atBase": "skills/prismis/SKILL.md does not exist, so the test cannot open it."
+  },
+  {
+   "id": "C3",
+   "given": "a real in-process daemon holding content and a source that give every field the skill reads a value",
+   "when": "each documented `prismis-cli ... --json | jq` call in the skill runs through the in-tree CLI and jq",
+   "then": "each call exits 0 and prints no null, apart from fields the test names as legitimately null with the reason; a call reading a field the CLI does not print is reported with that call and field",
+   "unit": "skills/prismis/SKILL.md",
+   "proof": [
+    "cli/tests/unit/test_skill_surface_unit.py"
+   ],
+   "atBase": "skills/prismis/SKILL.md does not exist, so there are no documented calls to run."
+  },
+  {
+   "id": "C4",
+   "given": "the directory an installer copies, skills/prismis",
+   "when": "its tracked and untracked files are listed",
+   "then": "it holds SKILL.md and nothing else",
+   "unit": "skills/prismis/SKILL.md",
+   "proof": [
+    "cli/tests/unit/test_skill_surface_unit.py"
+   ],
+   "atBase": "skills/prismis does not exist."
+  }
+ ],
+ "product": [
+  "cli/tests/skill_surface.py"
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "Short flags, positional arguments, flag values and the skill's prose are not compared with the CLI.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "A limit of reading --help; the reference table states commands and long flags only."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A JSON field the skill names only in prose, not in a documented jq call, is not checked.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "Prose has no machine-readable field list; the calls are what an agent runs."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Installing the skill through kit and switching workshop over are not done here.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "Belongs to the repositories that install it, after this lands."
+   }
+  }
+ ],
+ "stakes": []
+}

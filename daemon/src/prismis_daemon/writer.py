@@ -15,11 +15,11 @@ text. A newcomer joining a written story is condensed, then judged claim by clai
 to the decisions service with its 5 nearest claims of the story's considered members,
 asked whether the story already states it and whether it reports a development by a
 party involved; a claim that is both new and a development rewrites the composite
-over every member and surfaces the story again. A layout with no synthesis on a rung
-that has one, and a composite below LAYOUT_VERSION, are rewritten whatever adds_facts
-answers, without
-surfacing the story; a composite below METADATA_EXTRACT_VERSION from fresh extracts of
-every member, any other from the extracts its members hold. `write_stories` is the
+over every member. A layout with no synthesis on a rung that has one, and a composite
+below LAYOUT_VERSION, are rewritten without asking adds_facts; a composite below
+METADATA_EXTRACT_VERSION from fresh extracts of every member, any other from the
+extracts its members hold. No write or rewrite touches the lead's surfaced_at or read:
+only the ladder surfaces a story again (storage's write_rungs). `write_stories` is the
 pass: the end of each fetch cycle, `analyze priority` and the on-demand extract
 endpoint run it.
 
@@ -46,7 +46,7 @@ extended to every number and name kept exactly as written and every claim a sour
 says was not made. The composite prompt is the writer-prompt-depth experiment's
 (docs/work/writer-prompt-depth/scripts/newprompt.py): what the reader wants, one
 worked example and the output format, with key points and confirmed vs reported
-dropped and links titled (docs/adr/adr-006-story-depth.md).
+dropped and links titled (docs/adr/adr-007-rewrite-keeps-place.md).
 """
 
 from __future__ import annotations
@@ -1715,14 +1715,14 @@ def _write_one(
     A written story is rewritten when a newcomer adds facts: adds_facts judges each
     newcomer's claims against the claims of the stored extracts of the members the
     composite has considered, the nearest found once for the story with `embedder`
-    (nearest_claims). It is rewritten whatever adds_facts answers -- with or without
-    newcomers -- when its composite is stale: its version
-    below LAYOUT_VERSION (a composite with none being version 1), or no deep synthesis
-    on a rung in SYNTHESIS_RUNGS. A composite below METADATA_EXTRACT_VERSION was
-    written from extracts made without the members' metadata, so its rewrite condenses
-    every member afresh, once; any other rewrite reuses each member's stored extract
-    and condenses only a member that has none. Only a newcomer that adds facts
-    surfaces the story again.
+    (nearest_claims). It is rewritten without asking adds_facts -- with or without
+    newcomers -- when its composite is stale: its version below LAYOUT_VERSION (a
+    composite with none being version 1), or no deep synthesis on a rung in
+    SYNTHESIS_RUNGS. A composite below METADATA_EXTRACT_VERSION was written from
+    extracts made without the members' metadata, so its rewrite condenses every member
+    afresh, once; any other rewrite reuses each member's stored extract and condenses
+    only a member that has none. A rewrite leaves the lead's surfaced_at and read as
+    they are.
 
     Raises:
         WriteFailed: when a call fails, or a member's content changed while it was
@@ -1770,26 +1770,11 @@ def _write_one(
         member["analysis"] = {**member_analysis, "extract": extract}
         condensed_now.add(member["id"])
 
-    surfaced_at: datetime | None = None
     if isinstance(written, dict):
         stale = outdated or (_has_synthesis(rung) and "deep_synthesis" not in written)
         considered = set(written.get("members") or [])
         newcomers = [m for m in members if m["id"] not in considered]
         if not newcomers and not stale:
-            return "unchanged"
-        # Each newcomer is condensed first, so adds_facts reads its claims; its
-        # extract is kept whatever the answer.
-        for newcomer in newcomers:
-            condensed(newcomer)
-        headline = written.get("headline") or ""
-        nearest = nearest_claims(story_claims(members, considered), embedder)
-        if any(
-            adds_facts(headline, n, nearest, services.kind_service, spend)
-            for n in newcomers
-        ):
-            surfaced_at = now
-        elif not stale:
-            storage.add_composite_members(story_id, [m["id"] for m in newcomers])
             return "unchanged"
         if stale:
             logger.info(
@@ -1806,6 +1791,19 @@ def _write_one(
                     else f"its lead is on rung {rung} and it has no deep synthesis"
                 )
             )
+        else:
+            # Each newcomer is condensed first, so adds_facts reads its claims; its
+            # extract is kept whatever the answer.
+            for newcomer in newcomers:
+                condensed(newcomer)
+            headline = written.get("headline") or ""
+            nearest = nearest_claims(story_claims(members, considered), embedder)
+            if not any(
+                adds_facts(headline, n, nearest, services.kind_service, spend)
+                for n in newcomers
+            ):
+                storage.add_composite_members(story_id, [m["id"] for m in newcomers])
+                return "unchanged"
 
     kept, copies = _dedupe(members)
     for member in kept:
@@ -1821,7 +1819,7 @@ def _write_one(
         rung=rung,
         title=face.get("title") or "",
     )
-    if not storage.store_composite(story_id, summary, composite, surfaced_at):
+    if not storage.store_composite(story_id, summary, composite):
         return "skipped"
 
     text = layout_text(composite)
@@ -1865,13 +1863,12 @@ def write_stories(
     Without `story_ids`, the unwritten leads on rung 1-3, the unwritten file leads
     with no summary, the written ones with a newcomer, a lead on a rung in
     SYNTHESIS_RUNGS whose layout has no deep synthesis, and an unarchived lead whose
-    composite is below LAYOUT_VERSION (each rewritten once without surfacing it: from
-    fresh extracts when its composite is below METADATA_EXTRACT_VERSION, else from the
-    extracts its members hold); with them,
-    exactly those leads. A story's failure -- a failed call or a database error inside
-    its write -- is reported, logged in its story.write event with the spend so far,
-    and the pass moves on. `now` is the pass time a rewrite a newcomer's facts caused
-    stamps as the lead's surfaced_at, and every extract and composite records.
+    composite is below LAYOUT_VERSION (each rewritten once: from fresh extracts when
+    its composite is below METADATA_EXTRACT_VERSION, else from the extracts its members
+    hold); with them, exactly those leads. A story's failure -- a failed call or a
+    database error inside its write -- is reported, logged in its story.write event with
+    the spend so far, and the pass moves on. `now` is the pass time every extract and
+    composite records.
 
     Raises:
         sqlite3.Error: when the selection itself cannot be read.

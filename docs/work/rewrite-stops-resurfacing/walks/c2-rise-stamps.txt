@@ -1,0 +1,15 @@
+Walk C2 on the deployed daemon (v0.11.0, 85fb5a0), first cycle after the 23:16:43 UTC restart on 2026-12-21.
+Snapshot of every written story's surfaced_at/read/rung/written_at taken before the restart; script compares it after.
+
+EVENT {"ts": "2026-12-21T23:16:59.471884+00:00", "event": "daemon.cycle.start", "sources": 52, "force_refetch": false}
+EVENT {"ts": "2026-12-21T23:19:22.687856+00:00", "event": "story.ladder", "status": "success", "ranked": 610, "changed": 7, "risen": 1, "surfaced": 1, "rungs": {"1": 22, "2": 118, "3": 72, "4": 398}}
+EVENT {"ts": "2026-12-21T23:21:18.875634+00:00", "event": "daemon.cycle.complete", "duration_ms": 259405, "items_fetched": 241, "items_new": 5, "items_updated": 0, "errors": 0, "kind_classify_failures": 0, "injection_check_failures": 0, "interest_failures": 0, "interest_compile_failure": null, "stories_joined": 1, "stories_started": 4, "stories_pending": {"title_only": 49}, "story_group_failure": null, "stories_ranked": 610, "ladder_failure": null, "stories_written": 3, "stories_write_failed": 0, "story_write_failure": null}
+story.write events since deploy: 12
+
+Rewrites of stories written before the deploy (C1)
+b7042281-bdad-4e44-b71e-6034e6fa021f | before surfaced_at=2026-12-21T18:26:44.878488+00:00 rung=2 written_at=2026-12-21T18:26:44.878488+00:00 | after surfaced_at=2026-12-21T23:19:22.460545+00:00 rung=1 written_at=2026-12-21T23:19:22.689287+00:00 | OpenAI Voyager announced | [('2026-12-21T23:19:54.810340+00:00', 'success')]
+
+Leads with surfaced_at after the deploy (C2)
+b7042281-bdad-4e44-b71e-6034e6fa021f 2026-12-21T23:19:22.460545+00:00 0 1 OpenAI Voyager announced | before: ['2026-12-21T18:26:44.878488+00:00', 0, 2, '2026-12-21T18:26:44.878488+00:00'] | events: [('2026-12-21T23:19:54.810340+00:00', 'success', 0.011175)]
+
+The story.ladder event above ran at 23:19:22 and reports risen 1, surfaced 1: that story is b7042281, rung 2 -> 1, surfaced_at = 23:19:22.460545, the pass time, and unread (read 0).

@@ -165,7 +165,7 @@ A review read the design against the code: orchestrator, storage, schema, api, r
 
 **Which copy is the lead.** The first arrival from a non-demoted source; source processing order is arbitrary (`get_active_sources` orders by UUID). A story with only demoted copies is hidden anyway. When its first non-demoted copy joins, that copy becomes the lead. No user state exists yet at that point, so nothing moves. File sources bypass grouping and the ladder and stay high, as today.
 
-**Surfacing a promoted story.** Promotion into rung 1 or 2 sets a `surfaced_at` on the lead; a rewrite never does, so a rewritten story keeps its place (decided 2026-12-21, adr-007). The since-window readers (daily report and audio, web page, CLI report, the menu bar's "new since last look") and the list sort use `surfaced_at` instead of `fetched_at`. A read lead returns to unread when it rises a rung, and not when its count merely grows.
+**Surfacing a promoted story.** Promotion into rung 1 or 2 sets a `surfaced_at` on the lead; a rewrite never does, so a rewritten story keeps its place (decided 2026-12-21, adr-007). The since-window readers (daily report and audio, web page, CLI report, the menu bar's "new since last look") use `surfaced_at` where it is set, else `fetched_at`; the list sort uses `surfaced_at` where it is set, else `published_at`. A read lead returns to unread when it rises a rung, and not when its count merely grows.
 
 The menu bar shows a count and an icon state; it posts no notifications. This doc's earlier "menu-bar alerts" means that count.
 

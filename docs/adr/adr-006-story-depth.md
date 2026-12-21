@@ -6,7 +6,7 @@ description: "The composite prompt is want + one worked example + output format;
 purpose: "Records the depth revision after 0.8.0 and restates adr-005's whole story-writing rule for daemon readers"
 producer: skill
 id: "adr-006"
-status: "accepted"
+status: "superseded"
 informs: ["daemon"]
 supersedes: ["adr-005"]
 ---

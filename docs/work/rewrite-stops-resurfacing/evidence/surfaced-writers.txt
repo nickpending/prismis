@@ -1,0 +1,3 @@
+daemon/src/prismis_daemon/storage.py:2700:                " surfaced_at = COALESCE(:surfaced_at, surfaced_at),"
+daemon/src/prismis_daemon/storage.py:3178:                        " surfaced_at = COALESCE(:surfaced_at, surfaced_at)"
+daemon/src/prismis_daemon/writer.py:1790:            surfaced_at = now

@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                 Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: FILE | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. Anthropic retargets eight documentation links in Claude Developer Platform release notes
+                                                  │         Claude Developer Platform | 1h | analysis
+ Sources:     52 active                           │   ●  2. Claude Developer Platform adds MCP tool images in beta, lets plugin updates await content scan
+ Total:       529 items                           │         Claude Developer Platform | 2d | release
+ Priority:    ▲ 529 high                          │   ●  3. Anthropic updates the Claude Code changelog file on GitHub
+ Feed Health: ● Online                            │         Claude Code Changelog | 2d | release
+ Memory:      36 MB                               │   ●  4. Anthropic moving Claude API and Console TLS certificates to P-384 keys, will require TLS 1.3
+ Updates:     5m ago                              │         Claude Developer Platform | 2d | release | title only
+                                                  │   ●  5. Anthropic lets approved companies resell Enterprise Frontier Safeguards to their own customers
+                                                  │         Claude Developer Platform | 3d | release | title only
+                                                  │   ●  6. Claude Code 2.1.352: stacked-branch reviews, per-parameter MCP rules, self-hosted runner log break
+                                                  │         Claude Code Changelog | 3d | release
+                                                  │   ●  7. Anthropic's Claude Platform adds tag-level cost reports and tag bundle endpoints
+                                                  │         Claude Developer Platform | 4d | release
+                                                  │   ●  8. Anthropic ships Claude Code 2.1.351 with a changelog line and nothing else
+                                                  │         Claude Code Changelog | 4d | analysis | title only
+                                                  │   ●  9. Anthropic's Claude Developer Platform: Rust SDK beta, sign-in with Claude beta, OpenTelemetry GA
+ ── SOURCES ───────────────────────────────────── │         Claude Developer Platform | 4d | release
+                                                  │   ● 10. Claude Code 2.1.349 adds MCP event subscriptions and docs plugin; 2.1.350 is fixes only
+ RSS [32]                                         │         Claude Code Changelog | 4d | release
+ ● HF speech-to-speech releases [0]               │   ● 11. Anthropic's Claude API tracing adds OpenAI-compatible endpoint, advisor tool and compaction spans
+ ● Pollen Reachy Mini SDK releases [10]           │         Claude Developer Platform | 5d | release | title only
+ ● Pollen conversation app releases [3]           │   ● 12. Anthropic's Claude Platform adds OpenTelemetry tracing, including MCP client spans
+ ◇ Hnsecurity [0]                                 │         Claude Developer Platform | 5d | release
+ ◇ Specterops [0]                                 │   ● 13. Anthropic's Claude Code 2.1.348 adds hook attachments, 23 MiB artifacts, fixes 2.1.347 regressions
+ ● Daniel Stenberg [9]                            │         Claude Code Changelog | 5d | release
+ ● Hysun Chung [8]                                │   ● 14. Claude API starts rejecting more limited-sandbox calls; Terraform provider ships breaking changes
+ ◐ Sean Heelan [1]                                │         Claude Developer Platform | 5d | release | title only
+ ● Claude Blog [151]                              │   ● 15. Anthropic's Usage and Cost Analytics API adds breakdowns by claude.ai project and project tag
+ ● Anthropic Engineering [11]                     │         Claude Developer Platform | 6d | release
+ ● Thurston Ball [16]                             │   ● 16. Anthropic's Claude Developer Platform takes the Plugins API out of beta
+ ◐ Paul Graham [0]                                │         Claude Developer Platform | 6d | release | title only
+ ● Anthropic Frontier Red Team [22]               │   ● 17. Anthropic ships Claude Code 2.1.347 with four breaking changes and a guard against rm on your home folder
+ ● Anthropic Research [57]                        │         Claude Code Changelog | 6d | release
+ ● Anthropic News [62]                            │   ● 18. Claude Developer Platform Updated
+ ● Latent Space [257]                             │         Claude Developer Platform | 8d | release
+ ● AI Village [8]                                 │   ● 19. Claude Code Changelog Updated
+ ● Orange Tsai [1]                                │         Claude Code Changelog | 9d | release
+ ◐ Nahamsec [0]                                   │   ● 20. Claude Developer Platform Updated
+ ● Portswigger [21]                               │         Claude Developer Platform | 10d | release
+ ● Hacker News [2320]                             │   ● 21. Claude Code Changelog Updated
+ ● Lcamtuf [11]                                   │         Claude Code Changelog | 10d | release
+ ● Bleepingcomputer [669]                         │   ● 22. Claude Developer Platform Updated
+ ● Simon Willison [282]                           │         Claude Developer Platform | 10d | release
+ ● rez0 [11]                                      │   ● 23. Claude Developer Platform Updated
+ ● OWASP GenAI [13]                               │         Claude Developer Platform | 11d | release
+ ✗ NCC Group [45]                                 │   ● 24. Claude Developer Platform Updated
+ ◐ Evilsocket [2]                                 │         Claude Developer Platform | 11d | release
+ ● Spaceraccoon [7]                               │   ● 25. Claude Developer Platform Updated
+ ● Trail of Bits [42]                             │         Claude Developer Platform | 11d | release
+ HIGH: 529  MED: 0  LOW: 0  ★: 0  |  Press ? for help

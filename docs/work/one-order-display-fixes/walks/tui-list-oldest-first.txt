@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: OLDEST | Filter: ALL | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. Just One More Prompt
+                                                  │         Steipete Blog | steipete.me | 488d | 4.6k chars | experience
+ Sources:     52 active                           │   ●  2. Essential Reading for Agentic Engineers - August 2025
+ Total:       7876 items                          │         Steipete Blog | steipete.me | 486d | 10.6k chars | analysis
+ Priority:    ▲ 7426 high                         │   ●  3. Unsupervised Learning with Michael Brown
+ Feed Health: ● Online                            │         @unsupervised-learning | 485d | 7.8K views | 49m
+ Memory:      33 MB                               │   ●  4. Building Your Own Unified AI Assistant Using Claude Code
+ Updates:     4m ago                              │         @unsupervised-learning | 472d | 119.0K views | 1h13m
+                                                  │   ●  5. Live Coding Session: Building Arena
+                                                  │         Steipete Blog | steipete.me | 470d | 4.0k chars | experience
+                                                  │   ●  6. The AI Nerf Is Real
+                                                  │         r/OpenAI | 466d | ↑759 | 147c
+                                                  │   ●  7. OpenAI launched complete support for MCP
+                                                  │         r/OpenAI | 465d | ↑48 | 4c | release
+                                                  │   ●  8. Spent 2.512.000.000 tokens in August 2025. What are tokens
+                                                  │         r/OpenAI | 465d | ↑36 | 14c
+                                                  │   ●  9. New coding model this weekend? gpt-5-high-new on the way for Codex
+ ── SOURCES ───────────────────────────────────── │         r/OpenAI | 464d | ↑17 | 4c
+                                                  │   ● 10. you need to learn MCP RIGHT NOW!! (Model Context Protocol)
+ RSS [32]                                         │         @networkchuck | 464d | 625.5K views | 38m | tutorial
+ ● HF speech-to-speech releases [0]               │   ● 11. Prompt injection is becoming a major security threat
+ ● Pollen Reachy Mini SDK releases [10]           │         r/cybersecurity | 461d | ↑121 | 26c | analysis
+ ● Pollen conversation app releases [3]           │   ● 12. That ACM paper on LLM risks is a sobering read. The 29% error rate on medical documents for GPT-4 is wild, and the 'Indirect P...
+ ◇ Hnsecurity [0]                                 │         r/OpenAI | 461d | ↑2 | analysis
+ ◇ Specterops [0]                                 │   ● 13. Did Azure stop domains recon via tenant (Invoke-AADIntReconAsOutsider)?
+ ● Daniel Stenberg [9]                            │         r/hacking | 461d | ↑2 | question
+ ● Hysun Chung [8]                                │   ● 14. Do you see custom GPTs as a legacy feature that will eventually be phased out? Or are they still worth exploring and developing?
+ ◐ Sean Heelan [1]                                │         r/OpenAI | 460d | ↑1 | question
+ ● Claude Blog [151]                              │   ● 15. 20 Crowdstrike packages infected with malware as S1ngularity attackers stike again
+ ● Anthropic Engineering [11]                     │         r/cybersecurity | 460d | ↑29 | 2c | incident
+ ● Thurston Ball [16]                             │   ● 16. Advanced RAG Techniques: Self-RAG and the Knowledge Gap in Agentic AI Systems
+ ◐ Paul Graham [0]                                │         r/OpenAI | 460d | ↑2 | analysis
+ ● Anthropic Frontier Red Team [22]               │   ● 17. A decade-old Unicode flaw that still lets attackers spoof URLs
+ ● Anthropic Research [57]                        │         r/cybersecurity | 459d | ↑13 | 3c | vulnerability
+ ● Anthropic News [62]                            │   ● 18. First Self-Replicating Worm Hits npm Ecosystem - here is a free package scanner to check if you are affected, clean your syste...
+ ● Latent Space [257]                             │         r/cybersecurity | 459d | ↑4 | 2c | incident
+ ● AI Village [8]                                 │   ● 19. Microsoft’s Entra ID vulnerabilities could have been catastrophic
+ ● Orange Tsai [1]                                │         Ars Tecnica | arstechnica.com | 456d | 1.9k chars | vulnerability
+ ◐ Nahamsec [0]                                   │   ● 20. Built a supply chain recon tool called Raider
+ ● Portswigger [21]                               │         r/hacking | 455d | ↑52 | 9c | release
+ ● Hacker News [2320]                             │   ● 21. What I Learned Treating Claude Code CLI Like the SDK
+ ● Lcamtuf [11]                                   │         r/ClaudeAI | 454d | ↑23 | 11c | experience
+ ● Bleepingcomputer [669]                         │   ● 22. A Conversation With Harry Wetherald CO-Founder & CEO At Maze
+ ● Simon Willison [282]                           │         @unsupervised-learning | 454d | 68 views | 34m | analysis
+ ● rez0 [11]                                      │   ● 23. Always use "Audit with a sub agent" when planning or after implementing new features
+ ● OWASP GenAI [13]                               │         r/ClaudeAI | 454d | ↑17 | 5c | tutorial
+ ✗ NCC Group [45]                                 │   ● 24. Why AI systems might never be secure
+ ◐ Evilsocket [2]                                 │         Simon Willison | simonwillison.net | 454d | 1.8k chars | analysis
+ ● Spaceraccoon [7]                               │   ● 25. Backing up the MCP ecosystem: 3% of repos gone in under a year
+ ● Trail of Bits [42]                             │         r/ClaudeAI | 453d | ↑3 | 1c | analysis
+ HIGH: 7426  MED: 376  LOW: 74  ★: 46  |  Press ? for help

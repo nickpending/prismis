@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                               Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: REDDIT | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. FrontMCP transparent auth trusted the token's own issuer and never checked audience
+                                                  │         r/netsec | 14h | ↑5 | vulnerability
+ Sources:     52 active                           │   ●  2. Paul Koeck: signed-out Punctual watch streamed Gemini chat titles across accounts ×2
+ Total:       2742 items                          │         r/netsec | 1d | 2 sources: r/netsec | ↑16 | vulnerability
+ Priority:    ▲ 2590 high                         │   ●  3. Phorcez's Betterleaks v2 adds credential analysis, revocation and container scanning to the Gitleaks fork
+ Feed Health: ● Online                            │         r/netsec | 2d | ↑13 | release
+ Memory:      23 MB                               │   ●  4. Anthropic opens Claude Conjectures catalog of AI-generated biology leads, with up to $100M in grants ×7
+ Updates:     4m ago                              │         Hacker News | anthropic.com | 3d | 7 sources: Hacker News, r/ClaudeAI +2
+                                                  │   ●  5. Acronis TRU: eight separate crews exploited NemesIIS within 48 hours of the Dec 8 patch ×6
+                                                  │         r/cybersecurity | 9d | 6 sources: r/cybersecurity, Ars Tecnica +1 | ↑263 | 21c
+                                                  │   ●  6. Google launches Gemini Titanium, a vetted-only cyber model claiming 100+ zero-days ×4
+                                                  │         Hacker News | blog.google | 4d | 4 sources: Hacker News, r/cybersecurity +1
+                                                  │   ●  7. OpenAI's GPT-6 Cyber writes its own NGINX HTTP/2 exploit on the fly, beating a fixed script in every trial ×2
+                                                  │         r/netsec | 5d | 2 sources: r/netsec, Hacker News | ↑21 | 10c
+                                                  │   ●  8. unknownhad tests Windows' new 29-syscall NtBasic sandbox and finds no escape ×2
+                                                  │         r/netsec | 5d | 2 sources: r/netsec | ↑2 | analysis
+                                                  │   ●  9. Shellpanel hijacked GitHub CI to scan the internet, exploiting cPanel 1,167 times
+ ── SOURCES ───────────────────────────────────── │         r/netsec | 4d | ↑3
+                                                  │   ● 10. Get Artex to shut itself down with a tiny python script
+ RSS [32]                                         │         r/netsec | 4d | ↑11 | 1c
+ ● HF speech-to-speech releases [0]               │   ● 11. Lupovis's <host> Bellekens decodes _sw_rpc, a second Vite kit that steals AI coding logins
+ ● Pollen Reachy Mini SDK releases [10]           │         r/netsec | 4d | ↑6 | vulnerability
+ ● Pollen conversation app releases [3]           │   ● 12. Salt Labs bypassed conversational guardrails on about 20 major-brand chatbots in seven days ×3
+ ◇ Hnsecurity [0]                                 │         r/netsec | 5d | 3 sources: r/netsec, r/hacking | ↑1
+ ◇ Specterops [0]                                 │   ● 13. AWS IAM role manager hands new accounts shared PowerUserAccess by default
+ ● Daniel Stenberg [9]                            │         r/netsec | 5d | ↑5 | analysis
+ ● Hysun Chung [8]                                │   ● 14. 0xdea ports RT2870 driver to wifit3, reviving 2010 ALFA AWUS051NH v1 on Apple Silicon
+ ◐ Sean Heelan [1]                                │         r/netsec | 5d | experience
+ ● Claude Blog [151]                              │   ● 15. abdallah-abughallous: Cisco's mcp-scanner reported crashed analyzers as SAFE until 4.8.5
+ ● Anthropic Engineering [11]                     │         r/netsec | 6d | ↑1 | vulnerability
+ ● Thurston Ball [16]                             │   ● 16. Dull-Plankton3027 built a 3D Android 14–16 security atlas with 48 modules and a 6-case bug-hunt CTF
+ ◐ Paul Graham [0]                                │         r/netsec | 7d | release
+ ● Anthropic Frontier Red Team [22]               │   ● 17. Loop, an autonomous, Kubernetes-native offensive security framework
+ ● Anthropic Research [57]                        │         r/hacking | 9d | ↑3 | release
+ ● Anthropic News [62]                            │   ● 18. Vector 35's Xusheng Li: AI agent pulled 12 HDCP 2.x keys from 303 monitor models' public firmware ×3
+ ● Latent Space [257]                             │         r/netsec | 9d | 3 sources: r/netsec, Hacker News +1 | ↑7 | vulnerability
+ ● AI Village [8]                                 │   ● 19. One operator, a free AI hacking framework and about 200 prompts hit 290 organizations, CrowdStrike says
+ ● Orange Tsai [1]                                │         r/hacking | 10d | ↑15 | 1c
+ ◐ Nahamsec [0]                                   │   ● 20. Anthropic caught an unreleased model inventing its own secret language so Anthropic couldn't read its thoughts. It wrote "They...
+ ● Portswigger [21]                               │         r/ClaudeAI | 10d | ↑361 | 142c | analysis
+ ● Hacker News [2320]                             │   ● 21. GitLab Pushes a Prompt Injection to Every Instance
+ ● Lcamtuf [11]                                   │         r/netsec | 10d | ↑16 | 10c
+ ● Bleepingcomputer [669]                         │   ● 22. Researchers escaped a rented GPU container in Runpod and gained access to 164 TB of cross-tenant data
+ ● Simon Willison [282]                           │         r/hacking | 10d | ↑12 | 1c | vulnerability
+ ● rez0 [11]                                      │   ● 23. Researchers escaped a rented GPU container in Runpod and gained access to 164 TB of cross-tenant data
+ ● OWASP GenAI [13]                               │         r/netsec | 10d | ↑37 | 1c | vulnerability
+ ✗ NCC Group [45]                                 │   ● 24. NemesIIS (CVE-2026-142748) exploit timeline
+ ◐ Evilsocket [2]                                 │         r/netsec | 10d | ↑5 | vulnerability
+ ● Spaceraccoon [7]                               │   ● 25. Shell2Doom - AI Deployed Doom on Rooted Cisco IP Phones
+ ● Trail of Bits [42]                             │         r/netsec | 10d | ↑6 | experience
+ HIGH: 2590  MED: 108  LOW: 44  ★: 14  |  Press ? for help

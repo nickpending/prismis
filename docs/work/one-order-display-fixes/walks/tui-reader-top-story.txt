@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ARTICLE 1 of 7876
+                                                  │
+ Sources:     52 active                           │ Anthropic retargets eight documentation links in Claude Developer Platform release notes
+ Total:       7876 items                          │ Claude Developer Platform • 1h • analysis
+ Priority:    ▲ 7426 high                         │
+ Feed Health: ● Online                            │ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Memory:      37 MB                               │
+ Updates:     5m ago                              │ ▸ SUMMARY
+                                                  │
+                                                  │   A diff of the Claude Developer Platform's release-notes overview page shows eight documentation links edited — both link text and target URL —
+                                                  │   with no other wording in the notes changed. The pattern is consistent: fragment anchors off a single page are being replaced by path segments
+                                                  │   into what look like split-out subpages (refusals-and-fallback/reference, /pricing; thinking/reference/configuration, /interleaved). It is a
+                                                  │   docs reorganization touching the page's most-linked entries, not a change in API behaviour, though anyone who hard-coded the old anchors in
+                                                  │   code comments or bookmarks is now pointing at redirects or dead fragments.
+                                                  │
+                                                  │ ▸ THE STORY
+                                                  │
+ ── SOURCES ───────────────────────────────────── │ What actually changed
+                                                  │
+ RSS [32]                                         │   The update is confined to the release-notes overview file at platform.claude.com/docs/en/release-notes/overview.md. Eight links were repointed,
+ ● HF speech-to-speech releases [0]               │   and in six of the eight the visible link text changed too. Nothing else in the notes was touched, so the standing text on Claude Opus 4.8 fast-
+ ● Pollen Reachy Mini SDK releases [10]           │   mode removal, refusal billing and the Compliance API reads exactly as before.
+ ● Pollen conversation app releases [3]           │
+ ◇ Hnsecurity [0]                                 │   The edits, in page order: the fast-mode bullet's "Fallback for fast mode requests" became "Fallback with fast mode", moving from a #falling-
+ ◇ Specterops [0]                                 │   back-from-fast-mode fragment to /refusals-and-fallback/reference/fast-mode. The September 24, 2026 billing bullet's "How refusals are billed"
+ ● Daniel Stenberg [9]                            │   became "Refusals and fallback pricing", moving from #how-refusals-are-billed to /refusals-and-fallback/pricing. The thinking.display "updates"
+ ● Hysun Chung [8]                                │   bullet's "Progress updates between tool calls" became "Progress updates", moving from /thinking#progress-updates to /thinking/progress-updates.
+ ◐ Sean Heelan [1]                                │   In the Claude Fable 5 refusal-category bullet, the stop_details.category link kept its text and moved from #refusal-response to /refusals-and-
+ ● Claude Blog [151]                              │   fallback/reference/categories. The Fable 5 / Mythos 5 thinking.display bullet's "Thinking output on Claude Fable 5 and Claude Mythos 5" became
+ ● Anthropic Engineering [11]                     │   "Display defaults by model", pointing at /thinking/reference/configuration#display-defaults-by-model. The May 27, 2026
+ ● Thurston Ball [16]                             │   usage.output_tokens_details.thinking_tokens bullet was retargeted from /extended-thinking#budget-rules-and-tuning to /thinking/pricing#how-
+ ◐ Paul Graham [0]                                │   usage-is-counted. The March 16, 2026 display-field bullet's "Controlling thinking display" became "Display values", pointing at
+ ● Anthropic Frontier Red Team [22]               │   /thinking/reference/configuration#display-values. And the Opus 4 / Sonnet 4 launch entry's interleaved thinking link moved from
+ ● Anthropic Research [57]                        │   /thinking#interleaved-thinking to /thinking/interleaved.
+ ● Anthropic News [62]                            │
+ ● Latent Space [257]                             │ What the pattern says
+ ● AI Village [8]                                 │
+ ● Orange Tsai [1]                                │   Every change converts an anchor on a long page into a path segment: two big buckets, thinking and refusals-and-fallback, are being split into
+ ◐ Nahamsec [0]                                   │   reference and pricing subpages with their own fragments. Two of the new targets, categories and display-defaults-by-model, still carry
+ ● Portswigger [21]                               │   fragments, which suggests the subpages themselves are not final tag-shaped guides. The link-text rewrites are consistent with the new page
+ ● Hacker News [2320]                             │   titles rather than with a rewrite of the surrounding prose — "Refusals and fallback pricing" names a page, not a concept.
+ ● Lcamtuf [11]                                   │
+ ● Bleepingcomputer [669]                         │   The practical consequence for a reader is that every one of these links sits inside a release-note entry that developers cite as the authority
+ ● Simon Willison [282]                           │   for a behaviour: why a claude-opus-4-8 request with speed: "fast" errors and where to migrate (Opus 5.5), when refusals before output started
+ ● rez0 [11]                                      │   being billed, and how thinking blocks replay across models. Those citations now resolve to different paths. Old fragment URLs in blog posts,
+ ● OWASP GenAI [13]                               │   issue threads or code comments will either redirect or land at the top of a page that no longer contains the section they named.
+ ✗ NCC Group [45]                                 │
+ ◐ Evilsocket [2]                                 │ The notes the links sit in
+ ● Spaceraccoon [7]                               │
+ ● Trail of Bits [42]                             │   For context, the untouched entries around them are not trivial. Fast mode is gone for Claude Opus 4.8: speed: "fast" returns an error, the
+ HIGH: 7426  MED: 376  LOW: 74  ★: 46  |  Press ? for help

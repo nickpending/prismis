@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                              Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: YOUTUBE | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. OpenAI launches GPT-6.3 Astra, then unifies ChatGPT and Codex limits and triggers cancellations ×83
+                                                  │         Hacker News | openai.com | 9d | 83 sources: Hacker News, @matthew_berman +5 | 12.1k chars
+ Sources:     52 active                           │   ●  2. @indydevdan releases free post-quantum migrator skill, claims AI labs broke classical crypto
+ Total:       876 items                           │         @indydevdan | 6d | 332 views | 27m
+ Priority:    ▲ 802 high                          │   ●  3. A Unified Theory of the Harness vs. Models Debate
+ Feed Health: ● Online                            │         @unsupervised-learning | 9d | 20 views | 2m | analysis
+ Memory:      33 MB                               │   ●  4. The problem with pausing AI development. Plus, who owns your AI's memory?
+ Updates:     4m ago                              │         @IBMTechnology | 9d | 261 views | 36m | analysis
+                                                  │   ●  5. Inside Lovable: Engineering the $13B Vibe Coding Machine
+                                                  │         @LatentSpacePod | 10d | 24 views | 36m | analysis
+                                                  │   ●  6. AFK Engineering (Part 2): Gemini Managed Agents — Philipp Schmid, Google DeepMind
+                                                  │         @aiDotEngineer | 11d | 84 views | 40m | tutorial
+                                                  │   ●  7. AFK Engineering (Part 1): From Terminal to Remote Agents — Ivan Leo, Google DeepMind
+                                                  │         @aiDotEngineer | 11d | 1.4K views | 28m
+                                                  │   ●  8. Quantum deadlines move up, and AI targets government agencies
+                                                  │         @IBMTechnology | 11d | 4.8K views | 46m | analysis
+                                                  │   ●  9. Build Your Own Agent Harness with eve and Vercel — Owen Kephart, Vercel
+ ── SOURCES ───────────────────────────────────── │         @aiDotEngineer | 12d | 63 views | 1h0m | tutorial
+                                                  │   ● 10. The Rise of the Agent Workforce: Rethinking Agent Infrastructure — Ankit Mathur, Databricks
+ RSS [32]                                         │         @aiDotEngineer | 12d | 44 views | 17m | analysis
+ ● HF speech-to-speech releases [0]               │   ● 11. I deleted 90% of my harness (And It Got Better) — Philipp Schmid, Google DeepMind
+ ● Pollen Reachy Mini SDK releases [10]           │         @aiDotEngineer | 13d | 150 views | 15m
+ ● Pollen conversation app releases [3]           │   ● 12. Heap Buffer Overflow With a Custom HEIF Image // libheif
+ ◇ Hnsecurity [0]                                 │         @LiveOverflow | 13d | 311 views | 17m | tutorial
+ ◇ Specterops [0]                                 │   ● 13. My M5 Ultra 512GB Mac Studio STATS: Perf, Cost, OWNERSHIP
+ ● Daniel Stenberg [9]                            │         @indydevdan | 13d | 41 views | 38m
+ ● Hysun Chung [8]                                │   ● 14. One Rule, One Throwaway Skill: Agent Migrations with ast-grep — Justin Poehnelt, Helen’s Foundry
+ ◐ Sean Heelan [1]                                │         @aiDotEngineer | 13d | 58 views | 24m | experience
+ ● Claude Blog [151]                              │   ● 15. DevSecOps for AI Coding Agents: Why Scanning Isn’t Enough
+ ● Anthropic Engineering [11]                     │         @IBMTechnology | 13d | 36 views | 11m | analysis
+ ● Thurston Ball [16]                             │   ● 16. Machine Trust — CJ Avilla, Anthropic
+ ◐ Paul Graham [0]                                │         @aiDotEngineer | 14d | 47 views | 26m | analysis
+ ● Anthropic Frontier Red Team [22]               │   ● 17. Inference Engineering for Coding Agents — Philip Kiely, Baseten
+ ● Anthropic Research [57]                        │         @aiDotEngineer | 14d | 43 views | 24m | analysis
+ ● Anthropic News [62]                            │   ● 18. A Field Guide to Agent Shapes: From Long-Horizon to Open-Ended — Yacine Mahdid, Datadom
+ ● Latent Space [257]                             │         @aiDotEngineer | 15d | 33 views | 1h0m | analysis
+ ● AI Village [8]                                 │   ● 19. Stop Prompting, Start Delegating — Ross Cefalu & Dex Horthy, Factory
+ ● Orange Tsai [1]                                │         @aiDotEngineer | 16d | 80 views | 1h1m | release
+ ◐ Nahamsec [0]                                   │   ● 20. Inside Artificial Analysis v5: How the AI Leaderboard Got Rebuilt
+ ● Portswigger [21]                               │         @LatentSpacePod | 16d | 578 views | 2h3m
+ ● Hacker News [2320]                             │   ● 21. Fighting Slop — Ankit Jain, Aviator
+ ● Lcamtuf [11]                                   │         @aiDotEngineer | 16d | 1 views | 23m | experience
+ ● Bleepingcomputer [669]                         │   ● 22. Why Bots are Hot
+ ● Simon Willison [282]                           │         @LatentSpacePod | 16d | 604 views | 1h2m | analysis
+ ● rez0 [11]                                      │   ● 23. What Will You Build When AI Is 10x Faster? — Natalie Serrino, Gimlet Labs
+ ● OWASP GenAI [13]                               │         @aiDotEngineer | 17d | 32 views | 17m | analysis
+ ✗ NCC Group [45]                                 │   ● 24. Why You Can't Simulate Depression in a Dish — Sri Kosuri, Octant
+ ◐ Evilsocket [2]                                 │         @LatentSpacePod | 18d | 6 views | 1h28m | analysis
+ ● Spaceraccoon [7]                               │   ● 25. From Filesystems to Databases — Joe Zein, Soal Labs
+ ● Trail of Bits [42]                             │         @aiDotEngineer | 18d | 265 views | 26m | analysis
+ HIGH: 802  MED: 71  LOW: 3  ★: 9  |  Press ? for help

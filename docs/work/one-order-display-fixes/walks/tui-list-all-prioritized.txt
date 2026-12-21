@@ -1,0 +1,53 @@
+ PRISMIS  ⚠ Sources: 1 broken, 2 empty, 5 dormant                                                                  Priority: LOW+ | View: UNREAD | Sort: NEWEST | Filter: ALL | Hidden: 2123  ◆ 18:28
+
+ ── SYSTEM ────────────────────────────────────── │ ▸ ●  1. Anthropic retargets eight documentation links in Claude Developer Platform release notes
+                                                  │         Claude Developer Platform | 1h | analysis
+ Sources:     52 active                           │   ●  2. OpenAI launches GPT-6.3 Astra, then unifies ChatGPT and Codex limits and triggers cancellations ×83
+ Total:       7876 items                          │         Hacker News | openai.com | 9d | 83 sources: Hacker News, @matthew_berman +5 | 12.1k chars
+ Priority:    ▲ 7426 high                         │   ●  3. FrontMCP transparent auth trusted the token's own issuer and never checked audience
+ Feed Health: ● Online                            │         r/netsec | 14h | ↑5 | vulnerability
+ Memory:      31 MB                               │   ●  4. OpenAI's Skydive drives a Mac by voice and live video, at 5 hours a week on Pro 100 ×21
+ Updates:     4m ago                              │         Hacker News | openai.com | 6d | 21 sources: Hacker News, r/OpenAI +2
+                                                  │   ●  5. Paul Koeck: signed-out Punctual watch streamed Gemini chat titles across accounts ×2
+                                                  │         r/netsec | 1d | 2 sources: r/netsec | ↑16 | vulnerability
+                                                  │   ●  6. Claude Developer Platform adds MCP tool images in beta, lets plugin updates await content scan
+                                                  │         Claude Developer Platform | 2d | release
+                                                  │   ●  7. Anthropic updates the Claude Code changelog file on GitHub
+                                                  │         Claude Code Changelog | 2d | release
+                                                  │   ●  8. Phorcez's Betterleaks v2 adds credential analysis, revocation and container scanning to the Gitleaks fork
+                                                  │         r/netsec | 2d | ↑13 | release
+                                                  │   ●  9. Anthropic opens Claude Conjectures catalog of AI-generated biology leads, with up to $100M in grants ×7
+ ── SOURCES ───────────────────────────────────── │         Hacker News | anthropic.com | 3d | 7 sources: Hacker News, r/ClaudeAI +2
+                                                  │   ● 10. Anthropic moving Claude API and Console TLS certificates to P-384 keys, will require TLS 1.3
+ RSS [32]                                         │         Claude Developer Platform | 2d | release | title only
+ ● HF speech-to-speech releases [0]               │   ● 11. Anthropic lets approved companies resell Enterprise Frontier Safeguards to their own customers
+ ● Pollen Reachy Mini SDK releases [10]           │         Claude Developer Platform | 3d | release | title only
+ ● Pollen conversation app releases [3]           │   ● 12. Claude Code 2.1.352: stacked-branch reviews, per-parameter MCP rules, self-hosted runner log break
+ ◇ Hnsecurity [0]                                 │         Claude Code Changelog | 3d | release
+ ◇ Specterops [0]                                 │   ● 13. Acronis TRU: eight separate crews exploited NemesIIS within 48 hours of the Dec 8 patch ×6
+ ● Daniel Stenberg [9]                            │         r/cybersecurity | 9d | 6 sources: r/cybersecurity, Ars Tecnica +1 | ↑263 | 21c
+ ● Hysun Chung [8]                                │   ● 14. Google launches Gemini Titanium, a vetted-only cyber model claiming 100+ zero-days ×4
+ ◐ Sean Heelan [1]                                │         Hacker News | blog.google | 4d | 4 sources: Hacker News, r/cybersecurity +1
+ ● Claude Blog [151]                              │   ● 15. Anthropic's Claude Platform adds tag-level cost reports and tag bundle endpoints
+ ● Anthropic Engineering [11]                     │         Claude Developer Platform | 4d | release
+ ● Thurston Ball [16]                             │   ● 16. Anthropic ships Claude Code 2.1.351 with a changelog line and nothing else
+ ◐ Paul Graham [0]                                │         Claude Code Changelog | 4d | analysis | title only
+ ● Anthropic Frontier Red Team [22]               │   ● 17. OpenAI's GPT-6 Cyber writes its own NGINX HTTP/2 exploit on the fly, beating a fixed script in every trial ×2
+ ● Anthropic Research [57]                        │         r/netsec | 5d | 2 sources: r/netsec, Hacker News | ↑21 | 10c
+ ● Anthropic News [62]                            │   ● 18. Anthropic's Claude Developer Platform: Rust SDK beta, sign-in with Claude beta, OpenTelemetry GA
+ ● Latent Space [257]                             │         Claude Developer Platform | 4d | release
+ ● AI Village [8]                                 │   ● 19. Claude Code 2.1.349 adds MCP event subscriptions and docs plugin; 2.1.350 is fixes only
+ ● Orange Tsai [1]                                │         Claude Code Changelog | 4d | release
+ ◐ Nahamsec [0]                                   │   ● 20. unknownhad tests Windows' new 29-syscall NtBasic sandbox and finds no escape ×2
+ ● Portswigger [21]                               │         r/netsec | 5d | 2 sources: r/netsec | ↑2 | analysis
+ ● Hacker News [2320]                             │   ● 21. Shellpanel hijacked GitHub CI to scan the internet, exploiting cPanel 1,167 times
+ ● Lcamtuf [11]                                   │         r/netsec | 4d | ↑3
+ ● Bleepingcomputer [669]                         │   ● 22. Get Artex to shut itself down with a tiny python script
+ ● Simon Willison [282]                           │         r/netsec | 4d | ↑11 | 1c
+ ● rez0 [11]                                      │   ● 23. Lupovis's <host> Bellekens decodes _sw_rpc, a second Vite kit that steals AI coding logins
+ ● OWASP GenAI [13]                               │         r/netsec | 4d | ↑6 | vulnerability
+ ✗ NCC Group [45]                                 │   ● 24. Salt Labs bypassed conversational guardrails on about 20 major-brand chatbots in seven days ×3
+ ◐ Evilsocket [2]                                 │         r/netsec | 5d | 3 sources: r/netsec, r/hacking | ↑1
+ ● Spaceraccoon [7]                               │   ● 25. Anthropic's Claude API tracing adds OpenAI-compatible endpoint, advisor tool and compaction spans
+ ● Trail of Bits [42]                             │         Claude Developer Platform | 5d | release | title only
+ HIGH: 7426  MED: 376  LOW: 74  ★: 46  |  Press ? for help

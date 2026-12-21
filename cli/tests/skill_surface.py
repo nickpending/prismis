@@ -31,10 +31,15 @@ GLOBAL = "(global)"
 HEADING = "## Command reference"
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 LONG_FLAG = re.compile(r"--[A-Za-z0-9][A-Za-z0-9-]*")
-# A call at the start of a piece of code, or after a shell operator inside it.
-CALL = re.compile(rf"(?:^|[|;&(])\s*({PROGRAM} )")
+# The program named as a word, whatever stands before it: a path, xargs, `do`, X=1.
+CALL = re.compile(rf"(?<![\w-]){PROGRAM}(?=\s)")
+FENCE = re.compile(r"^[ \t]*(?:```|~~~).*$", re.M)
+# What a documented call may pipe into. A `|` before any other word may be a choice
+# between values ("high|low"), with more of the CLI's own flags after it, so that call is
+# reported as unreadable.
+PIPE_TARGETS = ("jq", "xargs")
 
-type Surface = dict[str, set[str]]
+Surface = dict[str, set[str]]
 
 
 class CannotCheck(Exception):
@@ -106,19 +111,26 @@ def flags_of(rows: list[str]) -> set[str]:
 
 def surface_of(cli: list[str], path: list[str] | None = None) -> Surface:
     path = path or []
-    panels = boxes(help_text(cli, path))
+    text = help_text(cli, path)
+    panels = boxes(text)
     if not panels:
         raise CannotCheck(f"no help panels read for {shlex.join([*cli, *path])}")
     surface: Surface = {}
+    # Every panel is read, since a command or an option can be given a panel of any
+    # name. In a group's help a row that opens with a name is a command; in a
+    # command's own help it is an argument.
+    is_group = re.search(r"^\s*Usage: .* COMMAND \[ARGS\]", text, re.M)
     commands = [
         match.group(1)
-        for row in panels.get("Commands", [])
-        if (match := re.match(r"^ (\S+)", row))
+        for title, rows in panels.items()
+        if is_group and title != "Arguments"
+        for row in rows
+        if (match := re.match(r"^ ([^\s*-]\S*)", row))
     ]
-    flags = flags_of(panels.get("Options", []))
+    flags = flags_of([row for rows in panels.values() for row in rows])
+    if (is_group or not path) and not commands:
+        raise CannotCheck(f"no commands read from {shlex.join([*cli, *path])} --help")
     if not path:
-        if not commands:
-            raise CannotCheck(f"no commands read from {shlex.join(cli)} --help")
         surface[GLOBAL] = flags
     elif not commands:
         surface[" ".join(path)] = flags
@@ -148,33 +160,66 @@ def documented(skill: str) -> Surface:
 def calls(skill: str) -> list[str]:
     """Every prismis-cli call written in a fenced block or an inline code span, each
     from its program name to the end of the line or span."""
-    found: list[str] = []
-    fenced = False
-    for line in skill.splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        spans = [line] if fenced else re.findall(r"`([^`]+)`", line)
-        for span in spans:
-            found += [span[at.start(1) :].strip() for at in CALL.finditer(span)]
-    return found
+    pieces: list[str] = []
+    # Split on the fence lines, every second part is the inside of a fenced block.
+    for at, part in enumerate(FENCE.split(skill)):
+        if at % 2:
+            # A line ending in a backslash or a pipe goes on in the next.
+            pieces += re.sub(r"\\\n|(?<=\|)[ \t]*\n", " ", part).splitlines()
+        else:
+            for paragraph in re.split(r"\n\s*\n", part):
+                spans = re.findall(r"`([^`]+)`", paragraph)
+                pieces += [span.replace("\n", " ") for span in spans]
+    return [
+        piece[call.start() :].strip()
+        for piece in pieces
+        for call in CALL.finditer(piece)
+    ]
+
+
+def _commands(call: str) -> list[tuple[str, list[str]]]:
+    """The shell commands of `call`, each with the operator before it ("" for the
+    first), redirects and a trailing comment left out.
+
+    Raises:
+        ValueError: If a quote is left open
+    """
+    # The lexer would take a "#" inside a word (a URL's fragment) as a comment too.
+    lexer = shlex.shlex(
+        re.sub(r"(?<=\s)#.*", "", call), posix=True, punctuation_chars=True
+    )
+    lexer.commenters = ""
+    lexer.whitespace_split = True
+    commands: list[tuple[str, list[str]]] = [("", [])]
+    redirect = False
+    for word in lexer:
+        if redirect:
+            redirect = False
+        elif not word or set(word) - set("();<>|&"):
+            commands[-1][1].append(word)
+        elif set(word) & set("<>") and "(" not in word:
+            redirect = True
+        else:
+            commands.append((word, []))
+    return commands
 
 
 def check_call(call: str, surface: Surface) -> list[str]:
-    # "<id>" is a placeholder; left as written, the shell lexer reads a redirect
-    # and everything after it goes unchecked.
-    lexer = shlex.shlex(
-        re.sub(r"<[^<>\s]*>", "PLACEHOLDER", call), posix=True, punctuation_chars=True
-    )
-    lexer.whitespace_split = True
+    # "<feed url>" is a placeholder, which the lexer would read as a redirect. "[--x]"
+    # and "--x|--y" are optional and alternative flags, each checked as if given.
+    plain = re.sub(r"<[^<>\s(][^<>]*>", "PLACEHOLDER", call)
+    plain = re.sub(r"\|\s*(?=-)|[\[\]{}]", " ", plain)
     try:
-        words = list(lexer)[1:]
+        commands = _commands(plain)
     except ValueError as error:
         return [f"unreadable call ({error}): {call}"]
-    for at, word in enumerate(words):
-        if word and set(word) <= set("();<>|&"):
-            words = words[:at]
-            break
+    words = commands[0][1][1:]
+    if len(commands) > 1:
+        operator, after = commands[1]
+        if "(" in operator:
+            return [f"cannot read past '{operator}': {call}"]
+        if operator in ("|", "|&") and after[:1] not in [[t] for t in PIPE_TARGETS]:
+            return [f"cannot read past '{' '.join([operator, *after[:1]])}': {call}"]
     problems: list[str] = []
     # A flag before the command is a global one, and takes the next word as its value.
     while words and words[0].startswith("-"):
@@ -182,10 +227,17 @@ def check_call(call: str, surface: Surface) -> list[str]:
         if flag.startswith("--") and flag not in surface[GLOBAL] | {"--help"}:
             problems.append(f"no such flag {flag} on '{GLOBAL}': {call}")
         words = words[1 if inline or flag == "--help" else 2 :]
-    # "<command> --help" is a placeholder, not a call of any one command.
-    if not words or words[0] == "PLACEHOLDER":
+    if not words:
         return problems
     used = [word.split("=")[0] for word in words if word.startswith("--")]
+    # "<command> --help" stands for a call of any command.
+    if words[0] == "PLACEHOLDER":
+        known = set().union({"--help"}, *surface.values())
+        return problems + [
+            f"no such flag {flag} on any command: {call}"
+            for flag in used
+            if flag not in known
+        ]
     command = ""
     for word in words:
         if word.startswith("-"):
@@ -265,17 +317,19 @@ def check_fields(
     ran = 0
     for call in calls(skill):
         try:
-            words = shlex.split(call, comments=True)
+            first, *rest = _commands(call.replace("<id>", entry_id))
         except ValueError as error:
             raise CannotCheck(f"unreadable call ({error}): {call}") from error
-        if "|" not in words:
+        filters = [words for _, words in rest if words[:1] == ["jq"]]
+        if not filters:
             continue
+        if rest[: len(filters)] != [("|", words) for words in filters]:
+            raise CannotCheck(f"jq does not read prismis-cli's own output: {call}")
         ran += 1
-        pipe = words.index("|")
-        args = [entry_id if word == "<id>" else word for word in words[1:pipe]]
-        run = _run([*cli, *args])
-        if run.returncode == 0:
-            run = _run(words[pipe + 1 :], stdin=run.stdout)
+        run = _run([*cli, *first[1][1:]])
+        for words in filters:
+            if run.returncode == 0:
+                run = _run(words, stdin=run.stdout)
         if run.returncode != 0:
             problems.append(f"exit {run.returncode} ({run.stderr.strip()}): {call}")
             continue
@@ -288,7 +342,7 @@ def check_fields(
         for path, value in _empties(printed, zero):
             shown = json.dumps(value)
             problems.append(
-                f"no value for {_field_read(path, words[-1])} ({path} is {shown}): {call}"
+                f"no value for {_field_read(path, filters[-1][-1])} ({path} is {shown}): {call}"
                 if path
                 else f"no result (prints {shown}): {call}"
             )

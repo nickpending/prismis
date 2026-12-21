@@ -51,6 +51,22 @@ app()
 """
 
 
+# A CLI that sorts a command and a flag into help panels of its own naming.
+_CUSTOM_PANELS = """
+import typer
+
+app = typer.Typer()
+
+@app.command()
+def show(entry: str, dry: bool = typer.Option(False, rich_help_panel="Danger")): ...
+
+@app.command(rich_help_panel="Admin")
+def wipe(): ...
+
+app()
+"""
+
+
 @functools.cache
 def _cli_surface() -> Surface:
     """The in-tree CLI's surface, read once: it takes one process per command."""
@@ -122,6 +138,20 @@ def test_reference_drift_is_reported(edit: tuple[str, str], problem: str) -> Non
             "no such flag --bogus on 'get'",
         ),
         ("prismis-cli list --remote <url>", "no such flag --remote on 'list'"),
+        ("prismis-cli <command> --bogus", "no such flag --bogus on any command"),
+        (
+            "prismis-cli source add <feed url> --bogus",
+            "no such flag --bogus on 'source add'",
+        ),
+        (
+            "prismis-cli source add https://example.com/#new --bogus",
+            "no such flag --bogus on 'source add'",
+        ),
+        ("prismis-cli list [--bogus]", "no such flag --bogus on 'list'"),
+        ("prismis-cli list [--json|--bogus]", "no such flag --bogus on 'list'"),
+        ("prismis-cli list > out.txt --bogus", "no such flag --bogus on 'list'"),
+        ("prismis-cli list --kind {a|b} --bogus", "cannot read past '| b'"),
+        ("prismis-cli list (--bogus)", "cannot read past '('"),
     ],
 )
 def test_unreal_call_is_reported(call: str, problem: str) -> None:
@@ -132,16 +162,42 @@ def test_unreal_call_is_reported(call: str, problem: str) -> None:
     assert compare(_with_call(call), _cli_surface()) == [f"{problem}: {call}"]
 
 
-def test_unreal_call_after_another_on_its_line_is_reported() -> None:
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("prismis-cli list --json && {call}", id="chained"),
+        pytest.param("prismis-cli list --json | xargs -n1 {call}", id="xargs"),
+        pytest.param("PRISMIS_X=1 {call}", id="assignment"),
+        pytest.param("for i in 1; do {call}; done", id="loop"),
+        pytest.param("~/.local/bin/{call}", id="path"),
+        pytest.param("prismis-cli list \\\n  --json && {call}", id="continued"),
+        pytest.param("```\n\nRun `{call}` now.\n\n```bash", id="inline"),
+        pytest.param("```\n\n~~~\n{call}\n~~~\n\n```bash", id="tilde-fence"),
+    ],
+)
+def test_unreal_call_is_found_wherever_it_is_written(line: str) -> None:
     """
-    INVARIANT: a second call on a line is checked like the first
-    BREAKS: only the head of a chained line is ever compared with the CLI
+    INVARIANT: a call is checked whatever stands before it in the code
+    BREAKS: only a call that opens its line is ever compared with the CLI
     """
-    skill = _with_call("prismis-cli list --json && prismis-cli get <id> --bogus")
+    skill = _with_call(line.format(call="prismis-cli get <id> --bogus"))
 
-    assert compare(skill, _cli_surface()) == [
-        "no such flag --bogus on 'get': prismis-cli get <id> --bogus"
-    ]
+    [problem] = compare(skill, _cli_surface())
+
+    assert problem.startswith("no such flag --bogus on 'get': prismis-cli get <id>")
+
+
+def test_help_panels_of_any_name_are_read() -> None:
+    """
+    INVARIANT: a command or flag shown in a custom help panel is in the surface, and an
+            argument is not
+    BREAKS: the first command given a panel of its own drops out of the comparison
+    """
+    assert surface_of([sys.executable, "-c", _CUSTOM_PANELS]) == {
+        "(global)": {"--install-completion", "--show-completion"},
+        "show": {"--dry", "--no-dry"},
+        "wipe": set(),
+    }
 
 
 def test_drift_fails_the_check(
@@ -287,6 +343,7 @@ def test_a_call_that_prints_no_value_is_reported(lead_id: str) -> None:
             "--unread --compact --json | jq '[.[] | {id, title: .headline",
         ),
         (".layout.sources | length", ".layout.origins | length"),
+        ("statistics --json | jq '{content,", "statistics --json|jq '{contents,"),
         ("--kind release,tutorial", "--kind nonsense"),
         ("--author simon", "--author nobody"),
     )
@@ -300,9 +357,10 @@ def test_a_call_that_prints_no_value_is_reported(lead_id: str) -> None:
     assert "nonsense" in outcomes[2]
     assert outcomes[3] == "no result (prints [])"
     assert outcomes[4] == "no value for .layout.origins (sources is 0)"
-    assert len(problems) == 5, problems
+    assert outcomes[5] == "no value for .contents (contents is null)"
+    assert len(problems) == 6, problems
     commands = [problem.split(": prismis-cli ")[1].split()[0] for problem in problems]
-    assert commands == ["list", "search", "search", "search", "get"]
+    assert commands == ["list", "search", "search", "search", "get", "statistics"]
 
 
 def test_skill_directory_holds_only_the_skill() -> None:

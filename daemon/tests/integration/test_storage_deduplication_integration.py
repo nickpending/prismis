@@ -2327,6 +2327,40 @@ def test_a_newcomer_that_adds_nothing_leaves_the_story_and_is_asked_once(
     assert len(_adds_facts_asks(decisions_server)) == 1
 
 
+def test_a_story_that_loses_its_lead_while_a_newcomer_is_asked_about_is_skipped(
+    test_db: Path,
+    writer: WriterServices,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    INVARIANT: a written story whose lead is regrouped under another row while Jev is
+    asked about its newcomer, which adds nothing: the newcomer cannot be recorded as
+    considered, and the pass logs the story skipped and does not report it unchanged.
+    BREAKS: the pass reports a newcomer recorded on a story that no longer exists.
+    """
+    storage = Storage(test_db)
+    rows, newcomer = _write_then_join(
+        storage, writer, "The agency repeated its earlier guidance."
+    )
+    adds_nothing = _adds_facts(0.9, 0.3)
+
+    def regroup_then_answer(body: dict[str, Any]) -> DecisionAnswer:
+        other = sqlite3.connect(test_db)
+        other.execute(
+            "UPDATE content SET story_id = ? WHERE story_id = ?", (newcomer, rows[0])
+        )
+        other.commit()
+        other.close()
+        return adds_nothing(body)
+
+    decisions_server.answer = regroup_then_answer
+
+    report = write_stories(storage, WRITTEN_AT, services=writer)
+
+    assert report.unchanged == []
+    assert _events("story.write")[-1]["status"] == "skipped"
+
+
 # --- adds-facts-per-claim: the newcomer's claims, one at a time ----------------------
 # A newcomer to a written story is judged claim by claim: its commentary dropped in
 # code, each other claim sent with its 5 nearest story claims, and asked two nouls,

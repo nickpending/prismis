@@ -1802,8 +1802,10 @@ def _write_one(
                 adds_facts(headline, n, nearest, services.kind_service, spend)
                 for n in newcomers
             ):
-                storage.add_composite_members(story_id, [m["id"] for m in newcomers])
-                return "unchanged"
+                recorded = storage.add_composite_members(
+                    story_id, [m["id"] for m in newcomers]
+                )
+                return "unchanged" if recorded else "skipped"
 
     kept, copies = _dedupe(members)
     for member in kept:

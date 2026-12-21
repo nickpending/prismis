@@ -43,6 +43,7 @@ Net product lines: +15
 - No check stops the host name from re-entering code: the gate's redaction rules read docs, not source. (not a case: a property of the repository's checks, not a case a user meets)
 - Installing the extracted 0.3.16 CLI and TUI, and installing over an existing 0.10.0 daemon, are not run; the guide says so. (not a case: running them replaces the operator's live install; the extracted daemon install and the database round trip were run)
 - The guide gives the Anthropic key as required for the interest compile; a compile on another provider is not verified or documented. (not a case: no OpenRouter key was available to run one, and documenting an unrun setup would be a guess)
+- Release notes generated for later tags still carry no changes section unless someone writes one. (2 of 7 the seven releases from 0.4.0, counting those published with no changes section)
 
 ## Risk
 

@@ -1,6 +1,6 @@
 {
  "workOrder": "upgrade-path",
- "what": "Publish the upgrade path across the breaking releases and take the operator's names out of the public tree. New docs/upgrading.md, linked from README.md, walks a user from any 0.3.x to 0.10.0: before upgrading (copy config.toml; brew pin to stay put); what each release from 0.3.17 on changes in config, services, keys (OPENROUTER_API_KEY, ANTHROPIC_API_KEY for the interest compile), database and what the user sees; the short config route (move config.toml aside, run prismis-daemon once, copy your settings back); migrations 5 to 10, the VACUUM INTO backup and its disk space; upgrading daemon, CLI and TUI together; going back to 0.3.16 by brew extract into a local tap or a source checkout at the tag, then restoring the backup whose user_version is 4, saying which steps were not run (installing over a 0.10.0 daemon; installing the extracted CLI and TUI); and that a 0.5 to 0.7 config still loads, writing on Anthropic until the two writer tables are moved (they moved in 0.7, not 0.8). Config.from_file and migrate-config report every missing required llm setting from one function in config.py, with the guide's GitHub URL. docs/configuration.md loses the migrate-config claim and the two sentences saying items are summarized on arrival. The operator's host name leaves every tracked code and test file (the drift fixture is renamed, its source field reworded) and the personal key entry names leave docs/explorations/story-pipeline.md, docs/architecture/decisions.md and the story-writing experiment script; no behaviour changes.",
+ "what": "Publish the upgrade path across the breaking releases and take the operator's names out of the public tree. New docs/upgrading.md, linked from README.md, walks a user from any 0.3.x to 0.10.0: before upgrading (copy config.toml; brew pin to stay put); what each release from 0.3.17 on changes in config, services, keys (OPENROUTER_API_KEY, ANTHROPIC_API_KEY for the interest compile), database and what the user sees; the short config route (move config.toml aside, run prismis-daemon once, copy your settings back); migrations 5 to 10, the VACUUM INTO backup and its disk space; upgrading daemon, CLI and TUI together; going back to 0.3.16 by brew extract into a local tap or a source checkout at the tag, then restoring the backup whose user_version is 4, saying which steps were not run (installing over a 0.10.0 daemon; installing the extracted CLI and TUI); and that a 0.5 to 0.7 config still loads, writing on Anthropic until the two writer tables are moved (they moved in 0.7, not 0.8). Config.from_file and migrate-config report every missing required llm setting from one function in config.py, with the guide's GitHub URL. docs/configuration.md loses the migrate-config claim and the two sentences saying items are summarized on arrival. The operator's host name leaves every tracked code and test file (the drift fixture is renamed, its source field reworded) and the personal key entry names leave docs/explorations/story-pipeline.md, docs/architecture/decisions.md and the story-writing experiment script; no behaviour changes. The commands that restore the database pick the backup whose user_version is 4 or lower, not the newest. The short config route says to copy the [api] section back, since a fresh default file generates a new key. migrate-config reports missing settings on every path, the early return for the old provider format included.",
  "why": "docs/work/upgrade-path/design.md: the story-pipeline releases broke existing installs, migrate-config tells a refused user there is nothing to do, and the repository is public.",
  "criteria": [
   {
@@ -51,7 +51,7 @@
   },
   {
    "id": "C5",
-   "given": "a data directory holding a prismis.db at user_version 10 and the prismis.db.bak-tz at user_version 4 the upgrade wrote, with -wal and -shm files beside the database",
+   "given": "a data directory holding a prismis.db at user_version 10, the prismis.db.bak-tz at user_version 6 and an older prismis.db.bak-tz.<timestamp> at user_version 4, with -wal and -shm files beside the database, as a release-by-release upgrade leaves it",
    "when": "the restore commands docs/upgrading.md gives are run in a shell with that directory as the user's data directory",
    "then": "prismis.db is at user_version 4, no -wal or -shm of the newer database remains beside it, and the newer database is kept under another name",
    "atBase": "docs/upgrading.md does not exist, so there are no commands to run",
@@ -128,6 +128,17 @@
     "kind": "not-a-case",
     "reason": "no OpenRouter key was available to run one, and documenting an unrun setup would be a guess"
    }
+  },
+  {
+   "kind": "cost",
+   "summary": "Release notes generated for later tags still carry no changes section unless someone writes one.",
+   "frequency": {
+    "kind": "measured",
+    "command": "gh release view <tag> --json body for v0.4.0 to v0.10.0",
+    "records": "the seven releases from 0.4.0, counting those published with no changes section",
+    "count": 2,
+    "total": 7
+   }
   }
  ],
  "walks": [
@@ -146,7 +157,7 @@
   {
    "criterion": "C7",
    "when": "the lane's merge is on main",
-   "then": "git grep over tracked files outside docs/work/upgrade-path finds neither the operator's host name nor a personal key entry name",
+   "then": "git grep over tracked files outside docs/work/upgrade-path finds neither the operator's host name nor a personal key entry name, and the v0.3.0 and v0.3.5 release notes, edited with gh release edit to reword the host name and nothing else, no longer contain it",
    "by": "driver"
   }
  ]

@@ -482,24 +482,26 @@ func TestFavoritesFilter_ShowsReadItems(t *testing.T) {
 		CloseDB() // Clean up after test
 	}()
 
-	// Get favorites with showAll=false (should still show read favorites)
-	items, _, err := GetContentWithFilters("favorites", true, false, false, false, "all", true)
+	// The list read the favorites view filters client-side keeps read favorites
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters failed: %v", err)
+		t.Fatalf("GetAllContent failed: %v", err)
 	}
 
 	// Should get 3 favorited items including the read one (ID 6)
-	if len(items) != 3 {
-		t.Errorf("Expected 3 favorites, got %d", len(items))
-	}
-
-	// Verify that read favorite (ID 6) is included
+	favorites := 0
 	foundReadFavorite := false
 	for _, item := range items {
-		if item.ID == "6" && item.Read && item.Favorited {
-			foundReadFavorite = true
-			break
+		if !item.Favorited {
+			continue
 		}
+		favorites++
+		if item.ID == "6" && item.Read {
+			foundReadFavorite = true
+		}
+	}
+	if favorites != 3 {
+		t.Errorf("Expected 3 favorites, got %d", favorites)
 	}
 
 	if !foundReadFavorite {
@@ -547,10 +549,10 @@ func TestFavoritesPersistAcrossStatusChanges(t *testing.T) {
 		t.Error("Favorite status was lost when marking item as read")
 	}
 
-	// Verify it still appears in favorites filter
-	items, _, err := GetContentWithFilters("favorites", true, false, false, false, "all", true)
+	// Verify it still appears in the list read the favorites view filters client-side
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters failed: %v", err)
+		t.Fatalf("GetAllContent failed: %v", err)
 	}
 
 	foundItem := false

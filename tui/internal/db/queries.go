@@ -45,7 +45,7 @@ func queryContent(priorityFilter string, readFilter *bool) ([]ContentItem, error
 }
 
 // contentSelect is the column list, JOIN, and "WHERE 1=1" seed every list read
-// (queryContentWithFilter, GetContentWithFilters, GetAllContent, GetUnprioritizedContent)
+// (queryContentWithFilter, GetAllContent, GetUnprioritizedContent)
 // builds its own additional "AND ..." conditions onto, selecting the surfaced time and
 // the story's source types the schema s has.
 func contentSelect(s listSchema) string {
@@ -175,8 +175,8 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 }
 
 // scanContentRows reads every row from a content-JOIN-sources query built with the same
-// 18-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
-// GetAllContent, and GetUnprioritizedContent all share it) into a []ContentItem,
+// 18-column SELECT (contentSelect: queryContentWithFilter, GetAllContent and
+// GetUnprioritizedContent all share it) into a []ContentItem,
 // applying the same nullable-field and RFC3339 timestamp handling every caller used to
 // repeat. Callers keep their own defer rows.Close() - this only consumes rows via
 // rows.Next()/rows.Err().
@@ -272,95 +272,6 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 func GetContentByPriority(priority string, showUnprioritized bool) ([]ContentItem, int, error) {
 	unread := false
 	items, err := queryContentWithFilter(priority, &unread, showUnprioritized)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	// Get count of hidden unprioritized items if filtering is active
-	var hiddenCount int
-	if !showUnprioritized {
-		hiddenCount, err = getUnprioritizedCount()
-		if err != nil {
-			// Don't fail the whole operation if we can't get the count
-			hiddenCount = 0
-		}
-	}
-
-	return items, hiddenCount, nil
-}
-
-// GetContentWithFilters fetches content with all filter options applied
-func GetContentWithFilters(priority string, showUnprioritized bool, showAll bool, showArchived bool, showInteresting bool, filterType string, sortNewest bool) ([]ContentItem, int, error) {
-	// Use singleton connection pool for efficiency
-	db, err := GetDB()
-	if err != nil {
-		return nil, 0, fmt.Errorf("failed to get database connection: %w", err)
-	}
-
-	// The conditions after the story condition, on contentSelect's JOIN
-	query := ""
-
-	var args []any
-
-	// Add archived filter (default excludes archived)
-	if showArchived {
-		// Show only archived items
-		query += " AND c.archived_at IS NOT NULL"
-	} else {
-		// Default: exclude archived items
-		query += " AND c.archived_at IS NULL"
-	}
-
-	// Add read filter based on showAll flag (but skip for favorites)
-	if !showAll && priority != "favorites" {
-		// Show unread only (except for favorites which should always show)
-		query += " AND c.read = 0"
-	}
-
-	// Add priority filter if specified and not "all"
-	if priority == "favorites" {
-		// Special case for favorites - show only favorited items (regardless of read status)
-		query += " AND c.favorited = 1"
-	} else if priority == "unprioritized" {
-		// Special case for unprioritized - show only items with NULL or empty priority
-		query += " AND (c.priority IS NULL OR c.priority = '')"
-	} else if priority != "" && priority != "all" {
-		query += " AND c.priority = ?"
-		args = append(args, priority)
-	}
-
-	// Add upvoted filter if enabled (previously "interesting")
-	if showInteresting {
-		// Show only items user has upvoted
-		query += " AND c.user_feedback = 'up'"
-	}
-
-	// Filter out unprioritized content if requested (but not when showing interesting items)
-	if !showUnprioritized && !showInteresting {
-		query += " AND c.priority IS NOT NULL AND c.priority != ''"
-	}
-
-	// Add source type filter if not "all"
-	if filterType != "" && filterType != "all" {
-		query += " AND s.type = ?"
-		args = append(args, filterType)
-	}
-
-	// Sort order: by recency (surfaced_at when set, else published_at)
-	direction := " ASC"
-	if sortNewest {
-		direction = " DESC"
-	}
-
-	rows, err := queryVisible(db, func(s listSchema) string {
-		return contentSelect(s) + s.cond + query + " ORDER BY " + s.recency + direction
-	}, args...)
-	if err != nil {
-		return nil, 0, fmt.Errorf("failed to query content: %w", err)
-	}
-	defer rows.Close()
-
-	items, err := scanContentRows(rows)
 	if err != nil {
 		return nil, 0, err
 	}

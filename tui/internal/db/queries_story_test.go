@@ -170,9 +170,9 @@ func TestStoryListHoldsOnlyListedLeads(t *testing.T) {
 		{id: "rung4", storyID: "rung4", priority: "high", rung: 4},
 	})
 
-	items, _, err := GetContentWithFilters("all", true, true, false, false, "all", true)
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters: %v", err)
+		t.Fatalf("GetAllContent: %v", err)
 	}
 
 	if got := listedIDs(t, items); len(got) != 1 || got[0] != "lead" {
@@ -194,9 +194,9 @@ func TestStoryListTitlesAWrittenLeadByItsHeadline(t *testing.T) {
 		{id: "plain", storyID: "plain", priority: "high"},
 	})
 
-	items, _, err := GetContentWithFilters("all", true, true, false, false, "all", true)
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters: %v", err)
+		t.Fatalf("GetAllContent: %v", err)
 	}
 
 	got := map[string]string{}
@@ -223,9 +223,9 @@ func TestStoryListReadsADatabaseWithoutStoryColumns(t *testing.T) {
 		{id: "two", priority: "medium"},
 	})
 
-	items, _, err := GetContentWithFilters("all", true, true, false, false, "all", true)
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters: %v", err)
+		t.Fatalf("GetAllContent: %v", err)
 	}
 
 	if got := listedIDs(t, items); len(got) != 2 || got[0] != "one" || got[1] != "two" {
@@ -332,20 +332,19 @@ func orderedIDs(items []ContentItem) []string {
 	return ids
 }
 
-// readByDate reads every listed row through GetContentWithFilters, newest first when
-// newest is set, else oldest first.
-func readByDate(t *testing.T, newest bool) []string {
+// readNewestFirst reads every listed row through GetAllContent, which lists newest
+// first; the oldest-first direction is the client's sortItems, in the ui package.
+func readNewestFirst(t *testing.T) []string {
 	t.Helper()
-	items, _, err := GetContentWithFilters("all", true, true, false, false, "all", newest)
+	items, err := GetAllContent(false)
 	if err != nil {
-		t.Fatalf("GetContentWithFilters(newest=%v): %v", newest, err)
+		t.Fatalf("GetAllContent: %v", err)
 	}
 	return orderedIDs(items)
 }
 
 // story-surfacing C15: a lead published five days ago and surfaced now, and a lead
-// published yesterday never surfaced: newest first lists the surfaced lead first, and
-// oldest first lists it last.
+// published yesterday never surfaced: newest first lists the surfaced lead first.
 // BREAKS: a story the daemon's ladder just raised sits where its lead first arrived, at
 // the bottom of the TUI's newest-first list.
 func TestStoryListSortsASurfacedLeadByItsSurfacing(t *testing.T) {
@@ -357,11 +356,8 @@ func TestStoryListSortsASurfacedLeadByItsSurfacing(t *testing.T) {
 			published: now.Add(-24 * time.Hour)},
 	})
 
-	if got := readByDate(t, true); len(got) != 2 || got[0] != "surfaced" || got[1] != "yesterday" {
+	if got := readNewestFirst(t); len(got) != 2 || got[0] != "surfaced" || got[1] != "yesterday" {
 		t.Errorf("newest first listed %v, want [surfaced yesterday]", got)
-	}
-	if got := readByDate(t, false); len(got) != 2 || got[0] != "yesterday" || got[1] != "surfaced" {
-		t.Errorf("oldest first listed %v, want [yesterday surfaced]", got)
 	}
 }
 
@@ -378,7 +374,7 @@ func TestStoryListReadsADatabaseWithoutSurfacedAt(t *testing.T) {
 		{id: "member", storyID: "newer", priority: "high", published: now},
 	})
 
-	if got := readByDate(t, true); len(got) != 2 || got[0] != "newer" || got[1] != "older" {
+	if got := readNewestFirst(t); len(got) != 2 || got[0] != "newer" || got[1] != "older" {
 		t.Errorf("newest first listed %v, want [newer older]", got)
 	}
 }

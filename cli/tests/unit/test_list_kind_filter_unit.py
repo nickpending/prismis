@@ -310,7 +310,7 @@ def test_list_command_shows_each_items_published_date(list_entries_probe: str) -
     INVARIANT: The Published column shows each item's published_at, the field the
     API sends, as YYYY-MM-DD HH:MM.
     BREAKS: reading a 'published' key the API never sends leaves every row at
-    'N/A', which is what `prismis-cli list` showed on cerebro until this test.
+    'N/A', which is what `prismis-cli list` showed on the server until this test.
     """
     result = runner.invoke(_app, [])
 

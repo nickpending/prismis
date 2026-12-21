@@ -131,7 +131,7 @@ client_id = "env:REDDIT_CLIENT_ID"
 enabled = true
 
 [remote]
-url = "http://cerebro:8989"
+url = "http://server:8989"
 key = "remote-key"
 `
 	withAgent := base + `
@@ -160,7 +160,7 @@ prompt = "Summarise it."
 		got = append(got, [2]string{config.GetRemoteURL(), config.GetRemoteKey()})
 	}
 
-	want := [2]string{"http://cerebro:8989", "remote-key"}
+	want := [2]string{"http://server:8989", "remote-key"}
 	if got[0] != want || got[1] != want {
 		t.Errorf("remote without [agent] = %v, with = %v, want both %v", got[0], got[1], want)
 	}

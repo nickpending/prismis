@@ -60,13 +60,13 @@ sources ──► fetch ──► interest + story rung + written story ──�
 ```
 
 The daemon fetches new items and pulls the full article (and the top comments for Reddit and
-Hacker News); a YouTube video is summarized from its transcript. Every item is asked yes/no
+Hacker News); for a YouTube video it reads the description and transcript. Every item is asked yes/no
 questions compiled from your `context.md`, and copies of one story from several sources are folded
 into that story. Each cycle then ranks every open story HIGH, MEDIUM or LOW, or folds it away,
 from the interests it matched, how many independent sources carry it and the standing you gave
-those sources. Every HIGH and MEDIUM story is then written once, from all its sources: one entry
+those sources. Every HIGH, MEDIUM and LOW story is then written once, from all its sources: one entry
 saying what happened, who claims what, and the quotes and links the sources themselves hold,
-rewritten when a new source joins. Your 👍/👎 votes
+rewritten when a new source adds facts. Your 👍/👎 votes
 count toward each source's record, and old MEDIUM and LOW items are archived on a schedule while
 HIGH items are kept.
 
@@ -156,7 +156,8 @@ brew install nickpending/prismis/prismis-cli     # the CLI, for agents and scrip
 brew install nickpending/prismis/prismis-daemon  # the daemon, for the machine that fetches
 ```
 
-`brew upgrade` picks up every tagged release.
+`brew upgrade` picks up every tagged release. Some releases need a config change before the daemon
+starts again: see [Upgrading](docs/upgrading.md), which also covers going back.
 
 ### Menu-bar app (macOS, from source)
 

@@ -21,6 +21,54 @@ REDDIT_NOT_CONFIGURED = (
 # one warning per setting.
 RETIRED_LLM_KEYS = ("deep_service", "auto_extract", "deep_extract_exclude")
 
+# Every [llm] setting beside light_service a config must name, with what its service does.
+REQUIRED_LLM_SERVICES = (
+    (
+        "kind_service",
+        'confirms same-story pairs (adapter = "decisions"); without it no new item is '
+        "ever listed",
+    ),
+    (
+        "compile_service",
+        'compiles context.md into interest questions (adapter = "anthropic"); without '
+        "it no item is asked about your interests and the ladder ranks no story by them",
+    ),
+    (
+        "condense_service",
+        "condenses each member of a rung 1-3 story; without it no story is written",
+    ),
+    (
+        "composite_service",
+        "writes each rung 1-3 story's composite; without it no story is written",
+    ),
+)
+
+# A URL, not a path: a Homebrew install has no copy of the docs.
+UPGRADE_GUIDE_URL = "https://github.com/nickpending/prismis/blob/main/docs/upgrading.md"
+
+
+def missing_llm_settings(llm: dict[str, Any]) -> str | None:
+    """What a loaded [llm] table still lacks: one text naming every required service
+    setting that is absent, empty or not a string, each with its role, and where the
+    upgrade guide is. None when it lacks nothing.
+    """
+    missing = [
+        f"  llm.{key}: {role}"
+        for key, role in REQUIRED_LLM_SERVICES
+        if not isinstance(llm.get(key), str) or not llm[key]
+    ]
+    if not missing:
+        return None
+    return "\n".join(
+        [
+            "Missing required config settings:",
+            *missing,
+            "Each names a service, and also needs its [services.<name>] table. "
+            "What to add:",
+            UPGRADE_GUIDE_URL,
+        ]
+    )
+
 
 @dataclass
 class ServiceConfig:
@@ -434,36 +482,9 @@ class Config:
                 "Config [llm] section outdated — run 'prismis-daemon migrate-config' to upgrade."
             )
 
-        kind_service = llm.get("kind_service")
-        if not isinstance(kind_service, str) or not kind_service:
-            raise ValueError(
-                "Missing required config field: llm.kind_service -- name the "
-                '[services.<name>] table (adapter = "decisions") that confirms '
-                "same-story pairs; without it no new item is ever listed."
-            )
-
-        compile_service = llm.get("compile_service")
-        if not isinstance(compile_service, str) or not compile_service:
-            raise ValueError(
-                "Missing required config field: llm.compile_service -- name the "
-                '[services.<name>] table (adapter = "anthropic") that compiles '
-                "context.md into interest questions; without it no item is asked "
-                "about your interests and the ladder ranks no story by them."
-            )
-
-        writer_services: dict[str, str] = {}
-        for key, role in (
-            ("condense_service", "condenses each member of a rung 1-3 story"),
-            ("composite_service", "writes each rung 1-3 story's composite"),
-        ):
-            value = llm.get(key)
-            if not isinstance(value, str) or not value:
-                raise ValueError(
-                    f"Missing required config field: llm.{key} -- name the "
-                    f"[services.<name>] table that {role}; "
-                    "without it no story is written."
-                )
-            writer_services[key] = value
+        missing = missing_llm_settings(llm)
+        if missing is not None:
+            raise ValueError(missing)
 
         # The deep pass is gone: story writing (writer.py) replaced it. A config that
         # still names one of its settings loads, with one warning per setting.
@@ -497,10 +518,10 @@ class Config:
                 max_days_lookback=daemon["max_days_lookback"],
                 fetch_allow_private_hosts=daemon.get("fetch_allow_private_hosts", []),
                 llm_light_service=llm["light_service"],
-                llm_kind_service=kind_service,
-                llm_compile_service=compile_service,
-                llm_condense_service=writer_services["condense_service"],
-                llm_composite_service=writer_services["composite_service"],
+                llm_kind_service=llm["kind_service"],
+                llm_compile_service=llm["compile_service"],
+                llm_condense_service=llm["condense_service"],
+                llm_composite_service=llm["composite_service"],
                 services=services,
                 reddit_client_id=reddit_client_id,
                 reddit_client_secret=reddit_client_secret,

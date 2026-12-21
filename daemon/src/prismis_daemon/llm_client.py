@@ -230,7 +230,7 @@ def _client_for(service: ServiceConfig, api_key: str | None) -> OpenAI:
     shared by every call.
 
     A client built per call opened its own connection pool and TLS context and left
-    both to the garbage collector; a 1,812-item `analyze priority` run on cerebro hit
+    both to the garbage collector; a 1,812-item `analyze priority` run on one server hit
     the 1,024 open-file limit at call 1,016 ("[Errno 24] Too many open files"). The
     shared client keeps one pool. httpx2's Client is documented as shareable between
     threads, which the API threadpool and APScheduler's both need.

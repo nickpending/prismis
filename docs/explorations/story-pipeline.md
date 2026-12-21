@@ -254,7 +254,7 @@ Two costs come with this:
 
 ### Spend of the experiments
 
-About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening $0.12; same-story $0.14; composites $0.05; Sonnet side-by-side $0.44; two-stage $1.87. Anthropic calls used the `sable-anthropic` key directly. Jev went through OpenRouter.
+About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening $0.12; same-story $0.14; composites $0.05; Sonnet side-by-side $0.44; two-stage $1.87. Anthropic calls used the Anthropic key directly. Jev went through OpenRouter.
 
 ## Decisions
 

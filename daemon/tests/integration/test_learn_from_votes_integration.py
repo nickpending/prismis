@@ -2,7 +2,7 @@
 
 Learned preferences credited each vote to the retired evaluator's matched_interests, so one
 downvote on a post scored High taught "User dislikes: <the High topics it matched>" and
-cerebro's unprioritized share went from ~55% to ~81%. The learned-preferences block and
+one server's unprioritized share went from ~55% to ~81%. The learned-preferences block and
 the context.md auto-updater are gone; learn_from_votes is now the switch for carve-out
 proposals, which are not built yet, so turning it on changes nothing the daemon sends.
 """
@@ -61,8 +61,8 @@ class _OneItem:
         return [self.item]
 
 
-def _seed_cerebro_votes(storage: Storage) -> None:
-    """cerebro's pattern: upvotes on items matching High topics, then one downvote on
+def _seed_server_votes(storage: Storage) -> None:
+    """The server's pattern: upvotes on items matching High topics, then one downvote on
     an item that matched the same three High topics."""
     source_id = storage.add_source("https://votes.example.com/feed", "rss", "Votes")
     votes = [("up", _HIGH_TOPICS)] * 5 + [("down", _HIGH_TOPICS)]
@@ -94,10 +94,10 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
     """
     INVARIANT: run_once analyzes a new item with no request to the light model, so no
                learned-preferences block reaches a system prompt, and stores no
-               preference_influenced key, with cerebro's votes in the database and
+               preference_influenced key, with the server's votes in the database and
                learn_from_votes on or off
     BREAKS: the learning-on row sends "User dislikes: <High topics>" to the model,
-            which is how one downvote reached every evaluation on cerebro
+            which is how one downvote reached every evaluation on the server
     """
     configure_local_services(Path(os.environ["XDG_CONFIG_HOME"]), local_pipeline_stub)
     config = Config.from_file()
@@ -106,7 +106,7 @@ def test_run_once_sends_no_learned_preferences_whatever_the_switch(
         config = dataclasses.replace(config, learn_from_votes=True)
 
     storage = Storage(test_db)
-    _seed_cerebro_votes(storage)
+    _seed_server_votes(storage)
     source_id = storage.add_source("https://youtube.com/@news", "youtube", "News")
     orchestrator = DaemonOrchestrator(
         storage=storage,
@@ -156,7 +156,7 @@ def test_feedback_statistics_endpoint_keeps_its_counts_and_drops_the_prompt_summ
             :context suggest's inputs with it
     """
     storage = Storage(test_db)
-    _seed_cerebro_votes(storage)
+    _seed_server_votes(storage)
 
     def override_get_storage() -> Generator[Storage]:
         yield storage
@@ -221,7 +221,7 @@ def test_a_config_written_before_this_change_loads_and_nothing_rewrites_context(
     with caplog.at_level(logging.WARNING, logger="prismis_daemon.config"):
         config = Config.from_file()
     storage = Storage(test_db)
-    _seed_cerebro_votes(storage)
+    _seed_server_votes(storage)
     orchestrator = build_orchestrator(config, storage, Console(quiet=True))
     scheduler, _ = build_scheduler(config, orchestrator, storage)
     orchestrator.run_once()

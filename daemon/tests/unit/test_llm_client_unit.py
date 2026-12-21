@@ -166,7 +166,7 @@ def test_complete_reuses_one_connection_across_calls() -> None:
     INVARIANT: successive complete() calls to one service share one client and so
                one keep-alive connection, rather than each opening its own
     BREAKS: a client built per call opens a connection and TLS context per call and
-            leaves them to the garbage collector; cerebro's 1,812-item re-score ran
+            leaves them to the garbage collector; one server's 1,812-item re-score ran
             out of file descriptors at call 1,016 ("[Errno 24] Too many open files")
     """
     accepted: list[object] = []

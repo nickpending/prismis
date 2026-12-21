@@ -3,7 +3,7 @@ never to the corpus (memory-footprint work order, SC-1).
 
 The measured defect: `get_content` loaded every non-archived row with its full
 content and analysis, sorted in Python and only then sliced to `limit`, so one
-`GET /api/entries?limit=10000` took cerebro's daemon from 561 MB to a 2,468 MB peak.
+`GET /api/entries?limit=10000` took one server's daemon from 561 MB to a 2,468 MB peak.
 
 The database here holds 2,000 non-archived rows of 50 KB content and a 50 KB
 analysis.full_text each (about 200 MB of text -- the shape of file-source items),

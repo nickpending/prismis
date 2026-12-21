@@ -52,7 +52,7 @@ _JS_REQUIREMENT_RE = re.compile(
 )
 
 # A notice makes content a wall only below this many visible characters. Measured on
-# cerebro, 2026-10-03: walls up to 1,068 chars, real articles from 1,409.
+# one server, 2026-10-03: walls up to 1,068 chars, real articles from 1,409.
 _JS_WALL_MAX_VISIBLE_CHARS = 1200
 
 # Minimum words on one line for the content to hold prose.

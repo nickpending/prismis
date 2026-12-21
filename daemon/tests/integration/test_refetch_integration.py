@@ -579,7 +579,7 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     """
     SC-2 / vote-carveouts C3: a recovered item is analyzed with no request to the light
     model, so no learned-preferences block reaches a system prompt, and is stored with
-    no preference_influenced key, with cerebro's vote pattern in the database and
+    no preference_influenced key, with the server's vote pattern in the database and
     learn_from_votes on or off. Entered through run_refetch; read from the requests the
     stub received and the stored row.
     BREAKS: refetch fetching learned preferences when the switch is on sends "User
@@ -598,7 +598,7 @@ def test_refetch_sends_no_learned_preferences_whatever_the_switch(
     feedback_source_id = storage.add_source(
         "https://feeds.example.com/feedback-source", "rss", "Feedback Source"
     )
-    # cerebro's pattern: five upvotes and one downvote on items matching a High bullet.
+    # The server's pattern: five upvotes and one downvote on items matching a High bullet.
     for i in range(5):
         _seed_upvote_with_topic(
             storage, feedback_source_id, f"upvoted-{i}", "security tooling"

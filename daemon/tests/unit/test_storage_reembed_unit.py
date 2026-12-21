@@ -2,7 +2,7 @@
 
 sqlite-vec's vec0 virtual table ignores INSERT OR REPLACE, so a second add_embedding
 for the same content_id raised a UNIQUE error and left the item searchable only by its
-old vector: 76 backfilled YouTube videos and 20 retried items on cerebro, 2026-09-30.
+old vector: 76 backfilled YouTube videos and 20 retried items on one server, 2026-09-30.
 Real sqlite-vec database; embeddings are seeded directly as unit vectors.
 """
 

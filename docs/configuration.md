@@ -2,8 +2,10 @@
 
 The daemon writes `~/.config/prismis/config.toml` on its first run with working defaults, and loads
 `~/.config/prismis/.env` at startup (a variable already in the environment wins). Data lives in
-`~/.local/share/prismis/`. After upgrading from an older Prismis, `prismis-daemon migrate-config`
-brings an old config up to date; it saves a backup first and running it twice changes nothing.
+`~/.local/share/prismis/`. After upgrading from an older Prismis, follow [Upgrading](upgrading.md).
+`prismis-daemon migrate-config` moves an old `[llm]` format into `[services.<name>]` tables, saving a
+backup first; it names each required setting that is still missing and exits non-zero, and never
+adds one.
 
 `prismis-daemon verify` checks the result: config validity, each LLM service's reachability, at
 least one active source, and a well-formed `context.md`. It is read-only and exits non-zero on any
@@ -33,7 +35,7 @@ and, usually, an `api_key`. The `[llm]` section names which service does which j
 
 ```toml
 [llm]
-light_service = "openrouter"   # required: summaries and context analysis
+light_service = "openrouter"   # required: audio briefings and context analysis
 kind_service = "kind"          # required: confirms story copies, asks interests, tags kinds, checks injection
 compile_service = "claude"     # required: compiles context.md into interest questions
 condense_service = "condense" # required: condenses each source of a story the ladder ranks 1, 2 or 3
@@ -154,8 +156,8 @@ lead, and the list, the TUI reader and the web panel show it in place of a singl
 summary. A story whose sources are all flagged for text addressed to an AI reader, or not yet
 checked, is not written. A failed write keeps the story's old entry and is retried next cycle;
 it never blocks an item from being stored or ranked. `prismis-cli extract` writes the stories of
-items you pick now, and `POST /api/entries/{id}/extract` writes one. Only a YouTube video is
-summarized by the light service when it arrives; any other item's summary is its story's entry.
+items you pick now, and `POST /api/entries/{id}/extract` writes one. No item is
+summarized when it arrives; its summary is its story's entry.
 `deep_service`, `auto_extract` and `deep_extract_exclude` are retired: a config that still sets
 them loads with a logged note naming each, and they do nothing. An anthropic service's cost comes from
 prismis's own price table, by model (claude-haiku-5-5 and claude-sonnet-5-5). Any other model

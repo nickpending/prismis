@@ -12,7 +12,7 @@ Covers:
 Why these tests:
   A missing or wrong rev= in [tool.uv.sources] causes `uv tool install --reinstall`
   (used by `make install-daemon`) to silently advance to remote HEAD on every deploy.
-  That breaks cerebro deployments without any prismis-side commit to blame. An
+  That breaks server deployments without any prismis-side commit to blame. An
   unpinned floor version on a PyPI dependency risks a breaking release resolving
   silently into a deploy the same way.
 """
@@ -59,7 +59,7 @@ def test_INVARIANT_llm_core_git_source_is_gone() -> None:
 def test_INVARIANT_every_git_source_has_rev_field() -> None:
     """
     INV-DEP-1: Every [tool.uv.sources] entry using a git source MUST carry rev=.
-    BREAKS: `uv tool install --reinstall` silently advances to HEAD on cerebro deploy.
+    BREAKS: `uv tool install --reinstall` silently advances to HEAD on server deploy.
     """
     assert _PYPROJECT.exists(), f"pyproject.toml not found: {_PYPROJECT}"
 

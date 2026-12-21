@@ -45,7 +45,7 @@ NAIVE_T_FRAC = "2026-03-04T05:06:07.123456"
 AWARE = "2026-03-04T05:06:07.123456+00:00"
 AWARE_OFFSET = "2026-03-04T10:06:07+05:00"
 # Aware but space-separated: the shape 20,070 published_at and 193 fetched_at cells held
-# on cerebro on 2026-10-02, which the first migration neither rewrote nor accepted.
+# on one server on 2026-10-02, which the first migration neither rewrote nor accepted.
 AWARE_SPACE = "2026-04-30 02:38:14+00:00"
 AWARE_SPACE_FRAC_OFFSET = "2026-03-04 10:06:07.5+05:00"
 
@@ -387,7 +387,7 @@ def test_runner_reports_the_migration_error_when_sqlite_already_ended_the_transa
     INVARIANT: when a migration fails after SQLite has already ended the transaction
                (a full disk does this), init_db raises that failure, not a rollback error
     BREAKS: the operator reads "cannot rollback - no transaction is active" and never
-            learns the disk was full (cerebro, 2026-10-03)
+            learns the disk was full (one server, 2026-10-03)
     """
     import sqlite3
 

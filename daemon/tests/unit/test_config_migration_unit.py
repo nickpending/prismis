@@ -7,6 +7,8 @@ import pytest
 
 from prismis_daemon.config import Config
 
+UPGRADE_GUIDE_URL = "https://github.com/nickpending/prismis/blob/main/docs/upgrading.md"
+
 # Minimal valid config using the new [llm] light_service= dual-service format.
 # All required sections must be present; missing any mandatory key raises ValueError.
 _NEW_FORMAT_TOML = """\
@@ -147,3 +149,51 @@ def test_missing_llm_light_service_key_raises_value_error() -> None:
 
         with pytest.raises(ValueError, match="migrate-config"):
             Config.from_file(config_path)
+
+
+def test_a_v0_3_16_config_is_refused_once_naming_every_missing_setting(
+    tmp_path: Path, v0_3_16_config: str
+) -> None:
+    """
+    C1: the config v0.3.16 wrote lacks all four services the story pipeline requires;
+    one error names each of them, the table each needs, and the upgrade guide.
+    BREAKS: the user adds one setting, restarts, and is refused for the next, four
+    times, with nothing saying where the settings are documented.
+    """
+    config_path = _write_config(str(tmp_path), v0_3_16_config)
+
+    with pytest.raises(ValueError) as err:
+        Config.from_file(config_path)
+
+    message = str(err.value)
+    for key in (
+        "kind_service",
+        "compile_service",
+        "condense_service",
+        "composite_service",
+    ):
+        assert f"llm.{key}" in message
+    assert "[services.<name>]" in message
+    assert UPGRADE_GUIDE_URL in message
+
+
+def test_only_the_missing_settings_are_named(tmp_path: Path) -> None:
+    """
+    C1: a config that already names three of the four is told about the fourth alone;
+    an empty value counts as missing.
+    BREAKS: a user who has added a setting is told to add it again.
+    """
+    config_path = _write_config(
+        str(tmp_path),
+        _NEW_FORMAT_TOML.replace(
+            'condense_service = "prismis-anthropic-condense"', 'condense_service = ""'
+        ),
+    )
+
+    with pytest.raises(ValueError) as err:
+        Config.from_file(config_path)
+
+    message = str(err.value)
+    assert "llm.condense_service" in message
+    for present in ("kind_service", "compile_service", "composite_service"):
+        assert f"llm.{present}" not in message

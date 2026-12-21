@@ -334,6 +334,60 @@ def api_key() -> str:
 
 
 @pytest.fixture
+def v0_3_16_config() -> str:
+    """The default config.toml v0.3.16 wrote, less its comments, with a fixed [api] key."""
+    return """[daemon]
+fetch_interval = 30
+max_items_rss = 25
+max_items_reddit = 50
+max_items_youtube = 10
+max_items_file = 1
+max_days_lookback = 30
+
+[llm]
+light_service = "openrouter"
+auto_extract = "none"
+deep_extract_exclude = ["reddit"]
+
+[services.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "openai/gpt-5.4-nano"
+api_key = "env:OPENROUTER_API_KEY"
+
+[reddit]
+client_id = "env:REDDIT_CLIENT_ID"
+client_secret = "env:REDDIT_CLIENT_SECRET"
+user_agent = "prismis:local:v1.0 (by /u/prismis)"
+max_comments = 5
+
+[hackernews]
+max_comments = 5
+
+[api]
+key = "test-api-key"
+host = "127.0.0.1"
+
+[audio]
+provider = "system"
+
+[remote]
+
+[archival]
+enabled = true
+[archival.windows]
+medium_unread = 30
+medium_read = 14
+low_unread = 14
+low_read = 7
+
+[context]
+learn_from_votes = false
+
+[drift]
+"""
+
+
+@pytest.fixture
 def test_db(monkeypatch) -> Iterator[Path]:
     """Create a temporary test database for each test."""
     # Create temp directory
@@ -1228,7 +1282,7 @@ def reddit_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
         ):
             pytest.fail(
                 "Recording a Reddit cassette needs REDDIT_CLIENT_ID and "
-                "REDDIT_CLIENT_SECRET in the environment (cerebro holds them).",
+                "REDDIT_CLIENT_SECRET in the environment (the server holds them).",
                 pytrace=False,
             )
         return

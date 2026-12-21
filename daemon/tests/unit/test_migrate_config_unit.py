@@ -7,7 +7,7 @@ them, key values included, so "no key value is copied" is asserted against real 
 sitting right next to the config being migrated.
 
 Covers:
-- SC-4: a cerebro-shaped config home (kind service on the decisions adapter included)
+- SC-4: a server-shaped config home (kind service on the decisions adapter included)
   gains exactly the named services, with env:OPENROUTER_API_KEY, a timestamped backup,
   its comments intact, no secret in any written file, and a second run that changes
   nothing.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from prismis_daemon.__main__ import migrate_config
+from prismis_daemon.__main__ import console, migrate_config
 from prismis_daemon.config import Config
 
 # Distinct, greppable key values: if any of these reaches a file the command wrote, a
@@ -65,7 +65,7 @@ max_items_file = 1
 max_days_lookback = 30
 """
 
-CEREBRO_CONFIG = (
+SERVER_CONFIG = (
     _HEAD
     + """
 [llm]
@@ -91,6 +91,52 @@ PRE_LLM_CORE_CONFIG = (
     + '\n[llm]\nprovider = "openai"\nmodel = "gpt-4.1-mini"\napi_key = "sk-test-key-1234"\n'
     + _TAIL
 )
+
+# The [llm] and [services.*] tables of the default config.toml v0.5.0 wrote.
+V0_5_0_CONFIG = (
+    _HEAD
+    + """
+[llm]
+light_service = "openrouter"
+kind_service = "kind"
+compile_service = "claude"
+condense_service = "claude"
+composite_service = "claude-sonnet"
+
+[services.openrouter]
+base_url = "https://openrouter.ai/api/v1"
+model = "openai/gpt-5.4-nano"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.kind]
+adapter = "decisions"
+base_url = "https://openrouter.ai/api/alpha/decisions"
+model = "typesafe/jev-1.13"
+api_key = "env:OPENROUTER_API_KEY"
+
+[services.claude]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-haiku-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+
+[services.claude-sonnet]
+adapter = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-5-5"
+api_key = "env:ANTHROPIC_API_KEY"
+"""
+    + _TAIL
+)
+
+REQUIRED_SETTINGS = (
+    "kind_service",
+    "compile_service",
+    "condense_service",
+    "composite_service",
+)
+
+UPGRADE_GUIDE_URL = "https://github.com/nickpending/prismis/blob/main/docs/upgrading.md"
 
 SERVICES_TOML = """default_service = "prismis-light"
 
@@ -174,7 +220,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return cfg_home
 
 
-def test_cerebro_shaped_home_gains_its_two_services_and_a_second_run_changes_nothing(
+def test_server_shaped_home_gains_its_two_services_and_a_second_run_changes_nothing(
     home: Path,
 ) -> None:
     """
@@ -184,7 +230,7 @@ def test_cerebro_shaped_home_gains_its_two_services_and_a_second_run_changes_not
     BREAKS: a table missing or altered, a key value leaked into config.toml or its
     backup, a lost comment, no backup, or a second run that appends or backs up again.
     """
-    config_path = _seed(home, CEREBRO_CONFIG, SERVICES_TOML, KEY_STORE_TOML)
+    config_path = _seed(home, SERVER_CONFIG, SERVICES_TOML, KEY_STORE_TOML)
     services_before = (home / "llm-core" / "services.toml").read_bytes()
     keys_before = (home / "apiconf" / "config.toml").read_bytes()
 
@@ -211,7 +257,7 @@ def test_cerebro_shaped_home_gains_its_two_services_and_a_second_run_changes_not
 
     backups = _backups(config_path)
     assert len(backups) == 1, f"expected one timestamped backup, found {backups}"
-    assert backups[0].read_text() == CEREBRO_CONFIG
+    assert backups[0].read_text() == SERVER_CONFIG
 
     for path in home.rglob("*"):
         if path.is_file() and path.parent.name == "prismis":
@@ -231,9 +277,12 @@ def test_cerebro_shaped_home_gains_its_two_services_and_a_second_run_changes_not
     assert _snapshot(home) == after_first, "second run must change nothing"
 
 
-def test_a_keyless_source_service_migrates_without_an_api_key(home: Path) -> None:
+def test_a_keyless_source_service_migrates_without_an_api_key(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """
     SC-4/SC-2 seam: key_required = false in the retired file becomes no api_key at all.
+    The config names no kind service, so the table is written and the run is refused.
     BREAKS: a local-server service migrated with an env: reference to a variable nobody
     sets, so it fails resolution instead of calling keyless.
     """
@@ -245,11 +294,11 @@ default_model = "llama3"
 """
     config_path = _seed(
         home,
-        CEREBRO_CONFIG.replace("kind_service", "# kind_service"),
+        SERVER_CONFIG.replace("kind_service", "# kind_service"),
         services,
     )
 
-    migrate_config()
+    assert "llm.kind_service" in _refused(capsys)
 
     table = tomllib.loads(config_path.read_text())["services"]["prismis-light"]
     assert table == {
@@ -269,7 +318,7 @@ def test_unknown_source_fields_are_reported_not_silently_dropped(
     services = SERVICES_TOML.replace(
         'app_title = "prismis"', 'app_title = "prismis"\ntimeout_seconds = 30'
     )
-    _seed(home, CEREBRO_CONFIG, services, KEY_STORE_TOML)
+    _seed(home, SERVER_CONFIG, services, KEY_STORE_TOML)
 
     migrate_config()
 
@@ -286,7 +335,7 @@ def test_a_named_service_missing_from_the_retired_file_exits_nonzero_and_names_i
     """
     config_path = _seed(
         home,
-        CEREBRO_CONFIG,
+        SERVER_CONFIG,
         SERVICES_TOML.split("[services.prismis-kind]")[0],
         KEY_STORE_TOML,
     )
@@ -325,19 +374,21 @@ def test_the_rename_branch_renames_and_then_defines_the_service(home: Path) -> N
 
 
 def test_pre_llm_core_format_migrates_without_touching_the_retired_files_or_copying_the_key(
-    home: Path,
+    home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
     SC-5: [llm] provider/model/api_key becomes [services.prismis-openai] with
     api_key = env:OPENAI_API_KEY; services.toml and the key store are never written
-    and the literal key goes nowhere.
-    BREAKS: the old path wrote the shared service file and copied the key into the key
+    and the literal key goes nowhere. C2: the four settings that format never had are
+    named in place of "Migration complete".
+    BREAKS: the command says to start a daemon that then refuses the config. And: the old path wrote the shared service file and copied the key into the key
     store; either one returning is the defect this migration exists to remove.
     """
     config_path = _seed(home, PRE_LLM_CORE_CONFIG)
 
-    migrate_config()
+    out = _refused(capsys)
 
+    _assert_names_every_missing_setting(out)
     assert not (home / "llm-core").exists(), (
         "the retired service file must not be created"
     )
@@ -356,14 +407,16 @@ def test_pre_llm_core_format_migrates_without_touching_the_retired_files_or_copy
     for path in home.rglob("*"):
         if path.is_file() and not path.name.startswith("config.toml.bak"):
             assert "sk-test-key-1234" not in path.read_text(), f"key copied into {path}"
-    # A pre-llm-core config never named a kind service, which every config now must:
-    # the migrated file is refused for that field alone.
+    # A pre-llm-core config never named the four services every config now must, so the
+    # migrated file is refused for them.
     with pytest.raises(ValueError, match=r"llm\.kind_service"):
         Config.from_file(config_path)
     assert len(_backups(config_path)) == 1
 
 
-def test_pre_llm_core_env_reference_keeps_the_variable_it_names(home: Path) -> None:
+def test_pre_llm_core_env_reference_keeps_the_variable_it_names(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """
     SC-5: an old `api_key = "env:MY_KEY"` already names the variable the user exports.
     BREAKS: the migration swaps in OPENAI_API_KEY and the user's exported variable is
@@ -374,7 +427,7 @@ def test_pre_llm_core_env_reference_keeps_the_variable_it_names(home: Path) -> N
         PRE_LLM_CORE_CONFIG.replace('"sk-test-key-1234"', '"env:MY_OPENAI_KEY"'),
     )
 
-    migrate_config()
+    _refused(capsys)
 
     table = tomllib.loads(config_path.read_text())["services"]["prismis-openai"]
     assert table["api_key"] == "env:MY_OPENAI_KEY"
@@ -388,7 +441,7 @@ def test_a_config_whose_services_are_all_defined_is_left_alone(home: Path) -> No
     backups.
     """
     migrated = (
-        CEREBRO_CONFIG
+        SERVER_CONFIG
         + '\n[services.prismis-light]\nbase_url = "http://x/v1"\n'
         + '\n[services.prismis-deep]\nbase_url = "http://x/v1"\n'
         + '\n[services.prismis-kind]\nbase_url = "http://x/v1"\n'
@@ -409,9 +462,128 @@ def test_success_line_names_the_table_it_added(
     style tag and is dropped, leaving the operator "Added  to <path>".
     BREAKS: the success line silently loses the name of what it added.
     """
-    _seed(home, CEREBRO_CONFIG, SERVICES_TOML, KEY_STORE_TOML)
+    _seed(home, SERVER_CONFIG, SERVICES_TOML, KEY_STORE_TOML)
 
     migrate_config()
 
     output = " ".join(capsys.readouterr().out.split())
     assert "Added [services.prismis-light] to" in output, output
+
+
+def _refused(capsys: pytest.CaptureFixture[str]) -> str:
+    """Run migrate-config, assert it refused the config as incomplete, and return what
+    it printed."""
+    with pytest.raises(SystemExit) as exit_info:
+        migrate_config()
+    assert exit_info.value.code == 1
+    out = capsys.readouterr().out
+    assert "already migrated" not in out
+    assert "Migration complete" not in out
+    return out
+
+
+def _assert_names_every_missing_setting(out: str) -> None:
+    for key in REQUIRED_SETTINGS:
+        assert f"llm.{key}" in out
+    assert "[services.<name>]" in out
+    assert UPGRADE_GUIDE_URL in out
+
+
+def test_a_v0_3_16_config_is_told_every_missing_setting_and_left_alone(
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    v0_3_16_config: str,
+) -> None:
+    """
+    C2: migrate-config on the config v0.3.16 wrote names all four missing settings and
+    the upgrade guide, exits non-zero and writes nothing. The terminal is narrower than
+    the guide's URL, which must still print in one piece.
+    BREAKS: the user the daemon just refused is told there is nothing to do, or is
+    given a link broken over two lines.
+    """
+    monkeypatch.setattr(console, "width", 40)
+    _seed(home, v0_3_16_config)
+    before = _snapshot(home)
+
+    out = _refused(capsys)
+
+    _assert_names_every_missing_setting(out)
+    assert _snapshot(home) == before
+
+
+def test_the_oldest_format_keeps_the_settings_already_added_to_it(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    A provider-format [llm] that already names the four services keeps them, so the
+    migration completes and the result loads.
+    BREAKS: rewriting [llm] drops settings the user wrote, then reports them missing.
+    """
+    added = "".join(f'{key} = "x"\n' for key in REQUIRED_SETTINGS)
+    config_path = _seed(
+        home, PRE_LLM_CORE_CONFIG.replace("[llm]\n", f"[llm]\n# keep-me\n{added}")
+    )
+
+    migrate_config()
+
+    assert "Migration complete" in capsys.readouterr().out
+    assert "# keep-me\n" in config_path.read_text()
+    assert tomllib.loads(config_path.read_text())["llm"] == {
+        "light_service": "prismis-openai",
+        **dict.fromkeys(REQUIRED_SETTINGS, "x"),
+    }
+    assert Config.from_file(config_path).llm_kind_service == "x"
+
+
+@pytest.mark.parametrize(
+    ("llm", "services", "also_says"),
+    [
+        ('service = "prismis-light"', SERVICES_TOML, "Renamed"),
+        ('light_service = "nowhere"', SERVICES_TOML, "nowhere"),
+        ("", None, "Cannot determine migration path"),
+    ],
+    ids=["renamed", "service-not-found", "no-light-service"],
+)
+def test_every_other_path_names_the_missing_settings_too(
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+    llm: str,
+    services: str | None,
+    also_says: str,
+) -> None:
+    """
+    C2: whichever way the command ends, a config still missing settings is told so.
+    BREAKS: the user fixes the one problem named and is then refused for four more.
+    """
+    _seed(home, f"{_HEAD}\n[llm]\n{llm}\n{_TAIL}", services, KEY_STORE_TOML)
+
+    out = _refused(capsys)
+
+    assert also_says in out
+    _assert_names_every_missing_setting(out)
+
+
+def test_a_v0_5_0_config_has_nothing_to_migrate_and_loads(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    C3: the [llm] and [services.*] tables v0.5.0 wrote name and define all four
+    settings, so migrate-config returns normally, writes no file, and the config loads.
+    BREAKS: the missing-settings check fires on a healthy config and stops every start.
+    """
+    config_path = _seed(home, V0_5_0_CONFIG)
+    before = _snapshot(home)
+
+    migrate_config()
+
+    assert "Nothing to do" in capsys.readouterr().out
+    assert _snapshot(home) == before
+    config = Config.from_file(config_path)
+    assert (
+        config.llm_kind_service,
+        config.llm_compile_service,
+        config.llm_condense_service,
+        config.llm_composite_service,
+    ) == ("kind", "claude", "claude", "claude-sonnet")
+    assert set(config.services) == {"openrouter", "kind", "claude", "claude-sonnet"}

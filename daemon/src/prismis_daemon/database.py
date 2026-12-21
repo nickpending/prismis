@@ -42,7 +42,7 @@ _AWARE_SHAPE = (
 
 # Aware but space-separated ('YYYY-MM-DD HH:MM:SS[.fff]+HH:MM' or 'Z'): the offset is
 # right, only the separator is not RFC3339. 20,070 published_at and 193 fetched_at cells
-# on cerebro held this shape on 2026-10-02; the first run of this migration neither
+# on one server held this shape on 2026-10-02; the first run of this migration neither
 # rewrote nor accepted them and refused to start the daemon.
 _AWARE_SPACE_SHAPE = (
     "{c} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] "
@@ -463,7 +463,7 @@ def _apply_migrations(
                 conn.execute("COMMIT")
             except BaseException:
                 # SQLite ends the transaction itself on some failures (a full disk
-                # did, on cerebro 2026-10-03); a ROLLBACK then raises "no transaction
+                # did, on one server 2026-10-03); a ROLLBACK then raises "no transaction
                 # is active" and would replace the error that actually happened.
                 if conn.in_transaction:
                     conn.execute("ROLLBACK")

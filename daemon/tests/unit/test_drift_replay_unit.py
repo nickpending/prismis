@@ -1,6 +1,6 @@
-"""Replay of cerebro's real history through the drift check (C1).
+"""Replay of one server's real history through the drift check (C1).
 
-The fixture holds cerebro's hourly item and null-priority counts from the database
+The fixture holds that server's hourly item and null-priority counts from the database
 backed up before the 2026-10-15 re-score, which rewrote the scores that regression
 poisoned. The regression (#96) began at 2026-09-30T17:00Z and took the unprioritized
 share from about 55% to about 81%. Content rows are seeded one per counted item at its
@@ -19,8 +19,10 @@ import pytest
 from prismis_daemon.drift import DriftCheck, decide, run_drift_check
 from prismis_daemon.storage import Storage
 
-FIXTURE = (
-    Path(__file__).parent.parent / "fixtures" / "drift" / "cerebro_hourly_counts.json"
+# Found by its suffix, so the replay also runs on a tree that holds the same counts
+# under an earlier name.
+(FIXTURE,) = (Path(__file__).parent.parent / "fixtures" / "drift").glob(
+    "*hourly_counts.json"
 )
 
 REGRESSION_START = datetime(2026, 9, 30, 17, tzinfo=UTC)
@@ -71,7 +73,7 @@ def seeded(test_db: Path) -> Storage:
 def test_seeded_database_holds_the_fixture_counts(seeded: Storage) -> None:
     """
     INVARIANT: the replay seeds exactly the fixture's counts, so every C1 assertion
-               below is about cerebro's data and not a partial copy of it
+               below is about the server's data and not a partial copy of it
     BREAKS: a seeding bug shrinks the data and the replay passes on something else
     """
     hours = json.loads(FIXTURE.read_text())["hours"]
@@ -85,7 +87,7 @@ def test_seeded_database_holds_the_fixture_counts(seeded: Storage) -> None:
 
 def test_replay_flags_the_regression_and_holds_the_flag(seeded: Storage) -> None:
     """
-    INVARIANT: over cerebro's history at every 2-hour mark, no check before
+    INVARIANT: over the server's history at every 2-hour mark, no check before
                2026-09-30T17:00Z flags, the first flag lands by 2026-10-01T17:00Z,
                and every check after it stays flagged to 2026-10-15T12:00Z
     BREAKS: the warning fires on ordinary weeks (ignored like no check), misses

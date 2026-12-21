@@ -74,10 +74,10 @@ def test_a_config_with_a_remote_section_resolves_the_remote(
     BREAKS: the narrowed read loses the remote it exists to return
     """
     (isolated_xdg_env / "config.toml").write_text(
-        '[remote]\nurl = "http://cerebro:8989"\nkey = "remote-key"\n'
+        '[remote]\nurl = "http://server:8989"\nkey = "remote-key"\n'
     )
 
-    assert get_remote_url() == "http://cerebro:8989"
+    assert get_remote_url() == "http://server:8989"
     assert get_remote_key() == "remote-key"
     assert is_remote_mode() is True
 
@@ -119,7 +119,7 @@ def test_a_config_that_cannot_be_read_stops_the_command(isolated_xdg_env: Path) 
     BREAKS: a permissions problem reads as "no remote configured"
     """
     config_path = isolated_xdg_env / "config.toml"
-    config_path.write_text('[remote]\nurl = "http://cerebro:8989"\n')
+    config_path.write_text('[remote]\nurl = "http://server:8989"\n')
     config_path.chmod(0o000)
     try:
         with pytest.raises(RuntimeError, match=r"config\.toml") as raised:
@@ -135,7 +135,7 @@ def test_a_remote_that_is_not_a_table_stops_the_command(isolated_xdg_env: Path) 
     INVARIANT: `remote = "x"` is a broken config, not "no remote"
     BREAKS: the AttributeError the old blanket handler swallowed turns into localhost
     """
-    (isolated_xdg_env / "config.toml").write_text('remote = "http://cerebro:8989"\n')
+    (isolated_xdg_env / "config.toml").write_text('remote = "http://server:8989"\n')
 
     with pytest.raises(RuntimeError, match=r"\[remote\] must be a table"):
         get_remote_url()
@@ -148,7 +148,7 @@ def _full_config() -> str:
     lines = []
     for line in text.splitlines():
         if line.startswith('# url = "'):
-            line = 'url = "http://cerebro:8989"'
+            line = 'url = "http://server:8989"'
         elif line.startswith('# key = "'):
             line = 'key = "remote-key"'
         lines.append(line)
@@ -170,7 +170,7 @@ def test_an_agent_table_leaves_the_remote_resolution_unchanged(
     config_path.write_text(_full_config() + AGENT_TABLE)
     with_agent = (get_remote_url(), get_remote_key())
 
-    assert without == ("http://cerebro:8989", "remote-key")
+    assert without == ("http://server:8989", "remote-key")
     assert with_agent == without
     assert load_agent_config().command == ["ember", "claude"]
 

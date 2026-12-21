@@ -23,7 +23,7 @@ Protects:
   built by the same build_item_analysis helper.
 - vote-carveouts C3: neither `analyze repair` nor `analyze priority` sends a
   learned-preferences block to the provider or stores a preference_influenced key,
-  with cerebro's vote pattern in the database and learn_from_votes on or off.
+  with the server's vote pattern in the database and learn_from_votes on or off.
 
 Per constitution article tests-prove-logic (daemon/tests/unit/test_no_internal_mocks_unit.py),
 submit_decision (kind_classifier's decisions-endpoint boundary, which the interest
@@ -655,7 +655,7 @@ def _enable_learn_from_votes() -> None:
     )
 
 
-def _seed_cerebro_votes(storage: Storage, source_id: str) -> None:
+def _seed_server_votes(storage: Storage, source_id: str) -> None:
     """Five upvotes and one downvote on items whose matched_interests are a High bullet,
     all recent: enough to have qualified the retired learned-preferences gate."""
     for i in range(6):
@@ -675,7 +675,7 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
     local_env: Path, learn_from_votes: bool
 ) -> None:
     """
-    C3: with cerebro's vote pattern in the database, repair of a YouTube item sends
+    C3: with the server's vote pattern in the database, repair of a YouTube item sends
     the light model no request, so no learned-preferences block reaches a system
     prompt, and the stored analysis has no preference_influenced key, with
     learn_from_votes on or off. Entered through the `repair` command; read
@@ -687,7 +687,7 @@ def test_repair_sends_no_learned_preferences_and_stores_no_preference_flag(
         _enable_learn_from_votes()
     storage = Storage(local_env)
     source_id = storage.add_source("https://youtube.com/@talks", "youtube", "Talks")
-    _seed_cerebro_votes(storage, source_id)
+    _seed_server_votes(storage, source_id)
     target_id = _seed(
         storage, source_id, title="Needs Repair", summary=None, analysis=None
     )
@@ -1044,7 +1044,7 @@ def test_priority_sends_no_learned_preferences_whatever_the_switch(
     """
     INVARIANT: the re-score calls no light model, sends the decisions provider only the
                item's own title and lead, and stores no preference_influenced key,
-               with cerebro's vote pattern in the database and learn_from_votes on or
+               with the server's vote pattern in the database and learn_from_votes on or
                off
     BREAKS: the command fetching learned preferences when the switch is on re-poisons
             every item it was run to fix (gh #96)
@@ -1054,7 +1054,7 @@ def test_priority_sends_no_learned_preferences_whatever_the_switch(
     storage = Storage(local_env)
     ids = _rescore_seed(storage)
     source_id = storage.add_source("https://votes.example.com/rss", "rss", "Votes")
-    _seed_cerebro_votes(storage, source_id)
+    _seed_server_votes(storage, source_id)
     storage.close()
     calls: list[dict[str, Any]] = []
     states: list[dict[str, Any]] = []
@@ -1094,7 +1094,7 @@ def test_priority_keeps_an_items_old_answers_when_its_ask_fails(
                incomplete run from a complete one
     BREAKS: one bad reply aborts the batch, a failed item is written as matching
             nothing, or a run where every ask failed (a missing API key) exits 0 --
-            as the first cerebro run did, 1,812 of 1,812 failed
+            as the first server run did, 1,812 of 1,812 failed
     """
     storage = Storage(local_env)
     ids = _rescore_seed(storage)

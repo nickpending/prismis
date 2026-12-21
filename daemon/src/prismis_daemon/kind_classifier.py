@@ -1,7 +1,7 @@
 """Kind classification via Jev, OpenRouter's decisions model (gh #77).
 
 Priority says how much an item matters and topics say what it's about; kind says what
-sort of thing it is. Ten kinds, derived from 100 hand-labelled cerebro items (gh #77
+sort of thing it is. Ten kinds, derived from 100 hand-labelled production items (gh #77
 comment) and picked by Jev (typesafe/jev-1.13) through OpenRouter's alpha Decisions
 endpoint -- a typed pick-one-of-N call, not a chat completion, so this module talks to
 that endpoint directly (submit_decision) instead of through llm_client.complete(),

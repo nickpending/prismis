@@ -9,7 +9,7 @@ import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import anthropic
 import httpx
@@ -24,7 +24,7 @@ from rich.markup import escape
 
 from . import kind_classifier, llm_client
 from .circuit_breaker import QuotaError
-from .config import Config, default_config_path
+from .config import Config, default_config_path, missing_llm_settings
 from .context_parser import check_context_md
 from .database import init_db
 from .defaults import ensure_config
@@ -546,14 +546,25 @@ def _write_migrated(
     tmp_path.rename(config_path)
 
 
+def _exit_if_settings_missing(llm: dict[str, Any], console: Console) -> None:
+    """Print what the migrated [llm] table still lacks and exit 1; return when it lacks
+    nothing. soft_wrap keeps the upgrade guide's URL in one piece on a narrow terminal.
+    """
+    missing = missing_llm_settings(llm)
+    if missing is not None:
+        console.print(f"[bold red]{escape(missing)}[/bold red]", soft_wrap=True)
+        sys.exit(1)
+
+
 @app.command()
 def migrate_config() -> None:
     """Move an existing install's LLM services into config.toml's [services.*] tables.
 
     Reads the retired shared service file and key store read-only, takes only the
-    services [llm] names, and appends them to config.toml. No key value is ever read
-    or written: each service gets api_key = "env:NAME" and the key stays in the
-    environment. Safe to run twice.
+    light and kind services [llm] names, and appends them to config.toml. No key value
+    is ever read or written: each service gets api_key = "env:NAME" and the key stays in
+    the environment. Safe to run twice. A required setting [llm] still lacks is named,
+    never written, and the exit code is 1.
     """
     import re
     import tomllib
@@ -601,11 +612,17 @@ def migrate_config() -> None:
                         "~/.config/prismis/.env.[/yellow]"
                     )
 
+        # Only the three retired lines go; any other setting in [llm] is the user's.
+        def converged(block: re.Match[str]) -> str:
+            kept = re.sub(
+                r"""(?m)^[ \t]*["']?(provider|model|api_key)["']?[ \t]*=.*\n?""",
+                "",
+                block.group(0),
+            )
+            return kept.replace("[llm]", f'[llm]\nlight_service = "{service_name}"', 1)
+
         new_text = re.sub(
-            r"\[llm\].*?(?=\n\[|\Z)",
-            f'[llm]\nlight_service = "{service_name}"',
-            config_text,
-            flags=re.DOTALL,
+            r"\[llm\].*?(?=\n\[|\Z)", converged, config_text, flags=re.DOTALL
         )
         _write_migrated(
             prismis_config_path, new_text, [_toml_table(service_name, fields)], console
@@ -614,6 +631,7 @@ def migrate_config() -> None:
             f"[green]Updated {escape(str(prismis_config_path))}: added "
             f"{escape(f'[services.{service_name}]')}[/green]"
         )
+        _exit_if_settings_missing(llm, console)
         console.print(
             "\n[bold green]Migration complete. Run 'prismis-daemon' to start.[/bold green]"
         )
@@ -628,6 +646,7 @@ def migrate_config() -> None:
             console.print(
                 "[bold red]Could not locate \\[llm] section in config.toml[/bold red]"
             )
+            _exit_if_settings_missing(llm, console)
             sys.exit(1)
         new_llm_block = re.sub(
             r"(?m)^service(\s*=)", r"light_service\1", match.group(1)
@@ -642,6 +661,7 @@ def migrate_config() -> None:
             "[yellow]No \\[llm] light_service or provider field found. "
             "Cannot determine migration path.[/yellow]"
         )
+        _exit_if_settings_missing(llm, console)
         sys.exit(1)
 
     wanted = list(
@@ -655,9 +675,10 @@ def migrate_config() -> None:
         )
     )
     if not wanted and not renamed:
+        _exit_if_settings_missing(llm, console)
         console.print(
-            "[green]Config already migrated: every service \\[llm] names is defined "
-            "in config.toml. Nothing to do.[/green]"
+            "[green]Config already migrated: the light and kind services \\[llm] names "
+            "are defined in config.toml. Nothing to do.[/green]"
         )
         return
 
@@ -725,7 +746,9 @@ def migrate_config() -> None:
             f"Define a services table for each in {escape(str(prismis_config_path))} "
             f'(base_url, model, api_key = "env:NAME").[/bold red]'
         )
+        _exit_if_settings_missing(llm, console)
         sys.exit(1)
+    _exit_if_settings_missing(llm, console)
     console.print(
         "\n[bold green]Migration complete. Run 'prismis-daemon' to start.[/bold green]"
     )

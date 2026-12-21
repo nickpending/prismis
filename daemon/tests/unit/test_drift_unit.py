@@ -218,7 +218,7 @@ def test_thin_window_does_not_clear_a_standing_flag() -> None:
     """
     INVARIANT: a check that cannot judge because the window is thin keeps a standing
                flag and its pinned baseline, with the reason saying it did not judge
-    BREAKS: an outage (cerebro's 2026-10-05) clears a live regression warning for
+    BREAKS: an outage (one server's 2026-10-05) clears a live regression warning for
             one cycle, after which the next judged check starts from a fresh baseline
     """
     check = _decide((12, 12), _history(28, 0.8), _flagged_previous(0.5))

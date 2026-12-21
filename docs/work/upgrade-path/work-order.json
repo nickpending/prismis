@@ -160,5 +160,8 @@
    "then": "git grep over tracked files outside docs/work/upgrade-path finds neither the operator's host name nor a personal key entry name, and the v0.3.0 and v0.3.5 release notes, edited with gh release edit to reword the host name and nothing else, no longer contain it",
    "by": "driver"
   }
+ ],
+ "product": [
+  "daemon/tests/fixtures/drift/hourly_counts.json"
  ]
 }

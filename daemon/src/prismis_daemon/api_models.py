@@ -242,6 +242,11 @@ class ContentItemModel(BaseModel):
     # /api/entries/{content_id} (None on other paths)
     duplicate_count: int | None = None
     duplicate_sources: list[str] | None = None
+    # The sorted distinct source types of the story's members whose source is not
+    # demoted (storage's STORY_SOURCE_TYPES_SQL), read at list time by GET
+    # /api/entries' list and full views. [] when every member is from a demoted source;
+    # None on a path that did not compute it (compact entries, search, one entry).
+    story_source_types: list[str] | None = None
     # The item's sections as every surface shows them (layout.py), served by GET
     # /api/entries/{content_id} only; None on every other path.
     layout: dict[str, Any] | None = None

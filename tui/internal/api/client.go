@@ -114,6 +114,9 @@ type ContentItem struct {
 	HasDeepExtraction   bool            `json:"has_deep_extraction"`
 	DisplayTitle        string          `json:"display_title"` // a written story's headline, else the title; "" from an older daemon
 	Layout              *Layout         `json:"layout"`        // GET /api/entries/{id} only; nil on list rows and from an older daemon
+	// The sorted source types of the story's members whose source is not demoted. nil:
+	// the daemon sent no field (an older daemon); empty: every member's source is demoted.
+	StorySourceTypes []string `json:"story_source_types"`
 }
 
 // Layout is an item's sections as every surface shows them, in display order: the

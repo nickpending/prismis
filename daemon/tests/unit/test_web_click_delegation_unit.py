@@ -43,8 +43,8 @@ def _read_html() -> str:
 
 def test_inv_d3_all_card_button_listeners_stop_propagation() -> None:
     """
-    INV-D3: Every btn.addEventListener('click', ...) in renderContent and
-    renderTop3MustReads calls e.stopPropagation() before performing its action.
+    INV-D3: Every btn.addEventListener('click', ...) in renderContent calls
+    e.stopPropagation() before performing its action.
 
     BREAKS: A button listener added without stopPropagation will bubble up to
     the .content-item onclick="window.prismisApp.openDetail(...)" and open the
@@ -64,9 +64,9 @@ def test_inv_d3_all_card_button_listeners_stop_propagation() -> None:
         re.finditer(r"btn\.addEventListener\('click',\s*\(e\)\s*=>\s*\{", html)
     )
 
-    assert len(listener_opens) >= 4, (
-        f"Expected at least 4 btn.addEventListener('click') sites "
-        f"(mark-read and vote in both renderContent and renderTop3MustReads); "
+    assert len(listener_opens) >= 2, (
+        f"Expected at least 2 btn.addEventListener('click') sites "
+        f"(mark-read and vote in renderContent); "
         f"found {len(listener_opens)}. A listener may have been removed."
     )
 

@@ -31,7 +31,7 @@ func TestSortItemsByDate(t *testing.T) {
 	// Test newest first sorting
 	itemsCopy := make([]db.ContentItem, len(items))
 	copy(itemsCopy, items)
-	sortItemsByDate(itemsCopy, true)
+	sortItems(itemsCopy, true)
 
 	if itemsCopy[0].ID != "2" {
 		t.Errorf("Expected newest item first, got %s", itemsCopy[0].ID)
@@ -42,7 +42,7 @@ func TestSortItemsByDate(t *testing.T) {
 
 	// Test oldest first sorting
 	copy(itemsCopy, items)
-	sortItemsByDate(itemsCopy, false)
+	sortItems(itemsCopy, false)
 
 	if itemsCopy[0].ID != "3" {
 		t.Errorf("Expected oldest item first, got %s", itemsCopy[0].ID)
@@ -64,12 +64,12 @@ func TestSortItemsByDatePlacesASurfacedItemByItsSurfacing(t *testing.T) {
 		{ID: "surfaced", Published: now.Add(-5 * 24 * time.Hour), Surfaced: now},
 	}
 
-	sortItemsByDate(items, true)
+	sortItems(items, true)
 	if items[0].ID != "surfaced" || items[1].ID != "yesterday" {
 		t.Errorf("newest first: got [%s %s], want [surfaced yesterday]", items[0].ID, items[1].ID)
 	}
 
-	sortItemsByDate(items, false)
+	sortItems(items, false)
 	if items[0].ID != "yesterday" || items[1].ID != "surfaced" {
 		t.Errorf("oldest first: got [%s %s], want [yesterday surfaced]", items[0].ID, items[1].ID)
 	}

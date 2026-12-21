@@ -115,10 +115,11 @@ func renderSimpleMarkdown(content string, width int, theme StyleTheme) string {
 // renderHeaderLine renders a single "## Header" or "# Header" line into styled
 // output lines, sharing the "## " and "# " branches' identical body. lines and i
 // are the full source lines and the current line index (the header line itself),
-// used only to look ahead and collect the special-cased "Overview" section's
-// content until the next header/bullet/blank line. It returns the lines to
-// append to the render result, and how many of the following source lines were
-// consumed by that Overview lookahead (0 for every other header).
+// used only to look ahead: to collect the special-cased "Overview" section's
+// content until the next header/bullet/blank line, and, for every other header, to
+// find a blank line directly under it. It returns the lines to append to the render
+// result, and how many of the following source lines were consumed: the Overview
+// lookahead's lines, or 1 for that blank line under any other header (0 when none).
 func renderHeaderLine(headerText string, lines []string, i, width int, theme StyleTheme) ([]string, int) {
 	// Special handling for Overview - put content in a box
 	if headerText == "Overview" {
@@ -165,7 +166,13 @@ func renderHeaderLine(headerText string, lines []string, i, width int, theme Sty
 		Foreground(theme.Cyan).
 		Bold(true).
 		Render("▸ " + headerText)
-	return []string{styled, ""}, 0 // Add space after header
+	// The header draws its own blank line under it, so a blank source line directly
+	// under the header is consumed rather than drawn as a second one.
+	consumed := 0
+	if i+1 < len(lines) && strings.TrimSpace(lines[i+1]) == "" {
+		consumed = 1
+	}
+	return []string{styled, ""}, consumed
 }
 
 // wrapTextWithPrefix wraps text to lines of at most width display cells, prefixes

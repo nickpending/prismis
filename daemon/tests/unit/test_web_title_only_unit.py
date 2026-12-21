@@ -97,7 +97,7 @@ def test_title_only_marker_included_in_card_output() -> None:
     """
     html = _read_html()
 
-    render_start = html.index("renderContentItem(item, isTop3 = false) {")
+    render_start = html.index("renderContentItem(item) {")
     render_end = html.index("\n            }", render_start)
     render_body = html[render_start:render_end]
 

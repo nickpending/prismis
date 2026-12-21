@@ -489,7 +489,6 @@ def test_help_lists_the_controls_the_page_has_and_no_others(pages: PageFactory) 
         "✦",
         "×N",
         "interests-matched",
-        "Top Must-Reads",
         "Audio Briefing",
     ):
         assert needle in text, f"help does not mention {needle!r}"
@@ -506,7 +505,6 @@ def test_help_lists_the_controls_the_page_has_and_no_others(pages: PageFactory) 
         "Newest",
         "Unread",
     ]
-    assert page.locator(".must-reads-title").count() == 1
     assert page.locator("#generateAudioBtn").count() == 1
 
 
@@ -1147,35 +1145,49 @@ def test_closing_a_linked_panel_clears_the_hash_without_a_history_entry(
     expect(page.locator("#detailPanel")).to_be_hidden()
 
 
-def test_must_reads_rank_a_surfaced_story_by_its_surfacing(pages: PageFactory) -> None:
+def test_the_page_lists_the_items_in_the_apis_order_with_no_must_reads(
+    pages: PageFactory, live_web_app: str, test_db: Path
+) -> None:
     """
-    INVARIANT: the page's must-reads break a matched-interest tie on surfaced_at when
-               set, else published_at, as the daemon's sorts and the daily report do:
-               a story published yesterday and surfaced an hour ago ranks above one
-               published two hours ago
-    BREAKS: the web page's must-reads disagree with the briefing, and a story the
-            ladder just raised sits below everything published since its lead arrived
+    one-order-display-fixes C7: beside the shared feed, four high leads matching 0, 3,
+    1 and 2 interests, newest first in that order: the page draws no must-reads
+    section, and every item card it draws is one the API listed, in the API's order.
+    BREAKS: the page pins its own interest-ranked picks above the feed, so its order
+    disagrees with the API's, the CLI's and the TUI's.
     """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://order.example.com/rss", "rss", "Order")
+    now = datetime.now(UTC)
+    for hours_ago, interests in ((1, 0), (2, 3), (3, 1), (4, 2)):
+        story_row(
+            storage,
+            source_id,
+            f"Order item matching {interests} interests",
+            story="lead",
+            priority="high",
+            published_at=now - timedelta(hours=hours_ago),
+            fetched_at=now,
+            analysis={"matched_interests": ["a", "b", "c"][:interests]},
+        )
+    storage.close()
+
     page = pages.open()
-    _loaded(page)
-
-    titles = page.evaluate(
-        """() => {
-            const app = window.prismisApp;
-            const hour = 3600 * 1000;
-            const at = (hoursAgo) => new Date(Date.now() - hoursAgo * hour).toISOString();
-            const interests = {matched_interests: ['one']};
-            app.content = [
-                {title: 'Fresh', priority: 'high', analysis: interests,
-                 published_at: at(2), surfaced_at: null},
-                {title: 'Surfaced', priority: 'high', analysis: interests,
-                 published_at: at(24), surfaced_at: at(1)},
-            ];
-            return app.computeTop3MustReads().map(item => item.title);
-        }"""
+    expect(page.locator("#statusInfo .status-total")).to_have_text(f"{TOTAL + 4} items")
+    # The query the page sends for its list, under its default sort.
+    response = page.request.get(
+        f"{live_web_app}/api/entries?since_hours=24&limit=100"
+        "&priority=high,medium,low&unread_only=false&sort_by=priority",
+        headers={"X-API-Key": TEST_API_KEY},
     )
+    assert response.ok, response.text()
+    api_ids = [item["id"] for item in response.json()["data"]["items"]]
 
-    assert titles == ["Surfaced", "Fresh"]
+    assert page.locator(".must-reads-section, .must-reads-title").count() == 0
+    assert "must-read" not in page.locator("body").inner_text().lower()
+    drawn = page.locator(".content-item").evaluate_all(
+        "cards => cards.map(card => card.dataset.itemId)"
+    )
+    assert drawn == api_ids
 
 
 # ------------------------------------------------------------------------- story view

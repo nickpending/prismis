@@ -2,10 +2,12 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +33,10 @@ type ContentItem struct {
 	SourceType          string // "rss", "reddit", "youtube", "file"
 	SourceName          string // Source name (e.g., "SimonW Blog", "r/rust", "3Blue1Brown")
 	SourceID            string // Source UUID for updates
+	// The sorted source types of the story's members whose source is not demoted, the
+	// types the source-type filter lists the story under; empty: every member's source
+	// is demoted, so the story is listed under no type.
+	StorySourceTypes []string
 }
 
 // queryContent is a unified helper function for querying content with filters
@@ -40,12 +46,12 @@ func queryContent(priorityFilter string, readFilter *bool) ([]ContentItem, error
 
 // contentSelect is the column list, JOIN, and "WHERE 1=1" seed every list read
 // (queryContentWithFilter, GetContentWithFilters, GetAllContent, GetUnprioritizedContent)
-// builds its own additional "AND ..." conditions onto, selecting the surfaced time the
-// schema s has.
+// builds its own additional "AND ..." conditions onto, selecting the surfaced time and
+// the story's source types the schema s has.
 func contentSelect(s listSchema) string {
 	return `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
 	                 c.published_at, ` + s.surfaced + `, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id,
-	                 ` + displayTitle + `
+	                 ` + displayTitle + `, ` + s.storyTypes + `
 	          FROM content c
 	          JOIN sources s ON c.source_id = s.id
 	          WHERE 1=1`
@@ -72,27 +78,45 @@ const displayTitle = "COALESCE(CASE WHEN json_valid(c.analysis) THEN" +
 // RECENCY_SQL in daemon/src/prismis_daemon/storage.py.
 const recencyKey = "datetime(COALESCE(c.surfaced_at, c.published_at))"
 
+// storySourceTypes is, as a JSON array, the distinct source types of the story a row of
+// `content c` leads: every member's (the lead's own included) whose source is not
+// demoted, a NULL standing counting as not demoted; [] when every member is from a
+// demoted source. It is the daemon's STORY_SOURCE_TYPES_SQL in
+// daemon/src/prismis_daemon/storage.py.
+const storySourceTypes = "(SELECT json_group_array(DISTINCT ms.type) FROM content m" +
+	" JOIN sources ms ON ms.id = m.source_id" +
+	" WHERE m.story_id = c.story_id AND ms.standing IS NOT 'demoted')"
+
+// leadSourceType is storySourceTypes for a database before sources.standing (migration
+// 7): the lead's own source type, as a JSON array.
+const leadSourceType = "json_array(s.type)"
+
 // listSchema is what a content read takes from the database's schema: the story
-// condition it lists under, the surfaced time it selects and the recency it sorts by.
+// condition it lists under, the surfaced time it selects, the recency it sorts by and the
+// story's source types it selects.
 type listSchema struct {
-	cond     string // storyVisible, or "" before the story columns
-	surfaced string // the surfaced_at column, or NULL before it
-	recency  string // recencyKey, or published_at before surfaced_at
+	cond       string // storyVisible, or "" before the story columns
+	surfaced   string // the surfaced_at column, or NULL before it
+	recency    string // recencyKey, or published_at before surfaced_at
+	storyTypes string // storySourceTypes, or leadSourceType before sources.standing
 }
 
 // listSchemas are the schemas queryVisible tries, newest first: the daemon's current one,
-// one before surfaced_at (migration 8), and one before the story columns (migration 6).
+// one before surfaced_at (migration 8), one before sources.standing (migration 7), and
+// one before the story columns (migration 6).
 var listSchemas = []listSchema{
-	{cond: storyVisible, surfaced: "c.surfaced_at", recency: recencyKey},
-	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at"},
-	{cond: "", surfaced: "NULL", recency: "c.published_at"},
+	{cond: storyVisible, surfaced: "c.surfaced_at", recency: recencyKey, storyTypes: storySourceTypes},
+	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at", storyTypes: storySourceTypes},
+	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at", storyTypes: leadSourceType},
+	{cond: "", surfaced: "NULL", recency: "c.published_at", storyTypes: leadSourceType},
 }
 
 // queryVisible runs the query build makes for the daemon's current schema. A database
 // the daemon has not migrated yet lacks the newer columns; on it the query is rerun for
 // each older schema in turn, so a database without surfaced_at still lists only story
-// leads, by published_at, and one without the story columns lists every row as it was
-// before stories.
+// leads, by published_at, one without sources.standing lists each lead under its own
+// source type, and one without the story columns lists every row as it was before
+// stories.
 func queryVisible(db *sql.DB, build func(s listSchema) string, args ...any) (*sql.Rows, error) {
 	var rows *sql.Rows
 	var err error
@@ -151,7 +175,7 @@ func queryContentWithFilter(priorityFilter string, readFilter *bool, showUnprior
 }
 
 // scanContentRows reads every row from a content-JOIN-sources query built with the same
-// 17-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
+// 18-column SELECT (contentSelect: queryContentWithFilter, GetContentWithFilters,
 // GetAllContent, and GetUnprioritizedContent all share it) into a []ContentItem,
 // applying the same nullable-field and RFC3339 timestamp handling every caller used to
 // repeat. Callers keep their own defer rows.Close() - this only consumes rows via
@@ -169,6 +193,7 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 		var userFeedback sql.NullString
 		var sourceType sql.NullString
 		var sourceName sql.NullString
+		var storyTypes string
 
 		err := rows.Scan(
 			&item.ID,
@@ -188,10 +213,15 @@ func scanContentRows(rows *sql.Rows) ([]ContentItem, error) {
 			&sourceName,
 			&item.SourceID,
 			&item.DisplayTitle,
+			&storyTypes,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan row: %w", err)
 		}
+		if err := json.Unmarshal([]byte(storyTypes), &item.StorySourceTypes); err != nil {
+			return nil, fmt.Errorf("failed to read the story source types of %s: %w", item.ID, err)
+		}
+		slices.Sort(item.StorySourceTypes)
 
 		// Handle nullable fields
 		if priority.Valid {

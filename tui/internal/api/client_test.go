@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -812,6 +813,42 @@ func TestFetchEntriesDecodesSurfacedAt(t *testing.T) {
 	}
 	if !items[1].SurfacedAt.IsZero() {
 		t.Errorf("unsurfaced item's SurfacedAt = %v, want zero", items[1].SurfacedAt.Time)
+	}
+}
+
+// one-order-display-fixes C11: a GET /api/entries body whose first item carries
+// story_source_types ["reddit","rss"], whose second omits it, as an older daemon does,
+// and whose third carries []: the first decodes to reddit and rss, the second to an
+// absent (nil) list, and the third to an empty, non-nil one.
+// BREAKS: the remote TUI cannot list a story under a type only its members hold, or
+// cannot tell an older daemon's silence from a story whose every source is demoted.
+func TestFetchEntriesDecodesStorySourceTypes(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true,"message":"ok","data":{"items":[` +
+			`{"id":"mixed","title":"M","source_type":"rss","story_source_types":["reddit","rss"]},` +
+			`{"id":"older","title":"O","source_type":"rss"},` +
+			`{"id":"demoted","title":"D","source_type":"rss","story_source_types":[]}` +
+			`],"total":3,"filters_applied":{}}}`))
+	}))
+	defer server.Close()
+
+	client := &APIClient{baseURL: server.URL, apiKey: "test", httpClient: &http.Client{Timeout: 5 * time.Second}}
+	items, err := client.FetchEntries()
+	if err != nil {
+		t.Fatalf("FetchEntries failed: %v", err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("expected 3 items, got %d", len(items))
+	}
+	if got := items[0].StorySourceTypes; !slices.Equal(got, []string{"reddit", "rss"}) {
+		t.Errorf("mixed story's StorySourceTypes = %v, want [reddit rss]", got)
+	}
+	if got := items[1].StorySourceTypes; got != nil {
+		t.Errorf("older daemon's StorySourceTypes = %#v, want nil (absent)", got)
+	}
+	if got := items[2].StorySourceTypes; got == nil || len(got) != 0 {
+		t.Errorf("all-demoted story's StorySourceTypes = %#v, want an empty, non-nil list", got)
 	}
 }
 

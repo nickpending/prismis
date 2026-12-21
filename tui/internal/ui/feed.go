@@ -738,8 +738,8 @@ func renderReaderContent(m Model, width, height int, theme StyleTheme) string {
 }
 
 // readerHeader is the reader's header for the shown item in a content pane width columns
-// wide, wrapped to the pane's inner width as it is drawn: the position line, the priority
-// dot and title, the source line (source, domain, time, reddit score and comments, kind,
+// wide, wrapped to the pane's inner width as it is drawn: the position line, the title,
+// the source line (source, domain, time, reddit score and comments, kind,
 // title only, joined by " • "), any discussion notice and composite mark, and the
 // divider. It is "" when nothing is shown. renderReaderContent draws it and
 // updateReaderContent sizes the viewport by its height, so the two cannot diverge.
@@ -761,31 +761,8 @@ func readerHeader(m Model, width int, theme StyleTheme) string {
 	content.WriteString(positionStyle.Render(positionText))
 	content.WriteString("\n\n")
 
-	// Priority dot and title
-	var priorityDot string
-	var dotColor lipgloss.Color
-
-	if item.Favorited {
-		priorityDot = "♥"
-		dotColor = theme.VibrantPurple
-	} else {
-		switch item.Priority {
-		case "high":
-			priorityDot = "●"
-			dotColor = theme.Red
-		case "medium":
-			priorityDot = "●"
-			dotColor = theme.Orange
-		case "low":
-			priorityDot = "●"
-			dotColor = theme.Cyan
-		default:
-			priorityDot = "●"
-			dotColor = theme.Gray
-		}
-	}
-
-	priorityDotRendered := lipgloss.NewStyle().Foreground(dotColor).Render(priorityDot)
+	// Title: no priority dot or heart, so the title, the source line and the composite
+	// mark share the left edge (the list rows keep theirs)
 	titleStyle := lipgloss.NewStyle().Foreground(theme.White).Bold(true)
 	titleText := titleStyle.Render(shownTitle(item))
 
@@ -830,7 +807,7 @@ func readerHeader(m Model, width int, theme StyleTheme) string {
 	// The title on its own line(s), and the source parts on the next, with grey bullet
 	// separators, so a wrapped title never shares a line with a source part.
 	bulletSeparator := lipgloss.NewStyle().Foreground(theme.Gray).Render(" • ")
-	content.WriteString(priorityDotRendered + " " + titleText)
+	content.WriteString(titleText)
 	content.WriteString("\n" + strings.Join(metaParts, bulletSeparator))
 
 	// Discussion-basis notice: the summary was written from the reader discussion

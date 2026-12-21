@@ -273,35 +273,43 @@ def test_the_daily_report_holds_a_lead_from_its_surfacing(test_db: Path) -> None
     ]
 
 
-def test_the_daily_report_ranks_a_surfaced_lead_by_its_surfacing(
+def test_the_daily_reports_high_leads_come_newest_first_whatever_their_interests(
     test_db: Path,
 ) -> None:
     """
-    story-surfacing C11: two leads in the report's window with one matched interest
-    each, one published yesterday and surfaced an hour ago, the other published two
-    hours ago and never surfaced: the surfaced lead comes first of the must-reads.
-    BREAKS: a story the ladder just raised is read out after everything published
-    since its lead arrived.
+    one-order-display-fixes C6: four high leads in the report's window, with 3, 0, 2
+    and 1 matched interests, published 20 hours, two days, 5 hours and 10 hours ago,
+    the second surfaced an hour ago and the fourth three hours ago: the report's high
+    list comes newest first by surfaced-else-published time.
+    BREAKS: the briefing reads a story the ladder just raised after everything
+    published since its lead arrived, or orders stories by interest count where every
+    other surface orders them by time.
     """
     storage = Storage(test_db)
     now = datetime.now(UTC)
-    _lead(
-        storage,
-        "Surfaced",
-        fetched_hours_ago=2,
-        published_at=(now - timedelta(days=1)).isoformat(),
-        surfaced_hours_ago=1,
-    )
-    _lead(
-        storage,
-        "Fresh",
-        fetched_hours_ago=2,
-        published_at=(now - timedelta(hours=2)).isoformat(),
-    )
+    for title, matched, published_hours_ago, surfaced_hours_ago in (
+        ("Most interests", 3, 20, None),
+        ("Surfaced latest", 0, 48, 1),
+        ("Published latest", 2, 5, None),
+        ("Surfaced earlier", 1, 10, 3),
+    ):
+        _lead(
+            storage,
+            title,
+            fetched_hours_ago=2,
+            published_at=(now - timedelta(hours=published_hours_ago)).isoformat(),
+            surfaced_hours_ago=surfaced_hours_ago,
+            matched=matched,
+        )
 
     report = ReportGenerator(storage).generate_daily_report(hours=24)
 
-    assert [item.title for item in report.top_3_must_reads] == ["Surfaced", "Fresh"]
+    assert [item.title for item in report.high_priority] == [
+        "Surfaced latest",
+        "Surfaced earlier",
+        "Published latest",
+        "Most interests",
+    ]
 
 
 def test_the_daily_report_holds_a_lead_with_no_published_time(test_db: Path) -> None:
@@ -322,8 +330,8 @@ def test_the_daily_report_holds_a_lead_with_no_published_time(test_db: Path) -> 
 
     report = ReportGenerator(storage).generate_daily_report(hours=24)
 
-    assert [item.title for item in report.top_3_must_reads] == ["Dated", "Undated"]
-    undated = report.top_3_must_reads[1]
+    assert [item.title for item in report.high_priority] == ["Dated", "Undated"]
+    undated = report.high_priority[1]
     assert undated.time_ago() == "time unknown"
 
 

@@ -625,6 +625,94 @@ func TestReaderSourceLineIsBelowAWrappedTitle(t *testing.T) {
 	}
 }
 
+// one-order-display-fixes C16: a high-priority written story whose layout gives it a
+// composite mark, a favorited item, and a story member opened from the source list: the
+// reader header draws no priority dot or heart, and its title line, source line and
+// composite mark all start at its left edge.
+// BREAKS: the title sits one dot and a space right of the source line and the mark under
+// it, so the header's three lines start at two columns.
+func TestReaderHeaderDrawsTheTitleAtTheSourceLinesColumn(t *testing.T) {
+	published := time.Now().Add(-2 * time.Hour)
+	layout := &api.Layout{Title: "Written headline", Composite: true, Summary: "S.",
+		Sources: []api.LayoutSource{{ID: "story", SourceName: "Feed"}, {ID: "m", SourceName: "Other"}}}
+	story := db.ContentItem{ID: "story", Title: "Written headline", Priority: "high",
+		SourceName: "Feed", Published: published}
+	favorite := db.ContentItem{ID: "favorite", Title: "Favorite title", Priority: "high",
+		Favorited: true, SourceName: "Feed", Published: published}
+	member := db.ContentItem{ID: "member", Title: "Member title", Priority: "medium",
+		SourceName: "Other", Published: published}
+
+	tests := []struct {
+		name  string
+		m     Model
+		title string
+		mark  bool
+	}{
+		{"composite story", Model{items: []db.ContentItem{story},
+			hydrated: map[string]hydratedFields{"story": {Layout: layout}}}, "Written headline", true},
+		{"favorited item", Model{items: []db.ContentItem{favorite}}, "Favorite title", false},
+		{"story member", Model{items: []db.ContentItem{story}, member: &member}, "Member title", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			header := ansi.Strip(readerHeader(tt.m, 80, CleanCyberTheme))
+			if strings.ContainsAny(header, "●♥") {
+				t.Errorf("the header draws a dot or heart:\n%s", header)
+			}
+			lines := strings.Split(header, "\n")
+			at := func(prefix string) int {
+				for i, line := range lines {
+					if strings.HasPrefix(strings.TrimSpace(line), prefix) {
+						return i
+					}
+				}
+				t.Fatalf("no header line holds %q:\n%s", prefix, header)
+				return -1
+			}
+			starts := []int{at(tt.title), at(tt.title) + 1}
+			if tt.mark {
+				starts = append(starts, at("composite"))
+			}
+			for _, i := range starts {
+				if line := lines[i]; line != strings.TrimLeft(line, " ") {
+					t.Errorf("header line %d does not start at the left edge: %q", i, line)
+				}
+			}
+			if source := lines[at(tt.title)+1]; !strings.HasPrefix(source, tt.m.shownItem().SourceName) {
+				t.Errorf("the line under the title is %q, want the source line", source)
+			}
+		})
+	}
+}
+
+// one-order-display-fixes C17: a high-priority unread item and a favorited item drawn as
+// list rows: the first row starts with its priority dot and the second with its heart,
+// after the selector.
+// BREAKS: removing the reader header's dot takes the list's priority and favorite
+// markers with it.
+func TestFeedRowsKeepTheirPriorityDotAndHeart(t *testing.T) {
+	lines := listLines(120,
+		db.ContentItem{ID: "high", Title: "High title", Priority: "high", Published: time.Now()},
+		db.ContentItem{ID: "favorite", Title: "Favorite title", Priority: "high", Favorited: true,
+			Published: time.Now()},
+	)
+
+	rows := map[string]string{}
+	for _, line := range lines {
+		for _, title := range []string{"High title", "Favorite title"} {
+			if strings.Contains(line, title) {
+				rows[title] = line
+			}
+		}
+	}
+	if row := rows["High title"]; !strings.HasPrefix(row, "▸ ● ") {
+		t.Errorf("the high row is %q, want it to start with the selector and its dot", row)
+	}
+	if row := rows["Favorite title"]; !strings.HasPrefix(row, "  ♥ ") {
+		t.Errorf("the favorited row is %q, want it to start with its heart", row)
+	}
+}
+
 // TestReaderCompositeMarkCountsTheLayoutsSources (story-display-fixes C2): a written
 // story whose story record has source_count 1 (its members share one feed): with 3
 // layout sources the reader header reads "composite · written from 3 sources", with 1

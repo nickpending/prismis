@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content, unit_vector
+from conftest import TEST_API_KEY, add_new_content, story_row, unit_vector
 
 HEADERS = {"X-API-Key": TEST_API_KEY}
 LIST_ANALYSIS_KEYS = {
@@ -237,6 +237,42 @@ def test_compact_carries_only_its_kept_fields(seeded, test_db: Path) -> None:  #
         assert dropped not in item, f"compact claims {dropped}={item.get(dropped)!r}"
     assert item["kind"] == "news"
     assert item["summary"] == "summary classified"
+
+
+@pytest.mark.parametrize("view", ["list", "full"])
+def test_every_entry_carries_its_storys_source_types(test_db: Path, view: str) -> None:
+    """
+    one-order-display-fixes C5: an rss-led story with a reddit member, and a story
+    whose every row is from a demoted source: GET /api/entries gives the first
+    story_source_types ["reddit", "rss"] and the second [], in the list and full views.
+    BREAKS: the TUI's source-type filter can read only the lead's own type, and hides a
+    story whose members hold the type the operator asked for.
+    """
+    storage = Storage(test_db)
+    rss = storage.add_source("https://example.com/rss", "rss", "RSS Source")
+    reddit = storage.add_source("https://reddit.com/r/test", "reddit", "Reddit")
+    demoted = storage.add_source("https://demoted.example/rss", "rss", "Demoted")
+    storage.set_source_standing(demoted, "demoted")
+    mixed = story_row(storage, rss, "mixed", story="lead", priority="high")
+    story_row(storage, reddit, "mixed-copy", story=mixed)
+    all_demoted = story_row(storage, demoted, "all-demoted", story="lead")
+    story_row(storage, demoted, "all-demoted-copy", story=all_demoted)
+
+    def override_get_storage() -> Generator[Storage]:
+        yield storage
+
+    app.dependency_overrides[get_storage] = override_get_storage
+    try:
+        response = TestClient(app).get(f"/api/entries?view={view}", headers=HEADERS)
+    finally:
+        app.dependency_overrides.clear()
+        storage.close()
+
+    assert response.status_code == 200, response.text
+    items = {i["title"]: i for i in response.json()["data"]["items"]}
+    assert set(items) == {"mixed", "all-demoted"}
+    assert items["mixed"]["story_source_types"] == ["reddit", "rss"]
+    assert items["all-demoted"]["story_source_types"] == []
 
 
 def test_kind_filter_applies_before_limit_in_list_view(seeded) -> None:  # type: ignore[no-untyped-def]

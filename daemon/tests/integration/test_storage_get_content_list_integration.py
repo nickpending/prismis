@@ -189,31 +189,31 @@ def test_limit_bounds_rows_and_priority_sort_is_high_medium_low_none(
     assert _ids(_read(storage, 3)) == ["h-new", "h-old", "m-new"]
 
 
-def test_rung_1_stories_sort_by_source_count_then_interests_matched(
+def test_high_leads_sort_newest_first_whatever_their_source_or_interest_counts(
     test_db: Path,
 ) -> None:
     """
-    story-ladder C29: three listed high leads -- A with source_count 5 and 1 matched
-    interest published first, B with source_count 2 and 3 matched published last, C
-    with source_count 5 and 2 matched published between -- sort C, A, B. D, with
-    source_count 2 and 4 matched published before them all, sorts ahead of B: the
-    matched count, not the date, orders two stories of one source count.
-    BREAKS: the most corroborated rung-1 story sits under a fresher one that fewer
-    outlets carried.
+    one-order-display-fixes C1: three high leads -- the oldest with source_count 5 and
+    3 matched interests, the newest with source_count 1 and none -- and a medium and a
+    low lead newer than all of them sort newest high first, then the medium, then the
+    low, by the default sort.
+    BREAKS: an older, more-corroborated story sits above a fresher one, so the list
+    order disagrees with the report, the web page and the TUI.
     """
     storage = Storage(test_db)
     source = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
-    for name, sources, matched, hours_ago in (
-        ("A", 5, 1, 30),
-        ("B", 2, 3, 10),
-        ("C", 5, 2, 20),
-        ("D", 2, 4, 40),
+    for name, priority, sources, matched, hours_ago in (
+        ("high-old", "high", 5, 3, 30),
+        ("high-mid", "high", 2, 1, 20),
+        ("high-new", "high", 1, 0, 10),
+        ("medium", "medium", 1, 0, 2),
+        ("low", "low", 1, 0, 1),
     ):
         _plant(
             storage.conn,
             source,
             name,
-            priority="high",
+            priority=priority,
             published_hours_ago=hours_ago,
             analysis={
                 "story": {"members": [name], "source_count": sources},
@@ -222,7 +222,54 @@ def test_rung_1_stories_sort_by_source_count_then_interests_matched(
         )
     storage.conn.commit()
 
-    assert _ids(_read(storage, 10, sort_by="priority")) == ["C", "A", "D", "B"]
+    assert _ids(_read(storage, 10)) == [
+        "high-new",
+        "high-mid",
+        "high-old",
+        "medium",
+        "low",
+    ]
+
+
+@pytest.mark.parametrize("view", ["list", "full"])
+def test_a_story_lists_the_types_of_its_members_from_sources_not_demoted(
+    test_db: Path, view: str
+) -> None:
+    """
+    one-order-display-fixes C3: a story led by an rss row, with a reddit and a youtube
+    member from sources not demoted and a file member from a demoted source, carries
+    story_source_types ["reddit", "rss", "youtube"]; a story whose every row is from a
+    demoted source carries [], in the list and the full view.
+    BREAKS: a source-type filter hides a story one of whose members holds the type, or
+    lists a story under a type only a demoted source gave it.
+    """
+    storage = Storage(test_db)
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    reddit = storage.add_source("https://reddit.com/r/alpha", "reddit", "r/alpha")
+    youtube = storage.add_source("https://youtube.com/@alpha", "youtube", "Alpha TV")
+    filed = storage.add_source("file:///alpha.txt", "file", "Alpha File")
+    demoted_rss = storage.add_source("https://beta.example/rss", "rss", "Beta Feed")
+    for demoted in (filed, demoted_rss):
+        storage.set_source_standing(demoted, "demoted")
+    storage.set_source_standing(reddit, "strong")
+    c = storage.conn
+    for name, source, story in (
+        ("lead", rss, "lead"),
+        ("from-reddit", reddit, "lead"),
+        ("from-youtube", youtube, "lead"),
+        ("from-file", filed, "lead"),
+        ("demoted-lead", demoted_rss, "demoted-lead"),
+        ("demoted-member", filed, "demoted-lead"),
+    ):
+        _plant(c, source, name, priority="high", published_hours_ago=1)
+        c.execute("UPDATE content SET story_id = ? WHERE id = ?", (story, name))
+    c.commit()
+
+    rows = {r["id"]: r for r in _read(storage, 10, view=view)}
+
+    assert set(rows) == {"lead", "demoted-lead"}
+    assert rows["lead"]["story_source_types"] == ["reddit", "rss", "youtube"]
+    assert rows["demoted-lead"]["story_source_types"] == []
 
 
 def test_a_surfaced_lead_sorts_by_its_surfacing_in_the_date_and_priority_sorts(

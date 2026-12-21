@@ -14,28 +14,31 @@ import (
 
 // storyRow is one content row of a story fixture: storyID "" leaves story_id NULL
 // (pending), rung 0 leaves rung NULL, a zero published or fetched is the fixture's now,
-// a zero surfaced leaves surfaced_at NULL, summary "" leaves summary NULL, and analysis
-// "" stores {"kind": "news"}.
+// a zero surfaced leaves surfaced_at NULL, summary "" leaves summary NULL, analysis ""
+// stores {"kind": "news"}, and source "" is the rss source "s" (storyDB's sources).
 type storyRow struct {
-	id, storyID, priority        string
-	rung                         int
-	favorited, archived          bool
-	feedback, summary, analysis  string
-	published, surfaced, fetched time.Time
+	id, storyID, priority, source string
+	rung                          int
+	favorited, archived           bool
+	feedback, summary, analysis   string
+	published, surfaced, fetched  time.Time
 }
 
-// storySchema is how far the daemon had migrated the fixture's content table.
+// storySchema is how far the daemon had migrated the fixture's content and sources
+// tables.
 type storySchema int
 
 const (
-	beforeStories   storySchema = iota // no story_id, rung or surfaced_at (before migration 6)
-	beforeSurfacing                    // story_id and rung, no surfaced_at (migration 6-7)
-	currentSchema                      // story_id, rung and surfaced_at
+	beforeStories   storySchema = iota // no story_id, rung, standing or surfaced_at (before migration 6)
+	beforeStanding                     // story_id and rung, no sources.standing (migration 6)
+	beforeSurfacing                    // story_id, rung and sources.standing, no surfaced_at (migration 7)
+	currentSchema                      // story_id, rung, sources.standing and surfaced_at
 )
 
-// storyDB builds a SQLite file whose content table has the columns schema names,
-// holding rows, and points the package's pool at it. Self-contained: it shares no
-// fixture with the other test files of this package.
+// storyDB builds a SQLite file whose content and sources tables have the columns schema
+// names, holding rows, and points the package's pool at it. Its sources are "s" (rss),
+// "reddit", "youtube" and "file", the last demoted once the schema has standing.
+// Self-contained: it shares no fixture with the other test files of this package.
 func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 	t.Helper()
 	_ = CloseDB()
@@ -45,7 +48,7 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 		t.Fatalf("open: %v", err)
 	}
 	defer raw.Close()
-	withStory := schema >= beforeSurfacing
+	withStory := schema >= beforeStanding
 	storyColumns := ""
 	if withStory {
 		storyColumns = ", story_id TEXT, rung INTEGER"
@@ -53,16 +56,28 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 	if schema >= currentSchema {
 		storyColumns += ", surfaced_at TIMESTAMP"
 	}
+	sourceColumns := ""
+	if schema >= beforeSurfacing {
+		sourceColumns = ", standing TEXT"
+	}
 	ddl := `CREATE TABLE sources (id TEXT PRIMARY KEY, name TEXT, type TEXT, url TEXT NOT NULL,
-			active BOOLEAN DEFAULT 1);
+			active BOOLEAN DEFAULT 1` + sourceColumns + `);
 		CREATE TABLE content (id TEXT PRIMARY KEY, source_id TEXT REFERENCES sources(id),
 			title TEXT NOT NULL, url TEXT NOT NULL, content TEXT, summary TEXT, analysis TEXT,
 			priority TEXT, published_at TIMESTAMP, fetched_at TIMESTAMP, read BOOLEAN DEFAULT 0,
 			favorited BOOLEAN DEFAULT 0, interesting_override BOOLEAN DEFAULT 0,
 			user_feedback TEXT, archived_at TIMESTAMP` + storyColumns + `);
-		INSERT INTO sources (id, name, type, url) VALUES ('s', 'Feed', 'rss', 'https://e.com/feed');`
+		INSERT INTO sources (id, name, type, url) VALUES ('s', 'Feed', 'rss', 'https://e.com/feed'),
+			('reddit', 'r/test', 'reddit', 'https://reddit.com/r/test'),
+			('youtube', 'Channel', 'youtube', 'https://youtube.com/@c'),
+			('file', 'Files', 'file', 'file:///notes.txt');`
 	if _, err := raw.Exec(ddl); err != nil {
 		t.Fatalf("schema: %v", err)
+	}
+	if schema >= beforeSurfacing {
+		if _, err := raw.Exec(`UPDATE sources SET standing = 'demoted' WHERE id = 'file'`); err != nil {
+			t.Fatalf("demote file: %v", err)
+		}
 	}
 	now := time.Now().Format(time.RFC3339)
 	for _, r := range rows {
@@ -92,11 +107,15 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 			// The daemon's column default stamps the +00:00 form with fractional seconds.
 			fetched = r.fetched.UTC().Format("2006-01-02T15:04:05.000000-07:00")
 		}
+		source := "s"
+		if r.source != "" {
+			source = r.source
+		}
 		if _, err := raw.Exec(`INSERT INTO content (id, source_id, title, url, priority, published_at,
 				fetched_at, favorited, user_feedback, archived_at, summary, analysis)
-			VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			r.id, r.id, "https://e.com/"+r.id, priority, published, fetched, r.favorited, feedback,
-			archived, summary, analysis); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.id, source, r.id, "https://e.com/"+r.id, priority, published, fetched, r.favorited,
+			feedback, archived, summary, analysis); err != nil {
 			t.Fatalf("insert %s: %v", r.id, err)
 		}
 		if !r.surfaced.IsZero() {
@@ -436,5 +455,63 @@ func TestStoryMembersReadADatabaseWithoutStoryColumns(t *testing.T) {
 
 	if got := memberRows(t, "one"); !slices.Equal(got, []string{"one*"}) {
 		t.Errorf("members of one = %v, want [one*]", got)
+	}
+}
+
+// storyTypesOf is the StorySourceTypes GetAllContent reads for each listed row, by id.
+func storyTypesOf(t *testing.T) map[string][]string {
+	t.Helper()
+	items, err := GetAllContent(false)
+	if err != nil {
+		t.Fatalf("GetAllContent: %v", err)
+	}
+	types := map[string][]string{}
+	for _, item := range items {
+		types[item.ID] = item.StorySourceTypes
+	}
+	return types
+}
+
+// one-order-display-fixes C12: an rss-led story with a reddit and a youtube member from
+// sources not demoted and a file member from a demoted source, and a story whose every
+// row is from the demoted source: GetAllContent gives the first lead reddit, rss and
+// youtube, and not file, and the second none.
+// BREAKS: local mode's source-type filter hides a story one of whose members holds the
+// type, or lists one under a type only a demoted source gave it.
+func TestStoryListCarriesTheTypesOfMembersFromSourcesNotDemoted(t *testing.T) {
+	storyDB(t, currentSchema, []storyRow{
+		{id: "lead", storyID: "lead", priority: "high"},
+		{id: "from-reddit", storyID: "lead", priority: "high", source: "reddit"},
+		{id: "from-youtube", storyID: "lead", priority: "high", source: "youtube"},
+		{id: "from-file", storyID: "lead", priority: "high", source: "file"},
+		{id: "filed", storyID: "filed", priority: "high", source: "file"},
+		{id: "filed-copy", storyID: "filed", priority: "high", source: "file"},
+	})
+
+	types := storyTypesOf(t)
+
+	if got := types["lead"]; !slices.Equal(got, []string{"reddit", "rss", "youtube"}) {
+		t.Errorf("lead's StorySourceTypes = %v, want [reddit rss youtube]", got)
+	}
+	if got, listed := types["filed"]; !listed || len(got) != 0 {
+		t.Errorf("all-demoted lead's StorySourceTypes = %v (listed %v), want none", got, listed)
+	}
+}
+
+// one-order-display-fixes C13: a database from before sources.standing, holding a
+// reddit lead with an rss member: GetAllContent lists the lead with StorySourceTypes of
+// just reddit, its own type.
+// BREAKS: a TUI upgraded before its daemon lists no story under any source type, or
+// shows an error instead of the list.
+func TestStoryListReadsADatabaseWithoutSourceStanding(t *testing.T) {
+	storyDB(t, beforeStanding, []storyRow{
+		{id: "lead", storyID: "lead", priority: "high", source: "reddit"},
+		{id: "member", storyID: "lead", priority: "high"},
+	})
+
+	types := storyTypesOf(t)
+
+	if len(types) != 1 || !slices.Equal(types["lead"], []string{"reddit"}) {
+		t.Errorf("StorySourceTypes by id = %v, want lead: [reddit]", types)
 	}
 }

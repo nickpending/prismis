@@ -137,6 +137,23 @@ WINDOW_TIME_SQL = "datetime(COALESCE(c.surfaced_at, c.fetched_at))"
 # tui/internal/db/queries.go carries the same text as recencyKey.
 RECENCY_SQL = "datetime(COALESCE(c.surfaced_at, c.published_at))"
 
+# Where a content row aliased `c` sorts by priority: high, medium, low, then a row with
+# none. Every priority-grouped order is this rank, then RECENCY_SQL newest first.
+PRIORITY_RANK_SQL = (
+    "CASE c.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1"
+    " WHEN 'low' THEN 2 ELSE 3 END"
+)
+
+# The distinct source types, as a JSON array, of the story a content row aliased `c`
+# leads: every member's (the lead's own included) whose source is not demoted, a NULL
+# standing counting as not demoted. Read at list time, so a standing change shows at
+# once; an empty array when every member is from a demoted source.
+STORY_SOURCE_TYPES_SQL = (
+    "(SELECT json_group_array(DISTINCT ms.type) FROM content m"
+    " JOIN sources ms ON ms.id = m.source_id"
+    " WHERE m.story_id = c.story_id AND ms.standing IS NOT 'demoted')"
+)
+
 # How many candidate story leads each of search's two lists gives before ranking: the
 # leads of the rows whose row vectors are nearest the query, and the first distinct
 # leads of the rows whose text best matches its words.
@@ -1230,8 +1247,8 @@ class Storage:
                 WHERE clause rather than as a Python post-filter.
 
         Returns:
-            List of content dictionaries with source information, by priority and
-            then newest first by RECENCY_SQL
+            List of content dictionaries with source information, by priority
+            (PRIORITY_RANK_SQL) and then newest first by RECENCY_SQL
         """
         try:
             # Build query with optional time filter
@@ -1258,7 +1275,7 @@ class Storage:
 
             query += self._kind_filter_sql(kind_filter, params)
 
-            query += f" ORDER BY c.priority ASC, {RECENCY_SQL} DESC"
+            query += f" ORDER BY {PRIORITY_RANK_SQL}, {RECENCY_SQL} DESC, c.id"
 
             cursor = self.conn.execute(query, tuple(params))
 
@@ -1288,19 +1305,11 @@ class Storage:
     # 50 KB rows holds a few MB at a time.
     _LIST_FETCH_BATCH = 50
 
-    # ORDER BY per sort; priority orders high, medium, low, then NULL, and high rows --
-    # rung 1 -- by their story's source count, then their matched interests' count,
-    # most first, before recency (RECENCY_SQL: surfaced_at, else published_at).
+    # ORDER BY per sort; priority orders high, medium, low, then NULL
+    # (PRIORITY_RANK_SQL), and each priority newest first (RECENCY_SQL: surfaced_at,
+    # else published_at): no count of sources or interests ranks a story.
     _LIST_ORDER_BY: ClassVar[dict[str, str]] = {
-        "priority": (
-            "CASE c.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 "
-            "WHEN 'low' THEN 2 ELSE 3 END,"
-            " CASE WHEN c.priority = 'high' AND json_valid(c.analysis)"
-            " THEN c.analysis ->> '$.story.source_count' END DESC,"
-            " CASE WHEN c.priority = 'high' AND json_valid(c.analysis)"
-            " THEN json_array_length(c.analysis, '$.matched_interests') END DESC,"
-            f" {RECENCY_SQL} DESC, c.id"
-        ),
+        "priority": f"{PRIORITY_RANK_SQL}, {RECENCY_SQL} DESC, c.id",
         "date": f"{RECENCY_SQL} DESC, c.id",
         "unread": f"c.read ASC, {RECENCY_SQL} DESC, c.id",
     }
@@ -1390,10 +1399,11 @@ class Storage:
                 dict for NULL, invalid or non-object analysis JSON), and
                 `has_deep_extraction` and `has_composite` say whether analysis had
                 `deep_extraction` and `composite`. Both views carry display_title
-                (DISPLAY_TITLE_SQL).
-            sort_by: "priority" (high, medium, low, none), "date" or "unread";
-                each ties on recency newest first (RECENCY_SQL: surfaced_at when
-                set, else published_at).
+                (DISPLAY_TITLE_SQL) and story_source_types, a sorted list
+                (STORY_SOURCE_TYPES_SQL).
+            sort_by: "priority" (high, medium, low, none: PRIORITY_RANK_SQL), "date"
+                or "unread"; each ties on recency newest first (RECENCY_SQL:
+                surfaced_at when set, else published_at).
             since: Only rows new after this instant: surfaced after it, or never
                 surfaced and fetched after it (WINDOW_TIME_SQL).
             include_archived: Include archived rows if True.
@@ -1438,7 +1448,10 @@ class Storage:
                 )
             else:
                 columns = "c.*"
-            columns += f", {DISPLAY_TITLE_SQL} AS display_title"
+            columns += (
+                f", {DISPLAY_TITLE_SQL} AS display_title,"
+                f" {STORY_SOURCE_TYPES_SQL} AS story_source_types"
+            )
             where, params = self._content_list_where(**options)
             query = (
                 f"SELECT {columns}, s.name as source_name, s.type as source_type"
@@ -1472,6 +1485,7 @@ class Storage:
                         isinstance(analysis, dict)
                         and analysis.get("composite") is not None
                     )
+                    item["story_source_types"] = self._story_source_types(row)
                     yield item
         except sqlite3.Error as e:
             raise sqlite3.Error(f"Failed to get content list: {e}") from e
@@ -1479,10 +1493,16 @@ class Storage:
             cursor.close()
 
     @staticmethod
+    def _story_source_types(row: sqlite3.Row) -> list[str]:
+        """An `iter_content_list` row's story_source_types (STORY_SOURCE_TYPES_SQL),
+        sorted."""
+        return sorted(json.loads(row["story_source_types"]))
+
+    @staticmethod
     def _list_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         """Map a `view="list"` row: the joined content fields minus content and the
         full analysis, plus the projected analysis, has_deep_extraction,
-        has_composite and display_title."""
+        has_composite, display_title and story_source_types."""
         projected = row["analysis_list"]
         analysis: dict[str, Any] = {}
         if projected:
@@ -1510,6 +1530,7 @@ class Storage:
             "has_deep_extraction": bool(row["has_deep_extraction"]),
             "has_composite": bool(row["has_composite"]),
             "display_title": row["display_title"],
+            "story_source_types": Storage._story_source_types(row),
         }
 
     def get_distinct_kinds(self, since: datetime | None = None) -> list[str]:

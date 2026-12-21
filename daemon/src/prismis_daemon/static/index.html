@@ -490,28 +490,6 @@
             white-space: nowrap;
         }
 
-        .must-reads-section {
-            background: #222222;
-            padding: 25px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            border-left: 4px solid #00D9FF;
-            border-top: 1px solid #333333;
-            border-right: 1px solid #333333;
-            border-bottom: 1px solid #333333;
-        }
-
-        .must-reads-title {
-            font-size: 14px;
-            font-weight: 600;
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid #00D9FF;
-            color: #00D9FF;
-            text-transform: uppercase;
-            letter-spacing: 0.1em;
-        }
-
         .item-summary {
             font-size: 15px;
             color: #CCCCCC;
@@ -1055,9 +1033,8 @@
             </div>
 
             <div class="help-section">
-                <h3>Top Must-Reads &amp; Audio</h3>
+                <h3>Audio</h3>
                 <ul>
-                    <li>Top Must-Reads pins up to three HIGH items above the feed, ranked by how many of your interests they match.</li>
                     <li>Generate Audio Briefing turns your briefing into audio you can play here.</li>
                 </ul>
             </div>
@@ -1111,8 +1088,6 @@
         <button id="generateAudioBtn" class="audio-button">Generate Audio Briefing</button>
         <div id="audioPlayerContainer"></div>
     </div>
-
-    <div id="mustReadsContainer"></div>
 
     <div id="contentContainer">
         <div class="loading">Loading content...</div>
@@ -1655,105 +1630,15 @@
                 }
             }
 
-            computeTop3MustReads() {
-                // Filter to only high priority items
-                const highPriorityItems = this.content.filter(item => item.priority === 'high');
-
-                if (highPriorityItems.length === 0) {
-                    return [];
-                }
-
-                // Enrich items with ranking metadata
-                const rankedItems = highPriorityItems.map(item => {
-                    // Extract matched_interests from analysis
-                    let matchedInterests = [];
-                    if (item.analysis && typeof item.analysis === 'object') {
-                        matchedInterests = item.analysis.matched_interests || [];
-                        if (!Array.isArray(matchedInterests)) {
-                            matchedInterests = [];
-                        }
-                    }
-
-                    const interestCount = matchedInterests.length;
-
-                    // Recency as the daemon's sorts read it: surfaced_at when the
-                    // ladder raised the story, else published_at; neither is the
-                    // epoch, the oldest possible.
-                    const recencyTime = item.surfaced_at || item.published_at;
-                    const recency = recencyTime ? new Date(recencyTime) : new Date(0);
-
-                    return {
-                        item: item,
-                        interestCount: interestCount,
-                        recency: recency
-                    };
-                });
-
-                // Sort by interestCount DESC, then recency DESC
-                rankedItems.sort((a, b) => {
-                    if (b.interestCount !== a.interestCount) {
-                        return b.interestCount - a.interestCount;
-                    }
-                    return b.recency - a.recency;
-                });
-
-                // Take top 3 (or fewer if <3 available)
-                return rankedItems.slice(0, 3).map(ranked => ranked.item);
-            }
-
-            renderTop3MustReads() {
-                const container = document.getElementById('mustReadsContainer');
-                const top3 = this.computeTop3MustReads();
-
-                if (top3.length === 0) {
-                    container.innerHTML = '';
-                    return;
-                }
-
-                const countText = top3.length === 3 ? 'Top 3 Must-Reads' :
-                                 `Top ${top3.length} Must-Read${top3.length > 1 ? 's' : ''}`;
-
-                const itemsHtml = top3.map(item => this.renderContentItem(item, true)).join('');
-
-                container.innerHTML = `
-                    <div class="must-reads-section">
-                        <div class="must-reads-title">${countText}</div>
-                        <div class="content-list">${itemsHtml}</div>
-                    </div>
-                `;
-
-                // Add event listeners for mark-as-read buttons in Top 3
-                container.querySelectorAll('.mark-read-btn').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const itemId = e.target.dataset.itemId;
-                        this.markAsRead(itemId, e.target);
-                    });
-                });
-
-                // Add event listeners for vote buttons in Top 3
-                container.querySelectorAll('.vote-btn').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const itemId = e.target.dataset.itemId;
-                        const vote = e.target.dataset.vote;
-                        this.handleVote(itemId, vote, e.target);
-                    });
-                });
-            }
-
             renderContent() {
                 const container = document.getElementById('contentContainer');
 
                 if (this.content.length === 0) {
                     this.renderEmptyState();
-                    document.getElementById('mustReadsContainer').innerHTML = '';
                     return;
                 }
 
-                // Render Top 3 Must-Reads
-                this.renderTop3MustReads();
-
+                // In the API's order: the page keeps no sort of its own.
                 const html = this.content.map(item => this.renderContentItem(item)).join('');
                 container.innerHTML = `<div class="content-list">${html}</div>`;
 
@@ -1777,7 +1662,7 @@
                 });
             }
 
-            renderContentItem(item, isTop3 = false) {
+            renderContentItem(item) {
                 const publishedDate = new Date(item.published_at).toLocaleDateString();
                 const timeAgo = this.timeAgo(new Date(item.published_at));
 

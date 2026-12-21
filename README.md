@@ -82,7 +82,7 @@ To read from a daemon on another machine, set `[remote]` in `config.toml` or run
 `prismis --remote http://server:8989`.
 
 **Web.** The daemon serves a mobile-friendly daily briefing at `http://localhost:8989`: the last 24
-hours, top must-reads, voting, an article detail panel with each story's written entry, and a generated
+hours in the daemon's order (high, medium, low, newest first within each), voting, an article detail panel with each story's written entry, and a generated
 audio briefing. To reach it from your phone, set `host = "0.0.0.0"` under `[api]` in
 `config.toml`; the page asks for the API key from that file.
 

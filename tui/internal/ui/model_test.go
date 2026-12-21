@@ -15,6 +15,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/nickpending/prismis/internal/api"
 	"github.com/nickpending/prismis/internal/commands"
 	"github.com/nickpending/prismis/internal/db"
 	"github.com/nickpending/prismis/internal/ui/operations"
@@ -1036,5 +1037,119 @@ func TestASkippedAutoRefreshWaitsForTheNextTick(t *testing.T) {
 	}
 	if _, ok := cmd().(autoRefreshMsg); !ok {
 		t.Error("the skipped auto-refresh's command is not the next tick")
+	}
+}
+
+// itemIDs is the items' ids in order.
+func itemIDs(items []db.ContentItem) []string {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	return ids
+}
+
+// one-order-display-fixes C8: items of every priority and of none, in mixed recency, one
+// high item surfaced after it was published: the list comes high, medium, low, then
+// unprioritized, newest first within each priority when sortNewest is set and oldest
+// first within each when it is not. The low floor with unprioritized shown lists the
+// three priorities (the floor hides the unprioritized items); the favorites view, with
+// every item favorited, lists all four groups.
+// BREAKS: the TUI orders by recency alone, so a fresh low item sits above every high
+// story and the TUI disagrees with the daemon's, the web page's and the CLI's order.
+func TestTheListGroupsByPriorityThenRecencyInTheSortDirection(t *testing.T) {
+	now := time.Now()
+	at := func(hoursAgo float64) time.Time {
+		return now.Add(-time.Duration(hoursAgo * float64(time.Hour)))
+	}
+	items := []db.ContentItem{
+		{ID: "n-new", Published: at(0)},
+		{ID: "l-new", Priority: "low", Published: at(0.1)},
+		{ID: "m-new", Priority: "medium", Published: at(0.5)},
+		{ID: "h-new", Priority: "high", Published: at(1)},
+		{ID: "h-surfaced", Priority: "high", Published: at(100), Surfaced: at(2)},
+		{ID: "h-old", Priority: "high", Published: at(10)},
+		{ID: "m-old", Priority: "medium", Published: at(20)},
+		{ID: "l-old", Priority: "low", Published: at(30)},
+		{ID: "n-old", Published: at(40)},
+	}
+	for i := range items {
+		items[i].Favorited = true
+	}
+	lowFloor := Model{priority: "low", showAll: true, showUnprioritized: true, filterType: "all"}
+	favorites := lowFloor
+	favorites.priority = "favorites"
+
+	cases := []struct {
+		name   string
+		m      Model
+		newest bool
+		want   []string
+	}{
+		{"low floor, newest first", lowFloor, true,
+			[]string{"h-new", "h-surfaced", "h-old", "m-new", "m-old", "l-new", "l-old"}},
+		{"low floor, oldest first", lowFloor, false,
+			[]string{"h-old", "h-surfaced", "h-new", "m-old", "m-new", "l-old", "l-new"}},
+		{"favorites, newest first", favorites, true,
+			[]string{"h-new", "h-surfaced", "h-old", "m-new", "m-old", "l-new", "l-old", "n-new", "n-old"}},
+		{"favorites, oldest first", favorites, false,
+			[]string{"h-old", "h-surfaced", "h-new", "m-old", "m-new", "l-old", "l-new", "n-old", "n-new"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.m.sortNewest = tc.newest
+			if got := itemIDs(applyFiltersClientSide(items, tc.m)); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("listed %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// one-order-display-fixes C9: an rss-led story whose StorySourceTypes hold rss and
+// reddit, and one whose types hold only rss: under reddit the first is listed and the
+// second is not, and under youtube neither is.
+// BREAKS: a story one of whose members came from reddit is hidden under reddit because
+// its lead came from a feed.
+func TestTheSourceTypeFilterReadsTheStorysMemberTypes(t *testing.T) {
+	items := []db.ContentItem{
+		{ID: "mixed", Priority: "high", SourceType: "rss", StorySourceTypes: []string{"reddit", "rss"}},
+		{ID: "rss-only", Priority: "high", SourceType: "rss", StorySourceTypes: []string{"rss"}},
+	}
+	m := Model{priority: "low", showAll: true, filterType: "all", sortNewest: true}
+
+	for filterType, want := range map[string][]string{
+		"reddit":  {"mixed"},
+		"youtube": {},
+	} {
+		m.filterType = filterType
+		if got := itemIDs(applyFiltersClientSide(items, m)); !reflect.DeepEqual(got, want) {
+			t.Errorf("under %s listed %v, want %v", filterType, got, want)
+		}
+	}
+}
+
+// one-order-display-fixes C10: an API item with no story_source_types field and an rss
+// lead, and one whose story_source_types is empty: after apiToDBItem the first is listed
+// under rss, its lead's own type, and the second under no type at all.
+// BREAKS: against an older daemon every story vanishes from every source-type filter,
+// or a story whose every source is demoted is listed under its lead's type.
+func TestAnAbsentStorySourceTypesFallsBackToTheLeadsType(t *testing.T) {
+	high := "high"
+	items := []db.ContentItem{
+		apiToDBItem(api.ContentItem{ID: "older-daemon", Priority: &high, SourceType: "rss"}),
+		apiToDBItem(api.ContentItem{ID: "all-demoted", Priority: &high, SourceType: "rss",
+			StorySourceTypes: []string{}}),
+	}
+	m := Model{priority: "low", showAll: true, sortNewest: true}
+
+	for _, filterType := range sourceTypes[1:] {
+		m.filterType = filterType
+		want := []string{}
+		if filterType == "rss" {
+			want = []string{"older-daemon"}
+		}
+		if got := itemIDs(applyFiltersClientSide(items, m)); !reflect.DeepEqual(got, want) {
+			t.Errorf("under %s listed %v, want %v", filterType, got, want)
+		}
 	}
 }

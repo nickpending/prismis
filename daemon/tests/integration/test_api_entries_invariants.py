@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_new_content, story_row
 
 
 @pytest.fixture
@@ -386,3 +386,58 @@ def test_every_listed_item_carries_surfaced_at(
     assert surfaced.endswith("+00:00"), surfaced
     assert datetime.fromisoformat(surfaced) == SURFACED_AT
     assert items["Never surfaced"]["surfaced_at"] is None
+
+
+def test_the_default_order_is_priority_then_newest_whatever_the_story_size(
+    test_db: Path,
+) -> None:
+    """
+    one-order-display-fixes C4: an older high lead whose story holds rows from three
+    sources, a newer high lead of one row, and a medium and a low lead newer than both:
+    GET /api/entries with no sort_by lists the newer high lead, the older one, then
+    the medium, then the low.
+    BREAKS: the web page, prismis-cli list and the report show a stale multi-source
+    story above a fresh one, and disagree with the TUI's order.
+    """
+    storage = Storage(test_db)
+    now = datetime.now(timezone.utc)
+    sources = [
+        storage.add_source(f"https://example.com/{n}/rss", "rss", f"Feed {n}")
+        for n in range(3)
+    ]
+    leads = {
+        title: story_row(
+            storage,
+            sources[0],
+            title,
+            story="lead",
+            priority=priority,
+            published_at=now - timedelta(hours=hours_ago),
+            analysis={"matched_interests": ["a", "b", "c"][:interests]},
+        )
+        for title, priority, hours_ago, interests in (
+            ("older-high", "high", 10, 3),
+            ("newer-high", "high", 5, 0),
+            ("medium", "medium", 2, 0),
+            ("low", "low", 1, 0),
+        )
+    }
+    for n in (1, 2):
+        story_row(storage, sources[n], f"copy-{n}", story=leads["older-high"])
+    storage.refresh_story(leads["older-high"])
+
+    def override_get_storage() -> Generator[Storage, None, None]:
+        yield storage
+
+    app.dependency_overrides[get_storage] = override_get_storage
+    try:
+        response = TestClient(app).get(
+            "/api/entries", headers={"X-API-Key": TEST_API_KEY}
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200, response.text
+    items = response.json()["data"]["items"]
+    assert {i["title"]: i["duplicate_count"] for i in items}["older-high"] == 3
+    assert [i["title"] for i in items] == ["newer-high", "older-high", "medium", "low"]

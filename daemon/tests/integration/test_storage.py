@@ -317,6 +317,41 @@ def test_the_report_window_holds_only_listed_leads(test_db: Path) -> None:
     assert reported == {ids["lead"], ids["rung2"]}
 
 
+def test_the_report_window_orders_high_medium_low_then_unprioritized(
+    test_db: Path,
+) -> None:
+    """
+    one-order-display-fixes C2: one high, one medium and one low lead in the window,
+    the low one newest, and an unprioritized lead come high, medium, low, then the
+    unprioritized one, newest first within a priority.
+    BREAKS: the daily report lists low stories above medium ones, because priority
+    sorted as text puts 'low' before 'medium'.
+    """
+    storage = Storage(test_db)
+    source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+    now = datetime.now(UTC)
+    for title, priority, hours_ago in (
+        ("high-old", "high", 9),
+        ("high-new", "high", 5),
+        ("medium", "medium", 4),
+        ("low", "low", 1),
+        ("unprioritized", None, 0),
+    ):
+        story_row(
+            storage,
+            source_id,
+            title,
+            story="lead",
+            priority=priority,
+            published_at=now - timedelta(hours=hours_ago),
+        )
+
+    since = now - timedelta(hours=1)
+    reported = [item["title"] for item in storage.get_content_since(since=since)]
+
+    assert reported == ["high-new", "high-old", "medium", "low", "unprioritized"]
+
+
 def test_flagged_items_are_only_listed_leads(test_db: Path) -> None:
     """
     C4: with all five rows voted up, get_flagged_items returns the rung-NULL and rung-2

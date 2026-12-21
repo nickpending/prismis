@@ -35,7 +35,8 @@ func createTestDB(t *testing.T) string {
 		name TEXT,
 		type TEXT,
 		url TEXT NOT NULL,
-		active BOOLEAN DEFAULT 1
+		active BOOLEAN DEFAULT 1,
+		standing TEXT
 	);
 	
 	CREATE TABLE content (
@@ -214,7 +215,8 @@ func TestGetContentByPriorityEmptyDB(t *testing.T) {
 		name TEXT,
 		type TEXT,
 		url TEXT NOT NULL,
-		active BOOLEAN DEFAULT 1
+		active BOOLEAN DEFAULT 1,
+		standing TEXT
 	);
 	
 	CREATE TABLE content (
@@ -742,7 +744,7 @@ func TestGetAllContent_ReturnsAllNonArchived(t *testing.T) {
 // TestGetAllContent_CarriesTheSurfacedTime: a row the daemon's ladder surfaced reads back
 // with that time as Surfaced, the +00:00 microsecond form write_rungs stores, and a row
 // never surfaced with a zero Surfaced.
-// BREAKS: the local list is re-sorted client-side (sortItemsByDate) with no surfaced
+// BREAKS: the local list is re-sorted client-side (sortItems) with no surfaced
 // time, and a story the ladder raised drops back to where its lead first arrived.
 func TestGetAllContent_CarriesTheSurfacedTime(t *testing.T) {
 	resetDBForTest(t)

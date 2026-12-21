@@ -341,14 +341,18 @@ is streamed item by item.
   time (fetched, re-scored, voted, read, archived); the marker a syncing client advances from
   the `updated_at` of the rows it receives
 - `source` (string, optional): Filter by source name (case-insensitive substring)
-- `sort_by` (string, default: `priority`): `priority`, `date` or `unread`; each orders items
-  of equal standing newest first by `surfaced_at` when set, else `published_at`
+- `sort_by` (string, default: `priority`): `priority`, `date` or `unread`. `priority` groups
+  items high, medium, low, then unprioritized, and orders each group newest first; no count of
+  sources or interests ranks an item. `date` orders every item newest first, and `unread` puts
+  unread items before read ones, each newest first. Newest is by `surfaced_at` when set, else
+  `published_at`
 - `limit` (integer 1–10000, default: 50): Max items to return
 - `view` (string, default: `full`): `full` returns every field including `content` and the whole
   `analysis`; `list` omits `content` and cuts `analysis` to the keys a list needs
 - `compact` (boolean, default: false): Compact format for LLM consumption. Each item carries only
-  `id`, `title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`, `published_at`,
-  `surfaced_at`, `source_name`, `summary`, `duplicate_count` and `duplicate_sources`; every other field
+  `id`, `title`, `display_title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`,
+  `published_at`, `surfaced_at`, `source_name`, `summary`, `duplicate_count` and
+  `duplicate_sources`; every other field
   (including `read`, `favorited`, `content` and `analysis`) is absent, not defaulted
 
 **Response** (`view=list`):
@@ -395,7 +399,8 @@ is streamed item by item.
         "updated_at": null,
         "relevance_score": null,
         "duplicate_count": 2,
-        "duplicate_sources": ["My Blog", "Hacker News"]
+        "duplicate_sources": ["My Blog", "Hacker News"],
+        "story_source_types": ["reddit", "rss"]
       }
     ],
     "total": 1,
@@ -417,6 +422,13 @@ title are separate stories. `has_composite` says whether the item's story is wri
 `summary` is then the story's summary, written from every source, and `analysis.composite` holds
 the whole entry in the layout (see Write Entry's Story). `has_deep_extraction` marks an item extracted before
 story writing replaced the deep pass.
+
+`story_source_types` is an additive field of the `list` and `full` views: the sorted, distinct
+source types (`rss`, `reddit`, `youtube`, `file`) of the story's members whose source is not
+demoted, read from the members and the sources' current standing at each request, so a standing
+change shows at once. It is `[]` when every member is from a demoted source, and null in compact
+form. A daemon older than the field does not send it; a client then falls back to the item's own
+`source_type`.
 
 ---
 

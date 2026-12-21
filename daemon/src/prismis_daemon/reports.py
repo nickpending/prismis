@@ -108,57 +108,6 @@ class DailyReport:
 
         return list(themes)[:3]  # Top 3 themes
 
-    @property
-    def top_3_must_reads(self) -> List[ContentSummary]:
-        """Get top 3 must-read items using interest-based ranking.
-
-        Implements algorithm from task 3.1 design:
-        - Primary ranking: matched_interests count (DESC)
-        - Tiebreaker: surfaced_at when set, else published_at (DESC - newest first),
-          the recency the daemon's list sorts read
-        - Fallback: Show honest count (don't pad with medium priority)
-
-        Returns:
-            List of 0-3 ContentSummary items, ranked by relevance
-        """
-        if not self.high_priority:
-            return []
-
-        # Enrich items with ranking metadata
-        ranked_items: list[dict[str, Any]] = []
-        for item in self.high_priority:
-            # Extract matched_interests from analysis, handle missing/null
-            matched_interests = []
-            if item.analysis and isinstance(item.analysis, dict):
-                matched_interests = item.analysis.get("matched_interests", [])
-                if not isinstance(matched_interests, list):
-                    matched_interests = []
-
-            interest_count = len(matched_interests)
-
-            # Neither time set (treat as epoch - oldest possible)
-            recency = _aware(item.surfaced_at or item.published_at)
-            if recency is None:
-                recency = datetime(1970, 1, 1, tzinfo=timezone.utc)
-
-            ranked_items.append(
-                {
-                    "item": item,
-                    "interest_count": interest_count,
-                    "recency": recency,
-                }
-            )
-
-        # Sort by interest_count DESC, then recency DESC
-        ranked_items.sort(
-            key=lambda x: (x["interest_count"], x["recency"]), reverse=True
-        )
-
-        # Take top 3 (or fewer if <3 available)
-        top_3 = [x["item"] for x in ranked_items[:3]]
-
-        return top_3
-
 
 class ReportGenerator:
     """Generate reports from content data."""

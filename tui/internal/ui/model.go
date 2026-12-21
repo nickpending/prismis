@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -828,7 +830,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.view == "list" {
 				m.sortNewest = !m.sortNewest
 				// Sort items in place without refetching
-				sortItemsByDate(m.items, m.sortNewest)
+				sortItems(m.items, m.sortNewest)
 				// Keep cursor in bounds
 				if m.cursor >= len(m.items) && len(m.items) > 0 {
 					m.cursor = len(m.items) - 1
@@ -1629,6 +1631,12 @@ func apiToDBItem(apiItem api.ContentItem) db.ContentItem {
 	if len(apiItem.Analysis) > 0 && string(apiItem.Analysis) != "null" {
 		analysis = string(apiItem.Analysis)
 	}
+	// An older daemon sends no story_source_types: the story is listed under its lead's
+	// own type, as before. A present empty list stays empty.
+	storyTypes := apiItem.StorySourceTypes
+	if storyTypes == nil {
+		storyTypes = []string{apiItem.SourceType}
+	}
 
 	return db.ContentItem{
 		ID:                  apiItem.ID,
@@ -1648,6 +1656,7 @@ func apiToDBItem(apiItem api.ContentItem) db.ContentItem {
 		SourceType:          apiItem.SourceType,
 		SourceName:          apiItem.SourceName,
 		SourceID:            apiItem.SourceID,
+		StorySourceTypes:    storyTypes,
 	}
 }
 
@@ -1759,8 +1768,9 @@ func applyFiltersClientSide(items []db.ContentItem, m Model) []db.ContentItem {
 			continue
 		}
 
-		// Filter by source type
-		if m.filterType != "all" && item.SourceType != m.filterType {
+		// Filter by source type: a story is listed under every type its members' sources
+		// that are not demoted hold
+		if m.filterType != "all" && !slices.Contains(item.StorySourceTypes, m.filterType) {
 			continue
 		}
 
@@ -1776,7 +1786,7 @@ func applyFiltersClientSide(items []db.ContentItem, m Model) []db.ContentItem {
 	}
 
 	// Apply sort order
-	sortItemsByDate(filtered, m.sortNewest)
+	sortItems(filtered, m.sortNewest)
 
 	return filtered
 }
@@ -1808,23 +1818,23 @@ func recency(item db.ContentItem) time.Time {
 	return item.Published
 }
 
-// sortItemsByDate sorts items in place by recency (surfaced, else published)
-func sortItemsByDate(items []db.ContentItem, newest bool) {
-	for i := 0; i < len(items)-1; i++ {
-		for j := i + 1; j < len(items); j++ {
-			swap := false
-			if newest {
-				// Newest first: later dates come first
-				swap = recency(items[j]).After(recency(items[i]))
-			} else {
-				// Oldest first: earlier dates come first
-				swap = recency(items[j]).Before(recency(items[i]))
-			}
-			if swap {
-				items[i], items[j] = items[j], items[i]
-			}
+// sortItems sorts items in place in the daemon's default list order: by priority, high
+// first and unprioritized last, then by recency (surfaced, else published), newest first
+// when newest is set and oldest first when it is not, then by id.
+func sortItems(items []db.ContentItem, newest bool) {
+	slices.SortFunc(items, func(a, b db.ContentItem) int {
+		if byRank := cmp.Compare(priorityRank(b.Priority), priorityRank(a.Priority)); byRank != 0 {
+			return byRank
 		}
-	}
+		byTime := recency(a).Compare(recency(b))
+		if newest {
+			byTime = -byTime
+		}
+		if byTime != 0 {
+			return byTime
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 }
 
 // autoRefreshCmd returns a command that triggers auto-refresh after the specified interval

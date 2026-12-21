@@ -180,6 +180,82 @@ func TestRenderSimpleMarkdown_SingleAndDoubleHashHeadersMatch(t *testing.T) {
 	}
 }
 
+// renderedLines is renderSimpleMarkdown's output for content at width 40, its styling
+// stripped, one entry per line.
+func renderedLines(content string) []string {
+	return strings.Split(ansi.Strip(renderSimpleMarkdown(content, 40, CleanCyberTheme)), "\n")
+}
+
+// one-order-display-fixes C14: '## SUMMARY' then a blank line then text, the header then
+// text directly, and legacy '## Key Points' then a blank line then bullets: exactly one
+// blank line lies between the header line and the first line under it.
+// BREAKS: a section whose source leaves a blank under its header shows two blank lines
+// there, and the reader's spacing differs from section to section.
+func TestRenderSimpleMarkdown_OneBlankLineUnderEachHeader(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content, header, first string
+	}{
+		"header, blank, text":        {"## SUMMARY\n\nThe summary text.", "▸ SUMMARY", "The summary text."},
+		"header, text":               {"## SUMMARY\nThe summary text.", "▸ SUMMARY", "The summary text."},
+		"legacy header, blank, list": {"## Key Points\n\n- one\n- two", "▸ Key Points", "◆ one"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := renderedLines(tc.content)
+			if lines[0] != tc.header {
+				t.Fatalf("first line = %q, want the header %q", lines[0], tc.header)
+			}
+			blanks := 0
+			for _, line := range lines[1:] {
+				if strings.TrimSpace(line) != "" {
+					if strings.TrimSpace(line) != tc.first {
+						t.Errorf("first line under the header = %q, want %q", line, tc.first)
+					}
+					break
+				}
+				blanks++
+			}
+			if blanks != 1 {
+				t.Errorf("%d blank lines under the header, want 1: %q", blanks, lines)
+			}
+		})
+	}
+}
+
+// one-order-display-fixes C15: '## Overview', a paragraph, then '## Key Points', with
+// and without a blank line before it: the overview text is drawn in its bordered box
+// directly under the header, and the next header follows the box as it did before the
+// blank-line fix, after the source's blank when there is one.
+// BREAKS: the blank-line fix eats the overview's box, a line of its text, or the blank
+// that separates it from the next section.
+func TestRenderSimpleMarkdown_OverviewBoxSitsDirectlyUnderItsHeader(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content string
+		between []string // the lines between the box's bottom border and the next header
+	}{
+		"next header directly": {"## Overview\nThe overview body.\n## Key Points\n- a point", nil},
+		"blank before next":    {"## Overview\nThe overview body.\n\n## Key Points\n- a point", []string{""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := renderedLines(tc.content)
+			if len(lines) < 5 {
+				t.Fatalf("rendered %q, want a header, a three-line box and the next header", lines)
+			}
+			if lines[0] != "▸ Overview" {
+				t.Errorf("first line = %q, want ▸ Overview", lines[0])
+			}
+			if !strings.HasPrefix(lines[1], "╭") || !strings.Contains(lines[2], "The overview body.") ||
+				!strings.HasPrefix(lines[3], "╰") {
+				t.Errorf("lines under the header = %q, want the overview text in its box", lines[1:4])
+			}
+			rest := lines[4:]
+			want := append(append([]string{}, tc.between...), "▸ Key Points", "", "  ◆ a point")
+			if strings.Join(rest, "\n") != strings.Join(want, "\n") {
+				t.Errorf("after the box = %q, want %q", rest, want)
+			}
+		})
+	}
+}
+
 // TestRenderSimpleMarkdown_OverviewBoxedForBothHeaderLevels verifies the
 // Overview special-case (content boxing) fires for both "## Overview" and
 // "# Overview", and that content after the box (the next header) still renders

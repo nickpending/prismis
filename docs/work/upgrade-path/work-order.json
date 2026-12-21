@@ -1,0 +1,153 @@
+{
+ "workOrder": "upgrade-path",
+ "what": "Publish the upgrade path across the breaking releases and take the operator's names out of the public tree. New docs/upgrading.md, linked from README.md, walks a user from any 0.3.x to 0.10.0: before upgrading (copy config.toml; brew pin to stay put); what each release from 0.3.17 on changes in config, services, keys (OPENROUTER_API_KEY, ANTHROPIC_API_KEY for the interest compile), database and what the user sees; the short config route (move config.toml aside, run prismis-daemon once, copy your settings back); migrations 5 to 10, the VACUUM INTO backup and its disk space; upgrading daemon, CLI and TUI together; going back to 0.3.16 by brew extract into a local tap or a source checkout at the tag, then restoring the backup whose user_version is 4, saying which steps were not run (installing over a 0.10.0 daemon; installing the extracted CLI and TUI); and that a 0.5 to 0.7 config still loads, writing on Anthropic until the two writer tables are moved (they moved in 0.7, not 0.8). Config.from_file and migrate-config report every missing required llm setting from one function in config.py, with the guide's GitHub URL. docs/configuration.md loses the migrate-config claim and the two sentences saying items are summarized on arrival. The operator's host name leaves every tracked code and test file (the drift fixture is renamed, its source field reworded) and the personal key entry names leave docs/explorations/story-pipeline.md, docs/architecture/decisions.md and the story-writing experiment script; no behaviour changes.",
+ "why": "docs/work/upgrade-path/design.md: the story-pipeline releases broke existing installs, migrate-config tells a refused user there is nothing to do, and the repository is public.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a config.toml in the v0.3.16 default shape, whose [llm] has light_service and none of kind_service, compile_service, condense_service or composite_service",
+   "when": "Config.from_file loads it",
+   "then": "it raises one error naming all four as llm.<key> and giving the upgrade guide's GitHub URL",
+   "reproduces": true,
+   "atBase": "base raises on the first missing key only, naming llm.kind_service and no URL",
+   "unit": "daemon/src/prismis_daemon/config.py",
+   "proof": [
+    "daemon/tests/unit/test_config_migration_unit.py"
+   ]
+  },
+  {
+   "id": "C2",
+   "given": "the same v0.3.16-shape config.toml",
+   "when": "migrate-config runs",
+   "then": "it prints all four missing settings and the guide's URL, exits non-zero, says neither that the config is already migrated nor that migration is complete, and leaves config.toml unchanged",
+   "atBase": "base prints 'Config already migrated ... Nothing to do.' and exits zero",
+   "unit": "daemon/src/prismis_daemon/__main__.py",
+   "proof": [
+    "daemon/tests/unit/test_migrate_config_unit.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "given": "a config.toml in the v0.5.0 default shape, with all four settings and their tables",
+   "when": "migrate-config runs and the config is then loaded",
+   "then": "migrate-config exits zero writing nothing, and the config loads",
+   "holds": true,
+   "atBase": "base answers Nothing to do and loads it",
+   "unit": "daemon/src/prismis_daemon/__main__.py",
+   "proof": [
+    "daemon/tests/unit/test_migrate_config_unit.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "given": "a config.toml in the v0.3.16 default shape",
+   "when": "the [llm] lines and service tables docs/upgrading.md tells a 0.3.x user to add are added to it",
+   "then": "Config.from_file loads it with the four settings naming tables the file defines",
+   "atBase": "docs/upgrading.md does not exist, so there are no lines to add and the load is refused",
+   "unit": "docs/upgrading.md",
+   "proof": [
+    "daemon/tests/unit/test_upgrade_guide_unit.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "given": "a data directory holding a prismis.db at user_version 10 and the prismis.db.bak-tz at user_version 4 the upgrade wrote, with -wal and -shm files beside the database",
+   "when": "the restore commands docs/upgrading.md gives are run in a shell with that directory as the user's data directory",
+   "then": "prismis.db is at user_version 4, no -wal or -shm of the newer database remains beside it, and the newer database is kept under another name",
+   "atBase": "docs/upgrading.md does not exist, so there are no commands to run",
+   "unit": "docs/upgrading.md",
+   "proof": [
+    "daemon/tests/unit/test_upgrade_guide_unit.py"
+   ]
+  },
+  {
+   "id": "C6",
+   "given": "the README",
+   "when": "its link to the upgrade guide is followed within the repository",
+   "then": "it resolves to docs/upgrading.md",
+   "atBase": "README.md has no link to an upgrade guide",
+   "unit": "README.md",
+   "proof": [
+    "daemon/tests/unit/test_upgrade_guide_unit.py"
+   ]
+  },
+  {
+   "id": "C7",
+   "given": "the drift fixture under its new name with its source field reworded",
+   "when": "the drift check replays it",
+   "then": "it flags the same hours as it does at base",
+   "holds": true,
+   "atBase": "base replays the fixture under its old name with the same flags",
+   "unit": "daemon/src/prismis_daemon/drift.py",
+   "proof": [
+    "daemon/tests/unit/test_drift_replay_unit.py"
+   ]
+  }
+ ],
+ "issues": [],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A user upgrading from 0.3.x or 0.4 still adds the new config sections by hand or from a fresh default file; migrate-config reports them and does not write them.",
+   "frequency": {
+    "kind": "measured",
+    "command": "cat docs/work/upgrade-path/shape/evidence/old-configs.txt",
+    "records": "the default configs of releases 0.3.0, 0.3.16, 0.4.0, 0.5.0 and 0.7.0 loaded by 0.10.0",
+    "count": 3,
+    "total": 5
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The removed host and key names remain in git history and in already-published release notes' commit links.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "removing them means rewriting published history, which the brief rules out without the operator"
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "No check stops the host name from re-entering code: the gate's redaction rules read docs, not source.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "a property of the repository's checks, not a case a user meets"
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Installing the extracted 0.3.16 CLI and TUI, and installing over an existing 0.10.0 daemon, are not run; the guide says so.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "running them replaces the operator's live install; the extracted daemon install and the database round trip were run"
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "The guide gives the Anthropic key as required for the interest compile; a compile on another provider is not verified or documented.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "no OpenRouter key was available to run one, and documenting an unrun setup would be a guess"
+   }
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C5",
+   "when": "the guide is on main and its brew pin, tap, extract and daemon install commands are run as written on a Mac with Homebrew, then removed",
+   "then": "each command succeeds and the installed daemon reports version 0.3.16",
+   "by": "driver"
+  },
+  {
+   "criterion": "C6",
+   "when": "the guide is on main and pushed",
+   "then": "the v0.6.0 and v0.8.0 release notes each gain a changes section naming what the user sees change and any config action, linking the guide, the v0.4.0 and v0.5.0 notes gain a line linking it, each edited with gh release edit keeping the existing text, and every link opens",
+   "by": "driver"
+  },
+  {
+   "criterion": "C7",
+   "when": "the lane's merge is on main",
+   "then": "git grep over tracked files outside docs/work/upgrade-path finds neither the operator's host name nor a personal key entry name",
+   "by": "driver"
+  }
+ ]
+}

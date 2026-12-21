@@ -14,7 +14,7 @@ SONNET = json.load(open(f"{W}/model_results.json"))
 LIVE = {r["id"]: r for r in json.load(open(f"{HERE}/live_items.json"))}
 STORIES = {k: H[k]["members"] for k in ("chrome", "poincare", "nsa")}
 
-KEY = tomllib.load(open(os.path.expanduser("~/.config/apiconf/config.toml"), "rb"))["keys"]["sable-anthropic"]["value"]
+KEY = tomllib.load(open(os.path.expanduser("~/.config/apiconf/config.toml"), "rb"))["keys"]["anthropic"]["value"]
 client = anthropic.Anthropic(api_key=KEY)
 PRICE = {"claude-haiku-5-5": (0.10 / 1e6, 0.50 / 1e6), "claude-sonnet-5-5": (2.00 / 1e6, 10.00 / 1e6)}
 

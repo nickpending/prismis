@@ -188,6 +188,17 @@ On a machine that only talks to a remote daemon, `make install-cli` installs the
 Optional extras: [Fabric](https://github.com/danielmiessler/fabric) for `:fabric` patterns and
 [lspeak](https://github.com/nickpending/lspeak) for audio briefings.
 
+### Agent skill
+
+[`skills/prismis`](skills/prismis/SKILL.md) teaches an AI agent to read and search your Prismis with
+`prismis-cli`. Install `prismis-cli` and [jq](https://jqlang.org), then copy or symlink the directory
+from a checkout into your agent's skills directory. For Claude Code, from the checkout's root:
+
+```bash
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/prismis" ~/.claude/skills/prismis
+```
+
 ## Development
 
 ```bash
@@ -199,7 +210,7 @@ make dev-tui    # the TUI from source
 `make test` runs ruff, ruff format, mypy and pytest in `daemon/`, `cli/` and `packaging/homebrew/`;
 gofmt, go vet, staticcheck and go test in `tui/`; and, on a Mac, swift format, swift build and swift
 test for the menu-bar app in `macos/`. It runs every check and names each one that failed. It needs
-Go, uv and Python, plus Xcode or the Command Line Tools for the menu-bar app's checks on a Mac;
+Go, uv, Python and jq, plus Xcode or the Command Line Tools for the menu-bar app's checks on a Mac;
 elsewhere it reports `macos` skipped. Issues and pull requests are welcome at
 [github.com/nickpending/prismis/issues](https://github.com/nickpending/prismis/issues).
 

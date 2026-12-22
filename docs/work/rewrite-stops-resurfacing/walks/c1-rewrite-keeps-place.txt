@@ -1,0 +1,8 @@
+C1 walk on <host>, v0.11.0 (85fb5a0). 'before' is the snapshot taken before the restart onto 0.11.0; 'after' is the live database after the rewrite.
+
+8c01eda3-c444-4922-8dbc-7f0425311a1f | event 2026-12-22T01:21:18.774709+00:00 success | before surfaced_at=2026-12-21T22:27:01.474174+00:00 read=0 rung=1 written_at=2026-12-21T22:27:01.474174+00:00 | after surfaced_at=2026-12-21T22:27:01.474174+00:00 read=0 rung=1 written_at=2026-12-22T01:19:38.517152+00:00 | Expanding our safeguards on AI research
+
+story.write events for this story since the deploy:
+{"ts": "2026-12-21T20:30:11.864826+00:00", "event": "story.write", "story_id": "8c01eda3-c444-4922-8dbc-7f0425311a1f", "status": "success", "cost_usd": 0.026644, "error": null}
+{"ts": "2026-12-21T22:30:32.251078+00:00", "event": "story.write", "story_id": "8c01eda3-c444-4922-8dbc-7f0425311a1f", "status": "success", "cost_usd": 0.027918, "error": null}
+{"ts": "2026-12-22T01:21:18.774709+00:00", "event": "story.write", "story_id": "8c01eda3-c444-4922-8dbc-7f0425311a1f", "status": "success", "cost_usd": 0.029007, "error": null}

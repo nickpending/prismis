@@ -1,0 +1,104 @@
+guide at b1ca109; Homebrew 7.0.22-2-g2717f3d
+# setup, not from the guide: a current daemon installed, as an upgrading user has, never started
+$ brew trust --formula nickpending/prismis/prismis-daemon
+Trusted formula: nickpending/prismis/prismis-daemon
+[exit 0]
+$ brew install nickpending/prismis/prismis-daemon
+       prismis-daemon verify
+
+To start nickpending/prismis/prismis-daemon now and restart at login:
+  brew services start nickpending/prismis/prismis-daemon
+Or, if you don't want/need a background service you can just run:
+  /opt/homebrew/opt/prismis-daemon/bin/prismis-daemon
+[exit 0]
+# guide: stay on the version you have
+$ brew pin prismis-daemon prismis-cli prismis-tui
+[exit 0]
+$ brew list --pinned
+prismis-cli
+prismis-daemon
+prismis-tui
+[exit 0]
+$ brew unpin prismis-daemon prismis-cli prismis-tui
+[exit 0]
+$ brew uninstall nickpending/prismis/prismis-daemon
+Uninstalling /opt/homebrew/Cellar/prismis-daemon/0.11.0... (33,333 files, 895.1MB)
+==> Autoremoving 1 unneeded formula:
+uv
+Uninstalling /opt/homebrew/Cellar/uv/0.14.0... (17 files, 35MB)
+[exit 0]
+# guide: install 0.3.16
+$ brew tap-new local/prismis-rollback --no-git
+
+When a cask-only pull request passes CI, you can merge it directly.
+For formula changes, you can publish the built bottles once CI passes.
+To do so, run `brew pr-pull` locally or run the `brew pr-pull`
+workflow with the pull request number and, optionally, the pull
+request's expected head commit SHA.
+[exit 0]
+$ brew trust --formula nickpending/prismis/prismis-daemon
+Trusted formula: nickpending/prismis/prismis-daemon
+[exit 0]
+$ brew extract --version=0.3.16 nickpending/prismis/prismis-daemon local/prismis-rollback
+==> Searching repository history
+==> Writing formula for prismis-daemon at 0.3.16 from revision f1f6193 to:
+/opt/homebrew/Library/Taps/local/homebrew-prismis-rollback/Formula/prismis-daemon@0.3.16.rb
+[exit 0]
+$ brew extract --version=0.3.16 nickpending/prismis/prismis-cli local/prismis-rollback
+==> Searching repository history
+==> Writing formula for prismis-cli at 0.3.16 from revision f1f6193 to:
+/opt/homebrew/Library/Taps/local/homebrew-prismis-rollback/Formula/prismis-cli@0.3.16.rb
+[exit 0]
+$ brew extract --version=0.3.16 nickpending/prismis/prismis-tui local/prismis-rollback
+==> Searching repository history
+==> Writing formula for prismis-tui at 0.3.16 from revision f1f6193 to:
+/opt/homebrew/Library/Taps/local/homebrew-prismis-rollback/Formula/prismis-tui@0.3.16.rb
+[exit 0]
+$ brew trust local/prismis-rollback
+Trusted tap: local/prismis-rollback
+[exit 0]
+$ brew install local/prismis-rollback/prismis-daemon@0.3.16
+       prismis-daemon verify
+
+To start local/prismis-rollback/prismis-daemon@0.3.16 now and restart at login:
+  brew services start local/prismis-rollback/prismis-daemon@0.3.16
+Or, if you don't want/need a background service you can just run:
+  /opt/homebrew/opt/prismis-daemon@0.3.16/bin/prismis-daemon
+[exit 0]
+$ brew list --versions prismis-daemon@0.3.16
+prismis-daemon@0.3.16 0.3.16
+[exit 0]
+# version the installed package reports
+<prefix>/libexec/lib/python3.14/site-packages/prismis_daemon-0.3.16.dist-info
+$ /opt/homebrew/opt/prismis-daemon@0.3.16/bin/prismis-daemon --version
+Usage: prismis-daemon [OPTIONS] COMMAND [ARGS]...
+Try 'prismis-daemon --help' for help.
+╭─ Error ──────────────────────────────────────────────────────────────────────╮
+│ No such option: --version                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+[exit 2]
+# removal
+$ brew uninstall local/prismis-rollback/prismis-daemon@0.3.16
+Uninstalling /opt/homebrew/Cellar/prismis-daemon@0.3.16/0.3.16... (31,097 files, 897.3MB)
+==> Autoremoving 1 unneeded formula:
+uv
+Uninstalling /opt/homebrew/Cellar/uv/0.14.0... (17 files, 35MB)
+[exit 0]
+$ brew autoremove
+[exit 0]
+$ brew untap local/prismis-rollback
+Untapping local/prismis-rollback...
+Untapped 3 formulae (8 files, 16KB).
+[exit 0]
+$ brew untrust local/prismis-rollback
+Untrusted tap: local/prismis-rollback
+[exit 0]
+$ brew untrust --formula nickpending/prismis/prismis-daemon
+Untrusted formula: nickpending/prismis/prismis-daemon
+[exit 0]
+# installed formulae differences against before:
+none
+# trust file differences against before:
+none
+# pins before/after:
+--

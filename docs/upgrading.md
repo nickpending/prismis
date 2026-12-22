@@ -95,7 +95,13 @@ Then copy your own settings back from `config.toml.old`:
   TUI, phone and script that uses it is refused. `host` is in the same section.
 - `[remote]`, `[agent]`, and anything you changed in `[daemon]`, `[reddit]`, `[hackernews]`,
   `[archival]`, `[audio]`, `[context]` or `[drift]`.
-- `[services.openrouter]`, if you pointed it at another provider or model.
+- **Your own model services.** The fresh file sends audio briefings and context analysis to
+  OpenRouter. If your `light_service` names another service, such as a local model or the
+  `prismis-<provider>` one `migrate-config` made, put that name in place of the fresh
+  `light_service` line and copy its `[services.<name>]` table. Do the same for any other service in
+  `[llm]` you chose yourself, but not `deep_service`, which is retired.
+- `[services.openrouter]`, if you changed its provider or model: put yours in place of the fresh
+  table.
 
 `context.md` and `.env` are separate files and stay as they are.
 
@@ -318,8 +324,30 @@ make install
 
 ### Coming forward again
 
-Upgrade as above. The daemon migrates the restored database from version 4 again, without the items
-in `prismis.db.newer`. To have those back instead, stop the daemon, move the restored `prismis.db`
-(with its `-wal` and `-shm`, if they exist) somewhere else, and rename `prismis.db.newer`,
-`prismis.db.newer-wal` and `prismis.db.newer-shm` back to `prismis.db`, `prismis.db-wal` and
-`prismis.db-shm`, whichever of them exist.
+None of these steps was run.
+
+1. Stop the 0.3.16 daemon and quit the TUI. If you started it with Homebrew, that is
+   `brew services stop local/prismis-rollback/prismis-daemon@0.3.16`.
+
+2. Replace 0.3.16 with the current version. `brew upgrade` alone does not: Homebrew treats
+   `prismis-daemon@0.3.16` as a different formula from `prismis-daemon`. Remove the old one, then
+   install the current one:
+
+   ```bash
+   brew uninstall local/prismis-rollback/prismis-daemon@0.3.16
+   brew install nickpending/prismis/prismis-daemon
+   ```
+
+   If Homebrew says `prismis-daemon` is already installed but not linked, run
+   `brew link prismis-daemon`, then `brew upgrade prismis-daemon`. Do the same for `prismis-cli` and
+   `prismis-tui` if you installed their 0.3.16 versions.
+
+   From a source checkout, run `git checkout main`, then pull and run `make install`.
+
+3. Decide which database to keep. Left alone, the daemon migrates the restored one from version 4
+   again, without the items in `prismis.db.newer`. To have those back instead, move the restored
+   `prismis.db` (with its `-wal` and `-shm`, if they exist) somewhere else, and rename
+   `prismis.db.newer`, `prismis.db.newer-wal` and `prismis.db.newer-shm` back to `prismis.db`,
+   `prismis.db-wal` and `prismis.db-shm`, whichever of them exist.
+
+4. Continue [Upgrade](#upgrade) from step 3: the config you restored needs updating again.

@@ -1,4 +1,5 @@
-"""Unit tests for config.py migration detection and llm_light_service field — Task 1.1."""
+"""Unit tests for how Config.from_file reads [llm]: an outdated format or a missing
+required service is refused, and a current config loads."""
 
 import tempfile
 from pathlib import Path
@@ -9,7 +10,8 @@ from prismis_daemon.config import Config
 
 UPGRADE_GUIDE_URL = "https://github.com/nickpending/prismis/blob/main/docs/upgrading.md"
 
-# Minimal valid config using the new [llm] light_service= dual-service format.
+# Minimal valid config: [llm] names all five required services (light, kind, compile,
+# condense and composite).
 # All required sections must be present; missing any mandatory key raises ValueError.
 _NEW_FORMAT_TOML = """\
 [daemon]

@@ -23,7 +23,14 @@ import pytest
 from prismis_daemon.storage import Storage
 
 from conftest import LiveDaemon, seed_content
-from skill_surface import Surface, check_fields, compare, main, surface_of
+from skill_surface import (
+    CannotCheck,
+    Surface,
+    check_fields,
+    compare,
+    main,
+    surface_of,
+)
 
 SKILL_DIR = Path(__file__).parents[3] / "skills" / "prismis"
 SKILL = SKILL_DIR / "SKILL.md"
@@ -361,6 +368,42 @@ def test_a_call_that_prints_no_value_is_reported(lead_id: str) -> None:
     assert len(problems) == 6, problems
     commands = [problem.split(": prismis-cli ")[1].split()[0] for problem in problems]
     assert commands == ["list", "search", "search", "search", "get", "statistics"]
+
+
+def test_a_call_the_field_check_cannot_run_is_reported(lead_id: str) -> None:
+    """
+    INVARIANT: a jq call holding a placeholder the check has no value for is reported,
+            wherever the placeholder stands; a "<" inside a filter is no placeholder
+    BREAKS: a placeholder swallows the pipe after it and the call is skipped unseen
+    """
+    by_name = "prismis-cli list --json --source <name> | jq .nope"
+    by_kind = "prismis-cli list --kind=<a kind> --json | jq .nope"
+    kept = "[.[] | select(.duplicate_count <9 and 1> 0) | .nope]"
+    filtered = f"prismis-cli list --json | jq '{kept}'"
+    skill = f"```bash\n{by_name}\n{by_kind}\n{filtered}\n```\n"
+
+    assert check_fields(skill, CLI, lead_id, MAY_BE_ZERO) == [
+        f"no value to run <name> with: {by_name}",
+        f"no value to run <a kind> with: {by_kind}",
+        f"no value for {kept} ([0] is null): {filtered}",
+    ]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "prismis-cli list --json | head -5 | jq .",
+        "prismis-cli list --json | /usr/bin/jq .",
+        "prismis-cli list --json > | jq .",
+    ],
+)
+def test_a_jq_call_the_field_check_cannot_read_is_cannot_check(call: str) -> None:
+    """
+    INVARIANT: a call that names jq in a form the check does not run stops the check
+    BREAKS: the call is skipped and its fields pass unread
+    """
+    with pytest.raises(CannotCheck, match="prismis-cli list --json"):
+        check_fields(f"```bash\n{call}\n```\n", CLI, "unused", MAY_BE_ZERO)
 
 
 def test_skill_directory_holds_only_the_skill() -> None:

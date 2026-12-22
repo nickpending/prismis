@@ -39,6 +39,10 @@ FENCE = re.compile(r"^[ \t]*(?:```|~~~).*$", re.M)
 # reported as unreadable.
 PIPE_TARGETS = ("jq", "xargs")
 
+# "<feed url>": what a reader fills in, which a shell would read as a redirect. Quoted
+# text is matched first and kept, so a filter's "<" and ">" are not taken for one.
+PLACEHOLDER = re.compile(r"""'[^']*'|"[^"]*"|(<[^<>\s(][^<>]*>)""")
+
 Surface = dict[str, set[str]]
 
 
@@ -179,24 +183,27 @@ def calls(skill: str) -> list[str]:
 
 def _commands(call: str) -> list[tuple[str, list[str]]]:
     """The shell commands of `call`, each with the operator before it ("" for the
-    first), redirects and a trailing comment left out.
+    first), redirects and a trailing comment left out and each placeholder read as the
+    word PLACEHOLDER.
 
     Raises:
-        ValueError: If a quote is left open
+        ValueError: If a quote is left open or a redirect names no file
     """
     # The lexer would take a "#" inside a word (a URL's fragment) as a comment too.
-    lexer = shlex.shlex(
-        re.sub(r"(?<=\s)#.*", "", call), posix=True, punctuation_chars=True
-    )
+    plain = re.sub(r"(?<=\s)#.*", "", call)
+    plain = PLACEHOLDER.sub(lambda at: "PLACEHOLDER" if at[1] else at[0], plain)
+    lexer = shlex.shlex(plain, posix=True, punctuation_chars=True)
     lexer.commenters = ""
     lexer.whitespace_split = True
     commands: list[tuple[str, list[str]]] = [("", [])]
     redirect = False
     for word in lexer:
-        if redirect:
+        if not word or set(word) - set("();<>|&"):
+            if not redirect:
+                commands[-1][1].append(word)
             redirect = False
-        elif not word or set(word) - set("();<>|&"):
-            commands[-1][1].append(word)
+        elif redirect:
+            raise ValueError("a redirect names no file")
         elif set(word) & set("<>") and "(" not in word:
             redirect = True
         else:
@@ -205,12 +212,9 @@ def _commands(call: str) -> list[tuple[str, list[str]]]:
 
 
 def check_call(call: str, surface: Surface) -> list[str]:
-    # "<feed url>" is a placeholder, which the lexer would read as a redirect. "[--x]"
-    # and "--x|--y" are optional and alternative flags, each checked as if given.
-    plain = re.sub(r"<[^<>\s(][^<>]*>", "PLACEHOLDER", call)
-    plain = re.sub(r"\|\s*(?=-)|[\[\]{}]", " ", plain)
+    # "[--x]" and "--x|--y" are optional and alternative flags, each checked as if given.
     try:
-        commands = _commands(plain)
+        commands = _commands(re.sub(r"\|\s*(?=-)|[\[\]{}]", " ", call))
     except ValueError as error:
         return [f"unreadable call ({error}): {call}"]
     words = commands[0][1][1:]
@@ -299,8 +303,11 @@ def _empties(value: object, zero: bool, path: str = "") -> Iterator[tuple[str, o
 
 def _field_read(path: str, jq_filter: str) -> str:
     """The CLI field the filter reads into the output at `path`: the one its key is
-    given ("title: .display_title"), or the key itself ("{id, title}")."""
+    given ("title: .display_title"), or the key itself ("{id, title}"); the whole
+    filter when the output there has no key."""
     key = re.sub(r"\[\d+\]", "", path).rpartition(".")[2]
+    if not key:
+        return jq_filter
     given = re.search(
         rf"\b{re.escape(key)}: *[\[(]*(\.[\w.]+(?:\[\][\w.]*)*)", jq_filter
     )
@@ -317,15 +324,21 @@ def check_fields(
     ran = 0
     for call in calls(skill):
         try:
-            first, *rest = _commands(call.replace("<id>", entry_id))
+            known = call.replace("<id>", entry_id)
+            first, *rest = _commands(known)
         except ValueError as error:
             raise CannotCheck(f"unreadable call ({error}): {call}") from error
         filters = [words for _, words in rest if words[:1] == ["jq"]]
-        if not filters:
+        named = any(os.path.basename(word) == "jq" for _, ws in rest for word in ws)
+        if not filters and not named:
             continue
-        if rest[: len(filters)] != [("|", words) for words in filters]:
+        if not filters or rest[: len(filters)] != [("|", words) for words in filters]:
             raise CannotCheck(f"jq does not read prismis-cli's own output: {call}")
         ran += 1
+        unfilled = [at[1] for at in PLACEHOLDER.finditer(known) if at[1]]
+        if unfilled:
+            problems.append(f"no value to run {', '.join(unfilled)} with: {call}")
+            continue
         run = _run([*cli, *first[1][1:]])
         for words in filters:
             if run.returncode == 0:

@@ -1,7 +1,7 @@
 # Upgrading
 
-This page takes any 0.3.x install to 0.10.0 or 0.11.0, and back to 0.3.16 if you want to stay there.
-0.11.0 needs nothing that 0.10.0 does not.
+This page takes any 0.3.x install to 0.10.0 or any 0.11 release, and back to 0.3.16 if you want to stay there.
+0.11.0 and 0.11.1 need nothing that 0.10.0 does not.
 
 Two releases on the way refuse an older `config.toml`: 0.3.17 and 0.5.0 each made settings
 required that earlier configs do not have. Two also migrate the database: 0.3.17 and 0.5.0. You can
@@ -186,7 +186,7 @@ which `compile_service` still names.
 | 0.5.0 | `compile_service`, `condense_service` and `composite_service` required; deep extraction settings retired | `ANTHROPIC_API_KEY` required | 10 |
 | 0.6.0 | nothing | nothing | 10 |
 | 0.7.0 | default `condense` and `writer` services move to OpenRouter; `hosts` and `fallback_model` added | nothing new | 10 |
-| 0.8.0 to 0.11.0 | nothing | nothing | 10 |
+| 0.8.0 to 0.11.1 | nothing | nothing | 10 |
 
 What you see change:
 

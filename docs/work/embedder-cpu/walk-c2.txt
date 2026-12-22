@@ -1,0 +1,7 @@
+# CI run 51039078021, commit 25249f2b62ecf317a833a54a3412bb4de83b06cf, https://github.com/nickpending/prismis/actions/runs/51039078021
+# macOS job conclusion: success (first attempts: GitHub assigned no macOS runner; the job was rerun)
+1931 passed, 6 skipped in 613.56s (0:10:13)
+319 passed in 193.81s (0:03:13)
+39 passed in 99.79s (0:01:39)
+make test: PASS
+# the count is 1931 passed + 6 skipped = 1937, two more than run 51021846948's 1935: the two new Embedder tests ran and neither was skipped

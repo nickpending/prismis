@@ -527,12 +527,14 @@ def _write_migrated(
 
     Tables are appended after the existing text, never merged into it, so every comment
     in the file survives. The new file lands via a temp file and a rename, so a crash
-    leaves the old config or the new one, never half of either.
+    leaves the old config or the new one, never half of either. The config holds the API
+    key, so both copies start readable by their owner only and end with its own mode.
     """
     import shutil
 
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
     backup = config_path.with_name(f"{config_path.name}.bak-{stamp}")
+    backup.touch(mode=0o600)
     shutil.copy2(config_path, backup)
     console.print(
         f"[dim]Backed up {escape(str(config_path))} to {escape(str(backup))}[/dim]"
@@ -542,7 +544,10 @@ def _write_migrated(
         new_text += "\n"
     new_text += "".join("\n" + table for table in tables)
     tmp_path = config_path.with_suffix(".toml.tmp")
+    tmp_path.touch(mode=0o600)
+    tmp_path.chmod(0o600)  # one left by an earlier crash keeps its own mode
     tmp_path.write_text(new_text)
+    shutil.copymode(config_path, tmp_path)
     tmp_path.rename(config_path)
 
 

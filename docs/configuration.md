@@ -1,6 +1,9 @@
 # Configuration
 
-The daemon writes `~/.config/prismis/config.toml` on its first run with working defaults, and loads
+The daemon writes `~/.config/prismis/config.toml` on its first run with working defaults and a
+generated `[api]` key, readable only by your account. Releases up to 0.11.0 usually left it readable
+by others, and upgrading leaves an existing file's permissions as they are: run
+`chmod 600 ~/.config/prismis/config.toml` on an older one. The menu-bar app refuses a config other accounts can read. The daemon loads
 `~/.config/prismis/.env` at startup (a variable already in the environment wins). Data lives in
 `~/.local/share/prismis/`. After upgrading from an older Prismis, follow [Upgrading](upgrading.md).
 `prismis-daemon migrate-config` moves an old `[llm]` format into `[services.<name>]` tables, saving a
@@ -78,7 +81,7 @@ source count. An unconfirmed item leads a story of its own. A failed question le
 waiting, with the failure recorded, and the next cycle asks again. The same service tags each
 item with one of ten kinds and checks it for text addressed to an AI reader.
 
-**Keys never go in config.toml.** `api_key` is always `env:NAME`, read from the environment or
+**Provider keys never go in config.toml.** `api_key` is always `env:NAME`, read from the environment or
 `.env` when a call is made. A literal key, or a missing variable, fails with an error naming the
 service and the variable. Leave `api_key` out for a keyless local server.
 

@@ -163,7 +163,7 @@ def ensure_config() -> bool:
     """Create default configuration directory and files if they don't exist.
 
     Creates $XDG_CONFIG_HOME/prismis/ (or ~/.config/prismis/) with:
-    - config.toml: Daemon configuration
+    - config.toml: Daemon configuration, readable by its owner only
     - context.md: Personal interest context for LLM
 
     Returns:
@@ -187,6 +187,8 @@ def ensure_config() -> bool:
         # Generate a random API key
         api_key = f"prismis-{secrets.token_hex(8)}"
         config_content = DEFAULT_CONFIG_TOML.format(api_key=api_key)
+        # It holds the API key: created 0600, so it is never readable by another account.
+        config_file.touch(mode=0o600)
         config_file.write_text(config_content)
 
     # Create context.md if it doesn't exist

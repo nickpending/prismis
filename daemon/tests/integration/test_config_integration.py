@@ -10,7 +10,9 @@ config that Config.from_file() can then load.
 """
 
 import logging
+import os
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 
@@ -89,3 +91,28 @@ def test_ensure_config_is_idempotent(monkeypatch) -> None:
 
     finally:
         shutil.rmtree(temp_home, ignore_errors=True)
+
+
+def test_only_its_owner_can_read_a_first_run_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    INVARIANT: under the usual umask the config.toml a first run writes, which holds the
+    generated API key, has no group or other permission, and a later run leaves the mode
+    the user has since given it.
+    BREAKS: every account on the machine can read the key, and the menu-bar app refuses
+    a new user's config as exposed.
+    """
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    config_path = tmp_path / "prismis" / "config.toml"
+    umask = os.umask(0o022)
+    try:
+        ensure_config()
+        created = stat.S_IMODE(config_path.stat().st_mode)
+        config_path.chmod(0o640)
+        ensure_config()
+    finally:
+        os.umask(umask)
+
+    assert created == 0o600
+    assert stat.S_IMODE(config_path.stat().st_mode) == 0o640

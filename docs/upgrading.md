@@ -89,6 +89,13 @@ mv ~/.config/prismis/config.toml ~/.config/prismis/config.toml.old
 prismis-daemon
 ```
 
+The file holds your API key, and releases up to 0.11.0 usually write it readable by every account on
+the machine. Restrict it before you put your own key in it; later releases create it this way:
+
+```bash
+chmod 600 ~/.config/prismis/config.toml
+```
+
 Then copy your own settings back from `config.toml.old`:
 
 - **`[api]`, always.** The fresh file has a newly generated key. Without your old one, every CLI,

@@ -15,7 +15,10 @@ Covers:
   writing the retired files or copying the key value.
 """
 
+import os
+import stat
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -431,6 +434,39 @@ def test_pre_llm_core_env_reference_keeps_the_variable_it_names(
 
     table = tomllib.loads(config_path.read_text())["services"]["prismis-openai"]
     assert table["api_key"] == "env:MY_OPENAI_KEY"
+
+
+@pytest.fixture
+def common_umask() -> Iterator[None]:
+    """The usual umask, under which a new file is readable by every local account."""
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+@pytest.mark.usefixtures("common_umask")
+@pytest.mark.parametrize("mode", [0o600, 0o640])
+def test_the_migrated_config_and_its_backup_keep_the_users_permissions(
+    home: Path, capsys: pytest.CaptureFixture[str], mode: int
+) -> None:
+    """
+    config.toml holds the daemon's API key. The migrated file and its backup keep the
+    mode the user gave it, and a temp file an earlier crash left behind readable by
+    everyone does not pass its own mode on.
+    BREAKS: running migrate-config shows the API key to every account on the machine.
+    """
+    config_path = _seed(home, PRE_LLM_CORE_CONFIG)
+    config_path.chmod(mode)
+    leftover = config_path.with_name("config.toml.tmp")
+    leftover.write_text("")
+    leftover.chmod(0o644)
+
+    _refused(capsys)
+
+    assert "prismis-openai" in config_path.read_text()
+    (backup,) = _backups(config_path)
+    assert stat.S_IMODE(config_path.stat().st_mode) == mode
+    assert stat.S_IMODE(backup.stat().st_mode) == mode
 
 
 def test_a_config_whose_services_are_all_defined_is_left_alone(home: Path) -> None:

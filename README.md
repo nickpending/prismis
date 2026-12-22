@@ -131,7 +131,8 @@ filter on.
 
 ## Configuration
 
-`~/.config/prismis/config.toml` is written on first run with working defaults; keys live in
+`~/.config/prismis/config.toml` is written on first run with working defaults and
+the daemon's own API key, so only your account can read it; provider keys live in
 `~/.config/prismis/.env`, never in the config itself. [docs/configuration.md](docs/configuration.md)
 covers LLM services (including the story-writing models and local servers), Reddit
 credentials, audio briefings, archival windows, LAN access and remote clients.

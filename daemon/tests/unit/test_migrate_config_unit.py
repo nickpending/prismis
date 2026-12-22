@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from prismis_daemon.__main__ import console, migrate_config
+from prismis_daemon.__main__ import migrate_config
 from prismis_daemon.config import Config
 
 # Distinct, greppable key values: if any of these reaches a file the command wrote, a
@@ -502,7 +502,7 @@ def test_a_v0_3_16_config_is_told_every_missing_setting_and_left_alone(
     BREAKS: the user the daemon just refused is told there is nothing to do, or is
     given a link broken over two lines.
     """
-    monkeypatch.setattr(console, "width", 40)
+    monkeypatch.setenv("COLUMNS", "40")
     _seed(home, v0_3_16_config)
     before = _snapshot(home)
 

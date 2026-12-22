@@ -1,0 +1,12 @@
+# walk C7 at 510e630, tracked files outside docs/work/upgrade-path
+$ git grep -I -i -l <host>
+[exit 1]
+$ git ls-files | grep -i <host> (outside the lane folder)
+[exit 1]
+$ git grep -I -w -E 'sable-[a-z]+'
+[exit 1]
+# exit 1 means no match; control: the same grep finds a word known to be present
+README.md
+[exit 0]
+# release notes: see c6-release-notes.txt, 29 releases swept, no host or key-name hit
+# docs/work/upgrade-path checked as well (git grep -I -i <host>, git grep -I -w -E 'sable-[a-z]+'): no match

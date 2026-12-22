@@ -1,0 +1,38 @@
+# walk C6: release notes edited with gh release edit, each re-read and diffed against the body before (main at b1ca109)
+== v0.6.0: matches intended: True
+@@ -0,0 +1,6 @@
++## ⚠️ Changes in 0.6
++
++**Stories show their sources on every screen.** The web page, TUI, CLI and menu bar show how many sources a story has and name them; the web page, TUI and CLI open each one. The web page, TUI, menu bar and `prismis-daemon verify` warn when a model provider is out of credit or rate-limited.
++
++**No config change and no database migration** from 0.5.0. Coming from an older release, follow the [upgrade guide](https://github.com/nickpending/prismis/blob/main/docs/upgrading.md).
++
+== v0.8.0: matches intended: True
+@@ -0,0 +1,6 @@
++## ⚠️ Changes in 0.8
++
++**A sharper synthesis.** The Deep Synthesis of a HIGH story is split into named parts, such as Counterintuitive and Buried lede. The writer also sees each item's author, score and comment count, and a video's description. The whole-text interest ask listed under Delivered already shipped in 0.7.0.
++
++**No config change and no database migration** from 0.7.0. Coming from an older release, follow the [upgrade guide](https://github.com/nickpending/prismis/blob/main/docs/upgrading.md).
++
+== v0.4.0: matches intended: True
+@@ -0,0 +1,2 @@
++**Upgrading from an older release?** The [upgrade guide](https://github.com/nickpending/prismis/blob/main/docs/upgrading.md) covers every config change since 0.3.x, the database migrations, and how to go back to 0.3.16.
++
+== v0.5.0: matches intended: True
+@@ -0,0 +1,2 @@
++**Upgrading from an older release?** The [upgrade guide](https://github.com/nickpending/prismis/blob/main/docs/upgrading.md) covers every config change since 0.3.x, the database migrations, and how to go back to 0.3.16.
++
+== v0.3.0: matches intended: True
+@@ -45 +45 @@
+-- feat(prismis): complete task 2.3 - deploy iteration 12 to <host> + re-verify SC-11/SC-14 (00a17b5)
++- feat(prismis): complete task 2.3 - deploy iteration 12 to the server + re-verify SC-11/SC-14 (00a17b5)
+== v0.3.5: matches intended: True
+@@ -3 +3 @@
+-- **drift-check**: J1 of the drift check: each daemon cycle computes and stores a drift check (trailing-24-hour unprioritized share against the median of the previous 28 daily shares, flag at +threshold, pinned baseline and a half-threshold clear line while flagged), logs it, and exposes the latest through GET /api/drift and `prismis-daemon verify`, proven by a replay of <host>'s real history.
++- **drift-check**: J1 of the drift check: each daemon cycle computes and stores a drift check (trailing-24-hour unprioritized share against the median of the previous 28 daily shares, flag at +threshold, pinned baseline and a half-threshold clear line while flagged), logs it, and exposes the latest through GET /api/drift and `prismis-daemon verify`, proven by a replay of real production history.
+@@ -7 +7 @@
+-- drift-check: replay fixture of <host>'s hourly counts before the re-score (3661025)
++- drift-check: replay fixture of production hourly counts before the re-score (3661025)
+releases swept: 29; host or key-name hits: []
+guide link: 200

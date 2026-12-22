@@ -12,7 +12,7 @@ class Embedder:
     """Generate embeddings for semantic search using sentence-transformers.
 
     Uses all-MiniLM-L6-v2 model (384 dimensions) for local, offline embeddings.
-    Model is cached after first load (~25MB).
+    Model is cached after first load (~90MB).
     """
 
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
@@ -29,7 +29,10 @@ class Embedder:
     def model(self) -> SentenceTransformer:
         """Lazy-load model on first use."""
         if self._model is None:
-            self._model = SentenceTransformer(self.model_name)
+            # Left to choose, the library picks MPS on Apple silicon, which crashes or
+            # hangs when two threads load at once and returns wrong vectors on
+            # virtualized Macs.
+            self._model = SentenceTransformer(self.model_name, device="cpu")
         return self._model
 
     def generate_embedding(self, text: str, title: str = "") -> List[float]:

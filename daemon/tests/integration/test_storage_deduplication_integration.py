@@ -24,7 +24,6 @@ endpoint is the one stand-in.
 
 import itertools
 import json
-import platform
 import re
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
@@ -33,8 +32,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import torch
-from sentence_transformers import SentenceTransformer
 
 from conftest import (
     A_COMPOSITE,
@@ -2651,36 +2648,6 @@ _UNRELATED = [
 ]
 
 
-def _embedding_diagnosis(embedder: Embedder, claim: str, story: list[str]) -> str:
-    """What `embedder` computes for `claim` against `story`, beside what a CPU copy of
-    its model computes, for a runner that ranks differently from a developer's machine.
-    Built only when the assertion it explains fails."""
-    texts = [claim, *story]
-    cpu = SentenceTransformer(embedder.model_name, device="cpu")
-    ran = {t: torch.tensor(embedder.generate_embedding(t)) for t in texts}
-    ref = {t: torch.tensor(cpu.encode(t, convert_to_numpy=True)) for t in texts}
-    lines = [
-        f"{platform.platform()} torch {torch.__version__}",
-        f"model device {embedder.model.device}, "
-        f"mps available {torch.backends.mps.is_available()}",
-    ]
-    for label, vectors in (("model", ran), ("cpu", ref)):
-        scores = {
-            t: float(torch.cosine_similarity(vectors[claim], vectors[t], 0))
-            for t in story
-        }
-        top = sorted(story, key=lambda t: -scores[t])[:7]
-        lines += [f"{label} {scores[t]:.4f} {t}" for t in top]
-    off = [t for t in texts if not torch.allclose(ran[t], ref[t], atol=1e-4)]
-    lines.append(f"{len(off)} of {len(texts)} vectors differ from cpu")
-    lines += [
-        f"cos {float(torch.cosine_similarity(ran[t], ref[t], 0)):.4f} "
-        f"norm {float(ran[t].norm()):.4f} {t}"
-        for t in off
-    ]
-    return "\n".join(lines)
-
-
 def test_each_newcomer_claim_is_sent_with_its_five_nearest_story_claims(
     test_db: Path,
     writer: WriterServices,
@@ -2728,9 +2695,7 @@ def test_each_newcomer_claim_is_sent_with_its_five_nearest_story_claims(
     assert [c["said_by"] for c in sent] == [c["asserted_by"] for c in newcomer_claims]
     for claim, near in zip(sent, (_NEAR_DEADLINE, _NEAR_FINE), strict=True):
         assert len(claim["story_claims"]) == 5
-        assert set(claim["story_claims"]) == set(near), _embedding_diagnosis(
-            embedder, claim["text"], story
-        )
+        assert set(claim["story_claims"]) == set(near)
     serialized = json.dumps(state)
     assert A_COMPOSITE["summary"] not in serialized
     for section in A_COMPOSITE["body"]:

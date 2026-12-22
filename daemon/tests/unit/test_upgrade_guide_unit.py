@@ -250,3 +250,37 @@ def test_the_readme_links_the_upgrade_guide() -> None:
     assert targets, "README.md has no link to an upgrade guide"
     assert {(REPO / target).resolve() for target in targets} == {GUIDE.resolve()}
     assert GUIDE.is_file()
+
+
+@pytest.mark.parametrize("block", ["copy-config", "restrict-configs"])
+def test_the_guides_config_steps_leave_no_readable_copy_of_the_key(
+    tmp_path: Path, block: str
+) -> None:
+    """
+    Each step where the guide has the user copy or replace config.toml ends with every
+    file that holds a key, the kept copies and migrate-config's own files included,
+    readable by its owner only.
+    BREAKS: the new config.toml is private while an older copy of it shows the same API
+    key to every account on the machine.
+    """
+    config_dir = tmp_path / ".config" / "prismis"
+    config_dir.mkdir(parents=True)
+    for name in (
+        "config.toml",
+        "config.toml.old",
+        "config.toml.before-upgrade",
+        "config.toml.bak-20260101T000000",
+        "config.toml.tmp",
+    ):
+        (config_dir / name).write_text('[api]\nkey = "in-use"\n')
+        (config_dir / name).chmod(0o644)
+
+    subprocess.run(
+        ["/bin/bash", "-c", _block(block)],
+        env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+        check=True,
+        timeout=60,
+    )
+
+    readable = [f.name for f in config_dir.iterdir() if f.stat().st_mode & 0o077]
+    assert readable == []

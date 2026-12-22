@@ -9,9 +9,13 @@ go straight from any 0.3.x to either; there is no need to stop at a release in b
 
 ## Before you upgrade
 
-Copy your config, so you can compare against it and go back to it:
+Copy your config, so you can compare against it and go back to it. `config.toml` holds your API key,
+and releases up to 0.11.0 usually write it readable by every account on the machine, so the first
+line restricts it and every copy of it to your account:
 
+<!-- block: copy-config -->
 ```bash
+chmod 600 ~/.config/prismis/config.toml*
 cp ~/.config/prismis/config.toml ~/.config/prismis/config.toml.before-upgrade
 ```
 
@@ -51,7 +55,8 @@ about stories.
 
 3. Update `config.toml`, by either route in [Update config.toml](#update-configtoml).
 
-4. Put both keys in `~/.config/prismis/.env`:
+4. Put both keys in `~/.config/prismis/.env`, and run `chmod 600 ~/.config/prismis/.env` so that only
+   your account can read them:
 
    - `OPENROUTER_API_KEY` is for the services: the kind service and the two that write stories, and
      the light service unless you pointed it elsewhere.
@@ -89,11 +94,13 @@ mv ~/.config/prismis/config.toml ~/.config/prismis/config.toml.old
 prismis-daemon
 ```
 
-The file holds your API key, and releases up to 0.11.0 usually write it readable by every account on
-the machine. Restrict it before you put your own key in it; later releases create it this way:
+Restrict the fresh file before you put your own key in it. The same command covers the copies that
+hold that key: `config.toml.old`, `config.toml.before-upgrade`, and the `config.toml.bak-<timestamp>`
+backups `migrate-config` makes, which can also hold a provider key from the oldest format:
 
+<!-- block: restrict-configs -->
 ```bash
-chmod 600 ~/.config/prismis/config.toml
+chmod 600 ~/.config/prismis/config.toml*
 ```
 
 Then copy your own settings back from `config.toml.old`:
@@ -110,7 +117,8 @@ Then copy your own settings back from `config.toml.old`:
 - `[services.openrouter]`, if you changed its provider or model: put yours in place of the fresh
   table.
 
-`context.md` and `.env` are separate files and stay as they are.
+`context.md` and `.env` are separate files and stay as they are. Once you are sure you will not go
+back, delete the kept copies: each still holds your API key.
 
 ### Or add what is missing
 

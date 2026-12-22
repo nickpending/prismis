@@ -1,11 +1,21 @@
 # Configuration
 
 The daemon writes `~/.config/prismis/config.toml` on its first run with working defaults and a
-generated `[api]` key, readable only by your account. Releases up to 0.11.0 usually left it readable
-by others, and upgrading leaves an existing file's permissions as they are: run
-`chmod 600 ~/.config/prismis/config.toml` on an older one. The menu-bar app refuses a config other accounts can read. The daemon loads
-`~/.config/prismis/.env` at startup (a variable already in the environment wins). Data lives in
-`~/.local/share/prismis/`. After upgrading from an older Prismis, follow [Upgrading](upgrading.md).
+generated `[api]` key, readable only by your account. The menu-bar app refuses a config
+other accounts can read. Releases up to 0.11.0 usually left it readable by others, and upgrading
+leaves the permissions of existing files as they are. On an older install, restrict every file that
+holds a key:
+
+```bash
+chmod 600 ~/.config/prismis/config.toml* ~/.config/prismis/.env
+```
+
+That covers `config.toml`, the `config.toml.bak-<timestamp>` backups `migrate-config` makes (and a
+`config.toml.tmp`, if one was interrupted), the `config.toml.old` and `config.toml.before-upgrade`
+copies the upgrade guide has you make, and `.env`, which holds your provider keys.
+
+The daemon loads `~/.config/prismis/.env` at startup (a variable already in the environment wins).
+Data lives in `~/.local/share/prismis/`. After upgrading from an older Prismis, follow [Upgrading](upgrading.md).
 `prismis-daemon migrate-config` moves an old `[llm]` format into `[services.<name>]` tables, saving a
 backup first; it names each required setting that is still missing and exits non-zero, and never
 adds one.

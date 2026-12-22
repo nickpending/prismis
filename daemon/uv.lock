@@ -1507,7 +1507,7 @@ wheels = [
 
 [[package]]
 name = "prismis-daemon"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },

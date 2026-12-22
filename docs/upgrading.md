@@ -1,10 +1,11 @@
 # Upgrading
 
-This page takes any 0.3.x install to 0.10.0, and back to 0.3.16 if you want to stay there.
+This page takes any 0.3.x install to 0.10.0 or 0.11.0, and back to 0.3.16 if you want to stay there.
+0.11.0 needs nothing that 0.10.0 does not.
 
 Two releases on the way refuse an older `config.toml`: 0.3.17 and 0.5.0 each made settings
 required that earlier configs do not have. Two also migrate the database: 0.3.17 and 0.5.0. You can
-go straight from any 0.3.x to 0.10.0; there is no need to stop at a release in between.
+go straight from any 0.3.x to either; there is no need to stop at a release in between.
 
 ## Before you upgrade
 
@@ -164,7 +165,7 @@ which `compile_service` still names.
 | 0.5.0 | `compile_service`, `condense_service` and `composite_service` required; deep extraction settings retired | `ANTHROPIC_API_KEY` required | 10 |
 | 0.6.0 | nothing | nothing | 10 |
 | 0.7.0 | default `condense` and `writer` services move to OpenRouter; `hosts` and `fallback_model` added | nothing new | 10 |
-| 0.8.0, 0.9.0, 0.10.0 | nothing | nothing | 10 |
+| 0.8.0 to 0.11.0 | nothing | nothing | 10 |
 
 What you see change:
 
@@ -192,6 +193,8 @@ What you see change:
   News items; it is optional.
 - **0.10.0: one order.** Every list shows HIGH, then MEDIUM, then LOW, newest first within each. The
   web page's "Top 3 Must-Reads" box is gone.
+- **0.11.0: rewrites stay put.** A story rewritten with new facts keeps its place in the list instead
+  of moving to the top.
 
 ## The database
 

@@ -1,0 +1,59 @@
+{
+  "workOrder": "embedder-cpu",
+  "what": "Embedder loads its model on the CPU, and the temporary CI diagnostic in the nearest-claims test is removed in the same change.",
+  "why": "The problem at docs/work/embedder-cpu/shape/problem.json: the library picks MPS on Apple silicon, which returns wrong vectors on virtualized Macs (macOS CI is red) and crashes or hangs under concurrent use on real ones; on the measured Mac the CPU is also faster.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "one fresh process on Apple silicon with the model cached, and two or more threads that each hold their own Embedder",
+      "when": "they all load and embed a text at once",
+      "then": "every thread returns a 384-float vector and the process exits normally, with no crash and no thread left stuck",
+      "reproduces": true,
+      "atBase": "Embedder names no device, so on Apple silicon the library picks MPS and the process segfaults or a thread never returns (20 of 20 runs, docs/work/embedder-cpu/shape/measurements.txt); passing device cpu is what is missing.",
+      "unit": "daemon/src/prismis_daemon/embeddings.py",
+      "proof": ["daemon/tests/unit/test_embeddings_device_unit.py"]
+    },
+    {
+      "id": "C2",
+      "given": "a host where the library on its own would pick an accelerator",
+      "when": "an Embedder loads its model",
+      "then": "the model and the computation of its vectors are on the CPU",
+      "reproduces": true,
+      "atBase": "On Apple silicon the loaded model's device is mps; passing device cpu is what is missing.",
+      "unit": "daemon/src/prismis_daemon/embeddings.py",
+      "proof": ["daemon/tests/unit/test_embeddings_device_unit.py"]
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "gh issue 130's race script is run repeatedly against the merged checkout on this Mac, with 2 and with 8 threads",
+      "then": "every run exits 0 with every thread finished",
+      "by": "driver"
+    },
+    {
+      "criterion": "C2",
+      "when": "the pushed commit's CI run has finished its macOS job",
+      "then": "the macOS job is green, the nearest-claims test included",
+      "by": "driver"
+    }
+  ],
+  "issues": [130],
+  "stakes": [
+    "The change to the daemon is the device argument where Embedder constructs SentenceTransformer: no setting, no shared model, no lock.",
+    "In daemon/tests/integration/test_storage_deduplication_integration.py, remove everything commit 8806bc5 added (the _embedding_diagnosis helper, the platform, torch and SentenceTransformer imports, and the assertion message), so the file is as it was at ad93feb in those places.",
+    "Run only the tests this change touches while building; full suites run at the gate."
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "No process-wide shared model with a lock: each API search request still loads its own model.",
+      "frequency": {"kind": "not-a-case", "reason": "Concurrent CPU loads completed in 20 of 20 runs, and a CPU load plus first embedding took 0.22s (docs/work/embedder-cpu/shape/measurements.txt)."}
+    },
+    {
+      "kind": "cost",
+      "summary": "A Mac's GPU is no longer used for embedding, and no setting brings it back.",
+      "frequency": {"kind": "not-a-case", "reason": "On the measured M4 Pro the CPU embedded 200 claims in 0.68s against 1.09s on MPS, so nothing is lost there (docs/work/embedder-cpu/shape/measurements.txt)."}
+    }
+  ]
+}

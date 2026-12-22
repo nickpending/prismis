@@ -39,9 +39,13 @@ FENCE = re.compile(r"^[ \t]*(?:```|~~~).*$", re.M)
 # reported as unreadable.
 PIPE_TARGETS = ("jq", "xargs")
 
-# "<feed url>": what a reader fills in, which a shell would read as a redirect. Quoted
-# text is matched first and kept, so a filter's "<" and ">" are not taken for one.
-PLACEHOLDER = re.compile(r"""'[^']*'|"[^"]*"|(<[^<>\s(][^<>]*>)""")
+# Quoted text, matched first by the two patterns below so that nothing inside it is
+# taken for a placeholder or a comment: only what they are after is in their group 1.
+QUOTED = r"""'[^']*'|"(?:\\.|[^"\\])*\""""
+# "<feed url>": what a reader fills in, which a shell would read as a redirect.
+PLACEHOLDER = re.compile(rf"{QUOTED}|(<[^<>\s(][^<>]*>)")
+# A "#" inside a word, such as a URL's fragment, starts no comment.
+COMMENT = re.compile(rf"{QUOTED}|(?<=\s)(#.*)")
 
 Surface = dict[str, set[str]]
 
@@ -163,7 +167,7 @@ def documented(skill: str) -> Surface:
 
 def calls(skill: str) -> list[str]:
     """Every prismis-cli call written in a fenced block or an inline code span, each
-    from its program name to the end of the line or span."""
+    from its program name to the end of the line or span, less a trailing comment."""
     pieces: list[str] = []
     # Split on the fence lines, every second part is the inside of a fenced block.
     for at, part in enumerate(FENCE.split(skill)):
@@ -175,7 +179,7 @@ def calls(skill: str) -> list[str]:
                 spans = re.findall(r"`([^`]+)`", paragraph)
                 pieces += [span.replace("\n", " ") for span in spans]
     return [
-        piece[call.start() :].strip()
+        COMMENT.sub(lambda at: "" if at[1] else at[0], piece[call.start() :]).strip()
         for piece in pieces
         for call in CALL.finditer(piece)
     ]
@@ -183,16 +187,14 @@ def calls(skill: str) -> list[str]:
 
 def _commands(call: str) -> list[tuple[str, list[str]]]:
     """The shell commands of `call`, each with the operator before it ("" for the
-    first), redirects and a trailing comment left out and each placeholder read as the
-    word PLACEHOLDER.
+    first), redirects left out and each placeholder read as the word PLACEHOLDER.
 
     Raises:
         ValueError: If a quote is left open or a redirect names no file
     """
-    # The lexer would take a "#" inside a word (a URL's fragment) as a comment too.
-    plain = re.sub(r"(?<=\s)#.*", "", call)
-    plain = PLACEHOLDER.sub(lambda at: "PLACEHOLDER" if at[1] else at[0], plain)
+    plain = PLACEHOLDER.sub(lambda at: "PLACEHOLDER" if at[1] else at[0], call)
     lexer = shlex.shlex(plain, posix=True, punctuation_chars=True)
+    # `calls` has cut the comment; the lexer would start one at any "#".
     lexer.commenters = ""
     lexer.whitespace_split = True
     commands: list[tuple[str, list[str]]] = [("", [])]
@@ -351,7 +353,8 @@ def check_fields(
         except ValueError as error:
             problems.append(f"no JSON result ({error}): {call}")
             continue
-        zero = any(call.startswith(f"{PROGRAM} {name} ") for name in may_be_zero)
+        args = " ".join(first[1][1:])
+        zero = any(f"{args} ".startswith(f"{name} ") for name in may_be_zero)
         for path, value in _empties(printed, zero):
             shown = json.dumps(value)
             problems.append(

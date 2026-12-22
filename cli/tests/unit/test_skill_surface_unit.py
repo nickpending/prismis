@@ -389,6 +389,21 @@ def test_a_call_the_field_check_cannot_run_is_reported(lead_id: str) -> None:
     ]
 
 
+def test_a_trailing_comment_is_no_part_of_a_call(lead_id: str) -> None:
+    """
+    INVARIANT: a call is run whatever its trailing comment holds, and a "#" inside
+            quotes starts no comment
+    BREAKS: a "<...>" in a comment stops the call from running, so its fields go unread
+    """
+    unread = "prismis-cli list --json | jq '[.[] | {nope}]'"
+    sound = "prismis-cli search \"agents #1\" --json | jq '[.[] | {id}]'"
+    skill = f"```bash\n{unread}  # one <source>\n{sound}  # a <topic>'s best\n```\n"
+
+    assert check_fields(skill, CLI, lead_id, MAY_BE_ZERO) == [
+        f"no value for .nope ([0].nope is null): {unread}"
+    ]
+
+
 @pytest.mark.parametrize(
     "call",
     [

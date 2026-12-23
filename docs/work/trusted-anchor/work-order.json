@@ -1,0 +1,120 @@
+{
+ "workOrder": "trusted-anchor",
+ "what": "A newcomer joins a story only through a same_story yes against a member from a source that is not demoted, every such member of a candidate story asked without the similarity cut; the demoted-first lead takeover is removed.",
+ "why": "docs/work/trusted-anchor/design.md: demoted copies chain onto demoted copies, so stories drift from their event (98 demoted rows in GPT-6.3 Astra).",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "an open story led by a row from a source not demoted, with a member from a demoted source, and a pending row from a demoted source that Jev would call the same story as the demoted member only",
+   "when": "the grouping pass runs",
+   "then": "no same_story request carries the demoted member as `a`, and the pending row leads a story of its own",
+   "atBase": "The demoted member is asked, answers yes, and the row joins the story; the change is asking only members that are not demoted.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "reproduces": true
+  },
+  {
+   "id": "C2",
+   "given": "an open story whose member from a source not demoted is below both similarity cuts against a pending row, while one of its demoted members is above a cut",
+   "when": "the grouping pass runs and Jev answers yes for the member that is not demoted",
+   "then": "that member is asked and the pending row joins the story",
+   "atBase": "Only the demoted member passes the cut and is asked, so the trusted member is never compared; the change is asking every member that is not demoted of a candidate story.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C3",
+   "given": "an open story led by a row from a demoted source with no other member, and a pending row from a source not demoted with the same title",
+   "when": "the grouping pass runs",
+   "then": "no same_story request is made for that story, the pending row leads a story of its own, and the demoted row still leads its own",
+   "atBase": "Jev is asked against the demoted row, and on a yes the new row joins that story and takes its lead; the change is anchoring on members that are not demoted and removing the takeover.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C4",
+   "given": "two pending rows of one new event, the first from a source not demoted, the second from a demoted source, and a third from a demoted source that Jev would call the same story as the second only",
+   "when": "one grouping pass places them in arrival order",
+   "then": "the second joins the first and the third leads a story of its own",
+   "atBase": "The third is asked against the second and joins; the change is that a demoted row placed in a pass anchors no later row.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ]
+  },
+  {
+   "id": "C5",
+   "given": "an open story led by a row from a source not demoted with a later member from a source not demoted, and a pending row Jev calls the same story as the later member only",
+   "when": "the grouping pass runs",
+   "then": "the pending row joins the story",
+   "atBase": "At base a yes against any member already joins the story.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "holds": true
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "A trusted copy arriving after demoted copies of its event starts its own story, and those earlier copies stay hidden and uncounted.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/trusted-anchor/evidence/<host>-demoted-first.sql",
+    "records": "every story in <host>'s database",
+    "count": 1,
+    "total": 46908
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A demoted copy of an event that no trusted member matches starts a hidden story of its own and no longer counts toward the story's sources.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/trusted-anchor/evidence/anchor_replay2.py",
+    "records": "the demoted copies of GPT-6.3 Astra, off-topic ones included",
+    "count": 49,
+    "total": 91
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Asking trusted members without the similarity cut spends more asks on a candidate story with many trusted members.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/trusted-anchor/evidence/<host>-trusted-per-story.sql",
+    "records": "open stories on <host> with 9 or more trusted members",
+    "count": 1,
+    "total": 689
+   }
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C1",
+   "when": "the release is deployed to <host> and the one-time re-check has run",
+   "then": "GPT-6.3 Astra keeps every member from a source not demoted, its demoted usage-limit complaints are gone from it, and the measured Jev cost of the re-check is stated",
+   "by": "driver"
+  },
+  {
+   "criterion": "C4",
+   "when": "a fetch cycle after deployment has placed new rows",
+   "then": "its story.group event and same_story calls show no error, and every demoted row it joined to a story joined one holding a member from a source not demoted",
+   "by": "driver"
+  }
+ ],
+ "issues": [],
+ "stakes": [
+  "A join needs a same_story yes against a member from a source that is not demoted.",
+  "Every such member of a candidate story is asked; the similarity cut only chooses candidate stories.",
+  "The demoted-first lead takeover is removed rather than kept unreachable.",
+  "The re-check releases only demoted non-lead members, and a released row is listed nowhere until the pass places it."
+ ]
+}

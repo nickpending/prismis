@@ -1,0 +1,26 @@
+# the daemon host, read-only, 2026-12-23T16:19:47Z: open stories with more than one row and a demoted member
+story     rows  demoted  trusted  first_is_demoted  lead                                                        
+--------  ----  -------  -------  ----------------  ------------------------------------------------------------
+23422f90  106   98       8        0                 GPT-6.3 Astra                                               
+
+a760ffdd  24    21       3        0                 Skydive                                                     
+
+95d906bf  14    14       0        1                 ChatGPT can now move you from Instant to higher reasoning on
+                                                     its own,                                                   
+
+6e6b0c63  9     9        0        1                 What do you guys think about OpenAI merging Chat and Work? A
+                                                    re you hap                                                  
+
+b4681090  3     3        0        1                 Standard voice is officially gone :(                        
+
+b7042281  4     2        2        0                 OpenAI Voyager announced                                    
+
+e5073b06  2     2        0        1                 I hate these randomly shadow-dropped usage resets           
+
+f8c02ad9  4     2        2        1                 Unexpected goal drift during use of an internal model       
+
+1324dd89  2     1        1        0                 OpenAI Is So Back                                           
+
+4a29b498  4     1        3        0                 Mitnc – MIT for everyone except Anthropic license           
+
+8c01eda3  16    1        15       0                 Expanding our safeguards on AI research                     

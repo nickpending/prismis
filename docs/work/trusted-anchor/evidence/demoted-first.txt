@@ -1,0 +1,18 @@
+# the daemon host, read-only, 2026-12-23T16:21:50Z
+kind                        stories  multi  rows  demoted_rows  demoted_in_trusted  with_demoted
+--------------------------  -------  -----  ----  ------------  ------------------  ------------
+demoted-first, has trusted  1        1      4     2             2                   1           
+demoted-only                72       4      96    96            0                   0           
+trusted-first               616      66     872   124           124                 6           
+kind                        stories  multi  rows 
+--------------------------  -------  -----  -----
+demoted-first, has trusted  1        1      4    
+demoted-only                9510     4      9534 
+trusted-first               37397    91     37684
+name       type    standing
+---------  ------  --------
+r/OpenAI   reddit  demoted 
+r/ChatGPT  reddit  demoted 
+story_id                              n  nd  nt  substr(l.title,1,60)                                   rung
+------------------------------------  -  --  --  -----------------------------------------------------  ----
+f8c02ad9-d686-4d96-aa5f-2b4c25eba03d  4  2   2   Unexpected goal drift during use of an internal model  2   

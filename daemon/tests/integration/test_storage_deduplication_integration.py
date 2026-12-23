@@ -310,6 +310,11 @@ def test_mixed_new_and_existing_content_workflow(test_db: Path) -> None:
 
 # Story grouping ----------------------------------------------------------------------
 
+SAME_STORY_WORDINGS = (
+    Path(__file__).resolve().parents[3]
+    / "docs/work/narrow-same-story/evidence/wordings.json"
+)
+
 NSA_TITLE = "NSA advises immediate transition to post-quantum cryptography"
 NSA_TEXT = (
     "The National Security Agency told federal agencies to begin moving their "
@@ -481,6 +486,27 @@ def test_a_confirmed_copy_joins_the_open_story(
         "source_count": 2,
     }
     assert (counts.joined, counts.started, counts.asked) == (1, 0, 1)
+
+
+def test_the_same_story_request_asks_the_measured_n3_wording(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    narrow-same-story C1: an open story and a pending readable row the pass compares
+    with it: the same_story question sent is wording n3 as it was measured, read from
+    the measurement's own file.
+    BREAKS: the pass asks a wording nobody measured, or one that counts a complaint
+    about an event as the event's story.
+    """
+    storage = Storage(test_db)
+    _placed(storage, embedder, _source(storage, "FeedA"), NSA_TITLE, NSA_TEXT)
+    _row(storage, _source(storage, "FeedB"), NSA_TITLE, NSA_TEXT + " Update.")
+    jev.answer = same_story(0.8)
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    measured = json.loads(SAME_STORY_WORDINGS.read_text(encoding="utf-8"))
+    assert jev.requests[0]["questions"]["same_story"] == measured["n3"]
 
 
 def test_a_youtube_rows_same_story_lead_is_its_stored_summary(

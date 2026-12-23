@@ -31,10 +31,10 @@ arrival order:
 
 A failed ask leaves the row pending with analysis.story_pending = {reason, at}, because
 the pair it failed on could have been the join; the next cycle asks again. A row whose
-confirmed story lost its lead before the join was written stays pending the same way. Thresholds
-and the question are the measured ones (docs/explorations/story-pipeline.md and
-docs/work/story-identity/evidence/samestory-question-v2.json): moving either needs a
-new measurement, not a code edit.
+confirmed story lost its lead before the join was written stays pending the same way.
+The thresholds are the measured ones (docs/explorations/story-pipeline.md), and so is the
+question (wording n3 in docs/work/narrow-same-story/evidence/): moving either needs a new
+measurement, not a code edit.
 """
 
 from __future__ import annotations
@@ -77,13 +77,15 @@ QUESTION: dict[str, Any] = {
     ),
     "criteria": {
         "true": (
-            "Both items cover one news story: a single event or announcement, together "
-            "with the coverage, reactions, analysis and later developments that follow "
-            "from it."
+            "Both items report one real-world event or announcement and its direct "
+            "follow-ups: the same news, the next step in the same chain of events, or a "
+            "new fact about that event or its terms from a company or person involved or "
+            "from a news outlet covering it."
         ),
         "false": (
-            "The items cover separate news stories that share a topic, product or "
-            "company."
+            "The items report different events or changes, even from one company in one "
+            "week, or one item is a user's or reader's complaint, opinion, question or "
+            "own experience that adds no new fact to the event the other item reports."
         ),
     },
 }

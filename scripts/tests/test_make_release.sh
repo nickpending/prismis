@@ -3,8 +3,10 @@
 # Proves `make release VERSION=X.Y.Z` with real git, make and uv in throwaway clones of a
 # local bare remote (no network, no mocks):
 #   - a malformed version, a dirty tree, a branch other than main, and an existing tag
-#     (local or on origin) each exit non-zero and leave files, HEAD, tags and the remote
-#     exactly as they were, without reaching the push;
+#     (local or on origin) each exit non-zero for their own reason and leave files, HEAD,
+#     tags and the remote exactly as they were, without reaching the push or `gh`;
+#   - so does a version whose docs/releases/vX.Y.Z.md is not committed, or is committed with
+#     headings and blank lines only, and the output names that file;
 #   - a valid version sets both pyproject versions, relocks both units, commits, makes an
 #     annotated tag and pushes main and the tag in one push, so the clone's pre-push hook
 #     runs exactly once;
@@ -12,8 +14,9 @@
 #     nor the tag, the clone holds both, and the output names the undo line;
 #   - a push origin rejects, whole or only for the tag, exits non-zero and leaves origin
 #     untouched;
-#   - the real release_notes.py writes the notes and they are handed to `gh release create`
-#     for the new tag, and a failing publish exits non-zero after the push.
+#   - the real release_notes.py writes the notes, opening with the committed release text, and
+#     they are handed to `gh release create` for the new tag, and a failing publish exits
+#     non-zero after the push.
 # Each clone's pre-push hook stands in for the gate ember's hook runs: it appends one line to
 # the clone's gate log in WORK and exits 1 when GATE_FAIL is set. `gh`, the one external
 # service a release reaches, is a stub first on PATH that records its calls; the repos carry
@@ -47,21 +50,25 @@ exit 0
 STUB
 chmod +x "$WORK/bin/gh"
 export PATH="$WORK/bin:$PATH" GH_LOG="$WORK/gh.log" GH_NOTES_DIR="$WORK/published"
+: >"$GH_LOG"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
+TEXT='Rename the `speed` key in config.toml to `pace` before you start the daemon.'
+
 # mk_remote NAME — a bare remote seeded with main holding the real Makefile and release
-# script and two units at version 0.1.0 with committed locks.
+# script, two units at version 0.1.0 with committed locks, and the release text of v1.2.3.
 mk_remote() {
 	local bare="$WORK/$1.git" seed="$WORK/$1-seed"
 	git init -q --bare -b main "$bare"
 	git init -q -b main "$seed"
-	mkdir -p "$seed/scripts" "$seed/daemon" "$seed/cli" "$seed/packaging/homebrew"
+	mkdir -p "$seed/scripts" "$seed/daemon" "$seed/cli" "$seed/packaging/homebrew" "$seed/docs/releases"
 	cp "$ROOT/Makefile" "$seed/Makefile"
 	cp "$ROOT/scripts/release.sh" "$seed/scripts/release.sh"
 	cp "$ROOT/packaging/homebrew/release_notes.py" "$seed/packaging/homebrew/release_notes.py"
 	chmod +x "$seed/scripts/release.sh"
+	printf '%s\n' "$TEXT" >"$seed/docs/releases/v1.2.3.md"
 	for u in daemon cli; do
 		printf '3.13\n' >"$seed/$u/.python-version"
 		printf '[project]\nname = "fake-%s"\nversion = "0.1.0"\nrequires-python = ">=3.13"\ndependencies = []\n' "$u" >"$seed/$u/pyproject.toml"
@@ -96,9 +103,10 @@ state() {
 	cat "$1/daemon/pyproject.toml" "$1/cli/pyproject.toml" "$1/daemon/uv.lock" "$1/cli/uv.lock"
 }
 
-# refused DESC NAME VERSION — release must exit non-zero, change nothing and never push.
+# refused DESC NAME VERSION REASON — release must exit non-zero with REASON in its output,
+# change nothing, never push and never call gh.
 refused() {
-	local desc="$1" dir="$WORK/$2" version="$3" before after out rc=0
+	local desc="$1" dir="$WORK/$2" version="$3" reason="$4" before after out rc=0
 	before="$(state "$dir")"
 	out="$(cd "$dir" && make release VERSION="$version" 2>&1)" || rc=$?
 	after="$(state "$dir")"
@@ -108,31 +116,44 @@ refused() {
 		fail "$desc: changed the clone or the remote" "$out"
 	elif [ "$(gate_runs "$2")" != 0 ]; then
 		fail "$desc: reached the push" "$out"
+	elif grep -q "^$2 " "$GH_LOG"; then
+		fail "$desc: called gh" "$out"
+	elif ! grep -qF -- "$reason" <<<"$out"; then
+		fail "$desc: does not say '$reason'" "$out"
 	else ok "$desc"; fi
 }
 
 mk_remote r1
 
 mk_clone r1 malformed
-refused "a malformed version is refused" malformed "1.2"
-refused "an empty version is refused" malformed ""
-refused "a v-prefixed version is refused" malformed "v1.2.3"
+refused "a malformed version is refused" malformed "1.2" "VERSION must look like X.Y.Z, got '1.2'"
+refused "an empty version is refused" malformed "" "VERSION must look like X.Y.Z, got ''"
+refused "a v-prefixed version is refused" malformed "v1.2.3" "VERSION must look like X.Y.Z, got 'v1.2.3'"
 
 mk_clone r1 dirty
 printf 'x\n' >"$WORK/dirty/untracked.txt"
-refused "a dirty tree is refused" dirty "1.2.3"
+refused "a dirty tree is refused" dirty "1.2.3" "the working tree is dirty"
 
 mk_clone r1 offmain
 git -C "$WORK/offmain" checkout -q -b topic
-refused "a branch other than main is refused" offmain "1.2.3"
+refused "a branch other than main is refused" offmain "1.2.3" "releases are cut from main, this is 'topic'"
 
 mk_clone r1 localtag
 git -C "$WORK/localtag" tag v1.2.3
-refused "an existing local tag is refused" localtag "1.2.3"
+refused "an existing local tag is refused" localtag "1.2.3" "tag v1.2.3 already exists locally"
 
 mk_clone r1 remotetag
 git -C "$WORK/r1.git" tag v1.2.4 main
-refused "an existing tag on origin is refused" remotetag "1.2.4"
+refused "an existing tag on origin is refused" remotetag "1.2.4" "tag v1.2.4 already exists on origin"
+
+mk_clone r1 notext
+refused "a version with no committed release text is refused" notext "1.3.0" "docs/releases/v1.3.0.md"
+
+mk_clone r1 headingsonly
+printf '# v1.4.0\n\n## Changes\n\n' >"$WORK/headingsonly/docs/releases/v1.4.0.md"
+git -C "$WORK/headingsonly" add docs/releases/v1.4.0.md
+git -C "$WORK/headingsonly" commit -q -m "docs: 1.4.0 headings"
+refused "a release text of headings and blank lines is refused" headingsonly "1.4.0" "docs/releases/v1.4.0.md"
 
 # Valid release, with one change since the seed for the notes to carry.
 mk_clone r1 good
@@ -162,6 +183,9 @@ grep -qE '^good release create v1\.2\.3 --title v1\.2\.3 --notes-file \S+ --veri
 if grep -q '^- api: make it work ' "$WORK/published/good.md" && ! grep -q 'Release v1.2.3' "$WORK/published/good.md"; then
 	ok "the published notes list the change and not the release commit"
 else fail "the published notes are wrong" "$(cat "$WORK/published/good.md" 2>/dev/null)"; fi
+[ "$(head -n 3 "$WORK/published/good.md")" = "$(printf '## Changes\n\n%s' "$TEXT")" ] &&
+	ok "the published notes open with the committed release text" ||
+	fail "the published notes do not open with the release text" "$(cat "$WORK/published/good.md" 2>/dev/null)"
 
 # A failing pre-push hook refuses the push: the release stays local and the output says how
 # to undo it.

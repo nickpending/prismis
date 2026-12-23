@@ -1,12 +1,18 @@
-"""Release notes for a tag, from the history GitHub's pull-request notes cannot see.
+"""Release notes for a tag: its committed text, then the history GitHub's notes cannot see.
 
 Usage:
     release_notes.py PREV TAG [--repo-root R] [--repo OWNER/NAME]
+    release_notes.py --check TAG [--repo-root R]
+
+The notes open with '## Changes' and docs/releases/TAG.md as committed in TAG: what users
+will see differently and any config or migration step. A release whose file is absent, or
+holds only headings and blank lines, has no notes: exit 1, nothing on stdout. ``--check``
+applies that rule to HEAD, for a release whose tag is not made yet, and prints no notes.
 
 Most prismis work lands on main directly, so GitHub's generated notes (pull requests only)
-miss it. This reads every non-merge commit in PREV..TAG instead, plus one entry per
-pull-request merge; a pull request's own commits (``merge^1..merge^2``) are listed through
-that entry, not again. First-parent history is not used: a lane's merge can put commits
+miss it. The lists after the text read every non-merge commit in PREV..TAG instead, plus
+one entry per pull-request merge; a pull request's own commits (``merge^1..merge^2``) are
+listed through that entry, not again. First-parent history is not used: a lane's merge can put commits
 made on main during the lane on its second parent. A work order is listed once, at its
 ``<slug>: close`` commit, described by the work-order.json it closed with; its shape,
 dispatch, build, merge and checkpoint commits and the release commit are bookkeeping and
@@ -28,6 +34,8 @@ _LANE = re.compile(
 _CLOSE = re.compile(rf"^({_SLUG}): close — .* delivered$")
 _RELEASE = re.compile(r"^Release v\d+\.\d+\.\d+$")
 _MERGE_PR = re.compile(r"^Merge pull request #(\d+) from \S+$")
+_CHANGES_HEADING = re.compile(r"\A\s*## Changes[ \t]*(\n|\Z)")
+_HEADING_OR_BLANK = re.compile(r"\s*| {0,3}#{1,6}(\s.*)?")
 _MAINTENANCE = re.compile(r"^(docs|ci|build|chore|deps|test|tests)(\(.*?\))?: ")
 
 
@@ -99,20 +107,31 @@ def collect(repo: Path, prev: str, tag: str) -> Notes:
     return notes
 
 
-def render(notes: Notes, prev: str, tag: str, repo_slug: str | None) -> str:
+def release_text(repo: Path, ref: str, tag: str) -> str:
+    """TAG's text for users as committed at REF, without a leading '## Changes' heading."""
+    path = f"docs/releases/{tag}.md"
+    needs = "it takes what users will see differently and any config or migration step"
+    if not _git(repo, "ls-tree", "--full-tree", "--name-only", ref, path):
+        raise NotesError(f"{path} is not committed at {ref}; {needs}")
+    text = _git(repo, "show", f"{ref}:{path}")
+    if all(_HEADING_OR_BLANK.fullmatch(line) for line in text.splitlines()):
+        raise NotesError(f"{path} at {ref} has no text under its headings; {needs}")
+    return _CHANGES_HEADING.sub("", text).strip("\n")
+
+
+def render(notes: Notes, text: str, prev: str, tag: str, repo_slug: str | None) -> str:
     sections = [
         ("Delivered", notes.delivered),
         ("Fixes and changes", notes.changes),
         ("Pull requests", notes.pull_requests),
         ("Docs and maintenance", notes.maintenance),
     ]
-    parts = [
+    parts = [f"## Changes\n\n{text}"]
+    parts += [
         f"## {heading}\n\n" + "\n".join(f"- {line}" for line in lines)
         for heading, lines in sections
         if lines
     ]
-    if not parts:
-        parts.append("No changes since " + prev + ".")
     if repo_slug:
         parts.append(
             f"**Full changelog**: https://github.com/{repo_slug}/compare/{prev}...{tag}"
@@ -122,17 +141,26 @@ def render(notes: Notes, prev: str, tag: str, repo_slug: str | None) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("prev")
+    parser.add_argument("prev", nargs="?", help="required unless --check")
     parser.add_argument("tag")
+    parser.add_argument(
+        "--check", action="store_true", help="only check that HEAD holds TAG's text"
+    )
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--repo", help="OWNER/NAME for the compare link")
     args = parser.parse_args(argv)
+    if args.check == (args.prev is not None):
+        parser.error("give PREV TAG, or --check TAG")
     try:
+        if args.check:
+            release_text(args.repo_root, "HEAD", args.tag)
+            return 0
         notes = collect(args.repo_root, args.prev, args.tag)
+        text = release_text(args.repo_root, args.tag, args.tag)
     except NotesError as e:
         print(f"release_notes: {e}", file=sys.stderr)
         return 1
-    sys.stdout.write(render(notes, args.prev, args.tag, args.repo))
+    sys.stdout.write(render(notes, text, args.prev, args.tag, args.repo))
     return 0
 
 

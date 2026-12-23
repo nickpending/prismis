@@ -350,7 +350,7 @@ test: ## Run every unit's checks (what CI runs as proof; the push gate is ember'
 	echo "make test: PASS"
 
 .PHONY: release
-release: ## Cut a release: make release VERSION=X.Y.Z (bump, relock, commit, tag, push through the pre-push gate, publish notes)
+release: ## Cut a release: make release VERSION=X.Y.Z, with docs/releases/vX.Y.Z.md committed (bump, relock, commit, tag, push through the pre-push gate, publish notes)
 	@./scripts/release.sh "$(VERSION)"
 
 .PHONY: clean

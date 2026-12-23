@@ -8,6 +8,7 @@
     "macos/Sources/PrismisCore/APIClient.swift": "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift",
     "macos/Sources/PrismisCore/PanelPresentation.swift": "macos/Tests/PrismisCoreTests/PanelPresentationTests.swift",
     "macos/Sources/PrismisCore/Poller.swift": "macos/Tests/PrismisCoreTests/PollTests.swift",
+    "scripts/release.sh": "packaging/homebrew/tests/test_make_release.py",
     "skills/prismis/SKILL.md": "cli/tests/unit/test_skill_surface_unit.py"
   }
 }

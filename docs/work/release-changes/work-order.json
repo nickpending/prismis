@@ -1,0 +1,58 @@
+{
+  "workOrder": "release-changes",
+  "what": "A release carries a user-written Changes section, read from the committed docs/releases/vX.Y.Z.md; the notes generator and make release both refuse a release that has none.",
+  "why": "Design at docs/work/release-changes/design.md: releases that shipped breaking behaviour were published with work-order lists only, leaving users without upgrade steps.",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "a tag whose commit holds no docs/releases/<tag>.md, or one holding only whitespace, while the working copy may hold one that was never committed",
+      "when": "the notes are generated for that tag",
+      "then": "it exits 1, prints nothing on stdout, and stderr names docs/releases/<tag>.md and says it takes what users will see differently and any config or migration step",
+      "unit": "packaging/homebrew/release_notes.py",
+      "proof": ["packaging/homebrew/tests/test_release_notes.py"],
+      "atBase": "The generator has no requirement for the file, so it exits 0 and prints a body."
+    },
+    {
+      "id": "C2",
+      "given": "a tag whose commit holds docs/releases/<tag>.md with text, and a working copy of that file edited since without a commit",
+      "when": "the notes are generated for that tag",
+      "then": "the body starts with '## Changes' followed by the committed text, then the Delivered list and the other sections as before, then the compare link; a range with no listed commits no longer says 'No changes since'",
+      "unit": "packaging/homebrew/release_notes.py",
+      "proof": ["packaging/homebrew/tests/test_release_notes.py"],
+      "atBase": "The body has no '## Changes' section and starts with '## Delivered'."
+    },
+    {
+      "id": "C3",
+      "given": "a clean main whose HEAD holds no docs/releases/vX.Y.Z.md for the version asked for, or a blank one",
+      "when": "make release VERSION=X.Y.Z runs",
+      "then": "it exits non-zero naming docs/releases/vX.Y.Z.md, and files, commits, local tags and origin are as before, with no push and no gh call",
+      "unit": "scripts/release.sh",
+      "proof": ["packaging/homebrew/tests/test_make_release.py"],
+      "atBase": "release.sh has no such preflight: the release commits, tags, pushes and publishes."
+    },
+    {
+      "id": "C4",
+      "given": "a clean main whose HEAD holds docs/releases/vX.Y.Z.md with text",
+      "when": "make release VERSION=X.Y.Z runs",
+      "then": "the release goes through and the notes handed to gh release create hold that text under '## Changes'",
+      "unit": "scripts/release.sh",
+      "proof": ["packaging/homebrew/tests/test_make_release.py"],
+      "atBase": "The published notes hold no '## Changes' section."
+    }
+  ],
+  "walks": [
+    {"criterion": "C1", "when": "on the merged checkout, the generator is run for the existing tags v0.11.0 to v0.11.1, neither of which holds a release text file", "then": "it exits 1 with no stdout and names docs/releases/v0.11.1.md", "by": "driver"},
+    {"criterion": "C2", "when": "in a throwaway local clone of the merged checkout, a docs/releases file is committed, tagged and the generator run from the previous tag", "then": "the printed body starts with '## Changes' and that text and keeps the later lists", "by": "driver"}
+  ],
+  "outOfScope": [
+    {"kind": "cost", "summary": "A release with nothing user-visible still needs a file that says so.", "frequency": {"kind": "not-a-case", "reason": "The price of requiring the text on every release, one line in one file."}},
+    {"kind": "cost", "summary": "The generator checks that the text exists, not that it is accurate or names a needed migration step.", "frequency": {"kind": "not-a-case", "reason": "A limit of a mechanical check; the text's content is the releaser's judgment."}}
+  ],
+  "stakes": [
+    "One rule, in release_notes.py, decides whether a release has its text; release.sh asks it and holds no copy.",
+    "The refusal fires before release.sh writes anything.",
+    "The published text is the text inside the tag, never an uncommitted working copy.",
+    "The Delivered list and the other commit lists are unchanged.",
+    "There is no flag or variable that skips the requirement."
+  ]
+}

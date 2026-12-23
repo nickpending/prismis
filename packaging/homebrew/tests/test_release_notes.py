@@ -218,11 +218,13 @@ def test_a_release_without_its_text_is_refused_naming_the_file(
     """
     INVARIANT: with no text committed for the release, the notes and the check both exit 1,
                print nothing on stdout, and name the file and what goes in it, whatever
-               an uncommitted working copy holds
-    BREAKS: a release goes out listing work orders only, with no upgrade step, or the
-            releaser's uncommitted draft passes for the published text
+               an uncommitted working copy or, for the notes, a commit after the tag holds
+    BREAKS: a release goes out listing work orders only, with no upgrade step, or text
+            the tag does not hold passes for the published text
     """
     _retag(history, committed)
+    if args[0] != "--check":  # the check reads HEAD, the notes must not
+        _commit(history, "docs: late text", TEXT_PATH, "Committed after the tag.\n")
     draft = history / TEXT_PATH
     draft.parent.mkdir(parents=True, exist_ok=True)
     draft.write_text("A draft never committed.\n")
@@ -248,10 +250,11 @@ def test_the_notes_open_with_the_text_committed_in_the_tag(
     """
     INVARIANT: the body is one Changes heading, the text as the tag holds it, then the
                lists and the compare link
-    BREAKS: an edit made after the tag is published as if it were in the release, or a
-            file that opens with the heading prints it twice
+    BREAKS: an edit made after the tag, committed or not, is published as if it were in
+            the release, or a file that opens with the heading prints it twice
     """
     _retag(history, opening + TEXT)
+    _commit(history, "docs: late edit", TEXT_PATH, "Committed after the tag.\n")
     (history / TEXT_PATH).write_text("Edited after the tag.\n")
 
     code = release_notes.main(
@@ -262,6 +265,7 @@ def test_the_notes_open_with_the_text_committed_in_the_tag(
     assert code == 0
     assert out.startswith(f"## Changes\n\n{TEXT}\n## Delivered\n\n- **fast-thing**: ")
     assert out.count("## Changes") == 1
+    assert "Committed after the tag." not in out
     assert "Edited after the tag." not in out
     assert out.endswith(
         "**Full changelog**: https://github.com/o/r/compare/v0.1.0...v0.2.0\n"

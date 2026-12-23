@@ -1,0 +1,121 @@
+10 open stories hold a demoted member besides their lead
+database backed up to ~/.local/share/prismis/prismis.db.bak-trusted-anchor.20261223T174955160478
+a withheld demoted member is released unasked; its text is never sent
+
+story 23422f90-e1fd-4d01-91d0-01c5a6217bcb GPT-6.3 Astra
+  98 demoted members, 8 to ask against: 44 confirmed, 54 released, 0 not asked; marked for a rewrite
+  released: 72d7f7d6-346a-4a08-ac1d-d0948b08a2d7 Restore the old Chatgpt
+  released: f79f2a07-011e-414b-b1e5-01ff6e304e06 Are we seriously just accepting these new limits?
+  released: b7f6765c-1156-4dd6-9453-e13197db0797 What the Hell Is Going On With the New Usage Limits?
+  released: ec71c30e-19fd-4fcb-837a-b4721730e239 What AI are you guys moving to now that ChatGPT is basically unusable for heavy 
+  released: 375740ea-e948-435c-92a7-b2b8b246f80e The end of ChatGPT...
+  released: a577c5ec-8935-4c61-9ba3-0319d5fd7d0f First time ever hitting usage limit, and I'm only 2 hours into my work day. This
+  released: d29b76ba-d305-4466-a8c8-513092c5bb45 Goodbye. Cancelled
+  released: 40ba679b-7fa4-415f-9235-63edeb0ef4e9 Merging Work and Chat mode completely ruined ChatGPT
+  released: 19a68540-2059-494c-bb17-773ceabeb85d The decision to merge the limits was a terrible one
+  released: 34deaf76-568a-4b73-8a42-df108e8d78f9 Anyone else frustrated with the new Plus limits?
+  released: 0b04f7a9-b54c-4cf6-a328-0cc2ec14d6ef To those who keep asking what Plus users do to hit limit,
+  released: 6d5ab1ca-28f8-4f57-a2c4-5cc8c72c549f Weekly limits now ?
+  released: 140c15e0-b334-4c75-b9ae-9243495e5029 It feels like the developers are openly laughing at users who are unhappy about 
+  released: badfd993-65e7-4ac6-a002-4e2177f66356 Apparently, OpenAI projected an 80% decline in Plus subscribers months before in
+  released: 68c8ae26-8417-4c79-bd34-ea6b15b4fe23 GPT-6.2 Sol High: 10–20x higher usage consumption overnight. What is going on wi
+  released: b476c00c-fdcb-44e3-b646-d34e0f57c783 OpenAI did not merge Chat and Work. They killed off Chat + Thinking.
+  released: 04810cac-a8f7-460c-80a2-1de6183cb1f7 We need to organize a mass cancellation of ChatGPT Plus. They gutted the usage l
+  released: bf451bdc-601e-4b26-b98f-ed1d01fd09c9 I just cancelled my subscription too.
+  released: 79ae55c3-8476-4740-8fc3-daca42351a64 Where are all Plus users going next?
+  released: 5e5273d5-eb50-41f9-a90e-46b79ff9c6fa OpenAI's unified limits are just a pre-IPO purge of anyone who actually uses Cha
+  released: 0a0a00b8-0e0e-45f3-a963-4dc545fec2d1 What are you guys doing in Chat mode that's blowing through your combined usage 
+  released: f2f7791e-5ce0-43e5-bfe3-ea9268c906f8 How many people have actually cancelled their ChatGPT subscription since the quo
+  released: 17005cf7-f4bd-407d-aa5a-39af1003d8ab I feel let down
+  released: d34d66ed-3e18-4dd0-9026-b112f3a5e67a I burned through half my weekly usage in an afternoon so you don't have to, here
+  released: a0a79a98-a77b-4826-99be-ea3279d1c074 Is OpenAI Finally Bringing Back Separate Chat and Work Limits for Users?
+  released: 47b1c433-421a-4200-bc44-e84450058450 Europe should serve a warning notice to OpenAI
+  released: 78ff1076-5552-4b9e-a300-d4149d6a4ad8 Just wait until Monday. OpenAI's usage limit backlash is only getting started.
+  released: d47a694b-aedf-4624-a439-b4ddb4e26a2e Are ChatGPT’s new usage limits exposing the real cost of AI, or is OpenAI just d
+  released: 0a10a36f-6e49-42a7-9dda-68f8acc30dad They're taking the "Chat" out of ChatGPT
+  released: f5c050da-36f3-43de-9ae8-82fb9632c4db Global Reset has dropped per Tibo. Don't let this fool you tho. The drain is sti
+  released: 78e7b15a-0bca-4ee3-ae6b-ddb19ff1bc51 OpenAI has seriously lowered usage limits.. it's horrible.
+  released: f19df6fe-99d0-4375-8136-caa9b991ab09 ChatGPT Plus: Are we seriously rationing regular Thinking conversations now?
+  released: fb5aa848-ca06-4b86-b4b1-37f4a1b9e3f2 chatgpt plus suddenly feels very minus
+  released: 8495604f-ce8b-468b-b410-6cb0a88be426 Limit Reached within 30 minutes
+  released: a366e1e5-89f3-415f-a3e7-67f565d9f64a Combining ChatGPT and Codex usage limits is making the entire platform less usef
+  released: ea5ef4c5-ca8c-43c9-999a-0a4fc9faaa22 Forget the usage limits, chat can no longer remember anything, and that's a way 
+  released: f6a8051c-c5b4-4482-b7ab-53541f15690d What a brilliant idea to combine Chat and Work
+  released: 5feabd1b-111d-4776-acc7-b1d231798f19 These new usage limits are completely unacceptable for paying Plus subscribers
+  released: 69e028ac-8f10-4c51-9e74-d178bdae87e6 ChatGPT has completely ruined the fun for me
+  released: 8bd6ae2d-4512-4624-a554-bdca19b403d1 Since Chat and Work merged, my entire 5-hour usage limit is gone in under an hou
+  released: 661a80bc-f3ae-4715-a465-d6dfaef4d169 ChatGPT Plus usage restrictions – Anyone else considering switching to Gemini or
+  released: e7949a1d-e20d-41ce-a6a5-0f9869b54bb8 Please, I need help. The limits have affected my productivity even without me ac
+  released: f6b2eeea-8dff-44ed-9a71-cf9ae6caadf4 ChatGPT is no longer worth the subscription in its current state.
+  released: a4b6f086-0692-4ca8-b327-94dbca5533eb ChatGPT Plus after the usage limit merger: I'm getting worse results, burning th
+  released: 71f0419b-51ea-41a1-82f2-602dc6f9a1a8 OpenAI is handing its customers to competitors for free.
+  released: e2d501cc-8e86-441c-b196-9a2c4d50ce38 How many of you have cancelled your ChatGPT subscription?
+  released: 6a596713-c516-4748-a1e7-40cf1d8ced0d Joining the cancellation bandwagon
+  released: c31a0bf9-585d-454d-b093-8eb040fa4168 Is this Usage thing going to be fixed?
+  released: ffce28e8-7edd-47ee-b725-3d30de8ecce4 Tomorrow, ChatGPT Plus becomes a one-model subscription
+  released: c85b3a8f-4152-4129-b4e6-3f66d2dc9152 OpenAI Pulls the Rug From Under ChatGPT Plus
+  released: 251dd977-704f-47db-99b9-c323b8285645 Is the work and chat merger final, no reversing?
+  released: c3692ab4-fc25-48bf-96e8-60feab2ccc0d Bye Bye ChatGPT
+  released: 820e418d-a833-4ea1-b5c5-3f7f048dc827 ChatGPT Plus feels like a downgrade with the new weekly usage limits, why are ex
+  released: f206acd8-c658-4fde-afd7-98c1f5ffd808 ChatGPT Plus is now an all-you-can-eat buffet where only the bread is unlimited
+
+story 4a29b498-c723-46de-a0f9-6d06e5f2809d Mitnc – MIT for everyone except Anthropic license
+  1 demoted members, 3 to ask against: 1 confirmed, 0 released, 0 not asked
+
+story 6e6b0c63-ab2b-4f2c-8d6b-af2f4891413b What do you guys think about OpenAI merging Chat and Work? Are you happy with th
+  8 demoted members, 0 to ask against: 0 confirmed, 8 released, 0 not asked
+  released: af1d1138-452c-4f4b-a3e8-1c42d141eecd OpenAI merged Chat and Work usage limits, worst change of all time.
+  released: 2a77de32-3128-47b8-a8e2-90e4da1c5a21 OpenAI merging work and chat is absolutely abyssmal
+  released: 7f679792-9d51-4772-8371-766ecec33250 I'm on Plus and.. One single message on High thinking effort sharing an image co
+  released: c61bfd02-c20a-4dbc-891b-b042d4be2815 So they removed the "Chat" usage and moved everyone to Codex/Work usage only
+  released: 5296f54f-a012-4f90-820e-0b0acea6e0d7 The Chat & Work merger is a massive regression for paying subscribers — we need 
+  released: c63a8611-b9ae-41aa-99e6-3beabd41ceb2 EU ChatGPT subscription users: OpenAI’s sudden 5-hour limits & lack of transpare
+  released: 4589ce04-5392-4add-80ef-c31e93c5e925 5 minutes. Astra 6.3 High. 100% of my Plus 5 hourly usage. Wtaf happened after t
+  released: 93b873d3-fed8-4954-b6d7-ea930f99a6f9 OpenAI Support literally told me: "Your screenshot showing 100% 5h allowance rem
+
+story 8c01eda3-c444-4922-8dbc-7f0425311a1f Expanding our safeguards on AI research
+  1 demoted members, 15 to ask against: 1 confirmed, 0 released, 0 not asked
+
+story 95d906bf-12ff-43d6-bf91-793b1c34c90a ChatGPT can now move you from Instant to higher reasoning on its own, and that s
+  13 demoted members, 0 to ask against: 0 confirmed, 13 released, 0 not asked
+  released: 7e2048a2-c135-44af-b266-bc2ff1089bd0 OpenAI just killed the only reason why I kept my Plus subscription
+  released: e7febd5c-835e-4d3f-a482-7de9626161ad ChatGPT Plus has become unusable. Goodbye.
+  released: 4e4ba469-5d48-4dee-ba41-aa660b667521 Cancelling My Subscription After The Update
+  released: a5e0ea85-9d52-4f8e-848f-16fe72c62160 ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes using regula
+  released: 8513700b-4c31-4b7d-afce-456e6d91bc08 The death of ChatGPT as I knew it? Real-world feedback from a heavy user.
+  released: 7bc5c997-bace-4dbb-b11c-4f38d91bc55b ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes using regula
+  released: 9a4ac2bc-afa7-47a0-9846-725fd81c771a 2 prompts used 87% of my 5-hour limit on ChatGPT Plus. After over 2 years of pay
+  released: 64639782-281d-4f35-b0fc-197b53c75bcb Anyone else looking for alternatives after this bs update?
+  released: 1aca560d-7a39-42f0-8207-013f3847389c The unification of Chat and Work is a major downgrade for my workflow
+  released: bf19ef66-1cb7-48de-a7e4-ea4fd7e63f99 This is how one of the ChatGPT development team members responded.
+  released: 41ab2ba8-94f5-4fc9-b612-dcbec2c13444 Plus subscriber, canceling unless separate limits come back
+  released: f91662de-a1cb-4c2c-8ee1-d1a17cf6357a the merger of chatgpt with codex is a scam
+  released: f521cb8a-ee7e-40e6-b6bc-e5b0a8072c92 The usage limits made me stop saying thank you to ChatGPT and I feel weirdly bad
+
+story a760ffdd-c6dc-455a-9f1c-aa0e16054152 Skydive
+  21 demoted members, 3 to ask against: 18 confirmed, 3 released, 0 not asked; marked for a rewrite
+  released: 5c813d49-24d1-4bf8-a17a-57066f100914 My personal Skydive usage stats
+  released: 89d19ae9-f3aa-40a5-9aa1-08d5c4642238 1 prompt with 6.2 sol high drain 26% of 5h quota
+  released: 310aa40c-66aa-41f7-a08c-fe7a64bfd52b OpenAI’s Lack of Transparency About Paid Credits: What Are We Actually Buying an
+
+story b4681090-7a2a-41a0-9455-7ad7f3c06884 Standard voice is officially gone :(
+  2 demoted members, 0 to ask against: 0 confirmed, 2 released, 0 not asked
+  released: b4451672-af51-4e93-87c5-736270180de9 OpenAI, why the fuck are you ruining the experience of using ChatGPT?
+  released: 95df60df-e3a4-480f-9e9a-392e4dcb616d Is anyone else unhappy with the new ChatGPT Read Aloud voices? Can we please kee
+
+story b7042281-bdad-4e44-b71e-6034e6fa021f OpenAI Voyager announced
+  2 demoted members, 2 to ask against: 2 confirmed, 0 released, 0 not asked
+
+story e5073b06-b32f-40b6-a09b-9c835009438c I hate these randomly shadow-dropped usage resets
+  1 demoted members, 0 to ask against: 0 confirmed, 1 released, 0 not asked
+  released: 60143ab4-3d02-430a-8e54-be3c99221349 Random reset?
+
+story f8c02ad9-d686-4d96-aa5f-2b4c25eba03d Unexpected goal drift during use of an internal model
+  2 demoted members, 2 to ask against: 2 confirmed, 0 released, 0 not asked
+
+81 rows released, 0 left because an ask failed
+measured Jev cost $0.025198 over 549 asks (0 failed, 0 with no cost reported)
+exit 0
+active
+0 ~/recheck.err
+0

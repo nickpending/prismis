@@ -1,0 +1,73 @@
+3 [0:0.97 1:0.96 2:0.85] Meet Skydive - Use your computer at the speed of thought.
+3 [0:0.92 1:0.92 2:0.80] The implications of SkyDive are truly scary
+3 [0:0.98 1:0.96 2:0.85] Introducing Skydive: Interact with your computer as fast as you can think.
+3 [0:0.90 1:0.93 2:0.76] So excited for Skydive. This is exactly what I envisioned AI doing for us when OpenAI and 
+3 [0:0.95 1:0.95 2:0.81] I'm pretty blown away by Skydive in ChatGPT
+1 [0:0.74] So, wait a second, within few years Skydive will completely replace professional video/pho
+2 [0:0.95 1:0.97] ChatGPT's Skydive clicks on your Mac before you finish speaking
+1 [2:0.79] OpenAI merged Chat and Work usage limits, worst change of all time.
+1 [2:0.77] OpenAI merging work and chat is absolutely abyssmal
+3 [0:0.92 1:0.90 2:0.86] Skydive is $100/mo for about 5 hrs a week. what would you actually use those hours on?
+2 [0:0.89 1:0.86] Am I the only one who thinks Skydive is cool but would never give it access to my whole co
+3 [0:0.90 1:0.91 2:0.71] I use AI all day, and OpenAI's Skydive is the most backwards way to work with it
+1 [2:0.71] I'm on Plus and.. One single message on High thinking effort sharing an image costs 20% of
+1 [2:0.71] ChatGPT Plus has become unusable. Goodbye.
+1 [2:0.86] The Chat & Work merger is a massive regression for paying subscribers — we need to push ba
+1 [2:0.82] Cancelling My Subscription After The Update
+2 [0:0.86 1:0.80] Skydive is incredible for anyone with ADHD
+1 [2:0.80] ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes using regular Chat (GP
+1 [2:0.87] The death of ChatGPT as I knew it? Real-world feedback from a heavy user.
+1 [2:0.72] 2 prompts used 87% of my 5-hour limit on ChatGPT Plus. After over 2 years of paying for it
+1 [2:0.78] ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes using regular Chat (GP
+1 [2:0.79] I’m leaving ChatGPT Plus over the shared limits
+1 [2:0.84] ChatGPT plus subscription is useless after introducing allowance.
+1 [2:0.80] The unification of Chat and Work is a major downgrade for my workflow
+1 [2:0.74] This is how one of the ChatGPT development team members responded.
+1 [2:0.82] Today is litterally financially pointless to have a ChatGPT account after the unlimited re
+1 [2:0.85] Restore the old Chatgpt
+1 [2:0.81] ChatGPT plus subscription is useless after introducing allowance.
+2 [0:0.89 1:0.89] Skydive is far bigger than most people realize
+1 [2:0.85] Plus subscriber, canceling unless separate limits come back
+1 [2:0.75] First time ever hitting usage limit, and I'm only 2 hours into my work day. This is insane
+1 [2:0.71] Merging Work and Chat mode completely ruined ChatGPT
+1 [2:0.74] Anyone else frustrated with the new Plus limits?
+1 [2:0.78] To those who keep asking what Plus users do to hit limit,
+1 [2:0.79] It feels like the developers are openly laughing at users who are unhappy about the merged
+1 [2:0.76] Apparently, OpenAI projected an 80% decline in Plus subscribers months before introducing 
+1 [2:0.83] the merger of chatgpt with codex is a scam
+0 [] We need to organize a mass cancellation of ChatGPT Plus. They gutted the usage limits just
+1 [2:0.80] OpenAI's unified limits are just a pre-IPO purge of anyone who actually uses ChatGPT Plus
+1 [2:0.82] What are you guys doing in Chat mode that's blowing through your combined usage limits?
+1 [2:0.72] How many people have actually cancelled their ChatGPT subscription since the quota changes
+1 [2:0.78] I feel let down
+1 [2:0.81] EU ChatGPT subscription users: OpenAI’s sudden 5-hour limits & lack of transparency likely
+1 [2:0.75] Europe should serve a warning notice to OpenAI
+1 [2:0.82] Just wait until Monday. OpenAI's usage limit backlash is only getting started.
+1 [2:0.74] Are ChatGPT’s new usage limits exposing the real cost of AI, or is OpenAI just doing a bad
+1 [2:0.84] They're taking the "Chat" out of ChatGPT
+3 [0:0.91 1:0.89 2:0.80] Sam Altman Says Skydive Is the Next iPhone. I Tried It, and It's More Like the iPhone Duo
+1 [2:0.78] ChatGPT Plus: Are we seriously rationing regular Thinking conversations now?
+1 [2:0.75] chatgpt plus suddenly feels very minus
+1 [2:0.78] Limit Reached within 30 minutes
+1 [2:0.85] Combining ChatGPT and Codex usage limits is making the entire platform less useful
+1 [2:0.82] What a brilliant idea to combine Chat and Work
+1 [2:0.76] These new usage limits are completely unacceptable for paying Plus subscribers
+1 [2:0.81] Since Chat and Work merged, my entire 5-hour usage limit is gone in under an hour. Is anyo
+1 [2:0.77] ChatGPT Plus usage restrictions – Anyone else considering switching to Gemini or Claude?
+1 [2:0.85] OpenAI is handing its customers to competitors for free.
+1 [2:0.73] How many of you have cancelled your ChatGPT subscription?
+0 [] Joining the cancellation bandwagon
+0 [] OpenAI’s Lack of Transparency About Paid Credits: What Are We Actually Buying and How Much
+1 [2:0.81] Is this Usage thing going to be fixed?
+1 [2:0.82] OpenAI Pulls the Rug From Under ChatGPT Plus
+1 [2:0.80] Is the work and chat merger final, no reversing?
+1 [2:0.75] ChatGPT Plus feels like a downgrade with the new weekly usage limits, why are existing cha
+1 [2:0.83] ChatGPT Plus is now an all-you-can-eat buffet where only the bread is unlimited
+anchor 0 Hacker News | Skydive
+anchor 1 Latent Space | [AINews] OpenAI’s Skydive makes for 10x-26x faster Realtime Computer Use
+anchor 2 Hacker News | AI was cheap until we couldn't work without it
+cost $0.0093
+--- trusted against trusted
+0 1 0.96
+0 2 0.83
+1 2 0.71

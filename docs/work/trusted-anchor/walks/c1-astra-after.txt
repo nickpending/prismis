@@ -1,0 +1,53 @@
+# members of GPT-6.3 Astra after the re-check, 2026-12-23T17:51:53Z: source standing, source, title
+-|Hacker News|GPT-6.3 Astra
+-|@matthew_berman|ASTRA 6.3!!!!!
+-|Hacker News|OpenAI's GPT-6.3 Astra is 1 point behind Claude Fable 5.2 at ~4x lower Cost/Task
+-|Simon Willison|GPT-6.3 Astra
+-|Latent Space|[AINews] GPT-6.3 Astra: OpenAI's 11th Birthday gift is smarter, 3x cheaper cost per task, native aud
+-|Simon Willison|GPT-6.3 Astra is a <host> at video creation and 3D modeling
+-|Hacker News|GPT-6.3 Astra is a <host> at video creation and 3D modeling
+-|@NateBJones|You Can Show GPT-6.3 Astra What You Want Instead Of Typing It
+demoted|r/OpenAI|Introducing GPT-6.3 Astra
+demoted|r/OpenAI|Introducing GPT‑6.3 Astra
+demoted|r/OpenAI|OpenAI officially launches GPT-6.3
+demoted|r/OpenAI|Introducing GPT-6.3 Astra
+demoted|r/ChatGPT|Astra 6.3 rolling out
+demoted|r/OpenAI|GPT-6.3 Astra is a <host> at 3D and costs nothing? :o
+demoted|r/ChatGPT|They cooked with Astra 6.3
+demoted|r/OpenAI|Today Astra 6.3 did my job I couldn’t do
+demoted|r/ChatGPT|Today Astra 6.3 did my job I couldn’t do
+demoted|r/OpenAI|GPT-6.3 Astra is Phenomenal
+demoted|r/OpenAI|Is the 3x usage of Astra 6.3 temporary or permanent?
+demoted|r/ChatGPT|6.3 is new and has restored my faith in openai
+demoted|r/ChatGPT|Astra 6.3 made a John Wick side scrolling shooter in 15 min
+demoted|r/OpenAI|Why is 6.2 and 6.3 soooo different?
+demoted|r/OpenAI|The threat to video editors is here with 6.3 Astra
+demoted|r/OpenAI|Astra 6.3 is the “Opus 5.5 Moment” for OpenAI
+demoted|r/OpenAI|Credit where credit’s due: GPT-6.3 Astra is seriously impressive.
+demoted|r/ChatGPT|GPT-6.3 Astra - I no longer need smarter models. I need a service I can rely on.
+demoted|r/OpenAI|Credit where credit’s due: GPT-6.3 Astra is seriously impressive.
+demoted|r/OpenAI|GPT-6.3 Astra just blew my mind with a tiny detail I never asked for.
+demoted|r/OpenAI|6.3 Astra is great in codex, but could use a tweak
+demoted|r/OpenAI|GPT-6.3 Astra launched Dec 11 with a May 18 training cutoff: 207 days old on day one, and older than
+demoted|r/OpenAI|Azure: gpt-6.3-astra | Model Catalog - still not available?
+demoted|r/OpenAI|Astra 6.3 on Pro Plan Feels Like Unlimited Usage
+demoted|r/ChatGPT|GPT is dead now
+demoted|r/ChatGPT|3x Usage Announced w/ 6.3 Astra is a Rugpull
+demoted|r/OpenAI|OpenAI removed Astra 6.3 from DOT
+demoted|r/ChatGPT|Disgusting update
+demoted|r/ChatGPT|The Plus plan has become very bad.
+demoted|r/OpenAI|Are the people complaining about the new usage limits just the super heavy users?
+demoted|r/ChatGPT|They removed the “Chat” of CHATGPT
+demoted|r/OpenAI|THEY CUT THE LIMITS IN HALF
+demoted|r/ChatGPT|THEY CUT THE LIMITS IN HALF
+demoted|r/OpenAI|What’s going on, usage is horrible now on every way.
+demoted|r/ChatGPT|This update is absolutely outrageous
+demoted|r/ChatGPT|This update needs to be reverted.
+demoted|r/OpenAI|Astra 6.3 is a monster
+demoted|r/ChatGPT|Is it me, or Open AI decided to double down on their merge choices by reducing the usage more and mo
+demoted|r/ChatGPT|ChatGPT has turned into trash.
+demoted|r/OpenAI|Astra's latest nerf seems to only be on certain accounts.
+demoted|r/ChatGPT|It’s not just the Plus users who are affected, Pro users also have their quota slashed by approximat
+demoted|r/ChatGPT|Seeing what ChatGPT can do with High Intelligence now almost feels like a taunt.
+demoted|r/OpenAI|Anyone else disappointed with the $200 Pro plan usage limits on Astra 6.3?
+demoted|r/ChatGPT|ChatGPT's prime lasted exactly three days

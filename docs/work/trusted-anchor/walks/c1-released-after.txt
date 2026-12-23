@@ -1,0 +1,6 @@
+placed_in               n   rung4  has_trusted
+----------------------  --  -----  -----------
+a760ffdd Skydive        47  0      47         
+own story               31  31     0          
+23422f90 GPT-6.3 Astra  2   0      2          
+pending                 1          0          

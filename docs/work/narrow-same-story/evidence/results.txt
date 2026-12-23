@@ -1,0 +1,65 @@
+
+== 304 pairs, original labels: 304
+  shipped  t.7 P=0.975 R=0.515 (tp 117 fp 3 fn 110)
+  shipped  t.5 P=0.889 R=0.846 (tp 192 fp 24 fn 35)
+  shipped  joined by label {'R': 23, 'S': 97}
+  v1       t.7 P=0.946 R=0.154 (tp 35 fp 2 fn 192)
+  v1       t.5 P=0.893 R=0.626 (tp 142 fp 17 fn 85)
+  v1       joined by label {'R': 11, 'S': 26}
+  n1       t.7 P=0.976 R=0.533 (tp 121 fp 3 fn 106)
+  n1       t.5 P=0.901 R=0.921 (tp 209 fp 23 fn 18)
+  n1       joined by label {'D': 2, 'R': 16, 'S': 106}
+  n2       t.7 P=0.981 R=0.225 (tp 51 fp 1 fn 176)
+  n2       t.5 P=0.956 R=0.674 (tp 153 fp 7 fn 74)
+  n2       joined by label {'R': 6, 'S': 46}
+  n3       t.7 P=0.953 R=0.626 (tp 142 fp 7 fn 85)
+  n3       t.5 P=0.883 R=0.930 (tp 211 fp 28 fn 16)
+  n3       joined by label {'D': 4, 'R': 21, 'S': 124}
+
+== 304 pairs, new labels: 304
+  shipped  t.7 P=0.808 R=0.533 (tp 97 fp 23 fn 85)
+  shipped  t.5 P=0.736 R=0.874 (tp 159 fp 57 fn 23)
+  shipped  joined by label {'R': 23, 'S': 97}
+  v1       t.7 P=0.703 R=0.143 (tp 26 fp 11 fn 156)
+  v1       t.5 P=0.704 R=0.615 (tp 112 fp 47 fn 70)
+  v1       joined by label {'R': 11, 'S': 26}
+  n1       t.7 P=0.855 R=0.582 (tp 106 fp 18 fn 76)
+  n1       t.5 P=0.720 R=0.918 (tp 167 fp 65 fn 15)
+  n1       joined by label {'D': 2, 'R': 16, 'S': 106}
+  n2       t.7 P=0.885 R=0.253 (tp 46 fp 6 fn 136)
+  n2       t.5 P=0.800 R=0.703 (tp 128 fp 32 fn 54)
+  n2       joined by label {'R': 6, 'S': 46}
+  n3       t.7 P=0.832 R=0.681 (tp 124 fp 25 fn 58)
+  n3       t.5 P=0.720 R=0.945 (tp 172 fp 67 fn 10)
+  n3       joined by label {'D': 4, 'R': 21, 'S': 124}
+
+== 304 pairs, new labels, non-borderline: 261
+  shipped  t.7 P=0.864 R=0.546 (tp 95 fp 15 fn 79)
+  shipped  t.5 P=0.806 R=0.885 (tp 154 fp 37 fn 20)
+  shipped  joined by label {'R': 15, 'S': 95}
+  v1       t.7 P=0.812 R=0.149 (tp 26 fp 6 fn 148)
+  v1       t.5 P=0.788 R=0.621 (tp 108 fp 29 fn 66)
+  v1       joined by label {'R': 6, 'S': 26}
+  n1       t.7 P=0.887 R=0.586 (tp 102 fp 13 fn 72)
+  n1       t.5 P=0.800 R=0.920 (tp 160 fp 40 fn 14)
+  n1       joined by label {'D': 2, 'R': 11, 'S': 102}
+  n2       t.7 P=0.956 R=0.247 (tp 43 fp 2 fn 131)
+  n2       t.5 P=0.849 R=0.713 (tp 124 fp 22 fn 50)
+  n2       joined by label {'R': 2, 'S': 43}
+  n3       t.7 P=0.889 R=0.690 (tp 120 fp 15 fn 54)
+  n3       t.5 P=0.792 R=0.943 (tp 164 fp 43 fn 10)
+  n3       joined by label {'D': 2, 'R': 13, 'S': 120}
+
+== story 23422f90: 54 members, 8 trusted
+  shipped  joins S 14/14, R 20/20, D 17/19
+  v1       joins S 14/14, R 20/20, D 10/19
+  n1       joins S 13/14, R 2/20, D 1/19
+  n2       joins S 11/14, R 0/20, D 1/19
+  n3       joins S 13/14, R 3/20, D 1/19
+
+== story a760ffdd: 69 members, 3 trusted
+  shipped  joins S 7/7, R 8/8, D 50/53
+  v1       joins S 7/7, R 7/8, D 32/53
+  n1       joins S 7/7, R 2/8, D 5/53
+  n2       joins S 6/7, R 0/8, D 0/53
+  n3       joins S 7/7, R 2/8, D 6/53

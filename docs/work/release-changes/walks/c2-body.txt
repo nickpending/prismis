@@ -1,0 +1,43 @@
+$ release_notes.py v0.11.1 v0.12.0 --repo nickpending/prismis   (throwaway clone of 9648789, text committed and tagged)
+## Changes
+
+Walk text: rename the `speed` key to `pace` in config.toml.
+
+## Docs and maintenance
+
+- docs(upgrading): cover 0.11.1 (ecabb88)
+- docs: walk release text (36a7f9b)
+
+**Full changelog**: https://github.com/nickpending/prismis/compare/v0.11.1...v0.12.0
+exit=0
+
+$ release_notes.py v0.11.0 v0.12.0   (same, from an earlier tag so the range holds work orders)
+## Changes
+
+Walk text: rename the `speed` key to `pace`.
+
+## Delivered
+
+- **rewrite-stops-resurfacing**: A story rewrite no longer sets the lead's surfaced_at, so only a ladder rise re-surfaces a story: writer.py stops passing a stamp, storage's store_composite loses its now-unused surfaced_at parameter, a stale rewrite stops asking adds_facts, and writer.py's docstrings, docs/explorations/story-pipeline.md and docs/architecture/boundaries.md say so (adr-007).
+- **skill-drift-check**: Track the prismis agent skill at skills/prismis/SKILL.md and fail the CLI's tests when it drifts from prismis-cli. Start from the drafts in the main checkout's gitignored docs/work/skill-drift-check/shape/drafts/ (read them by that path under the repository's main checkout; a build worktree does not hold them): SKILL.md, taken as drafted except that its frontmatter `hooks` block is removed (its command only echoes and exits 0, so it blocks nothing), and check_surface.py, which becomes cli/tests/skill_surface.py. README.md gains a short note on how an agent user installs the skill: copy or symlink skills/prismis from a checkout into the agent's skills directory (Claude Code: ~/.claude/skills/prismis), with prismis-cli installed. The skill and the note name nothing operator-specific.
+- **upgrade-path**: Publish the upgrade path across the breaking releases and take the operator's names out of the public tree. New docs/upgrading.md, linked from README.md, walks a user from any 0.3.x to 0.10.0: before upgrading (copy config.toml; brew pin to stay put); what each release from 0.3.17 on changes in config, services, keys (OPENROUTER_API_KEY, ANTHROPIC_API_KEY for the interest compile), database and what the user sees; the short config route (move config.toml aside, run prismis-daemon once, copy your settings back); migrations 5 to 10, the VACUUM INTO backup and its disk space; upgrading daemon, CLI and TUI together; going back to 0.3.16 by brew extract into a local tap or a source checkout at the tag, then restoring the backup whose user_version is 4, saying which steps were not run (installing over a 0.10.0 daemon; installing the extracted CLI and TUI); and that a 0.5 to 0.7 config still loads, writing on Anthropic until the two writer tables are moved (they moved in 0.7, not 0.8). Config.from_file and migrate-config report every missing required llm setting from one function in config.py, with the guide's GitHub URL. docs/configuration.md loses the migrate-config claim and the two sentences saying items are summarized on arrival. The operator's host name leaves every tracked code and test file (the drift fixture is renamed, its source field reworded) and the personal key entry names leave docs/explorations/story-pipeline.md, docs/architecture/decisions.md and the story-writing experiment script; no behaviour changes. The commands that restore the database pick the backup whose user_version is 4 or lower, not the newest. The short config route says to copy the [api] section back, since a fresh default file generates a new key. migrate-config reports missing settings on every path, the early return for the old provider format included.
+- **embedder-cpu**: Embedder loads its model on the CPU, and the temporary CI diagnostic in the nearest-claims test is removed in the same change. (closes #130)
+
+## Fixes and changes
+
+- rewrite-stops-resurfacing: walk C2 evidence, a rise still stamps surfaced_at (ea64981)
+- upgrade-path: job 1's unverified work, committed before bring-main — 31 files (8523533)
+- upgrade-path: job 1, the two docs/work files of the name scrub (7034b84)
+- rewrite-stops-resurfacing: walk C1 evidence, a rewrite keeps surfaced_at (aaee690)
+- upgrade-path: walk C5 evidence, the guide's Homebrew commands run on a Mac (510e630)
+- upgrade-path: walk C6 and C7 evidence, release notes amended and names swept (92c2b55)
+- embedder-cpu: walk C1 evidence, gh 130's race script on the merged checkout (4563432)
+- embedder-cpu: walk C2 evidence, macOS CI green on the pushed commit (1298a64)
+
+## Docs and maintenance
+
+- deps: transformers 5.25.1, GHSA-p9cj-vqc4-6qf6 (c62b98e)
+- test: nearest-claims failure prints the embedding device and scores (8806bc5)
+- docs(upgrading): cover 0.11.1 (ecabb88)
+- docs: walk release text (8842ad2)
+exit=0

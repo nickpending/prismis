@@ -1,0 +1,57 @@
+{
+ "workOrder": "narrow-same-story",
+ "what": "The same_story question's two criteria become wording n3 of docs/work/narrow-same-story/evidence/wordings.json: one real-world event and its direct follow-ups, not the reactions it provokes.",
+ "why": "docs/work/narrow-same-story/design.md: the replaced true criterion counts reactions, so complaint posts join launch stories.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "an open story and a pending readable row the grouping pass compares with it",
+   "when": "the grouping pass runs",
+   "then": "the same_story request's criteria are, character for character, those of wording n3 in docs/work/narrow-same-story/evidence/wordings.json, with its instructions unchanged: the true criterion holds one event and its direct follow-ups and no reactions, and the false criterion names a complaint, opinion, question or own experience that adds no new fact",
+   "atBase": "The request's true criterion counts coverage, reactions, analysis and later developments; the change is replacing both criteria in QUESTION.",
+   "unit": "daemon/src/prismis_daemon/story.py",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "reproduces": true
+  }
+ ],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "Some steps of one chain that the replaced wording joined now score just under the threshold: 10 of the 304 labelled pairs, all on the cryptography story, while more follow-ups join than before.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/narrow-same-story/evidence/analyze.py",
+    "records": "pairs labelled same that the shipped wording joins at 0.7 and n3 does not",
+    "count": 10,
+    "total": 304
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Open stories other than GPT-6.3 Astra and Skydive are not re-judged; members admitted under the replaced wording stay until the story closes.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/narrow-same-story/evidence/open-stories.sql",
+    "records": "open stories on the daemon host holding a member besides their lead",
+    "count": 59,
+    "total": 680
+   }
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C1",
+   "when": "the release is deployed to the daemon host, the database is backed up and every member of the GPT-6.3 Astra and Skydive stories, trusted members included, is re-judged once with the installed question",
+   "then": "each story holds no member labelled reaction or different event beyond those n3 joins in results.txt, its labelled follow-ups stay, released rows are placed by the next cycle with no story gaining a mass of them, the cycle logs no same_story error, the measured Jev cost is stated, and the backups made for this and for trusted-anchor are deleted",
+   "by": "driver"
+  }
+ ],
+ "issues": [],
+ "stakes": [
+  "The request's true criterion is one event and its direct follow-ups; its false criterion names reactions that add no new fact.",
+  "One noul, one request per pair, as before.",
+  "The wording shipped is the measured text, character for character."
+ ]
+}

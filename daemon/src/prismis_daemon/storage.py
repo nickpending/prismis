@@ -505,16 +505,17 @@ class Storage:
         get_content_by_id, get_latest_content_for_source, get_content_without_
         embeddings, get_content_without_analysis, get_content_needing_kind,
         pending_story_rows, and search_content's lead lookup all run this exact
-        SELECT header, which selects DISPLAY_TITLE_SQL as display_title, and
-        differ only in their WHERE/ORDER BY/LIMIT clause, their param list, and
-        which canonical fields they return.
+        SELECT header, which selects DISPLAY_TITLE_SQL as display_title and
+        _DEMOTED_SQL as demoted, and differ only in their WHERE/ORDER BY/LIMIT
+        clause, their param list, and which fields they return.
         """
         # String concatenation, not an f-string -- matches this file's existing
         # pattern for a hardcoded (never user-input) dynamic SQL fragment (see
         # PRUNE_EXCLUSION_WHERE and every `query +=` above).
         cursor = self.conn.execute(
             "SELECT c.*, s.name as source_name, s.type as source_type,"  # nosec B608 -- where_sql is a fixed fragment with ? placeholders
-            " " + DISPLAY_TITLE_SQL + " AS display_title"
+            " " + DISPLAY_TITLE_SQL + " AS display_title,"
+            " " + self._DEMOTED_SQL + " AS demoted"
             " FROM content c"
             " LEFT JOIN sources s ON c.source_id = s.id " + where_sql,
             tuple(params),
@@ -2457,50 +2458,25 @@ class Storage:
 
     def _place(self, content_id: str, story_id: str) -> str | None:
         """Give a pending row its story and drop its story_pending record, then
-        refresh the story's record, and commit; return the story's lead after it.
+        refresh the story's record, and commit; return `story_id`, the story's lead.
 
         A row placed in another's story is placed only while that story's lead still
-        leads it. A row from a source not demoted that joins a story whose every row
-        is from a demoted source becomes its lead in the same transaction: the story
-        is repointed at it (_repoint) and the former lead's story record removed.
-        None when the row is no longer pending (placed meanwhile, or deleted) or the
-        story's lead is gone, and nothing is written."""
-        params = {"story": story_id, "row": content_id}
+        leads it. None when the row is no longer pending (placed meanwhile, or
+        deleted) or the story's lead is gone, and nothing is written."""
         try:
             cursor = self.conn.execute(
                 "UPDATE content SET story_id = :story,"
                 " analysis = json_remove(analysis, '$.story_pending')"
                 " WHERE id = :row AND story_id IS NULL AND (:story = :row OR EXISTS"
                 " (SELECT 1 FROM content l WHERE l.id = :story AND l.story_id = l.id))",
-                params,
+                {"story": story_id, "row": content_id},
             )
             if cursor.rowcount == 0:
                 self.conn.rollback()
                 return None
-            lead = story_id
-            takes_lead = (
-                content_id != story_id
-                and self.conn.execute(
-                    "SELECT NOT "  # nosec B608 -- fixed fragments only
-                    + self._DEMOTED_SQL
-                    + " FROM content c WHERE c.id = :row"
-                    " AND NOT EXISTS (SELECT 1 FROM content c WHERE c.story_id = :story"
-                    " AND c.id != :row AND NOT " + self._DEMOTED_SQL + ")",
-                    params,
-                ).fetchone()
-            )
-            if takes_lead and takes_lead[0]:
-                self.conn.execute(
-                    "UPDATE content SET analysis = json_remove(analysis, '$.story')"
-                    " WHERE id = :story",
-                    params,
-                )
-                self._repoint(story_id, content_id)
-                lead = content_id
-            else:
-                self._refresh_story(story_id)
+            self._refresh_story(story_id)
             self.conn.commit()
-            return lead
+            return story_id
         except sqlite3.Error as e:
             self.conn.rollback()
             raise sqlite3.Error(f"Failed to place content in a story: {e}") from e
@@ -2515,10 +2491,9 @@ class Storage:
         return self._place(content_id, content_id) is not None
 
     def join_story(self, content_id: str, story_id: str) -> str | None:
-        """Make a pending row a member of the story led by `story_id`; return the
-        story's lead after the join -- `story_id`, or the row itself when it is the
-        story's first copy from a source not demoted (_place). None when the row is no
-        longer pending or `story_id` no longer leads a story.
+        """Make a pending row a member of the story led by `story_id`; return
+        `story_id`, which still leads it, or None when the row is no longer pending or
+        `story_id` no longer leads a story.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2758,6 +2733,7 @@ class Storage:
 
     def pending_story_rows(self) -> list[dict[str, Any]]:
         """Every pending row (story_id NULL), in arrival order: fetched_at, then id.
+        Each carries `demoted`, whether its source is (_DEMOTED_SQL).
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2765,6 +2741,7 @@ class Storage:
         return self._query_joined_content(
             "WHERE c.story_id IS NULL ORDER BY datetime(c.fetched_at), c.id",
             omit=("interesting_override", "user_feedback"),
+            extra=("demoted",),
         )
 
     @staticmethod
@@ -2824,9 +2801,10 @@ class Storage:
         """Every checked-clean row (publisher.KEEP_SQL) with story vectors in a story
         still open at `now`, its stories in creation order (the lead's fetched_at, then
         id) and each story's rows in arrival order: id, story_id, title, content,
-        summary, source_name, source_type and both vectors. A member whose injection
-        judgement is flagged, missing or malformed, including one flagged after it
-        joined, is left out, so its text is never a same_story candidate.
+        summary, source_name, source_type, both vectors and demoted, whether its source
+        is (_DEMOTED_SQL). A member whose injection judgement is flagged, missing or
+        malformed, including one flagged after it joined, is left out, so its text is
+        never a same_story candidate.
 
         Raises:
             sqlite3.Error: If database operation fails
@@ -2834,7 +2812,7 @@ class Storage:
         rows = self.conn.execute(
             "SELECT c.id, c.story_id, c.title, c.content, c.summary,"  # nosec B608 -- fixed fragments only
             " s.name AS source_name, s.type AS source_type, v.title AS title_vector,"
-            " v.opening AS opening_vector"
+            " v.opening AS opening_vector, " + self._DEMOTED_SQL + " AS demoted"
             " FROM content c JOIN story_vectors v ON v.content_id = c.id"
             " JOIN content l ON l.id = c.story_id"
             " LEFT JOIN sources s ON c.source_id = s.id"
@@ -2856,6 +2834,7 @@ class Storage:
                 "source_type": row["source_type"],
                 "title_vector": self._unpack_vector(row["title_vector"]),
                 "opening_vector": self._unpack_vector(row["opening_vector"]),
+                "demoted": row["demoted"],
             }
             for row in rows
         ]
@@ -3147,11 +3126,11 @@ class Storage:
         when its rung or priority does.
 
         A story rises when its new rung is lower-numbered than the rung its rows carry
-        (the lowest non-NULL one: a row that just joined, or just took the lead,
-        carries none). A rise sets the lead's read to 0 and, into rung 1 or 2, its
-        surfaced_at to `now` (the pass time; the current UTC time when None). A story's
-        first rung, one that holds and one that falls change neither, and a member is
-        never stamped.
+        (the lowest non-NULL one: a row that just joined carries none, even one a
+        deleted lead's story then went to). A rise sets the lead's read to 0 and, into
+        rung 1 or 2, its surfaced_at to `now` (the pass time; the current UTC time when
+        None). A story's first rung, one that holds and one that falls change neither,
+        and a member is never stamped.
 
         Raises:
             sqlite3.Error: If database operation fails; nothing is written

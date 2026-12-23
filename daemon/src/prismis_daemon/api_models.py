@@ -77,9 +77,9 @@ class APIResponse(BaseModel):
 SourceStanding = Literal["demoted", "strong"]
 
 _STANDING_DESCRIPTION = (
-    "The operator's flag for the ladder: 'demoted' never lifts a story and loses the "
-    "lead to an unflagged copy, 'strong' lifts a lone High match to rung 1 and an "
-    "unmatched story to rung 3; null when unmarked"
+    "The operator's flag for the ladder: 'demoted' never lifts a story and admits no "
+    "copy to one, 'strong' lifts a lone High match to rung 1 and an unmatched story to "
+    "rung 3; null when unmarked"
 )
 
 

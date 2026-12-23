@@ -361,8 +361,8 @@ def _set_standing(source_id: str, standing: str | None, done: str) -> None:
 def demote(
     source_id: str = typer.Argument(..., help="UUID of the source to demote"),
 ) -> None:
-    """Demote a source: its rows never lift a story, and an unflagged copy takes the
-    lead of a story it reported first."""
+    """Demote a source: its rows never lift a story, and no new item joins a story by
+    matching one of them."""
     _set_standing(source_id, "demoted", "Demoted source")
 
 

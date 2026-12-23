@@ -85,7 +85,8 @@ copies of a story already listed. The daemon refuses to load a config without it
 `llm.kind_service` in the error. Without it no new item would ever be listed: every item waits
 for the end-of-cycle grouping pass to place it in a story. Each cycle ends with that pass. Similar
 titles or openings among the stories still open, those with a copy fetched in the last 7 days,
-propose candidates. The kind service confirms each candidate pair with one same-story question. A
+propose candidate stories. The kind service compares the item with a candidate story's copies from
+sources not demoted, one same-story question each, until one is confirmed. A
 confirmed copy joins its story and is hidden behind the story's first arrival, which carries the
 source count. An unconfirmed item leads a story of its own. A failed question leaves the item
 waiting, with the failure recorded, and the next cycle asks again. The same service tags each

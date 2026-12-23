@@ -13,6 +13,8 @@ Story grouping invariants protected:
   - a file source's row and a migrated pre-switch row are never compared
   - a row the injection check does not vouch for (flagged or never checked) leads its
     own story unasked, and a member that is not checked-clean is never a candidate
+  - only a yes against a member from a source not demoted joins a row to a story, and
+    every such member of a candidate story is asked (trusted-anchor C1-C5)
   - rows are placed in arrival order, and a story counts a link cross-posted to two
     subreddits as one source
 
@@ -1385,56 +1387,156 @@ def test_marking_a_source_strong_re_ranks_its_open_story(test_db: Path) -> None:
     assert _ladder(storage, lead) == (3, "low")
 
 
-# A story of demoted sources' rows handing its lead to the first unflagged row
-# (story-ladder C11, C12, C35), and the pass re-asking a failed interest record before
+# Which members a row may join a story through (trusted-anchor C1-C5), a lost lead's
+# hand-over (story-ladder C12), and the pass re-asking a failed interest record before
 # it places a row (C13, C14).
 
 
-def test_an_unflagged_joiner_takes_the_lead_from_a_demoted_story(
+def _asked(jev: DecisionsServer) -> list[tuple[str, str]]:
+    """The source names of each request's (a, b), in the order they were asked."""
+    return [
+        (r["state"]["a"]["source"], r["state"]["b"]["source"]) for r in jev.requests
+    ]
+
+
+def _yes_for(*pairs: tuple[str, str]) -> Callable:
+    """Jev answering 0.9 for exactly these (a's source, b's source) pairs, else 0.1."""
+    return same_story(
+        lambda state: (
+            0.9 if (state["a"]["source"], state["b"]["source"]) in pairs else 0.1
+        )
+    )
+
+
+def test_a_demoted_member_admits_no_newcomer(
     test_db: Path, embedder: Embedder, jev: DecisionsServer
 ) -> None:
     """
-    story-ladder C11: an open story led by its only member, from a demoted source, and
-    two pending readable rows from unflagged sources whose interest asks succeeded, Jev
-    answering same_story 0.9: the first pending row leads the story, every member's
-    story_id is its id, and the demoted row and the second pending row are members.
-    BREAKS: a story a demoted source reported first stays led by that row, and the
-    ladder folds every later copy of it away with it.
+    trusted-anchor C1: an open story led by a trusted source's row with a demoted
+    source's member, and a pending demoted source's row Jev calls the same story as the
+    demoted member only: only the lead is asked, and the row leads a story of its own.
+    BREAKS: demoted copies chain onto demoted copies and a story drifts off its event.
     """
     storage = Storage(test_db)
-    _ladder_set(storage)
+    lead = _placed(
+        storage, embedder, _source(storage, "Trusted"), NSA_TITLE, NSA_TEXT, days_ago=1
+    )
+    demoted = _standing(storage, "Demoted", "demoted")
+    _placed(storage, embedder, demoted, NSA_TITLE, NSA_TEXT, story=lead)
+    row = _row(storage, _standing(storage, "Newcomer", "demoted"), NSA_TITLE, NSA_TEXT)
+    jev.answer = _yes_for(("Demoted", "Newcomer"))
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert _asked(jev) == [("Trusted", "Newcomer")]
+    assert _story_id(storage, row) == row
+
+
+def test_a_trusted_member_below_both_cuts_is_asked_when_a_demoted_one_passes(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    trusted-anchor C2: an open story whose trusted lead is dissimilar to a pending row
+    and whose demoted member carries the row's title, Jev answering yes for the lead:
+    the lead is asked and the row joins.
+    BREAKS: a copy similar only to a demoted member is never compared with the member
+    that could admit it, and the story splits.
+    """
+    storage = Storage(test_db)
+    trusted = _source(storage, "Trusted")
+    lead = _placed(storage, embedder, trusted, RUST_TITLE, RUST_TEXT, days_ago=1)
+    demoted = _standing(storage, "Demoted", "demoted")
+    _placed(storage, embedder, demoted, NSA_TITLE, NSA_TEXT, story=lead)
+    row = _row(storage, _source(storage, "Newcomer"), NSA_TITLE, NSA_TEXT)
+    jev.answer = _yes_for(("Trusted", "Newcomer"))
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert _asked(jev) == [("Trusted", "Newcomer")]
+    assert _story_id(storage, row) == lead
+
+
+def test_a_story_of_only_demoted_rows_takes_no_newcomer(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    trusted-anchor C3: an open story of one demoted source's row, and a pending trusted
+    source's row with its title, Jev answering 0.9: no request, each row leads a story
+    of its own and the demoted row's record lists it alone.
+    BREAKS: a trusted row is filed with whatever a demoted source gathered before it.
+    """
+    storage = Storage(test_db)
+    demoted_source = _standing(storage, "Demoted", "demoted")
     demoted = _placed(
-        storage,
-        embedder,
-        _standing(storage, "Demoted", "demoted"),
-        NSA_TITLE,
-        NSA_TEXT,
-        days_ago=1 / 24,
-        analysis=_answers(),
+        storage, embedder, demoted_source, NSA_TITLE, NSA_TEXT, days_ago=1
     )
-    first = _row(
-        storage,
-        _source(storage, "FeedA"),
-        NSA_TITLE,
-        NSA_TEXT,
-        days_ago=2 / 1440,
-        analysis=_answers(),
-    )
-    second = _row(
-        storage,
-        _source(storage, "FeedB"),
-        NSA_TITLE,
-        NSA_TEXT,
-        days_ago=1 / 1440,
-        analysis=_answers(),
-    )
+    row = _row(storage, _source(storage, "Newcomer"), NSA_TITLE, NSA_TEXT)
     jev.answer = same_story(0.9)
 
-    counts = group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
 
-    assert [_story_id(storage, row) for row in (first, demoted, second)] == [first] * 3
-    assert _record(storage, first)["members"] == [first, demoted, second]
-    assert counts.joined == 2
+    assert _asked(jev) == []
+    assert _story_id(storage, row) == row
+    assert _story_id(storage, demoted) == demoted
+    assert _record(storage, demoted)["members"] == [demoted]
+
+
+def test_a_demoted_row_placed_in_a_pass_admits_no_later_row(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    trusted-anchor C4: three rows of one title pending in one pass, a trusted source's
+    then two demoted sources', Jev calling the second the same story as the first and
+    the third the same story as the second only: the second joins the first and the
+    third, asked against the first alone, leads a story of its own.
+    BREAKS: demoted copies fetched in one cycle chain onto each other.
+    """
+    storage = Storage(test_db)
+    first, second, third = (
+        _row(storage, source, NSA_TITLE, NSA_TEXT, days_ago=minutes / 1440)
+        for source, minutes in (
+            (_source(storage, "First"), 3),
+            (_standing(storage, "Second", "demoted"), 2),
+            (_standing(storage, "Third", "demoted"), 1),
+        )
+    )
+    jev.answer = _yes_for(("First", "Second"), ("Second", "Third"))
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert _asked(jev) == [("First", "Second"), ("First", "Third")]
+    assert _story_id(storage, second) == first
+    assert _story_id(storage, third) == third
+
+
+def test_a_row_the_lead_refuses_joins_through_a_later_trusted_member(
+    test_db: Path, embedder: Embedder, jev: DecisionsServer
+) -> None:
+    """
+    trusted-anchor C5: an open story whose trusted lead carries a pending row's title
+    and text and whose later trusted member is less similar, Jev refusing the lead and
+    accepting the member: both are asked, the lead first, and the row joins.
+    BREAKS: asking only the most similar member splits off a follow-up of a follow-up.
+    """
+    storage = Storage(test_db)
+    lead = _placed(
+        storage, embedder, _source(storage, "Lead"), NSA_TITLE, NSA_TEXT, days_ago=1
+    )
+    _placed(
+        storage,
+        embedder,
+        _source(storage, "Later"),
+        "NSA urges a move to post-quantum cryptography",
+        "Agencies are told to adopt post-quantum cryptography now, says the NSA.",
+        story=lead,
+    )
+    row = _row(storage, _source(storage, "Newcomer"), NSA_TITLE, NSA_TEXT)
+    jev.answer = _yes_for(("Later", "Newcomer"))
+
+    group_pending(storage, embedder, LOCAL_DECISIONS_SERVICE)
+
+    assert _asked(jev) == [("Lead", "Newcomer"), ("Later", "Newcomer")]
+    assert _story_id(storage, row) == lead
 
 
 def test_a_lost_lead_passes_to_the_earliest_unflagged_member(test_db: Path) -> None:
@@ -1462,27 +1564,6 @@ def test_a_lost_lead_passes_to_the_earliest_unflagged_member(test_db: Path) -> N
     assert _story_id(storage, demoted) == plain
     assert storage.get_content_by_id(lead) is None
     assert _record(storage, plain)["members"] == [plain, demoted]
-
-
-def test_joining_a_demoted_story_moves_its_record_to_the_joiner(test_db: Path) -> None:
-    """
-    story-ladder C35: a story led by a demoted source's row whose record lists it
-    alone, and a pending row from an unflagged source; join_story places the row in
-    that story: it returns the joiner as the lead, the joiner's record lists both rows
-    with itself first, and the former lead's analysis has no story key.
-    BREAKS: two story records describe one story, and the list shows the stale one.
-    """
-    storage = Storage(test_db)
-    (demoted,) = _story(storage, [_standing(storage, "Demoted", "demoted")])
-    assert _record(storage, demoted)["members"] == [demoted]
-    joiner = _row(storage, _source(storage, "Plain"), NSA_TITLE, NSA_TEXT)
-
-    assert storage.join_story(joiner, demoted) == joiner
-
-    assert _record(storage, joiner)["members"] == [joiner, demoted]
-    former = storage.get_content_by_id(demoted)
-    assert former is not None
-    assert "story" not in former["analysis"]
 
 
 def _failed_interest() -> dict[str, Any]:
@@ -1799,25 +1880,26 @@ def test_a_story_that_falls_a_rung_is_not_surfaced(test_db: Path) -> None:
     assert _surfacing(storage, rows[0]) == (2, 0, None)
 
 
-def test_a_lead_taking_over_a_demoted_story_surfaces_when_it_rises(
+def test_an_unranked_heir_of_a_ranked_story_surfaces_when_it_rises(
     test_db: Path,
 ) -> None:
     """
-    story-surfacing C20: an open rung-4 story led by a demoted source's row, joined by
-    an unflagged source's row that takes the lead, with answers that place the story on
-    rung 2: after rank_stories at T the new lead has rung 2 and surfaced_at T, and the
-    demoted member's surfaced_at is NULL.
-    BREAKS: the new lead carries no rung of its own, so a story rising out of a demoted
-    source's fold reads as a first ranking and never surfaces.
+    story-surfacing C20: an open rung-4 story whose lead's source is removed after a
+    row the ladder has not ranked joined it, which leaves that row leading a ranked
+    demoted member, with answers that place the story on rung 2: after rank_stories at
+    T the new lead has rung 2 and surfaced_at T, and the member's surfaced_at is NULL.
+    BREAKS: the new lead carries no rung of its own, so a story rising out of the fold
+    reads as a first ranking and never surfaces.
     """
     from prismis_daemon.ladder import rank_stories
 
     storage = Storage(test_db)
     _ladder_set(storage)
-    (demoted,) = _story(
+    leaving = _source(storage, "Leaving")
+    lead, demoted = _story(
         storage,
-        [_standing(storage, "Demoted", "demoted")],
-        analyses=[_answers(q_medium=0.8)],
+        [leaving, _standing(storage, "Demoted", "demoted")],
+        analyses=[_answers(), _answers()],
     )
     rank_stories(storage)
     assert _surfacing(storage, demoted) == (4, 0, None)
@@ -1828,7 +1910,9 @@ def test_a_lead_taking_over_a_demoted_story_surfaces_when_it_rises(
         NSA_TEXT,
         analysis=_answers(q_medium=0.8),
     )
-    assert storage.join_story(joiner, demoted) == joiner
+    assert storage.join_story(joiner, lead) == lead
+    assert storage.remove_source(leaving)
+    assert _story_id(storage, demoted) == joiner
     now = datetime.now(UTC)
 
     rank_stories(storage, now=now)

@@ -20,12 +20,14 @@ arrival order:
   OPENING_CHARS characters of its stored content) and is compared with every
   checked-clean member of every open story (one whose newest member was fetched within
   STORY_OPEN_DAYS).
-  Similarity only proposes: a member whose title cosine reaches TITLE_CUT or whose
-  opening cosine reaches OPENING_CUT is a candidate, and Jev confirms each candidate
-  pair with one same_story question. The row joins the first story with a pair
-  answered at or above CONFIDENCE_THRESHOLD and stops asking; with no yes it leads a
-  new story of its own. A row from a source not demoted that joins a story whose every
-  row is from a demoted source leads it from then on (storage's join_story).
+  Similarity only proposes: a story with any member whose title cosine reaches
+  TITLE_CUT or whose opening cosine reaches OPENING_CUT is a candidate. Jev is then
+  asked one same_story question about the row and each of that story's members from a
+  source not demoted, whether or not that member reached a cut, most similar first. The
+  row joins the first story with a pair answered at or above CONFIDENCE_THRESHOLD and
+  stops asking; with no yes it leads a new story of its own. A demoted source's member
+  is never asked against, so demoted copies cannot chain a story off its event, and a
+  story with no other member is skipped and takes no newcomer.
 
 A failed ask leaves the row pending with analysis.story_pending = {reason, at}, because
 the pair it failed on could have been the join; the next cycle asks again. A row whose
@@ -54,8 +56,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# A member is a candidate when its title cosine with the row's reaches TITLE_CUT, or
-# its opening cosine reaches OPENING_CUT (story-pipeline.md: 205 of the 213 same-story
+# A story is a candidate when a member's title cosine with the row's reaches TITLE_CUT,
+# or its opening cosine reaches OPENING_CUT (story-pipeline.md: 205 of the 213 same-story
 # pairs the summary grouping found).
 TITLE_CUT = 0.55
 OPENING_CUT = 0.65
@@ -121,6 +123,7 @@ class _Member:
     lead: str
     title_vector: list[float]
     opening_vector: list[float]
+    demoted: bool
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -157,18 +160,21 @@ def _score(answers: dict[str, Any]) -> float:
 def _candidates(
     stories: dict[str, list[_Member]], title: list[float], opening: list[float]
 ) -> list[list[_Member]]:
-    """Each open story's candidate members, stories in creation order and members by
-    descending similarity (the higher of the two cosines); stories with none left
-    out."""
+    """The members to ask about of each candidate story: every one from a source not
+    demoted, by descending similarity (the higher of the two cosines), stories in
+    creation order. A story is a candidate when any member, demoted or not, reaches a
+    cut; one with no member to ask about is left out."""
     found: list[list[_Member]] = []
     for members in stories.values():
         scored = []
+        similar = False
         for member in members:
             title_cos = _cosine(title, member.title_vector)
             opening_cos = _cosine(opening, member.opening_vector)
-            if title_cos >= TITLE_CUT or opening_cos >= OPENING_CUT:
+            similar |= title_cos >= TITLE_CUT or opening_cos >= OPENING_CUT
+            if not member.demoted:
                 scored.append((max(title_cos, opening_cos), member))
-        if scored:
+        if similar and scored:
             scored.sort(key=lambda pair: pair[0], reverse=True)
             found.append([member for _, member in scored])
     return found
@@ -209,6 +215,7 @@ def group_pending(
                 lead=lead_text,
                 title_vector=row["title_vector"],
                 opening_vector=row["opening_vector"],
+                demoted=bool(row["demoted"]),
             )
         )
 
@@ -308,20 +315,10 @@ def group_pending(
             continue
         story_id = joined if joined is not None else content_id
         if joined is not None:
-            lead_id = storage.join_story(content_id, joined)
-            if lead_id is None:
+            if storage.join_story(content_id, joined) is None:
                 # The story's lead was deleted while the row was being compared.
                 leave_pending(content_id, PENDING_STORY_GONE)
                 continue
-            if lead_id != joined:
-                # The row took the lead from a story of demoted sources' rows.
-                stories = {
-                    (lead_id if key == joined else key): members
-                    for key, members in stories.items()
-                }
-                for member in stories[lead_id]:
-                    member.story_id = lead_id
-                story_id = lead_id
             counts.joined += 1
         else:
             if not storage.start_story(content_id):
@@ -336,6 +333,7 @@ def group_pending(
                 lead=lead_text,
                 title_vector=title_vector,
                 opening_vector=opening_vector,
+                demoted=bool(row["demoted"]),
             )
         )
 

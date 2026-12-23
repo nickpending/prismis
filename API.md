@@ -250,8 +250,8 @@ Remove a source and all its content (favorited items preserved).
 **`PATCH /api/sources/{source_id}/standing`**
 
 Set how a source counts on the story ladder. A demoted source's rows never lift a story,
-a story whose every row is from demoted sources is folded away, and the first copy from
-a source not demoted that joins such a story becomes its lead. A strong source lifts a
+a new item joins a story only by matching one of its rows from a source not demoted, and a
+story whose every row is from demoted sources is folded away and takes no new item. A strong source lifts a
 lone High match to rung 1 and a story matching no interest to rung 3. The next cycle's
 ladder pass re-ranks every open story holding its rows.
 

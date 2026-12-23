@@ -164,7 +164,7 @@ A review read the design against the code: orchestrator, storage, schema, api, r
 
 **When the per-story steps run.** Steps 3–5 (group, ladder, write) run in an end-of-cycle pass, after every source has been fetched. Running them inline would write and rewrite a story whose copies all arrive in one cycle. Promotion into rungs 1–2, whether by a new member or a breakout, triggers the first write. Refresh covers stories already written.
 
-**Which copy is the lead.** The first arrival; source processing order is arbitrary (`get_active_sources` orders by UUID). A story a demoted copy starts takes no newcomer and is hidden. A non-demoted copy of the same event never joins it or takes its lead: it starts a story of its own, and the earlier demoted copies stay hidden and uncounted (trusted-anchor, 2026-12-23; 1 of 46,908 stories had a demoted copy first and a non-demoted one after). File sources bypass grouping and the ladder and stay high, as today.
+**Which copy is the lead.** The first arrival; source processing order is arbitrary (`get_active_sources` orders by UUID). A story a demoted copy starts takes no newcomer and is hidden while every copy in it is demoted. When a story's lead is deleted, its earliest remaining non-demoted copy leads it. A non-demoted copy of the same event never joins it or takes its lead: it starts a story of its own, and the earlier demoted copies stay hidden and uncounted (trusted-anchor, 2026-12-23; 1 of 46,908 stories had a demoted copy first and a non-demoted one after). File sources bypass grouping and the ladder and stay high, as today.
 
 **Surfacing a promoted story.** Promotion into rung 1 or 2 sets a `surfaced_at` on the lead; a rewrite never does, so a rewritten story keeps its place (decided 2026-12-21, adr-007). The since-window readers (daily report and audio, web page, CLI report, the menu bar's "new since last look") use `surfaced_at` where it is set, else `fetched_at`; the list sort uses `surfaced_at` where it is set, else `published_at`. A read lead returns to unread when it rises a rung, and not when its count merely grows.
 
@@ -284,7 +284,7 @@ About $6 in total: Haiku/nano comparison $3.48; blind sheet $0.30; title+opening
   - 3 independent sources lift an on-interest story to rung 1.
   - A breakout bar of 8 sources surfaces an off-interest story at rung 1.
   - Corroboration alone does not otherwise lift off-interest stories.
-- **Demoted and strong sources** are per-source flags rudy sets, with each source's record shown. Demoted sources count as votes and surface only through a non-demoted copy.
+- **Demoted and strong sources** are per-source flags rudy sets, with each source's record shown. Demoted sources count as votes in a story a non-demoted source opened or joined; a demoted copy never admits another item (trusted-anchor, 2026-12-23).
 - **Writing:**
   - Haiku 5.5 condenses each member of a ranked story into a grounded extract: claims with who asserts them, verbatim quotes, links, what the source adds, every exact number, and what a source says was not claimed.
   - Sonnet 5.5 writes one composite from all extracts, with no cap: headline from confirmed facts only, sources named inline only for a distinct angle, unconfirmed claims marked.

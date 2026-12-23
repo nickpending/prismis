@@ -1,0 +1,9 @@
+# cycles and same_story calls since the post-deploy restart (read from the daemon's observability log, 2026-12-23T19:56Z)
+same_story error at 2026-12-23T17:55:46
+2026-12-23T17:57:14 success placed 82 joined 49 pending {'title_only': 54, 'ask_failed': 1}
+2026-12-23T19:54:33 success placed 16 joined 3 pending {'title_only': 56}
+same_story calls {'success': 708, 'error': 1}
+demoted rows in a story they did not open, stories with no trusted member|0
+# Astra and Skydive now: story, rows, demoted, composite version, rung, surfaced_at
+23422f90|54|46|3|1|2026-12-21T14:26:29.958419+00:00
+a760ffdd|69|66|3|1|2026-12-20T08:17:18.111337+00:00

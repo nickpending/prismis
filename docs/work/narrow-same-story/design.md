@@ -35,6 +35,7 @@ Net product lines: 0
 
 - Some steps of one chain that the replaced wording joined now score just under the threshold: 10 of the 304 labelled pairs, all on the cryptography story, while more follow-ups join than before. (10 of 304 pairs labelled same that the shipped wording joins at 0.7 and n3 does not)
 - Open stories other than GPT-6.3 Astra and Skydive are not re-judged; members admitted under the replaced wording stay until the story closes. (59 of 680 open stories on the daemon host holding a member besides their lead)
+- Reaction posts and posts about a different change no longer count toward a story's source count, so a story reaches the 3- and 8-source bars on fewer sources. (83 of 95 reaction and different-event members of GPT-6.3 Astra and Skydive that the shipped wording joins and n3 does not)
 
 ## Risk
 

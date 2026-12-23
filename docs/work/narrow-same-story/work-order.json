@@ -38,13 +38,24 @@
     "count": 59,
     "total": 680
    }
+  },
+  {
+   "kind": "cost",
+   "summary": "Reaction posts and posts about a different change no longer count toward a story's source count, so a story reaches the 3- and 8-source bars on fewer sources.",
+   "frequency": {
+    "kind": "measured",
+    "command": "docs/work/narrow-same-story/evidence/analyze.py",
+    "records": "reaction and different-event members of GPT-6.3 Astra and Skydive that the shipped wording joins and n3 does not",
+    "count": 83,
+    "total": 95
+   }
   }
  ],
  "walks": [
   {
    "criterion": "C1",
    "when": "the release is deployed to the daemon host, the database is backed up and every member of the GPT-6.3 Astra and Skydive stories, trusted members included, is re-judged once with the installed question",
-   "then": "each story holds no member labelled reaction or different event beyond those n3 joins in results.txt, its labelled follow-ups stay, released rows are placed by the next cycle with no story gaining a mass of them, the cycle logs no same_story error, the measured Jev cost is stated, and the backups made for this and for trusted-anchor are deleted",
+   "then": "each story holds none of its labelled reaction or different-event members beyond those n3 joins in scores.jsonl, its labelled follow-ups that n3 joins stay, released rows are placed by the next cycle with no story gaining a mass of them, the cycle logs no same_story error, the measured Jev cost is stated, and the trusted-anchor database backup is deleted while the one taken before this re-judge is kept",
    "by": "driver"
   }
  ],

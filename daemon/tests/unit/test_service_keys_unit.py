@@ -5,6 +5,8 @@ Success criteria covered:
         literal value, and one with no api_key, each resolved for a call through the
         real resolver -- the first two raise naming the service and the variable, the
         keyless one calls with no key.
+  trusted-anchor O-1-1: whitespace around a key is dropped, and a key holding whitespace
+        or a control character is refused without its value reaching an error or a log.
   SC-3: no apiconf anywhere in the daemon or CLI source, pyproject.toml or uv.lock, and
         the path of the retired shared service file appears only in migrate-config.
 
@@ -23,8 +25,9 @@ from pathlib import Path
 
 import pytest
 
-from prismis_daemon import llm_client
+from prismis_daemon import kind_classifier, llm_client
 from prismis_daemon.llm_client import ConfigError
+from prismis_daemon.observability import get_logger
 
 _REPO = Path(__file__).parent.parent.parent.parent
 _RETIRED_LIBRARY = "apiconf"
@@ -153,6 +156,60 @@ def test_set_key_variable_reaches_the_provider_as_the_bearer_token(
         _add_service("keyed", url, "env:SVC_KEY_TEST_SET")
         llm_client.complete("hi", service="keyed", max_tokens=100)
     assert seen == ["Bearer sk-from-environment"]
+
+
+def test_whitespace_around_a_key_never_reaches_the_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    trusted-anchor O-1-1: a key exported with whitespace around it is sent without it.
+    BREAKS: a stray newline in a shell export fails every call, and the HTTP client's
+    error prints the whole key.
+    """
+    monkeypatch.setenv("SVC_KEY_TEST_PADDED", " sk-from-environment\r\n")
+    with _provider() as (url, seen):
+        _add_service("padded", url, "env:SVC_KEY_TEST_PADDED")
+        llm_client.complete("hi", service="padded", max_tokens=100)
+    assert seen == ["Bearer sk-from-environment"]
+
+
+def test_blank_key_variable_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    trusted-anchor O-1-1: a variable holding only whitespace is not a key.
+    BREAKS: stripping it leaves an empty bearer token, blamed on the provider.
+    """
+    monkeypatch.setenv("SVC_KEY_TEST_BLANK", " \n")
+    _add_service("blank-key", "http://127.0.0.1:1", "env:SVC_KEY_TEST_BLANK")
+
+    with pytest.raises(ConfigError, match="SVC_KEY_TEST_BLANK"):
+        llm_client.load_api_key(llm_client.resolve_service("blank-key"))
+
+
+@pytest.mark.parametrize("inside", ["\n", " ", "\x1b"])
+def test_a_key_broken_inside_is_refused_and_never_echoed(
+    monkeypatch: pytest.MonkeyPatch, inside: str
+) -> None:
+    """
+    trusted-anchor O-1-1: a key with a newline, a space or a control character inside
+    it fails a decisions call with an error naming the service and the variable, and no
+    part of the key is in the error or in the llm.call event the call logs.
+    BREAKS: on a control character the HTTP client raises "Illegal header value" with
+    the whole key in it, and every caller's log keeps the key.
+    """
+    monkeypatch.setenv("SVC_KEY_TEST_BROKEN", f"sk-first{inside}sk-second")
+    with _provider() as (url, seen):
+        _add_service("broken-key", url, "env:SVC_KEY_TEST_BROKEN")
+        with pytest.raises(ConfigError) as err:
+            kind_classifier.decide({}, service="broken-key", action="key_test")
+
+    assert seen == []
+    assert "broken-key" in str(err.value)
+    assert "SVC_KEY_TEST_BROKEN" in str(err.value)
+    logged = "".join(p.read_text() for p in get_logger().base_dir.glob("*"))
+    assert "key_test" in logged
+    for text in (str(err.value), logged):
+        assert "sk-first" not in text
+        assert "sk-second" not in text
 
 
 def test_keyless_service_calls_without_any_key(monkeypatch: pytest.MonkeyPatch) -> None:

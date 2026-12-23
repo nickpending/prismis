@@ -202,9 +202,12 @@ def load_api_key(service: ServiceConfig) -> str | None:
     resolves the same way for its own, differently-shaped provider call, and this is
     the one key-loading mechanism prismis has.
 
-    Raises ConfigError naming the service and the variable when the variable is unset
-    or empty, and when `api_key` is anything but an `env:NAME` reference -- a literal
-    provider key must never sit in a config file.
+    Whitespace around the value is dropped. Raises ConfigError naming the service and
+    the variable, never the value, when the variable is unset or blank and when the key
+    still holds whitespace or an unprintable character: that is no provider's key, and
+    the HTTP client's error for a control character prints the whole of it. Raises ConfigError naming the
+    service when `api_key` is anything but an `env:NAME` reference -- a literal provider
+    key must never sit in a config file.
     """
     ref = service.api_key
     if ref is None:
@@ -216,11 +219,16 @@ def load_api_key(service: ServiceConfig) -> str | None:
             f"in config.toml."
         )
     var = ref[len(_ENV_PREFIX) :]
-    value = os.environ.get(var)
+    value = os.environ.get(var, "").strip()
     if not value:
         raise ConfigError(
             f'Service "{service.name}" needs the environment variable {var}, which is '
             f"not set. Export it or add {var}=... to ~/.config/prismis/.env"
+        )
+    if any(char.isspace() or not char.isprintable() for char in value):
+        raise ConfigError(
+            f'Service "{service.name}": the environment variable {var} holds whitespace '
+            f"or a control character inside the key. Set it again to the key alone."
         )
     return value
 

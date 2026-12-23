@@ -11,6 +11,8 @@ similarity cut, until one answers yes. A member with no yes is released: pending
 (story_id NULL, rung 4, priority NULL), so nothing lists it until the next cycle's pass
 places it. A lead is never released.
 
+- It loads ~/.config/prismis/.env as the daemon does, so the provider key needs no
+  export. With no key it stops with exit status 1 before it backs up or changes anything.
 - It holds the daemon's own lock while it runs, so it refuses to start beside a daemon
   and a daemon refuses to start beside it.
 - It writes a new timestamped copy of the database beside it before any change.
@@ -40,8 +42,10 @@ from pathlib import Path
 from typing import Any
 
 from prismis_daemon import kind_classifier, story
+from prismis_daemon.__main__ import _load_ambient_env
 from prismis_daemon.config import Config
 from prismis_daemon.layout import LAYOUT_VERSION
+from prismis_daemon.llm_client import ConfigError, load_api_key, resolve_service
 from prismis_daemon.locking import acquire_daemon_lock
 from prismis_daemon.publisher import is_withheld, publisher_text
 from prismis_daemon.storage import Storage
@@ -221,8 +225,14 @@ def recheck(storage: Storage, asker: Asker) -> int:
 
 
 def main() -> int:
+    _load_ambient_env()
+    service = Config.from_file().llm_kind_service
+    try:
+        load_api_key(resolve_service(service))
+    except ConfigError as e:
+        sys.exit(f"nothing was checked or changed: {e}")
     with acquire_daemon_lock(), Storage() as storage:
-        asker = Asker(Config.from_file().llm_kind_service)
+        asker = Asker(service)
         try:
             unasked = recheck(storage, asker)
         finally:

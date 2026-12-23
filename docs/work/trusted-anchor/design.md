@@ -35,9 +35,9 @@ Net product lines: -15
 
 ## Sacrifices
 
-- A trusted copy arriving after demoted copies of its event starts its own story, and those earlier copies stay hidden and uncounted. (1 of 46908 every story in <host>'s database)
+- A trusted copy arriving after demoted copies of its event starts its own story, and those earlier copies stay hidden and uncounted. (1 of 46908 every story in the daemon host's database)
 - A demoted copy of an event that no trusted member matches starts a hidden story of its own and no longer counts toward the story's sources. (49 of 91 the demoted copies of GPT-6.3 Astra, off-topic ones included)
-- Asking trusted members without the similarity cut spends more asks on a candidate story with many trusted members. (1 of 689 open stories on <host> with 9 or more trusted members)
+- Asking trusted members without the similarity cut spends more asks on a candidate story with many trusted members. (1 of 689 open stories on the daemon host with 9 or more trusted members)
 
 ## Risk
 

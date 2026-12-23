@@ -67,8 +67,8 @@
    "summary": "A trusted copy arriving after demoted copies of its event starts its own story, and those earlier copies stay hidden and uncounted.",
    "frequency": {
     "kind": "measured",
-    "command": "docs/work/trusted-anchor/evidence/<host>-demoted-first.sql",
-    "records": "every story in <host>'s database",
+    "command": "docs/work/trusted-anchor/evidence/demoted-first.sql",
+    "records": "every story in the daemon host's database",
     "count": 1,
     "total": 46908
    }
@@ -89,8 +89,8 @@
    "summary": "Asking trusted members without the similarity cut spends more asks on a candidate story with many trusted members.",
    "frequency": {
     "kind": "measured",
-    "command": "docs/work/trusted-anchor/evidence/<host>-trusted-per-story.sql",
-    "records": "open stories on <host> with 9 or more trusted members",
+    "command": "docs/work/trusted-anchor/evidence/trusted-per-story.sql",
+    "records": "open stories on the daemon host with 9 or more trusted members",
     "count": 1,
     "total": 689
    }
@@ -99,8 +99,8 @@
  "walks": [
   {
    "criterion": "C1",
-   "when": "the release is deployed to <host> and the one-time re-check has run",
-   "then": "GPT-6.3 Astra keeps every member from a source not demoted, its demoted usage-limit complaints are gone from it, and the measured Jev cost of the re-check is stated",
+   "when": "the release is deployed to the daemon host and the one-time re-check has run",
+   "then": "GPT-6.3 Astra keeps every member from a source not demoted, its demoted usage-limit complaints are gone from it, each affected written story is rewritten in the following cycle with its surfaced_at unchanged, and the measured Jev cost of the re-check is stated",
    "by": "driver"
   },
   {

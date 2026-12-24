@@ -1,0 +1,27 @@
+story 23422f90: 53 members besides the lead
+  D          kept     1
+  D          released 18
+  R          kept     4
+  R          released 16
+  S          kept     14
+  S kept n3=0.68 demoted=False ASTRA 6.3!!!!!
+  R kept n3=0.83 demoted=True GPT-6.3 Astra is a <host> at 3D and costs nothing? :o
+  R kept n3=0.69 demoted=True Today Astra 6.3 did my job I couldn’t do
+  R kept n3=0.7 demoted=True Astra 6.3 is the “Opus 5.5 Moment” for OpenAI
+  R kept n3=0.7 demoted=True 3x Usage Announced w/ 6.3 Astra is a Rugpull
+  D kept n3=0.79 demoted=True It’s not just the Plus users who are affected, Pro users also have the
+story a760ffdd: 69 members besides the lead
+  D          kept     5
+  D          released 48
+  R          kept     2
+  R          released 6
+  S          kept     7
+  unlabelled released 1
+  R kept n3=0.77 demoted=True I'm pretty blown away by Skydive in ChatGPT
+  D kept n3=0.77 demoted=True The Chat & Work merger is a massive regression for paying subscribers 
+  D kept n3=0.7 demoted=True ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes us
+  D released n3=0.7 demoted=True ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes us
+  R kept n3=0.72 demoted=True Skydive is far bigger than most people realize
+  D kept n3=0.77 demoted=True Apparently, OpenAI projected an 80% decline in Plus subscribers months
+  D kept n3=0.75 demoted=True EU ChatGPT subscription users: OpenAI’s sudden 5-hour limits & lack of
+  D kept n3=0.78 demoted=True OpenAI Pulls the Rug From Under ChatGPT Plus

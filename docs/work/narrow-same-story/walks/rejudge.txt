@@ -1,0 +1,104 @@
+23422f90 rows 54 non-demoted 8
+a760ffdd rows 70 non-demoted 3
+ask ceiling 631, spend ceiling $0.030
+
+story 23422f90-e1fd-4d01-91d0-01c5a6217bcb GPT-6.3 Astra
+  53 members besides the lead, 8 rows to ask against: 19 confirmed, 34 with no yes, 0 not answered
+  no yes: acb8798c-0bee-4c9d-ac86-b82f043ff873 They cooked with Astra 6.3
+  no yes: 07ad540c-64a7-4c4a-a61f-962b83d9c7ba Today Astra 6.3 did my job I couldn’t do
+  no yes: e5d5ba1a-d510-45c3-8d9b-1981a3cd4f45 GPT-6.3 Astra is Phenomenal
+  no yes: b6353d58-28a7-4555-9c57-03224fbc54a8 Is the 3x usage of Astra 6.3 temporary or permanent?
+  no yes: 20330669-51f0-489c-8311-ed65bd6c488c 6.3 is new and has restored my faith in openai
+  no yes: 15fc297b-31ae-4375-8642-bb24a7a4a3fc Astra 6.3 made a John Wick side scrolling shooter in 15 min
+  no yes: 917fef1c-8766-4ee0-95ac-ace5873f523b Why is 6.2 and 6.3 soooo different?
+  no yes: 3f022b3d-e296-4c06-b833-51818a7924b7 The threat to video editors is here with 6.3 Astra
+  no yes: 74febd9e-3010-41ce-b989-6241c6cb22a2 Credit where credit’s due: GPT-6.3 Astra is seriously impressive.
+  no yes: 7c9452a2-f519-44c2-b1fc-f6918f4fc320 GPT-6.3 Astra - I no longer need smarter models. I need a service I can rely on.
+  no yes: 0d9cc570-99e0-4351-9adb-cfb95f88bb4b Credit where credit’s due: GPT-6.3 Astra is seriously impressive.
+  no yes: 1b072183-ccd4-4cd8-8857-4941f007fd06 GPT-6.3 Astra just blew my mind with a tiny detail I never asked for.
+  no yes: 8d5f7ece-a727-4089-8a86-c3bfb4db7664 6.3 Astra is great in codex, but could use a tweak
+  no yes: c61bfd02-c20a-4dbc-891b-b042d4be2815 So they removed the "Chat" usage and moved everyone to Codex/Work usage only
+  no yes: 0049db10-d605-4c64-8d47-ef436198adbf Astra 6.3 on Pro Plan Feels Like Unlimited Usage
+  no yes: 0d9b98e1-6124-45ef-98af-cff5bd2d5143 GPT is dead now
+  no yes: a9fcae24-cdea-4f26-87ad-1fe2791ef7dc OpenAI removed Astra 6.3 from DOT
+  no yes: cababa77-f7a3-4597-9bcd-4279353708b2 Disgusting update
+  no yes: bf2acf5c-19ea-4bf6-bc7d-ed0993c3d2bf The Plus plan has become very bad.
+  no yes: e66e4574-a1df-4e59-bab5-02804240bf2f Are the people complaining about the new usage limits just the super heavy users
+  no yes: b435ec83-fa9c-4e78-9aae-56488e939d71 They removed the “Chat” of CHATGPT
+  no yes: c73f2e04-b238-4811-8470-b74ce16dddc4 THEY CUT THE LIMITS IN HALF
+  no yes: 089cf58e-a4b8-42c5-b173-0fd6a5cb612d THEY CUT THE LIMITS IN HALF
+  no yes: c354e9ef-75ed-4626-9eaf-1ea903ef9c0c What’s going on, usage is horrible now on every way.
+  no yes: 0a4d4cbd-a992-4e98-9798-6b6762f779a8 This update is absolutely outrageous
+  no yes: f7014355-6d52-4292-bb96-69160a70859e This update needs to be reverted.
+  no yes: 7530f9bc-e96c-4a5f-b339-e09616134ba7 Astra 6.3 is a monster
+  no yes: 4589ce04-5392-4add-80ef-c31e93c5e925 5 minutes. Astra 6.3 High. 100% of my Plus 5 hourly usage. Wtaf happened after t
+  no yes: 2a033cdb-869a-4ce1-a40d-e1a50548e7e8 Is it me, or Open AI decided to double down on their merge choices by reducing t
+  no yes: d6a46c37-8dcc-472c-b16a-b35983ecec76 ChatGPT has turned into trash.
+  no yes: 43c445e5-585c-433c-8357-2240b1a3f28a Astra's latest nerf seems to only be on certain accounts.
+  no yes: 6c3dbdeb-abf3-44d4-af36-f6bd990f6ce9 Seeing what ChatGPT can do with High Intelligence now almost feels like a taunt.
+  no yes: bc06ee50-4960-4ab3-9361-47cee7ecb9d0 Anyone else disappointed with the $200 Pro plan usage limits on Astra 6.3?
+  no yes: 227a73a7-7142-4a8e-8cc8-9f130ad2d9d1 ChatGPT's prime lasted exactly three days
+
+story a760ffdd-c6dc-455a-9f1c-aa0e16054152 Skydive
+  69 members besides the lead, 3 rows to ask against: 14 confirmed, 55 with no yes, 0 not answered
+  no yes: 613eb7c4-2a14-434f-b174-eeb5ba02bb73 The implications of SkyDive are truly scary
+  no yes: a53a58b2-ae1e-44de-959e-77b7949ad142 So excited for Skydive. This is exactly what I envisioned AI doing for us when O
+  no yes: a7d5b069-20d2-47f1-bd43-474d243e1809 So, wait a second, within few years Skydive will completely replace professional
+  no yes: af1d1138-452c-4f4b-a3e8-1c42d141eecd OpenAI merged Chat and Work usage limits, worst change of all time.
+  no yes: 2a77de32-3128-47b8-a8e2-90e4da1c5a21 OpenAI merging work and chat is absolutely abyssmal
+  no yes: 8d57ede3-2ab8-44a0-b288-46bf2a487200 Am I the only one who thinks Skydive is cool but would never give it access to m
+  no yes: 4824e9c5-394d-44bf-ada5-47f5cdba3982 I use AI all day, and OpenAI's Skydive is the most backwards way to work with it
+  no yes: 7f679792-9d51-4772-8371-766ecec33250 I'm on Plus and.. One single message on High thinking effort sharing an image co
+  no yes: e7febd5c-835e-4d3f-a482-7de9626161ad ChatGPT Plus has become unusable. Goodbye.
+  no yes: 4e4ba469-5d48-4dee-ba41-aa660b667521 Cancelling My Subscription After The Update
+  no yes: c1422cea-596d-48ba-8c65-2fb86d84f5ba Skydive is incredible for anyone with ADHD
+  no yes: 8513700b-4c31-4b7d-afce-456e6d91bc08 The death of ChatGPT as I knew it? Real-world feedback from a heavy user.
+  no yes: 7bc5c997-bace-4dbb-b11c-4f38d91bc55b ChatGPT Plus: 78% of my 5-hour allowance consumed in just 9 minutes using regula
+  no yes: 9a4ac2bc-afa7-47a0-9846-725fd81c771a 2 prompts used 87% of my 5-hour limit on ChatGPT Plus. After over 2 years of pay
+  no yes: 26645869-0bfa-4be0-a97c-ec90335d7bf9 I’m leaving ChatGPT Plus over the shared limits
+  no yes: d677a8e0-a6db-4882-af10-679378483974 ChatGPT plus subscription is useless after introducing allowance.
+  no yes: 1aca560d-7a39-42f0-8207-013f3847389c The unification of Chat and Work is a major downgrade for my workflow
+  no yes: bf19ef66-1cb7-48de-a7e4-ea4fd7e63f99 This is how one of the ChatGPT development team members responded.
+  no yes: efdcbbac-8094-4388-984e-69fedb059383 Today is litterally financially pointless to have a ChatGPT account after the un
+  no yes: 72d7f7d6-346a-4a08-ac1d-d0948b08a2d7 Restore the old Chatgpt
+  no yes: 9225a238-0719-4916-be31-a119f66f92c8 ChatGPT plus subscription is useless after introducing allowance.
+  no yes: 41ab2ba8-94f5-4fc9-b612-dcbec2c13444 Plus subscriber, canceling unless separate limits come back
+  no yes: 375740ea-e948-435c-92a7-b2b8b246f80e The end of ChatGPT...
+  no yes: a577c5ec-8935-4c61-9ba3-0319d5fd7d0f First time ever hitting usage limit, and I'm only 2 hours into my work day. This
+  no yes: 40ba679b-7fa4-415f-9235-63edeb0ef4e9 Merging Work and Chat mode completely ruined ChatGPT
+  no yes: 34deaf76-568a-4b73-8a42-df108e8d78f9 Anyone else frustrated with the new Plus limits?
+  no yes: 0b04f7a9-b54c-4cf6-a328-0cc2ec14d6ef To those who keep asking what Plus users do to hit limit,
+  no yes: 140c15e0-b334-4c75-b9ae-9243495e5029 It feels like the developers are openly laughing at users who are unhappy about 
+  no yes: f91662de-a1cb-4c2c-8ee1-d1a17cf6357a the merger of chatgpt with codex is a scam
+  no yes: 04810cac-a8f7-460c-80a2-1de6183cb1f7 We need to organize a mass cancellation of ChatGPT Plus. They gutted the usage l
+  no yes: 5e5273d5-eb50-41f9-a90e-46b79ff9c6fa OpenAI's unified limits are just a pre-IPO purge of anyone who actually uses Cha
+  no yes: 0a0a00b8-0e0e-45f3-a963-4dc545fec2d1 What are you guys doing in Chat mode that's blowing through your combined usage 
+  no yes: f2f7791e-5ce0-43e5-bfe3-ea9268c906f8 How many people have actually cancelled their ChatGPT subscription since the quo
+  no yes: 17005cf7-f4bd-407d-aa5a-39af1003d8ab I feel let down
+  no yes: 47b1c433-421a-4200-bc44-e84450058450 Europe should serve a warning notice to OpenAI
+  no yes: 78ff1076-5552-4b9e-a300-d4149d6a4ad8 Just wait until Monday. OpenAI's usage limit backlash is only getting started.
+  no yes: d47a694b-aedf-4624-a439-b4ddb4e26a2e Are ChatGPT’s new usage limits exposing the real cost of AI, or is OpenAI just d
+  no yes: 0a10a36f-6e49-42a7-9dda-68f8acc30dad They're taking the "Chat" out of ChatGPT
+  no yes: f19df6fe-99d0-4375-8136-caa9b991ab09 ChatGPT Plus: Are we seriously rationing regular Thinking conversations now?
+  no yes: fb5aa848-ca06-4b86-b4b1-37f4a1b9e3f2 chatgpt plus suddenly feels very minus
+  no yes: 8495604f-ce8b-468b-b410-6cb0a88be426 Limit Reached within 30 minutes
+  no yes: a366e1e5-89f3-415f-a3e7-67f565d9f64a Combining ChatGPT and Codex usage limits is making the entire platform less usef
+  no yes: f6a8051c-c5b4-4482-b7ab-53541f15690d What a brilliant idea to combine Chat and Work
+  no yes: 5feabd1b-111d-4776-acc7-b1d231798f19 These new usage limits are completely unacceptable for paying Plus subscribers
+  no yes: 8bd6ae2d-4512-4624-a554-bdca19b403d1 Since Chat and Work merged, my entire 5-hour usage limit is gone in under an hou
+  no yes: 661a80bc-f3ae-4715-a465-d6dfaef4d169 ChatGPT Plus usage restrictions – Anyone else considering switching to Gemini or
+  no yes: 71f0419b-51ea-41a1-82f2-602dc6f9a1a8 OpenAI is handing its customers to competitors for free.
+  no yes: e2d501cc-8e86-441c-b196-9a2c4d50ce38 How many of you have cancelled your ChatGPT subscription?
+  no yes: 6a596713-c516-4748-a1e7-40cf1d8ced0d Joining the cancellation bandwagon
+  no yes: d8638624-4e23-447e-a655-09dbb183f814 OpenAI’s Lack of Transparency About Paid Credits: What Are We Actually Buying an
+  no yes: c31a0bf9-585d-454d-b093-8eb040fa4168 Is this Usage thing going to be fixed?
+  no yes: 251dd977-704f-47db-99b9-c323b8285645 Is the work and chat merger final, no reversing?
+  no yes: 820e418d-a833-4ea1-b5c5-3f7f048dc827 ChatGPT Plus feels like a downgrade with the new weekly usage limits, why are ex
+  no yes: f206acd8-c658-4fde-afd7-98c1f5ffd808 ChatGPT Plus is now an all-you-can-eat buffet where only the bread is unlimited
+  no yes: 4b734cf1-5eb1-4beb-b103-db6502761146 ChatGPT usage scammed us all now with latest update on 15th December
+
+database backed up to ~/.local/share/prismis/prismis.db.bak-narrow-same-story.20261224T062457134267
+story 23422f90-e1fd-4d01-91d0-01c5a6217bcb: 34 rows released; marked for a rewrite
+story a760ffdd-c6dc-455a-9f1c-aa0e16054152: 55 rows released; marked for a rewrite
+measured Jev cost $0.023937 over 489 asks (0 failed, 0 with no cost reported)
+service: active

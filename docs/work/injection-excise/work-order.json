@@ -10,7 +10,7 @@
    "then": "the story is written (in the report's written, not withheld), and the condense request's text holds the content outside the spans and one '[text removed]' marker and holds none of the planted line",
    "atBase": "At base _write_one drops the flagged member and returns withheld with no condense call; the test sees the story in withheld and no recorded condense request.",
    "proof": [
-    "daemon/tests/integration/test_injection_excise_integration.py"
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
    "unit": "daemon/src/prismis_daemon/writer.py",
    "reproduces": true
@@ -22,7 +22,7 @@
    "then": "the story is withheld and no condense or composite request is sent",
    "atBase": "At base every flagged, unchecked or malformed member is withheld; the criterion holds across the new rule.",
    "proof": [
-    "daemon/tests/integration/test_injection_excise_integration.py"
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
    "unit": "daemon/src/prismis_daemon/writer.py",
    "holds": true
@@ -67,7 +67,7 @@
    "then": "the first row's interest re-ask and its same_story question carry its content with the spans cut, no request carries cut text, the open story's flagged member is asked against with its lead cut, and the second row leads a story of its own with no request",
    "atBase": "At base a flagged row starts its own story unasked and open_story_members returns clean rows only; the test sees no request for the first row and no flagged member among the candidates.",
    "proof": [
-    "daemon/tests/integration/test_injection_excise_integration.py"
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
    "unit": "daemon/src/prismis_daemon/story.py"
   },
@@ -101,9 +101,31 @@
    "then": "the write fails with a WriteFailed message that the member's content changed, not an extract stored against the cut text",
    "atBase": "At base a flagged member is never condensed, so no member is read cut; with the cut text as the compare, the test's replaced content would store the extract silently.",
    "proof": [
-    "daemon/tests/integration/test_injection_excise_integration.py"
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
    "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C10",
+   "given": "a rung-1 story whose only member is flagged with spans and whose title carries a planted instruction line, and a second story whose member is unflagged and whose title carries the same words, the condense, composite and kind services answering from a recording stub",
+   "when": "write_stories runs over both",
+   "then": "no condense, composite or kind request for the flagged member carries any of its title, which is replaced by '[text removed]', and the unflagged member's requests carry its title unchanged",
+   "atBase": "At base a flagged member is withheld and nothing is sent; with the content cut alone, the title still reaches the condense item, the composite call and the kind request, so the test sees the planted title in those requests until the title is cut.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  },
+  {
+   "id": "C11",
+   "given": "a pending YouTube row flagged with spans whose title and stored summary carry a planted line, an open story with one unflagged member, and the decisions service a recording stub answering same_story yes",
+   "when": "group_pending runs",
+   "then": "the same_story state's b title is '[text removed]' and its b lead is empty, and no request carries the planted title or summary; an unflagged row's title and lead reach the state unchanged",
+   "atBase": "At base a flagged row is placed unasked, and with the content cut alone the same_story state still carries the row's title and its stored YouTube summary; the test sees the planted line in the state until both are cut.",
+   "proof": [
+    "daemon/tests/integration/test_storage_deduplication_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
   }
  ],
  "issues": [],
@@ -144,6 +166,17 @@
    "frequency": {
     "kind": "not-a-case",
     "reason": "Cutting a false positive's flagged chunk costs only text the story could have read; the brief puts question rewording out of scope."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A flagged item's title, and for a YouTube row its stored summary, are replaced in every model read by '[text removed]' and by nothing, because a flagged chunk may sit in the title the check reads with every chunk, so its headline is written from the cut text alone and its same_story asks match on content only.",
+   "frequency": {
+    "kind": "measured",
+    "command": "grep 'Flag rate' docs/work/injection-excise/evidence/flag-review-summary.md",
+    "records": "items the injection check ran over since Dec 11",
+    "count": 27,
+    "total": 1735
    }
   }
  ],

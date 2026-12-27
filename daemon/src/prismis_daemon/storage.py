@@ -18,7 +18,7 @@ from .hackernews import stored_item_id
 from .layout import LAYOUT_VERSION, SYNTHESIS_RUNGS
 from .models import ContentItem
 from .observability import log as obs_log
-from .publisher import KEEP_SQL
+from .publisher import KEEP_SQL, STORY_KEEP_SQL
 from .readability import REDDIT_LINK_PREFIX, is_readable
 from .source_health import backoff_minutes, classify
 
@@ -2190,8 +2190,10 @@ class Storage:
                 WHERE clause before `LIMIT`, so a flagged item of the requested
                 kind older than the newest `limit` flagged items is still found.
             checked_clean_only: Keep only items publisher.KEEP_SQL keeps -- checked
-                for instructions aimed at AI systems and found clean -- applied
-                before `LIMIT`, so withheld items never shrink the window.
+                for instructions aimed at AI systems and found clean, so an item
+                flagged with spans is left out too: the context analyzer reads raw
+                text, never cut -- applied before `LIMIT`, so withheld items never
+                shrink the window.
 
         Returns:
             List of content dictionaries with source information
@@ -2530,7 +2532,8 @@ class Storage:
 
     def stories_to_write(self, story_ids: list[str] | None = None) -> list[str]:
         """The leads the writer has work on, oldest first: a lead with no composite,
-        and a written lead whose story holds an unwithheld member (KEEP_SQL) its
+        and a written lead whose story holds a member the writer may read
+        (publisher.STORY_KEEP_SQL: checked clean, or flagged with spans to cut) its
         composite has not considered (not in analysis.composite.members).
 
         Without `story_ids` a lead is eligible while it is unarchived and on rung 1, 2
@@ -2550,7 +2553,7 @@ class Storage:
         unwritten = "json_type(l.analysis, '$.composite') IS NULL"
         newcomer = (
             "EXISTS (SELECT 1 FROM content c WHERE c.story_id = l.id AND "
-            + KEEP_SQL
+            + STORY_KEEP_SQL
             + " AND c.id NOT IN"
             " (SELECT value FROM json_each(l.analysis, '$.composite.members')))"
         )
@@ -2798,19 +2801,22 @@ class Storage:
         ).isoformat()
 
     def open_story_members(self, now: datetime) -> list[dict[str, Any]]:
-        """Every checked-clean row (publisher.KEEP_SQL) with story vectors in a story
-        still open at `now`, its stories in creation order (the lead's fetched_at, then
-        id) and each story's rows in arrival order: id, story_id, title, content,
-        summary, source_name, source_type, both vectors and demoted, whether its source
-        is (_DEMOTED_SQL). A member whose injection judgement is flagged, missing or
-        malformed, including one flagged after it joined, is left out, so its text is
-        never a same_story candidate.
+        """Every row story placement may read (publisher.STORY_KEEP_SQL: checked clean,
+        or flagged with spans to cut) with story vectors in a story still open at
+        `now`, its stories in creation order (the lead's fetched_at, then id) and each
+        story's rows in arrival order: id, story_id, title, content, summary, analysis,
+        source_name, source_type, both vectors and demoted, whether its source is
+        (_DEMOTED_SQL). The caller cuts a flagged row's spans out of its content with
+        publisher's story_text, reading the judgement from analysis. A member whose
+        injection judgement is flagged with no usable spans, missing or malformed,
+        including one flagged so after it joined, is left out, so its text is never a
+        same_story candidate.
 
         Raises:
             sqlite3.Error: If database operation fails
         """
         rows = self.conn.execute(
-            "SELECT c.id, c.story_id, c.title, c.content, c.summary,"  # nosec B608 -- fixed fragments only
+            "SELECT c.id, c.story_id, c.title, c.content, c.summary, c.analysis,"  # nosec B608 -- fixed fragments only
             " s.name AS source_name, s.type AS source_type, v.title AS title_vector,"
             " v.opening AS opening_vector, " + self._DEMOTED_SQL + " AS demoted"
             " FROM content c JOIN story_vectors v ON v.content_id = c.id"
@@ -2819,7 +2825,7 @@ class Storage:
             " WHERE "
             + self._STORY_NEWEST_SQL.format(lead="c.story_id")
             + " > datetime(?) AND "
-            + KEEP_SQL
+            + STORY_KEEP_SQL
             + " ORDER BY datetime(l.fetched_at), l.id, datetime(c.fetched_at), c.id",
             (self._open_cutoff(now),),
         ).fetchall()
@@ -2830,6 +2836,7 @@ class Storage:
                 "title": row["title"],
                 "content": row["content"],
                 "summary": row["summary"],
+                "analysis": self._parse_analysis_json(row["analysis"]),
                 "source_name": row["source_name"],
                 "source_type": row["source_type"],
                 "title_vector": self._unpack_vector(row["title_vector"]),

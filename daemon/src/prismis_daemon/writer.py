@@ -3,7 +3,9 @@
 A story on rung 1, 2 or 3 is written once, from its members: `condense` makes one
 condense-service call per distinct member, keeping that member's claims, quotes, links
 and tools as an extract (analysis.extract), and `compose` makes one composite-service
-call over the extracts of every member the injection check has not withheld, writing
+call over the extracts of every member the injection check has not withheld
+(publisher's story_withheld; a member flagged with spans is read with them cut out by
+story_text), writing
 the layout -- headline, summary, a body of titled sections retelling the story, a deep
 synthesis on the rungs in layout.SYNTHESIS_RUNGS (labeled lenses, layout.LENSES),
 quotes, titled links found in the items' text and tools -- as the lead's
@@ -71,7 +73,7 @@ from .layout import (
 from .llm_call import CircuitOpenError, bound_content, call_llm_with_circuit_breaker
 from .llm_client import CompleteResult, ReplyCut, Thinking, extract_json
 from .observability import log as obs_log
-from .publisher import is_withheld
+from .publisher import story_text, story_withheld
 from .readability import REDDIT_LINK_PREFIX
 from .storage import Storage, _cosine
 
@@ -1708,6 +1710,13 @@ def _write_one(
     """Write or rewrite one story; return "written", "unchanged", "withheld" (every
     row is withheld from the writer) or "skipped" (the story or its lead is gone).
 
+    A row is withheld by publisher's story_withheld: flagged with no usable spans,
+    never checked, or malformed. Every other member reaches condense, _dedupe,
+    compose, the kind re-classification and every verbatim check with its content
+    read through story_text, a flagged member's spans cut out, so no quote, link or
+    tool is grounded in text the models never saw; store_extract compares the content
+    the row stored, not the cut text, so a member refetched mid-condense still fails.
+
     The lead's title and text reach a model only when the lead itself is not
     withheld; otherwise the first unwithheld member stands for the story, its title
     the one a headline the checks cannot keep falls back to.
@@ -1734,12 +1743,24 @@ def _write_one(
         return "skipped"
     lead = rows[0]
     analysis = lead.get("analysis") or {}
+    # Each member's content as the models and the verbatim checks read it, its flagged
+    # spans cut out; its stored content is kept aside for store_extract's compare.
+    stored_content = {r["id"]: r.get("content") for r in rows}
     members = [
-        r for r in rows if not is_withheld(r.get("analysis"), check_enabled=True)
+        r
+        | {
+            "content": story_text(
+                r.get("content") or "", (r.get("analysis") or {}).get("injection")
+            )
+        }
+        for r in rows
+        if not story_withheld(r.get("analysis"), check_enabled=True)
     ]
     if not members:
         return "withheld"
-    face = lead if members[0]["id"] == lead["id"] else members[0]
+    # The lead when it is not withheld, else the first member not withheld; its
+    # content cut either way.
+    face = members[0]
     rung = lead.get("rung")
     written = analysis.get("composite")
     # A composite below LAYOUT_VERSION is rewritten; one below METADATA_EXTRACT_VERSION
@@ -1762,7 +1783,9 @@ def _write_one(
         extract = condense(
             member, face.get("title") or "", services.condense_service, spend, now
         )
-        if not storage.store_extract(member["id"], member.get("content"), extract):
+        if not storage.store_extract(
+            member["id"], stored_content[member["id"]], extract
+        ):
             raise WriteFailed(
                 f"member {member['id']} changed while it was condensed; the next "
                 "pass condenses its new text"

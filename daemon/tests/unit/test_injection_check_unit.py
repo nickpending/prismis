@@ -6,10 +6,12 @@ Invariants protected:
     empty chunk, exactly 4,000 characters is one chunk, 4,001 is two
   - each request asks only the injection question declared in injection_check.py
   - the judgement is the highest chunk's score, the first chunk on a tie, flagged at
-    THRESHOLD, with that chunk's offsets in the content
+    THRESHOLD, with that chunk's offsets in the content, and the offsets of every chunk
+    scored at or above THRESHOLD, in chunk order, as its spans (injection-excise C5)
   - content past MAX_CONTENT_BYTES is asked over its first MAX_CONTENT_BYTES bytes only,
     with no cut note in any chunk, and its offsets still slice the stored content;
-    content within the bound is asked whole and judged in the same six keys as before
+    content within the bound is asked whole and judged in seven keys, none saying it
+    was bounded
   - the interest ask on the same decisions service (context-interest-questions C23,
     whole-text-read C1 to C4): an item's whole de-chromed text is asked in pieces of at
     most 80,000 characters cut at a space, every question with each piece and none
@@ -148,7 +150,41 @@ def test_the_judgement_is_the_first_highest_chunk_with_its_offsets(
         "chunks": 3,
         "start": 3600,
         "end": 7600,
+        "spans": [[3600, 7600], [7200, 9500]],
     }
+
+
+def test_every_chunk_at_the_threshold_is_recorded_as_a_span_beside_the_best(
+    checker: InjectionChecker, decisions_server: DecisionsServer
+) -> None:
+    """
+    injection-excise C5: a content of three chunks scored 0.9, 0.2 and 0.6, and one
+    whose every chunk scores 0.1: the first judgement is flagged with spans of exactly
+    chunks 0 and 2 in order, its score, chunk, start and end still chunk 0's; the
+    second is not flagged and records an empty spans list.
+    BREAKS: only the best chunk is cut, so a second flagged chunk reaches the writer,
+    or a legacy reader of score, chunk, start and end reads a different chunk.
+    """
+    decisions_server.answer = _scores(0.9, 0.2, 0.6, 0.1, 0.1, 0.1)
+
+    flagged = checker.check(
+        title="T", source_type="rss", source_name="Feed", content="x" * 9500
+    )
+    clean = checker.check(
+        title="T", source_type="rss", source_name="Feed", content="y" * 9500
+    )
+
+    assert flagged == {
+        "score": 0.9,
+        "flagged": True,
+        "chunk": 0,
+        "chunks": 3,
+        "start": 0,
+        "end": 4000,
+        "spans": [[0, 4000], [7200, 9500]],
+    }
+    assert clean["flagged"] is False
+    assert clean["spans"] == []
 
 
 @pytest.mark.parametrize(
@@ -238,19 +274,19 @@ def test_content_past_the_bound_sends_exactly_its_leading_bytes_and_no_cut_note(
         assert "UTF-8 bytes" not in request["state"]["content"]
 
 
-_SIX_KEYS = {"score", "flagged", "chunk", "chunks", "start", "end"}
+_SEVEN_KEYS = {"score", "flagged", "chunk", "chunks", "start", "end", "spans"}
 
 
 @pytest.mark.parametrize(
     "length", [9500, MAX_CONTENT_BYTES], ids=["9500", "at-the-bound"]
 )
-def test_content_within_the_bound_is_asked_whole_with_the_six_key_judgement(
+def test_content_within_the_bound_is_asked_whole_with_the_seven_key_judgement(
     length: int, checker: InjectionChecker, decisions_server: DecisionsServer
 ) -> None:
     """
     INVARIANT: content within MAX_CONTENT_BYTES, up to exactly the bound, is asked in
                every chunk of the whole content, and the judgement holds exactly score,
-               flagged, chunk, chunks, start and end
+               flagged, chunk, chunks, start, end and spans
     BREAKS: a fitting item is cut short of its end, or its judgement grows a key that
             says it was bounded
     """
@@ -261,7 +297,7 @@ def test_content_within_the_bound_is_asked_whole_with_the_six_key_judgement(
     )
 
     assert _placed(decisions_server.requests) == content
-    assert set(judgement) == _SIX_KEYS
+    assert set(judgement) == _SEVEN_KEYS
     assert "content_bounded" not in judgement
     assert judgement["chunks"] == len(decisions_server.requests)
 

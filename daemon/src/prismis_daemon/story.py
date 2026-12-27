@@ -8,18 +8,22 @@ pending (story_id NULL) and `group_pending` places it, at the end of each cycle,
 arrival order:
 
 - a file source's row leads a story of its own: a local file is never a copy;
-- a row publisher's is_withheld withholds (flagged, never checked, or malformed) leads
-  a story of its own, unasked and with no story vectors: its text never reaches a
-  same_story question, and open_story_members never offers it as a candidate;
+- a row publisher's story_withheld withholds (flagged with no usable spans, never
+  checked, or malformed) leads a story of its own, unasked and with no story vectors:
+  its text never reaches a same_story question, and open_story_members never offers it
+  as a candidate. A row flagged with spans is placed like any other, but every text of
+  it a model reads -- its interest re-ask and its same_story lead, as the row asked
+  about and as a member asked against -- is its content with the spans cut out
+  (publisher's story_text);
 - a title-only row stays pending, so a placeholder is never compared;
 - a row whose interest ask failed (analysis.interest with no answers) is asked again
   over the latest stored set before anything else, and stays pending while that fails:
   the ladder ranks a story by its members' answers, so a row is never placed without
   them;
 - any other row gets its story vectors (MiniLM over the title, and over the first
-  OPENING_CHARS characters of its stored content) and is compared with every
-  checked-clean member of every open story (one whose newest member was fetched within
-  STORY_OPEN_DAYS).
+  OPENING_CHARS characters of its stored content, uncut) and is compared with every
+  member of every open story (one whose newest member was fetched within
+  STORY_OPEN_DAYS) that story_withheld does not withhold.
   Similarity only proposes: a story with any member whose title cosine reaches
   TITLE_CUT or whose opening cosine reaches OPENING_CUT is a candidate. Jev is then
   asked one same_story question about the row and each of that story's members from a
@@ -48,7 +52,7 @@ from typing import TYPE_CHECKING, Any
 from . import kind_classifier
 from .interest import interest_fields, lead
 from .observability import log as obs_log
-from .publisher import is_withheld
+from .publisher import story_text, story_withheld
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -135,12 +139,21 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b, strict=True)) / norm
 
 
+def _content(row: dict[str, Any]) -> str:
+    """A row's content as story placement reads it: publisher's story_text, so a
+    flagged row's spans are cut out."""
+    return story_text(
+        row.get("content") or "", (row.get("analysis") or {}).get("injection")
+    )
+
+
 def _item(row: dict[str, Any]) -> tuple[str, str, str]:
-    """A row's title, source name and lead, the text Jev reads for it."""
+    """A row's title, source name and lead, the text Jev reads for it, its lead read
+    from its content with any flagged spans cut (_content)."""
     return (
         row.get("title") or "",
         row.get("source_name") or "",
-        lead(row.get("content"), row.get("source_type") or "", row.get("summary")),
+        lead(_content(row), row.get("source_type") or "", row.get("summary")),
     )
 
 
@@ -230,7 +243,7 @@ def group_pending(
 
     for row in storage.pending_story_rows():
         content_id = row["id"]
-        if row.get("source_type") == "file" or is_withheld(
+        if row.get("source_type") == "file" or story_withheld(
             row.get("analysis"), check_enabled=bool(service)
         ):
             if storage.start_story(content_id):
@@ -245,7 +258,7 @@ def group_pending(
             fields, reason = interest_fields(
                 storage.latest_interest_set(),
                 title=row.get("title") or "",
-                content=row.get("content"),
+                content=_content(row),
                 source_type=row.get("source_type") or "",
                 service=service,
             )
@@ -259,6 +272,9 @@ def group_pending(
 
         vectors = storage.story_vectors(content_id)
         if vectors is None:
+            # The opening vector embeds the raw content, flagged spans included: MiniLM
+            # follows no instruction, the vector only proposes candidates whose ask
+            # reads the cut text, and every stored member's vector was embedded raw.
             try:
                 vectors = (
                     embedder.generate_embedding(row.get("title") or ""),

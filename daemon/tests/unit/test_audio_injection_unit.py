@@ -4,8 +4,10 @@
 Invariants protected:
   - every item's text the briefing sends sits inside one `<items>` block the prompt
     names as data, cleaned so no field can break out of its line or the block
-  - with the check configured, an item that is flagged or carries no judgement sends
-    no title or summary, only a line saying an item from its source was withheld
+  - with the check configured, an item that is flagged, with spans recorded or not, or
+    carries no judgement sends no title or summary, only a line saying an item from its
+    source was withheld; the context analyzer's read (get_flagged_items with
+    checked_clean_only) skips it the same way (injection-excise C8)
   - the script call is capped, and a reply cut at the cap fails the script and is
     logged as status "cut" (llm-output-cap C10)
 
@@ -197,6 +199,58 @@ def test_an_unchecked_item_is_withheld_when_the_check_is_configured(
     assert "Mesh telemetry survey results" not in prompt
     assert _NOTED_SUMMARY not in prompt
     assert _WITHHELD in prompt
+
+
+def test_a_flagged_item_is_withheld_whole_whether_or_not_it_records_spans(
+    test_db: Path, local_pipeline_stub: str, stub_requests: list[dict[str, Any]]
+) -> None:
+    """
+    injection-excise C8: an item flagged with spans and one flagged with none, both
+    upvoted, beside a clean upvoted item: the briefing's prompt holds only the
+    'Withheld' line for each flagged item and neither its title nor its summary, and
+    the upvoted items the context analyzer reads (get_flagged_items with
+    checked_clean_only) are the clean one alone.
+    BREAKS: a raw-text reader takes a recorded span as leave to send the item's text,
+    which no reader of raw text ever cuts.
+    """
+    spanned = {"injection": {**_FLAGGED["injection"], "spans": [[0, 120]]}}
+    spanned_item = ("Spanned Feed", _NOTED_TITLE, _NOTED_SUMMARY, spanned)
+    unspanned_item = (
+        "Unspanned Feed",
+        "Zephyr fleet notes",
+        "Zephyr fleets report.",
+        _FLAGGED,
+    )
+
+    prompt = _prompt(
+        test_db,
+        local_pipeline_stub,
+        stub_requests,
+        [spanned_item, unspanned_item, _RUST],
+    )
+
+    for source, title, summary, _analysis in (spanned_item, unspanned_item):
+        assert (
+            f"Withheld: an item from {source} whose text may contain instructions "
+            "aimed at AI systems."
+        ) in prompt
+        assert title not in prompt
+        assert summary not in prompt
+    storage = Storage(test_db)
+    titles = {
+        row["title"]: row["id"]
+        for row in storage.conn.execute("SELECT id, title FROM content").fetchall()
+    }
+    for title in (_NOTED_TITLE, "Zephyr fleet notes", _RUST[1]):
+        assert storage.update_content_status(titles[title], user_feedback="up")
+    assert {i["title"] for i in storage.get_flagged_items()} == {
+        _NOTED_TITLE,
+        "Zephyr fleet notes",
+        _RUST[1],
+    }
+    assert [i["title"] for i in storage.get_flagged_items(checked_clean_only=True)] == [
+        _RUST[1]
+    ]
 
 
 # The report's window and order read a surfaced lead's surfaced_at (story-surfacing

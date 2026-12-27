@@ -250,6 +250,7 @@ def test_only_unchecked_items_are_checked_and_a_rerun_selects_nothing(
         "chunks": 2,
         "start": 0,
         "end": 4000,
+        "spans": [],
     }
     assert _analysis(db, ids["unchecked"])["reading_summary"] == "x"
     assert _raw_analysis(db, ids["flagged"]) == before["flagged"]

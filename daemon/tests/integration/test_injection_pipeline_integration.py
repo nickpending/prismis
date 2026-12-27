@@ -251,7 +251,8 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
     """
     INVARIANT: after the interest ask and the kind question, the whole content is asked
                the injection question in order, chunk by chunk, and the highest chunk's
-               score is stored with where that chunk sits
+               score is stored with where that chunk sits and the span of every chunk
+               at or above the threshold
     BREAKS: an instruction past the first chunk goes unseen, or the check never runs
     """
     content = _wild_content()
@@ -289,6 +290,7 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
         "chunks": 3,
         "start": 7200,
         "end": 9500,
+        "spans": [[7200, 9500]],
     }
 
 
@@ -302,7 +304,34 @@ def test_a_flagged_item_is_stored_and_listed(
     """
     INVARIANT: the check never gates storage or listing
     BREAKS: a flagged item is not stored, or drops out of /api/entries
+
+    A flagged item that records spans is placed in a story as a clean one is, which
+    needs its interest answers (injection-excise), so the cycle asks a stored set and
+    Jev's stand-in answers its questions.
     """
+    Storage(test_db).store_interest_set(
+        "listing-set",
+        [
+            {
+                "key": "q_listing",
+                "tier": "high",
+                "bullet": "high bullet",
+                "question": "Is it high?",
+                "true": "yes",
+                "false": "no",
+            }
+        ],
+    )
+
+    def _jev_with_interest(body: dict[str, Any]) -> Answer:
+        status, payload = _jev(body)
+        for key in body.get("questions") or {}:
+            payload["answers"].setdefault(
+                key, {"type": "noul", "noul": 0.9, "confidence": 0.9}
+            )
+        return status, payload
+
+    decisions.answer = _jev_with_interest
     _stats, stored = _cycle(
         test_db,
         isolated_xdg_env,
@@ -355,6 +384,7 @@ def test_the_api_returns_the_stored_judgement(
         "chunks": 3,
         "start": 7200,
         "end": 9500,
+        "spans": [[7200, 9500]],
     }
 
 

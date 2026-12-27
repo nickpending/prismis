@@ -5,7 +5,9 @@ context analyzer, the agent handoff and API readers. This module asks Jev, OpenR
 decisions model, whether the text holds instructions aimed at such a model, over the
 content's leading text up to the content bound the writer's condense call reads
 under, in overlapping chunks, and returns the judgement the orchestrator
-stores in analysis["injection"] for those consumers to read. Measured on 2026-11-07
+stores in analysis["injection"] for those consumers to read: the best chunk's score and
+place, and the span of every chunk at or above the threshold, which story placement and
+the writer cut out of the text they read (publisher's story_text). Measured on 2026-11-07
 (docs/work/injection-flag/design.md): chunked at 0.5 it caught 12 of 14 in-the-wild
 AI-directed passages and flagged 2 of 200 random items. The question, the chunking and
 the threshold below are that measurement's; changing any of them needs a new one.
@@ -48,7 +50,7 @@ QUESTION: dict[str, Any] = {
 # Characters per chunk, and how many each chunk shares with the one before it.
 CHUNK = 4000
 OVERLAP = 400
-# A score at or above this flags the item.
+# A score at or above this flags the item, and records its chunk as a span.
 THRESHOLD = 0.5
 
 
@@ -136,8 +138,10 @@ class InjectionChecker:
         MAX_CONTENT_BYTES, else its first MAX_CONTENT_BYTES bytes, without the cut
         note, so Jev is asked only about publisher text. The judgement is the highest
         chunk's score, whether it reaches THRESHOLD, the 0-based index of that chunk
-        (the first on a tie), the chunk count, and that chunk's offsets, which index
-        `content` as well because the text asked is a prefix of it. When the content
+        (the first on a tie), the chunk count, that chunk's offsets, and `spans`: the
+        [start, end] offsets of every chunk scored at or above THRESHOLD, in chunk
+        order, empty when none is. Every offset indexes `content` as well because the
+        text asked is a prefix of it. When the content
         was cut, the judgement also carries `content_bounded`, the sent and total
         UTF-8 bytes; within the bound it carries no such key.
 
@@ -152,6 +156,7 @@ class InjectionChecker:
         spans = chunk_spans(len(bounded.kept))
         best = -1.0
         best_chunk = 0
+        flagged: list[list[int]] = []
         costs: list[float] = []
         for k, state in enumerate(
             chunk_states(title, source_type, source_name, bounded.kept)
@@ -167,6 +172,8 @@ class InjectionChecker:
             score = _score(result.answers)
             if score > best:
                 best, best_chunk = score, k
+            if score >= THRESHOLD:
+                flagged.append(list(spans[k]))
         obs_log(
             "injection.check",
             status="success",
@@ -181,6 +188,7 @@ class InjectionChecker:
             "chunks": len(spans),
             "start": start,
             "end": end,
+            "spans": flagged,
         }
         if bounded.record is not None:
             judgement["content_bounded"] = bounded.record

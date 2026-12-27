@@ -187,6 +187,7 @@ which `compile_service` still names.
 | 0.6.0 | nothing | nothing | 10 |
 | 0.7.0 | default `condense` and `writer` services move to OpenRouter; `hosts` and `fallback_model` added | nothing new | 10 |
 | 0.8.0 to 0.12.1 | nothing | nothing | 10 |
+| 0.13.0 | nothing | nothing | 11 |
 
 What you see change:
 
@@ -221,6 +222,11 @@ What you see change:
   story opened by a demoted source takes no other item.
 - **0.12.1: reactions stay out of stories.** A complaint, opinion or usage post about an event no
   longer joins its story; only reports of it and direct follow-ups do.
+- **0.13.0: lists show written stories.** Every screen lists the stories the writer has written and
+  your file sources; older items stay stored and searchable. A story whose write failed stays
+  unlisted until the writer's next successful pass. Search results and opened items say whether they
+  are a story, a pre-story item or withheld. A passage flagged as aimed at AI readers is cut from an
+  item instead of the whole item being withheld from the writer.
 
 ## The database
 

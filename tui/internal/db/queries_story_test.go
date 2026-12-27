@@ -32,8 +32,17 @@ const (
 	beforeStories   storySchema = iota // no story_id, rung, standing or surfaced_at (before migration 6)
 	beforeStanding                     // story_id and rung, no sources.standing (migration 6)
 	beforeSurfacing                    // story_id, rung and sources.standing, no surfaced_at (migration 7)
-	currentSchema                      // story_id, rung, sources.standing and surfaced_at
+	currentSchema                      // story_id, rung, sources.standing and surfaced_at (migration 8)
+	listedSchema                       // currentSchema and the listed_leads view (migration 11)
 )
+
+// listedLeadsView is the view migration 11 creates (the daemon's _LISTED_LEADS_DDL in
+// daemon/src/prismis_daemon/database.py): story leads at rung NULL or 1-3 whose story is
+// written or whose source is a file.
+const listedLeadsView = `CREATE VIEW listed_leads AS SELECT c.* FROM content c
+	WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)
+	AND (CASE WHEN json_valid(c.analysis) THEN json_type(c.analysis, '$.composite') END = 'object'
+		OR (SELECT s.type FROM sources s WHERE s.id = c.source_id) = 'file')`
 
 // storyDB builds a SQLite file whose content and sources tables have the columns schema
 // names, holding rows, and points the package's pool at it. Its sources are "s" (rss),
@@ -139,6 +148,11 @@ func storyDB(t *testing.T, schema storySchema, rows []storyRow) {
 		if _, err := raw.Exec(`UPDATE content SET story_id = ?, rung = ? WHERE id = ?`,
 			storyID, rung, r.id); err != nil {
 			t.Fatalf("story of %s: %v", r.id, err)
+		}
+	}
+	if schema >= listedSchema {
+		if _, err := raw.Exec(listedLeadsView); err != nil {
+			t.Fatalf("listed_leads: %v", err)
 		}
 	}
 	original := dbPathFunc
@@ -509,5 +523,63 @@ func TestStoryListReadsADatabaseWithoutSourceStanding(t *testing.T) {
 
 	if len(types) != 1 || !slices.Equal(types["lead"], []string{"reddit"}) {
 		t.Errorf("StorySourceTypes by id = %v, want lead: [reddit]", types)
+	}
+}
+
+// curated-lists C8: an upvoted written lead with a member, and an upvoted old-pipeline
+// lead (rung NULL, no composite, an rss source), each of its own kind. On a database
+// with the listed_leads view the list, count and kinds reads hold only the written lead
+// and its kind, and its members read still lists its story; on one without the view they
+// fall back to the story condition and hold both leads, without error.
+// BREAKS: the TUI keeps listing every old row the daemon's lists dropped, or a TUI
+// upgraded before its daemon shows an error instead of the list.
+func TestListedLeadsAreReadFromTheViewAndWithoutItAsBefore(t *testing.T) {
+	rows := []storyRow{
+		{id: "written", storyID: "written", priority: "high", rung: 2, feedback: "up",
+			analysis: `{"kind": "release", "composite": {"headline": "It shipped"}}`},
+		{id: "written-copy", storyID: "written", priority: "high", feedback: "up"},
+		{id: "old", storyID: "old", priority: "high", feedback: "up", analysis: `{"kind": "news"}`},
+	}
+	for _, tc := range []struct {
+		schema storySchema
+		leads  []string
+		kinds  []string
+	}{
+		{listedSchema, []string{"written"}, []string{"release"}},
+		{currentSchema, []string{"old", "written"}, []string{"news", "release"}},
+	} {
+		storyDB(t, tc.schema, rows)
+
+		all, err := GetAllContent(false)
+		if err != nil {
+			t.Fatalf("schema %d: GetAllContent: %v", tc.schema, err)
+		}
+		if got := listedIDs(t, all); !slices.Equal(got, tc.leads) {
+			t.Errorf("schema %d: GetAllContent listed %v, want %v", tc.schema, got, tc.leads)
+		}
+		byPriority, _, err := GetContentByPriority("high", true)
+		if err != nil {
+			t.Fatalf("schema %d: GetContentByPriority: %v", tc.schema, err)
+		}
+		if got := listedIDs(t, byPriority); !slices.Equal(got, tc.leads) {
+			t.Errorf("schema %d: GetContentByPriority listed %v, want %v", tc.schema, got, tc.leads)
+		}
+		upvoted, err := CountUpvotedItems()
+		if err != nil {
+			t.Fatalf("schema %d: CountUpvotedItems: %v", tc.schema, err)
+		}
+		if upvoted != len(tc.leads) {
+			t.Errorf("schema %d: CountUpvotedItems = %d, want %d", tc.schema, upvoted, len(tc.leads))
+		}
+		kinds, err := GetDistinctKinds(false)
+		if err != nil {
+			t.Fatalf("schema %d: GetDistinctKinds: %v", tc.schema, err)
+		}
+		if !slices.Equal(kinds, tc.kinds) {
+			t.Errorf("schema %d: GetDistinctKinds = %v, want %v", tc.schema, kinds, tc.kinds)
+		}
+		if got := memberRows(t, "written"); !slices.Equal(got, []string{"written*", "written-copy"}) {
+			t.Errorf("schema %d: members of written = %v, want [written* written-copy]", tc.schema, got)
+		}
 	}
 }

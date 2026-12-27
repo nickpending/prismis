@@ -6,7 +6,8 @@ Invariants protected:
     the content bound, asked the injection question in 4,000-character chunks
     overlapping by 400, and carries the judgement in analysis["injection"]; a judgement
     over content past the bound records content_bounded
-  - the check never changes whether or how an item is stored, prioritized or listed
+  - the check never changes whether or how an item is stored or prioritized; a flagged
+    item's story is withheld from the writer, so the lists leave it out
   - a failed or malformed check stores no judgement, drops any judgement older content
     carried, and is counted in the cycle's injection_check_failures
   - kind classification still works through the shared decisions call, and every
@@ -292,7 +293,7 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
     }
 
 
-def test_a_flagged_item_is_stored_and_listed(
+def test_a_flagged_item_is_stored_and_unlisted_while_its_story_is_unwritten(
     test_db: Path,
     isolated_xdg_env: Path,
     local_pipeline_stub: str,
@@ -300,8 +301,11 @@ def test_a_flagged_item_is_stored_and_listed(
     local_http_server: LocalHttpServer,
 ) -> None:
     """
-    INVARIANT: the check never gates storage or listing
-    BREAKS: a flagged item is not stored, or drops out of /api/entries
+    INVARIANT: the check never gates storage; a flagged item's story is unwritten (the
+               writer withholds a story whose every row is flagged), so /api/entries
+               (listed_leads) leaves it out
+    BREAKS: a flagged item is not stored, or the lists show it as a story with nothing
+            written
     """
     _stats, stored = _cycle(
         test_db,
@@ -318,7 +322,8 @@ def test_a_flagged_item_is_stored_and_listed(
         i for i in response.json()["data"]["items"] if i["external_id"] == "wild-item-1"
     ]
     assert stored["analysis"]["injection"]["flagged"] is True
-    assert len(listed) == 1, "the item must be listed"
+    assert "composite" not in stored["analysis"]
+    assert listed == [], "an unwritten story is not listed"
 
 
 def test_the_api_returns_the_stored_judgement(

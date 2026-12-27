@@ -6,7 +6,8 @@ Real Storage against a real sealed test database. Rows are planted with raw SQL 
 priority, read state, user_feedback, kind, source, fetched_at and archived_at are
 controlled exactly, and each carries a 50 KB content and a 50 KB analysis.full_text
 -- the shape of a file-source item the list view must never read. Every planted row
-leads its own story, so the story visibility condition lists it.
+leads its own story and, unless its analysis is planted raw, is written (its analysis
+carries a composite), so listed_leads lists it.
 """
 
 import json
@@ -17,10 +18,13 @@ from typing import Any, Unpack
 
 import pytest
 
+from conftest import story_row, unit_vector
 from prismis_daemon.storage import ContentListArgs, Storage
 
 BIG = "x" * 50_000
 NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
+# A written story: what the writer stores as analysis.composite.
+COMPOSITE = {"headline": "The release shipped", "summary": "It shipped."}
 LIST_KEYS = {
     "kind",
     "kind_confidence",
@@ -47,7 +51,7 @@ def _plant(
     raw_analysis: str | None = None,
 ) -> None:
     if raw_analysis is None:
-        raw_analysis = json.dumps(analysis) if analysis is not None else None
+        raw_analysis = json.dumps({**(analysis or {}), "composite": COMPOSITE})
     conn.execute(
         """
         INSERT INTO content (id, source_id, external_id, title, url, content, summary,
@@ -76,7 +80,14 @@ def _plant(
 
 
 def _analysis(kind: str, **extra: object) -> dict[str, object]:
-    return {"kind": kind, "full_text": BIG, "extra_noise": BIG[:100], **extra}
+    """A written row's analysis of `kind`, with 50 KB of text the list must not read."""
+    return {
+        "kind": kind,
+        "full_text": BIG,
+        "extra_noise": BIG[:100],
+        "composite": COMPOSITE,
+        **extra,
+    }
 
 
 @pytest.fixture
@@ -428,7 +439,8 @@ def test_list_view_invalid_or_missing_analysis_gives_empty_analysis(
     storage: Storage,
 ) -> None:
     c = storage.conn
-    src = c.execute("SELECT id FROM sources LIMIT 1").fetchone()[0]
+    # A file-source lead is listed whatever its analysis holds.
+    src = storage.add_source("file:///notes.txt", "file", "Notes")
     _plant(
         c,
         src,
@@ -538,3 +550,118 @@ def test_the_connection_is_usable_after_the_iterator_is_abandoned(
     next(rows)
     rows.close()
     assert len(_read(storage, 100)) == 7
+
+
+# --- listed leads (curated-lists) ------------------------------------------------------
+
+# An analysis whose story the writer has written: its composite is a JSON object.
+WRITTEN: dict[str, object] = {"kind": "release", "composite": COMPOSITE}
+
+
+def _lead(
+    storage: Storage,
+    source_id: str,
+    title: str,
+    rung: int | None = None,
+    **fields: object,
+) -> str:
+    """A row leading a story of its own at `rung` (NULL: a row from before the ladder)."""
+    return story_row(storage, source_id, title, story="lead", rung=rung, **fields)
+
+
+def test_the_lists_hold_only_written_leads(test_db: Path) -> None:
+    """
+    curated-lists C1: a written rung-2 lead, an old-pipeline lead (rung NULL, a summary,
+    no composite, an rss source) and a rung-2 lead with no composite: get_content_since
+    and the content list, in both views, list only the written lead, and
+    count_content_list counts the one row iter_content_list yields.
+    BREAKS: the lists show thousands of old rows and unwritten stories as broken
+    sections beside the written ones.
+    """
+    storage = Storage(test_db)
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    written = _lead(storage, rss, "written", rung=2, analysis=WRITTEN)
+    _lead(storage, rss, "old", summary="An old summary.", analysis={"kind": "news"})
+    _lead(storage, rss, "unwritten", rung=2, analysis={"kind": "news"})
+
+    assert _ids(storage.get_content_since()) == [written]
+    for view in ("full", "list"):
+        assert _ids(_read(storage, 100, view=view)) == [written], view
+    assert storage.count_content_list(100) == len(_read(storage, 100)) == 1
+
+
+def test_file_leads_stay_listed_and_an_archived_lead_needs_include_archived(
+    test_db: Path,
+) -> None:
+    """
+    curated-lists C3: file-source leads with no composite at rung NULL, 2 and 4, and an
+    archived written lead: get_content_since lists the rung NULL and rung 2 file leads,
+    never the rung 4 one, and the archived lead only with include_archived.
+    BREAKS: a local file the operator added drops out of every list because nothing
+    writes a composite for it, or archived stories vanish from the archive view.
+    """
+    storage = Storage(test_db)
+    filed = storage.add_source("file:///notes.txt", "file", "Notes")
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    file_null = _lead(storage, filed, "file-null")
+    file_2 = _lead(storage, filed, "file-2", rung=2)
+    _lead(storage, filed, "file-4", rung=4)
+    archived = _lead(storage, rss, "archived", rung=2, analysis=WRITTEN)
+    storage.conn.execute(
+        "UPDATE content SET archived_at = ? WHERE id = ?", (NOW.isoformat(), archived)
+    )
+    storage.conn.commit()
+
+    assert set(_ids(storage.get_content_since())) == {file_null, file_2}
+    assert set(_ids(storage.get_content_since(include_archived=True))) == {
+        file_null,
+        file_2,
+        archived,
+    }
+
+
+def test_the_kinds_and_read_counts_read_only_listed_leads(test_db: Path) -> None:
+    """
+    curated-lists C4: an unread written lead of kind release, a read old-pipeline lead
+    of kind news and an archived read written lead: get_distinct_kinds offers only
+    release, and count_by_read_status counts the one listed unarchived lead.
+    BREAKS: the kind filter offers a kind no listed row carries, and picking it empties
+    the list; the read counts disagree with the list they describe.
+    """
+    storage = Storage(test_db)
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    _lead(storage, rss, "written", rung=2, analysis=WRITTEN)
+    _lead(storage, rss, "old", analysis={"kind": "news"}, read=True)
+    archived = _lead(storage, rss, "archived", rung=2, analysis=WRITTEN, read=True)
+    storage.conn.execute(
+        "UPDATE content SET archived_at = ? WHERE id = ?", (NOW.isoformat(), archived)
+    )
+    storage.conn.commit()
+
+    assert storage.get_distinct_kinds() == ["release"]
+    assert storage.count_by_read_status() == {"read": 0, "unread": 1}
+
+
+def test_flagged_items_and_both_search_lists_still_find_an_upvoted_legacy_lead(
+    test_db: Path,
+) -> None:
+    """
+    curated-lists C5: an upvoted legacy lead (rung NULL, no composite) and a written
+    lead: get_flagged_items returns the legacy lead, the keyword list finds it while no
+    row has a vector, and the row-vector list finds it for a query with no words.
+    BREAKS: context analysis loses every vote cast before the story pipeline, and
+    search stops finding the old items the operator keeps them for.
+    """
+    storage = Storage(test_db)
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    legacy = _lead(storage, rss, "legacy", content="The zircon build shipped.")
+    _lead(storage, rss, "written", rung=2, analysis=WRITTEN, content="Other text.")
+    storage.conn.execute(
+        "UPDATE content SET user_feedback = 'up' WHERE id = ?", (legacy,)
+    )
+    storage.conn.commit()
+
+    assert _ids(storage.get_flagged_items()) == [legacy]
+    assert _ids(storage.search_content(unit_vector(0), "zircon")) == [legacy]
+    storage.add_embedding(legacy, unit_vector(0))
+    assert _ids(storage.search_content(unit_vector(0), "")) == [legacy]

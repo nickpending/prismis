@@ -118,6 +118,12 @@ class LiveDaemon:
     db_path: Path
 
 
+# A written story's composite with no headline, so its lead is still listed under its
+# own title: the lists (the daemon's listed_leads view) show a lead whose source is not
+# a file only once its story is written.
+WRITTEN_COMPOSITE: dict[str, Any] = {"headline": "", "summary": "Written.", "body": []}
+
+
 def seed_content(
     storage: Storage,
     source_id: str,
@@ -131,6 +137,7 @@ def seed_content(
     summary: str | None = None,
     url: str | None = None,
     join: str | None = None,
+    written: bool = False,
 ) -> str:
     """Insert one content row and narrow the id to `str`.
 
@@ -138,9 +145,11 @@ def seed_content(
     A fresh uuid4 external_id per call means that never happens here; the assert
     documents the assumption instead of leaving it implicit.
 
-    The row leads a story of its own, so `GET /api/entries` lists it; with `join`
-    it becomes a member of the story that row leads instead, as the grouping pass
-    places a copy, and storage rewrites that lead's story record.
+    The row leads a story of its own, which `GET /api/entries` lists once the story
+    is written (`written` stores WRITTEN_COMPOSITE in its analysis) or when its
+    source is a file; with `join` it becomes a member of the story that row leads
+    instead, as the grouping pass places a copy, and storage rewrites that lead's
+    story record.
 
     `published_at` controls the order `GET /api/entries` returns same-priority
     items in (`ORDER BY c.published_at DESC` — storage.py's
@@ -156,7 +165,9 @@ def seed_content(
             content=content,
             summary=summary,
             priority=priority,
-            analysis=analysis,
+            analysis={**(analysis or {}), "composite": WRITTEN_COMPOSITE}
+            if written
+            else analysis,
             published_at=published_at,
             fetched_at=fetched_at,
         )
@@ -173,12 +184,15 @@ def seed_content(
     return content_id
 
 
-def seed_story(storage: Storage, rows: list[tuple[str, str, str]]) -> list[str]:
+def seed_story(
+    storage: Storage, rows: list[tuple[str, str, str]], *, written: bool = False
+) -> list[str]:
     """Seed one story from (source name, title, url) rows and return their ids.
 
     Each row comes from a new rss source of its own name. The first row leads and
     the rest join it, fetched a minute apart in row order, so the members endpoint
-    lists them in that order and the story record names the sources in it.
+    lists them in that order and the story record names the sources in it. With
+    `written` the lead carries WRITTEN_COMPOSITE, so the lists show the story.
     """
     start = datetime.now(UTC) - timedelta(hours=1)
     ids: list[str] = []
@@ -194,6 +208,7 @@ def seed_story(storage: Storage, rows: list[tuple[str, str, str]]) -> list[str]:
                 url=url,
                 fetched_at=start + timedelta(minutes=n),
                 join=ids[0] if ids else None,
+                written=written and not ids,
             )
         )
     return ids

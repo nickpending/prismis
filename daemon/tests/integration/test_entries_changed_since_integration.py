@@ -7,6 +7,7 @@ can advance its marker from the rows it receives."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app
 from prismis_daemon.storage import Storage
 
-from conftest import TEST_API_KEY
+from conftest import TEST_API_KEY, written
 
 _HEADERS = {"X-API-Key": TEST_API_KEY}
 NOW = datetime.now(UTC)
@@ -28,14 +29,16 @@ def _plant(
     stamp = (NOW - timedelta(days=fetched_days_ago)).isoformat()
     conn.execute(
         """INSERT INTO content (id, source_id, external_id, title, url, content, summary,
-               priority, published_at, fetched_at, created_at, updated_at, story_id)
-           VALUES (?, ?, ?, ?, ?, 'body', 'sum', 'high', ?, ?, ?, ?, ?)""",
+               analysis, priority, published_at, fetched_at, created_at, updated_at,
+               story_id)
+           VALUES (?, ?, ?, ?, ?, 'body', 'sum', ?, 'high', ?, ?, ?, ?, ?)""",
         (
             name,
             source_id,
             name,
             f"Title {name}",
             f"https://example.com/{name}",
+            json.dumps(written()),  # written, so the list shows it
             stamp,
             stamp,
             stamp,

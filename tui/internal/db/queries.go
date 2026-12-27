@@ -46,22 +46,28 @@ func queryContent(priorityFilter string, readFilter *bool) ([]ContentItem, error
 
 // contentSelect is the column list, JOIN, and "WHERE 1=1" seed every list read
 // (queryContentWithFilter, GetAllContent, GetUnprioritizedContent)
-// builds its own additional "AND ..." conditions onto, selecting the surfaced time and
-// the story's source types the schema s has.
+// builds its own additional "AND ..." conditions onto, reading the table and selecting
+// the surfaced time and the story's source types the schema s has.
 func contentSelect(s listSchema) string {
 	return `SELECT c.id, c.title, c.url, c.summary, c.priority, c.content, c.analysis,
 	                 c.published_at, ` + s.surfaced + `, c.read, c.favorited, c.interesting_override, c.user_feedback, s.type, s.name, c.source_id,
 	                 ` + displayTitle + `, ` + s.storyTypes + `
-	          FROM content c
+	          FROM ` + s.table() + `
 	          JOIN sources s ON c.source_id = s.id
 	          WHERE 1=1`
 }
 
-// storyVisible is the condition a row of `content c` is listed under: it leads its story
-// (story_id = id) at rung NULL or 1-3, so a story is listed once, as its lead, and a row
-// the daemon's grouping pass has not placed yet (story_id NULL) is not listed. It is the
-// daemon's STORY_VISIBLE_SQL in daemon/src/prismis_daemon/storage.py, the same condition
-// every daemon reader of the list applies.
+// listedLeads is the daemon's view of the rows its lists show (migration 11,
+// _LISTED_LEADS_DDL in daemon/src/prismis_daemon/database.py), aliased c: story leads at
+// rung NULL or 1-3 whose story is written or whose source is a file. It carries every
+// content column, so a read of it needs no condition of its own.
+const listedLeads = "listed_leads c"
+
+// storyVisible is the condition a row of `content c` is listed under on a database
+// without listedLeads: it leads its story (story_id = id) at rung NULL or 1-3, so a story
+// is listed once, as its lead, and a row the daemon's grouping pass has not placed yet
+// (story_id NULL) is not listed. It is the daemon's STORY_VISIBLE_SQL in
+// daemon/src/prismis_daemon/storage.py.
 const storyVisible = " AND c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
 // displayTitle is the title a row of `content c` is listed and read under: its written
@@ -91,20 +97,37 @@ const storySourceTypes = "(SELECT json_group_array(DISTINCT ms.type) FROM conten
 // 7): the lead's own source type, as a JSON array.
 const leadSourceType = "json_array(s.type)"
 
-// listSchema is what a content read takes from the database's schema: the story
-// condition it lists under, the surfaced time it selects, the recency it sorts by and the
-// story's source types it selects.
+// listSchema is what a content read takes from the database's schema: the table it reads
+// as c, the story condition it lists under, the surfaced time it selects, the recency it
+// sorts by and the story's source types it selects.
 type listSchema struct {
-	cond       string // storyVisible, or "" before the story columns
+	from       string // listedLeads, or "" for content c before it (table)
+	cond       string // storyVisible, or "" when from holds the condition or before the story columns
 	surfaced   string // the surfaced_at column, or NULL before it
 	recency    string // recencyKey, or published_at before surfaced_at
 	storyTypes string // storySourceTypes, or leadSourceType before sources.standing
 }
 
+// table is the table the schema's reads select from, aliased c: from, else content c.
+func (s listSchema) table() string {
+	if s.from == "" {
+		return "content c"
+	}
+	return s.from
+}
+
+// storyColumns reports whether the schema's content table has the story columns: every
+// schema but the one before migration 6.
+func (s listSchema) storyColumns() bool {
+	return s.from != "" || s.cond != ""
+}
+
 // listSchemas are the schemas queryVisible tries, newest first: the daemon's current one,
-// one before surfaced_at (migration 8), one before sources.standing (migration 7), and
-// one before the story columns (migration 6).
+// which reads listedLeads; one before listedLeads (migration 11); one before surfaced_at
+// (migration 8); one before sources.standing (migration 7); and one before the story
+// columns (migration 6).
 var listSchemas = []listSchema{
+	{from: listedLeads, surfaced: "c.surfaced_at", recency: recencyKey, storyTypes: storySourceTypes},
 	{cond: storyVisible, surfaced: "c.surfaced_at", recency: recencyKey, storyTypes: storySourceTypes},
 	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at", storyTypes: storySourceTypes},
 	{cond: storyVisible, surfaced: "NULL", recency: "c.published_at", storyTypes: leadSourceType},
@@ -112,17 +135,17 @@ var listSchemas = []listSchema{
 }
 
 // queryVisible runs the query build makes for the daemon's current schema. A database
-// the daemon has not migrated yet lacks the newer columns; on it the query is rerun for
-// each older schema in turn, so a database without surfaced_at still lists only story
-// leads, by published_at, one without sources.standing lists each lead under its own
-// source type, and one without the story columns lists every row as it was before
-// stories.
+// the daemon has not migrated yet lacks the newer view or columns; on it the query is
+// rerun for each older schema in turn, so a database without listedLeads lists every
+// story lead, one without surfaced_at still lists only story leads, by published_at, one
+// without sources.standing lists each lead under its own source type, and one without
+// the story columns lists every row as it was before stories.
 func queryVisible(db *sql.DB, build func(s listSchema) string, args ...any) (*sql.Rows, error) {
 	var rows *sql.Rows
 	var err error
 	for _, s := range listSchemas {
 		rows, err = db.Query(build(s), args...)
-		if !isMissingColumn(err) {
+		if !isMissingColumn(err) && !isMissingTable(err) {
 			return rows, err
 		}
 	}
@@ -355,7 +378,7 @@ func GetStoryMembers(id string) ([]StoryMember, error) {
 	}
 
 	rows, err := queryVisible(db, func(s listSchema) string {
-		if s.cond == "" {
+		if !s.storyColumns() {
 			return storyMembersBeforeStories
 		}
 		return storyMembersSQL
@@ -466,6 +489,11 @@ const sourcesQueryBeforeHealth = `
 // isMissingColumn reports whether err is SQLite refusing a column the schema lacks.
 func isMissingColumn(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "no such column")
+}
+
+// isMissingTable reports whether err is SQLite refusing a table or view the schema lacks.
+func isMissingTable(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "no such table")
 }
 
 // parseStoredTime reads a stored RFC3339 timestamp; NULL or unparseable is nil.
@@ -641,9 +669,10 @@ func GetUnprioritizedContent(showAll bool) ([]ContentItem, int, error) {
 	return items, 0, nil
 }
 
-// countQuery runs a single-value COUNT(*) over `content c` whose WHERE clause is `where`,
-// with the story condition (storyVisible, rerun without it on a database without the
-// story columns), against the singleton connection pool, wrapping any error with
+// countQuery runs a single-value COUNT(*) over the listed rows (listedLeads, rerun over
+// `content c` with storyVisible on a database without the view and without it on one
+// without the story columns) whose WHERE clause is `where`, against the singleton
+// connection pool, wrapping any error with
 // "failed to <errContext>" the same way every count query in this file does
 // (getUnprioritizedCount, GetArchivedCount, GetFavoritesCount, CountUpvotedItems).
 func countQuery(where, errContext string) (int, error) {
@@ -653,7 +682,7 @@ func countQuery(where, errContext string) (int, error) {
 	}
 
 	rows, err := queryVisible(db, func(s listSchema) string {
-		return "SELECT COUNT(*) FROM content c WHERE " + where + s.cond
+		return "SELECT COUNT(*) FROM " + s.table() + " WHERE " + where + s.cond
 	})
 	if err != nil {
 		return 0, fmt.Errorf("failed to %s: %w", errContext, err)
@@ -806,18 +835,17 @@ func GetDistinctKinds(showArchived bool) ([]string, error) {
 		return nil, fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	query := `
-		SELECT DISTINCT json_extract(c.analysis, '$.kind') AS kind
-		FROM content c
-		WHERE json_valid(c.analysis) AND json_extract(c.analysis, '$.kind') IS NOT NULL
-	`
+	conds := " WHERE json_valid(c.analysis) AND json_extract(c.analysis, '$.kind') IS NOT NULL"
 	if showArchived {
-		query += " AND c.archived_at IS NOT NULL"
+		conds += " AND c.archived_at IS NOT NULL"
 	} else {
-		query += " AND c.archived_at IS NULL"
+		conds += " AND c.archived_at IS NULL"
 	}
 
-	rows, err := queryVisible(db, func(s listSchema) string { return query + s.cond + " ORDER BY kind" })
+	rows, err := queryVisible(db, func(s listSchema) string {
+		return "SELECT DISTINCT json_extract(c.analysis, '$.kind') AS kind FROM " + s.table() +
+			conds + s.cond + " ORDER BY kind"
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to query distinct kinds: %w", err)
 	}

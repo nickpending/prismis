@@ -24,6 +24,10 @@ def status() -> None:
         console.print("\n[bold]Archival Status:[/bold] " + enabled_status)
         console.print(f"Total items: {data['total_items']}")
         console.print(f"  Active: [green]{escape(str(data['active_items']))}[/green]")
+        # A daemon from before listed_items does not send it: no Listed line then.
+        listed = data.get("listed_items")
+        if listed is not None:
+            console.print(f"  Listed: [green]{escape(str(listed))}[/green]")
         console.print(f"  Archived: [dim]{escape(str(data['archived_items']))}[/dim]")
 
         console.print("\n[bold]Archival Windows:[/bold]")

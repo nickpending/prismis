@@ -106,10 +106,13 @@ _UPDATE_FETCHED_CONTENT_SQL = (
 STORY_OPEN_DAYS = 7
 
 
-# The one visibility condition every reader of content applies, over the content row
-# aliased `c`: a row is listed only while it leads its story at rung NULL or 1-3. A
-# pending row (story_id NULL, not yet placed by the grouping pass) and a story's member
-# are listed nowhere. tui/internal/db/queries.go carries the same text as storyVisible.
+# The story condition, over the content row aliased `c`: the row leads its story at rung
+# NULL or 1-3. A pending row (story_id NULL, not yet placed by the grouping pass) and a
+# story's member never meet it. The lists read the narrower view listed_leads
+# (database.py's _LISTED_LEADS_DDL), which adds that the story is written or the source
+# a file; get_flagged_items and search apply this condition alone, so an upvoted or
+# searched-for row from before the writer is still found.
+# tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
 # The title a content row aliased `c` is listed and opened under: its written story's
@@ -1248,17 +1251,17 @@ class Storage:
                 WHERE clause rather than as a Python post-filter.
 
         Returns:
-            List of content dictionaries with source information, by priority
-            (PRIORITY_RANK_SQL) and then newest first by RECENCY_SQL
+            List of the listed rows (listed_leads) as content dictionaries with source
+            information, by priority (PRIORITY_RANK_SQL) and then newest first by
+            RECENCY_SQL
         """
         try:
             # Build query with optional time filter
             query = """
                 SELECT c.*, s.name as source_name, s.type as source_type
-                FROM content c
+                FROM listed_leads c
                 JOIN sources s ON c.source_id = s.id
-                WHERE """
-            query += STORY_VISIBLE_SQL
+                WHERE 1 = 1"""
 
             params: list[Any] = []
             if since is not None:
@@ -1315,18 +1318,22 @@ class Storage:
         "unread": f"c.read ASC, {RECENCY_SQL} DESC, c.id",
     }
 
+    # The FROM shared by the list read and its count: the listed rows (listed_leads) with
+    # their sources.
+    _LIST_FROM = " FROM listed_leads c JOIN sources s ON c.source_id = s.id"
+
     @staticmethod
     def _content_list_where(
         **filters: Unpack[ContentListArgs],
     ) -> tuple[str, list[Any]]:
-        """The WHERE clause and params shared by the list read and its count: the
-        story visibility condition, then the filters."""
+        """The WHERE clause and params shared by the list read and its count, over
+        `_LIST_FROM`: the filters."""
         since = filters.get("since")
         changed_since = filters.get("changed_since")
         source_filter = filters.get("source_filter")
         kind_filter = filters.get("kind_filter")
         priorities = filters.get("priorities")
-        where = " WHERE " + STORY_VISIBLE_SQL
+        where = " WHERE 1 = 1"
         params: list[Any] = []
         if since is not None:
             where += f" AND {WINDOW_TIME_SQL} > datetime(?)"
@@ -1369,8 +1376,7 @@ class Storage:
         where, params = self._content_list_where(**filters)
         try:
             row = self.conn.execute(
-                "SELECT COUNT(*) FROM (SELECT 1 FROM content c"  # nosec B608 -- where is built from fixed fragments with ? placeholders
-                " JOIN sources s ON c.source_id = s.id"
+                f"SELECT COUNT(*) FROM (SELECT 1{self._LIST_FROM}"  # nosec B608 -- from and where are built from fixed fragments with ? placeholders
                 f"{where} LIMIT ?)",
                 (*params, limit),
             ).fetchone()
@@ -1456,8 +1462,7 @@ class Storage:
             where, params = self._content_list_where(**options)
             query = (
                 f"SELECT {columns}, s.name as source_name, s.type as source_type"
-                " FROM content c JOIN sources s ON c.source_id = s.id"
-                f"{where} ORDER BY {order_by} LIMIT ?"
+                f"{self._LIST_FROM}{where} ORDER BY {order_by} LIMIT ?"
             )
             params.append(limit)
             cursor = self.conn.execute(query, tuple(params))
@@ -1546,8 +1551,8 @@ class Storage:
         INV-002) -- without it, one such row would error the whole query instead
         of just being skipped. A null or missing "kind" key (unclassified) is
         excluded by the IS NOT NULL check, same as the TUI's version. Only rows the
-        list shows count (STORY_VISIBLE_SQL), so no kind is offered that only a
-        hidden copy carries.
+        list shows count (listed_leads), so no kind is offered that only a hidden
+        copy or an unlisted row carries.
 
         Args:
             since: Only consider content new after this instant: surfaced after it,
@@ -1562,17 +1567,13 @@ class Storage:
             sqlite3.Error: If database operation fails
         """
         try:
-            query = (
-                """
+            query = """
                 SELECT DISTINCT json_extract(c.analysis, '$.kind') AS kind
-                FROM content c
+                FROM listed_leads c
                 WHERE c.archived_at IS NULL
                   AND json_valid(c.analysis)
                   AND json_extract(c.analysis, '$.kind') IS NOT NULL
-                  AND json_extract(c.analysis, '$.kind') != ''
-                  AND """
-                + STORY_VISIBLE_SQL
-            )
+                  AND json_extract(c.analysis, '$.kind') != ''"""
             params: list[Any] = []
             if since is not None:
                 query += f" AND {WINDOW_TIME_SQL} > datetime(?)"
@@ -4124,8 +4125,27 @@ class Storage:
         except sqlite3.Error as e:
             raise sqlite3.Error(f"Failed to count active items: {e}") from e
 
+    def count_listed(self) -> int:
+        """Count the unarchived rows the lists show (listed_leads), which count_active,
+        a count of every stored unarchived row, does not tell apart.
+
+        Returns:
+            Number of listed unarchived rows
+
+        Raises:
+            sqlite3.Error: If database operation fails
+        """
+        try:
+            cursor = self.conn.execute(
+                "SELECT COUNT(*) FROM listed_leads WHERE archived_at IS NULL"
+            )
+            return cursor.fetchone()[0]
+
+        except sqlite3.Error as e:
+            raise sqlite3.Error(f"Failed to count listed items: {e}") from e
+
     def count_by_read_status(self) -> dict[str, int]:
-        """Count content items by read status.
+        """Count the unarchived rows the lists show (listed_leads) by read status.
 
         Returns:
             Dictionary with counts:
@@ -4140,7 +4160,7 @@ class Storage:
                 SELECT
                     CASE WHEN read THEN 'read' ELSE 'unread' END as status,
                     COUNT(*) as count
-                FROM content
+                FROM listed_leads
                 WHERE archived_at IS NULL
                 GROUP BY read
             """)

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content, story_row
+from conftest import TEST_API_KEY, add_listed_content, story_row, written
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def populated_storage(test_db: Path) -> Storage:
     ]
 
     for item in test_content:
-        add_new_content(storage, item)
+        add_listed_content(storage, item)
 
     return storage
 
@@ -315,7 +315,7 @@ def surfacing_client(test_db: Path) -> Generator[TestClient, None, None]:
     source_id = storage.add_source("https://example.com/rss", "rss", "RSS Source")
     fetched = datetime.now(timezone.utc) - timedelta(days=3)
     for title in ("Surfaced", "Never surfaced"):
-        add_new_content(
+        add_listed_content(
             storage,
             ContentItem(
                 external_id=title,
@@ -413,7 +413,7 @@ def test_the_default_order_is_priority_then_newest_whatever_the_story_size(
             story="lead",
             priority=priority,
             published_at=now - timedelta(hours=hours_ago),
-            analysis={"matched_interests": ["a", "b", "c"][:interests]},
+            analysis=written({"matched_interests": ["a", "b", "c"][:interests]}),
         )
         for title, priority, hours_ago, interests in (
             ("older-high", "high", 10, 3),

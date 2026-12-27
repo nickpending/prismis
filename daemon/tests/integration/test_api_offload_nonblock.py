@@ -43,6 +43,7 @@ from conftest import (
     STUB_DELAY_PREFIX,
     TEST_API_KEY,
     MessagesServer,
+    add_listed_content,
     add_new_content,
     clean_injection,
     configure_local_services,
@@ -87,7 +88,11 @@ def _add_item(
     external_id: str,
     priority: str | None,
     title: str = "Offload Test Article",
+    *,
+    listed: bool = False,
 ) -> str:
+    """Store one lead; `listed` writes its story, so the lists (the briefing's
+    report) read it."""
     source_id = storage.add_source("https://example.com/rss", "rss", "Offload Feed")
     item = ContentItem(
         source_id=source_id,
@@ -100,6 +105,8 @@ def _add_item(
         published_at=datetime.now(),
         analysis=clean_injection(),
     )
+    if listed:
+        return add_listed_content(storage, item)
     return add_new_content(storage, item)
 
 
@@ -250,6 +257,7 @@ async def test_audio_briefing_does_not_block_loop(
         "offload-audio-1",
         "high",
         title=f"Briefing item {_SLOW_MARKER}" if slow_script else "Briefing item",
+        listed=True,
     )
     _override_storage(storage)
     _point_llm_at_stub(local_pipeline_stub)

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 ROWS = Storage._LIST_FETCH_BATCH * 3 + 7
 
@@ -24,7 +24,7 @@ def test_full_list_streams_every_row_through_the_real_storage_dependency(
     source = storage.add_source("https://example.com/rss", "rss", "RSS Source")
     now = datetime.now(timezone.utc)
     for i in range(ROWS):
-        add_new_content(
+        add_listed_content(
             storage,
             ContentItem(
                 source_id=source,

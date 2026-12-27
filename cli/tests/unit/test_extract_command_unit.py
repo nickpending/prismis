@@ -51,6 +51,13 @@ from prismis_daemon.storage import Storage
 # checked clean.
 _CLEAN = {"injection": {"score": 0.02, "flagged": False, "chunk": 0, "chunks": 1}}
 
+
+def _file_source(storage: Storage) -> str:
+    """A file source: the lists (listed_leads) show its unwritten leads, the only
+    unwritten leads they show, so its rows are the ones extract can find to write."""
+    return storage.add_source("file:///notes/example.md", "file", "Example")
+
+
 # Wrap the plain function in a local Typer app for test invocation.
 # CliRunner.invoke() requires a Typer app, not a raw function.
 _app = typer.Typer()
@@ -114,7 +121,7 @@ def test_client_filter_excludes_already_extracted_items(
     "2 written" instead of "1 written, 0 failed".
     """
     storage = Storage(live_daemon_writer.db_path)
-    source_id = storage.add_source("http://example.com/feed", "rss", "Example")
+    source_id = _file_source(storage)
     seed_content(
         storage,
         source_id,
@@ -291,7 +298,7 @@ def test_per_item_failure_does_not_abort_batch(live_daemon_writer: LiveDaemon) -
     All three items must still be attempted.
     """
     storage = Storage(live_daemon_writer.db_path)
-    source_id = storage.add_source("http://example.com/feed", "rss", "Example")
+    source_id = _file_source(storage)
     now = datetime.now(UTC)
     seed_content(
         storage, source_id, title="Article One", published_at=now, analysis=_CLEAN
@@ -334,7 +341,7 @@ def test_a_bracketed_title_prints_as_written_and_the_batch_runs(
     """
     title = "[b]Bracketed[/b] title [/x]"
     storage = Storage(live_daemon_writer.db_path)
-    source_id = storage.add_source("http://example.com/feed", "rss", "Example")
+    source_id = _file_source(storage)
     seed_content(storage, source_id, title=title, analysis=_CLEAN)
     storage.close()
 

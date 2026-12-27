@@ -23,7 +23,7 @@ from prismis_daemon.circuit_breaker import (
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 from prismis_daemon.validator import REDDIT_NOT_CONFIGURED
-from conftest import TEST_API_KEY
+from conftest import TEST_API_KEY, story_row, written
 
 
 @pytest.fixture
@@ -803,6 +803,44 @@ def test_version_endpoint_requires_key_and_health_carries_no_version(
     assert __version__ not in health.text
 
 
+def test_archive_status_counts_stored_rows_and_listed_leads_apart(
+    api_client: TestClient, test_db: Path
+) -> None:
+    """
+    curated-lists C6: two written leads, one archived, and three old-pipeline leads
+    with no composite: GET /api/archive/status reports active_items 4, every stored
+    unarchived row, and listed_items 1, the written unarchived lead.
+    BREAKS: the operator reads a count of thousands of stored rows as what the lists
+    hold, with nothing saying how many stories they actually show.
+    """
+    storage = Storage(test_db)
+    source = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    leads = [
+        story_row(storage, source, title, story="lead", rung=rung, analysis=analysis)
+        for title, rung, analysis in (
+            ("written", 2, written()),
+            ("written-archived", 2, written()),
+            ("old-1", None, None),
+            ("old-2", None, {"kind": "news"}),
+            ("old-3", None, {"kind": "news"}),
+        )
+    ]
+    storage.conn.execute(
+        "UPDATE content SET archived_at = ? WHERE id = ?",
+        (datetime.now().astimezone().isoformat(), leads[1]),
+    )
+    storage.conn.commit()
+
+    response = api_client.get(
+        "/api/archive/status", headers={"X-API-Key": TEST_API_KEY}
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert (data["active_items"], data["listed_items"]) == (4, 1)
+    assert data["archived_items"] == 1
+
+
 def test_single_entry_reports_the_story_count_its_list_item_reports(
     api_client: TestClient, test_db: Path
 ) -> None:
@@ -832,6 +870,7 @@ def test_single_entry_reports_the_story_count_its_list_item_reports(
                 url=f"https://example.invalid/{source_id}/{title}",
                 content="Body.",
                 priority="high",
+                analysis=written(),
             )
         )
         assert content_id is not None

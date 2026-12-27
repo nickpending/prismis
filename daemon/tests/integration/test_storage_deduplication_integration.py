@@ -59,6 +59,7 @@ from conftest import (
     messages_reply,
     story_row,
     writer_answer,
+    written,
 )
 from prismis_daemon import layout as layout_module
 from prismis_daemon import writer as writer_module
@@ -1216,13 +1217,16 @@ def test_not_interested_folds_a_low_match_away_but_not_a_high_one(
 
     storage = Storage(test_db)
     _ladder_set(storage)
+    # Both written, so only the rung decides which the list holds.
     (folded,) = _story(
-        storage, [_source(storage, "FeedA")], analyses=[_answers(q_not=0.9, q_low=0.9)]
+        storage,
+        [_source(storage, "FeedA")],
+        analyses=[written(_answers(q_not=0.9, q_low=0.9))],
     )
     (kept,) = _story(
         storage,
         [_source(storage, "FeedB")],
-        analyses=[_answers(q_not=0.9, q_high=0.9)],
+        analyses=[written(_answers(q_not=0.9, q_high=0.9))],
     )
 
     rank_stories(storage)

@@ -143,11 +143,22 @@ def add_pending_content(storage: Storage, item: ContentItem | dict[str, Any]) ->
 
 def add_new_content(storage: Storage, item: ContentItem | dict[str, Any]) -> str:
     """Add content as `add_pending_content` does, then make it the lead of a story of
-    its own, as the grouping pass does with a row it finds no copy of -- the state
-    every reader of the list expects of a row it shows."""
+    its own, as the grouping pass does with a row it finds no copy of -- the state the
+    story readers (get_flagged_items, search) expect of a row they find. The lists read
+    it only once its story is written, or from a file source: `add_listed_content`."""
     content_id = add_pending_content(storage, item)
     assert storage.start_story(content_id), "expected a pending row to place"
     return content_id
+
+
+def add_listed_content(storage: Storage, item: ContentItem | dict[str, Any]) -> str:
+    """Add content as `add_new_content` does with its story written (`written`), the
+    state every reader of the list (listed_leads) expects of a row it shows."""
+    if isinstance(item, ContentItem):
+        item = dataclasses.replace(item, analysis=written(item.analysis))
+    else:
+        item = item | {"analysis": written(item.get("analysis"))}
+    return add_new_content(storage, item)
 
 
 def story_row(
@@ -191,6 +202,14 @@ def clean_injection() -> dict[str, Any]:
             "end": 80,
         }
     }
+
+
+def written(analysis: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`analysis` with a written story's composite, A_COMPOSITE with no headline, so the
+    row is still listed under its own title (DISPLAY_TITLE_SQL). listed_leads lists a
+    story lead whose source is not a file only once its story is written, so a test
+    that reads a lead back through a list gives it this analysis."""
+    return {**(analysis or {}), "composite": {**A_COMPOSITE, "headline": ""}}
 
 
 def unit_vector(index: int, size: int = 384) -> list[float]:

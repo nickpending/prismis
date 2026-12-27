@@ -377,9 +377,10 @@ def test_list_marks_a_multi_source_story_and_names_its_sources(
             ("Beta", "Story copy", "https://beta.example.com/s"),
             ("Gamma", "Story copy", "https://gamma.example.com/s"),
         ],
+        written=True,
     )
     lone_source = storage.add_source("https://lone.example.com/rss", "rss", "Lone")
-    seed_content(storage, lone_source, title="Lone item")
+    seed_content(storage, lone_source, title="Lone item", written=True)
 
     result = runner.invoke(_app, [])
 
@@ -415,7 +416,7 @@ def test_list_titles_a_written_lead_by_its_headline(
         },
     )
     lone_source = storage.add_source("https://lone.example.com/rss", "rss", "Lone")
-    seed_content(storage, lone_source, title="Lone item")
+    seed_content(storage, lone_source, title="Lone item", written=True)
 
     result = runner.invoke(_app, [])
 
@@ -446,6 +447,7 @@ def test_list_prints_a_bracketed_title_as_written_and_links_nothing(
         storage,
         source_id,
         title="[PATCH] fix [bold]x[/bold] and [link=https://e.com]y[/link]",
+        written=True,
     )
     seed_story(
         storage,
@@ -453,6 +455,7 @@ def test_list_prints_a_bracketed_title_as_written_and_links_nothing(
             ("[b]A[/b]", "Named story", "https://a.example.com/s"),
             ("[i]B[/i]", "Named story", "https://b.example.com/s"),
         ],
+        written=True,
     )
 
     result = run_open(

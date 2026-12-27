@@ -151,8 +151,8 @@
   {
    "criterion": "C5",
    "by": "driver",
-   "when": "on <host>, the currently flagged items are re-checked once through InjectionChecker and store_injection_judgement, Jev and writer spend stated before the run",
-   "then": "every flagged item carries a non-empty spans list and the flagged count is unchanged or lower"
+   "when": "on <host>, each currently flagged item is re-checked once through InjectionChecker and its judgement stored through store_injection_judgement with its previous best chunk's start and end added to the new spans and flagged kept True, Jev and writer spend stated before the run",
+   "then": "every flagged item carries a non-empty spans list that includes its previous best chunk's start and end, stays flagged, and the flagged count is unchanged"
   },
   {
    "criterion": "C1",

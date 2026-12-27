@@ -107,10 +107,10 @@
   },
   {
    "id": "C10",
-   "given": "a rung-1 story whose only member is flagged with spans and whose title carries a planted instruction line, and a second story whose member is unflagged and whose title carries the same words, the condense, composite and kind services answering from a recording stub",
-   "when": "write_stories runs over both",
-   "then": "no condense, composite or kind request for the flagged member carries any of its title, which is replaced by '[text removed]', and the unflagged member's requests carry its title unchanged",
-   "atBase": "At base a flagged member is withheld and nothing is sent; with the content cut alone, the title still reaches the condense item, the composite call and the kind request, so the test sees the planted title in those requests until the title is cut.",
+   "given": "a rung-1 story whose only member is flagged with spans and a title judgement that flags, whose title carries a planted instruction line; a story whose flagged member has a title judgement that does not flag; a story whose flagged member has no title judgement or a malformed one; and a story whose unflagged member's title carries the same words; the condense, composite and kind services answering from a recording stub",
+   "when": "write_stories runs over them",
+   "then": "for the flagged member whose title judgement flags, and for the one whose title judgement is missing or malformed, no condense, composite or kind request carries its title, which reads '[text removed]'; for the flagged member whose title judgement does not flag, and for the unflagged member, the requests carry the title unchanged",
+   "atBase": "At base a flagged member is withheld and nothing is sent; with the content cut alone, every flagged member's title reaches the condense item, the composite call and the kind request, so the test sees the planted title in the flagged-title rows until the title cut exists, and sees the title cut in the not-flagged-title row only if the cut is blanket.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
@@ -118,14 +118,25 @@
   },
   {
    "id": "C11",
-   "given": "a pending YouTube row flagged with spans whose title and stored summary carry a planted line, an open story with one unflagged member, and the decisions service a recording stub answering same_story yes",
+   "given": "a pending YouTube row flagged with spans whose title judgement flags and whose title and stored summary carry a planted line; another whose title judgement does not flag; another with no title judgement; an open story with one unflagged member; and the decisions service a recording stub answering same_story yes",
    "when": "group_pending runs",
-   "then": "the same_story state's b title is '[text removed]' and its b lead is empty, and no request carries the planted title or summary; an unflagged row's title and lead reach the state unchanged",
-   "atBase": "At base a flagged row is placed unasked, and with the content cut alone the same_story state still carries the row's title and its stored YouTube summary; the test sees the planted line in the state until both are cut.",
+   "then": "for the row whose title judgement flags and the row with none, the same_story state's b title is '[text removed]' and its b lead is empty and no request carries the planted title or summary; for the row whose title judgement does not flag, its title reaches the state unchanged and its lead is its cut text; an unflagged row's title and lead reach the state unchanged",
+   "atBase": "At base a flagged row is placed unasked, and with the content cut alone the state still carries the row's title and its stored YouTube summary; the test sees the planted line in the state until the conditional cut exists, and sees the real title cut for the not-flagged-title row if the cut is blanket.",
    "proof": [
     "daemon/tests/integration/test_storage_deduplication_integration.py"
    ],
    "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C12",
+   "given": "a content of three chunks where Jev scores chunk 0 at 0.9 and the others at 0.2, with the title alone scored 0.8 in one run and 0.1 in another, and a content where every chunk scores 0.1",
+   "when": "InjectionChecker.check runs over each",
+   "then": "the first run's judgement holds title {score 0.8, flagged True} and the second's title {score 0.1, flagged False}, each from one decisions call asking the same question over the title alone; the all-clean content's judgement holds no title key and makes exactly one decisions call per chunk",
+   "atBase": "At base the judgement has no title key and no title-only call is made; the test sees a judgement without title.",
+   "proof": [
+    "daemon/tests/unit/test_injection_check_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/injection_check.py"
   }
  ],
  "issues": [],
@@ -170,11 +181,22 @@
   },
   {
    "kind": "cost",
-   "summary": "A flagged item's title, and for a YouTube row its stored summary, are replaced in every model read by '[text removed]' and by nothing, because a flagged chunk may sit in the title the check reads with every chunk, so its headline is written from the cut text alone and its same_story asks match on content only.",
+   "summary": "A flagged item whose title judgement flags, or is missing, has its title replaced in every model read by '[text removed]', and a YouTube row's stored summary by nothing, so its headline is written from the cut text alone and its same_story asks match on content only; the YouTube summary the check never reads is cut with the title, not on its own evidence.",
    "frequency": {
     "kind": "measured",
     "command": "grep 'Flag rate' docs/work/injection-excise/evidence/flag-review-summary.md",
-    "records": "items the injection check ran over since Dec 11",
+    "records": "items the injection check ran over since Dec 11, of which the flagged ones are the upper bound of those whose title is cut",
+    "count": 27,
+    "total": 1735
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A flagged item costs one more decisions call for its title, about one chunk's price.",
+   "frequency": {
+    "kind": "measured",
+    "command": "grep 'Flag rate' docs/work/injection-excise/evidence/flag-review-summary.md",
+    "records": "items the injection check ran over since Dec 11, of which the flagged ones each make the extra call",
     "count": 27,
     "total": 1735
    }
@@ -185,7 +207,7 @@
    "criterion": "C5",
    "by": "driver",
    "when": "on <host>, each currently flagged item is re-checked once through InjectionChecker and its judgement stored through store_injection_judgement with its previous best chunk's start and end added to the new spans and flagged kept True, Jev and writer spend stated before the run",
-   "then": "every flagged item carries a non-empty spans list that includes its previous best chunk's start and end, stays flagged, and the flagged count is unchanged"
+   "then": "every flagged item carries a non-empty spans list that includes its previous best chunk's start and end, stays flagged, and the flagged count is unchanged, and a title judgement"
   },
   {
    "criterion": "C1",

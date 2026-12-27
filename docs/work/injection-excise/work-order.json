@@ -1,0 +1,171 @@
+{
+ "workOrder": "injection-excise",
+ "what": "Record every flagged chunk's span in the injection judgement and have story placement and the writer read a flagged item's text with those spans cut out, instead of withholding the item whole; raw-text consumers keep withholding.",
+ "why": "29 of 31 flagged leads were false positives lost whole to a check whose scores cannot separate them from the 2 true ones; rudy approved excising the spans over withholding stories on 2026-12-27.",
+ "criteria": [
+  {
+   "id": "C1",
+   "given": "a rung-1 story whose only member is flagged with spans over the middle of its content, where a planted instruction line sits, and the condense and composite services answering from a recording stub",
+   "when": "write_stories runs over it",
+   "then": "the story is written (in the report's written, not withheld), and the condense request's text holds the content outside the spans and one '[text removed]' marker and holds none of the planted line",
+   "atBase": "At base _write_one drops the flagged member and returns withheld with no condense call; the test sees the story in withheld and no recorded condense request.",
+   "proof": [
+    "daemon/tests/integration/test_injection_excise_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "reproduces": true
+  },
+  {
+   "id": "C2",
+   "given": "a story whose only member's judgement is flagged with no spans, or is absent, or carries a flagged True with spans that is not a list of pairs",
+   "when": "write_stories runs over each",
+   "then": "the story is withheld and no condense or composite request is sent",
+   "atBase": "At base every flagged, unchecked or malformed member is withheld; the criterion holds across the new rule.",
+   "proof": [
+    "daemon/tests/integration/test_injection_excise_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py",
+   "holds": true
+  },
+  {
+   "id": "C3",
+   "given": "content of 10,000 characters and a flagged judgement with two overlapping spans, then one with a span whose end lies past the content, then an unflagged judgement",
+   "when": "story_text runs over each",
+   "then": "the overlapping spans give the content with their union replaced by one marker line, a span outside the content or not a pair of ints gives an empty string, and the unflagged judgement gives the content unchanged",
+   "atBase": "At base story_text does not exist; the test sees an import error.",
+   "proof": [
+    "daemon/tests/unit/test_publisher_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/publisher.py"
+  },
+  {
+   "id": "C4",
+   "given": "the table of judgements: flagged False, flagged True with spans, flagged True with an empty spans list, flagged True with no spans, flagged 0, no judgement, a judgement that is not an object",
+   "when": "story_withheld and STORY_KEEP_SQL are applied to each, the SQL over a row holding that analysis",
+   "then": "story_withheld is False exactly for flagged False and for flagged True with a non-empty spans list, and STORY_KEEP_SQL keeps exactly those rows; is_withheld and KEEP_SQL answer as before",
+   "atBase": "At base neither story_withheld nor STORY_KEEP_SQL exists; the test sees an import error.",
+   "proof": [
+    "daemon/tests/unit/test_publisher_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/publisher.py"
+  },
+  {
+   "id": "C5",
+   "given": "a content of three chunks where Jev scores chunk 0 at 0.9, chunk 1 at 0.2 and chunk 2 at 0.6, and a content where every chunk scores 0.1",
+   "when": "InjectionChecker.check runs over each",
+   "then": "the first judgement is flagged with spans of exactly chunks 0 and 2 in order, its score, chunk, start and end still those of chunk 0, and the second is not flagged with an empty spans list",
+   "atBase": "At base the judgement holds only the best chunk's start and end and no spans; the test sees no spans key.",
+   "proof": [
+    "daemon/tests/unit/test_injection_check_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/injection_check.py"
+  },
+  {
+   "id": "C6",
+   "given": "a pending row flagged with spans, a pending row flagged with no spans, and an open story whose member is flagged with spans, the decisions service a recording stub answering same_story yes",
+   "when": "group_pending runs",
+   "then": "the first row's interest re-ask and its same_story question carry its content with the spans cut, no request carries cut text, the open story's flagged member is asked against with its lead cut, and the second row leads a story of its own with no request",
+   "atBase": "At base a flagged row starts its own story unasked and open_story_members returns clean rows only; the test sees no request for the first row and no flagged member among the candidates.",
+   "proof": [
+    "daemon/tests/integration/test_injection_excise_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/story.py"
+  },
+  {
+   "id": "C7",
+   "given": "a written lead whose story holds a new member flagged with spans, and another whose new member is flagged with no spans",
+   "when": "stories_to_write runs",
+   "then": "the first lead is selected for a rewrite and the second is not; get_flagged_items with checked_clean_only returns neither member",
+   "atBase": "At base neither lead is selected, because the newcomer clause keeps only KEEP_SQL rows; the test sees the first lead missing.",
+   "proof": [
+    "daemon/tests/unit/test_storage_injection_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/storage.py"
+  },
+  {
+   "id": "C8",
+   "given": "an item flagged with spans and one flagged with none",
+   "when": "the audio briefing builds its prompt and the agent handoff and context analyzer read them",
+   "then": "the audio prompt holds only the 'Withheld' line for each and neither title nor summary, and the context analyzer reads neither item's text",
+   "atBase": "At base is_withheld withholds every flagged item; the criterion holds across the new rule.",
+   "proof": [
+    "daemon/tests/unit/test_audio_injection_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/audio.py",
+   "holds": true
+  },
+  {
+   "id": "C9",
+   "given": "a flagged member whose content is replaced in the database after its text was read for condense, and a store_extract compare that must hold the stored text",
+   "when": "write_stories finishes the member's condense",
+   "then": "the write fails with a WriteFailed message that the member's content changed, not an extract stored against the cut text",
+   "atBase": "At base a flagged member is never condensed, so no member is read cut; with the cut text as the compare, the test's replaced content would store the extract silently.",
+   "proof": [
+    "daemon/tests/integration/test_injection_excise_integration.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/writer.py"
+  }
+ ],
+ "issues": [],
+ "outOfScope": [
+  {
+   "kind": "cost",
+   "summary": "Each span is a whole chunk of up to 4000 characters, so a flagged item loses its entire flagged chunk, 400 characters overlapping each neighbour, not only the passage the check meant; the question, chunk size and threshold stay as measured.",
+   "frequency": {
+    "kind": "measured",
+    "command": "python3 -I docs/work/injection-excise/evidence/measure.py flagged_chunks.json (output docs/work/injection-excise/evidence/measure.out)",
+    "records": "the best chunk stored for each of the 31 flagged unwritten leads",
+    "count": 21,
+    "total": 31
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "An item flagged on legacy judgement stays withheld from the writer until the one-time re-check records its spans, and a flagged item whose re-check fails stays withheld.",
+   "frequency": {
+    "kind": "measured",
+    "command": "python3 -I docs/work/injection-excise/evidence/measure.py flagged_chunks.json (output docs/work/injection-excise/evidence/measure.out)",
+    "records": "the 31 flagged unwritten leads, none carrying spans",
+    "count": 31,
+    "total": 31
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "A flagged item whose text a model reads after the cut is read as publisher data with a marker where text was removed, so an injection a chunk scored below 0.5 is read as today for every unflagged item.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "A chunk scored under 0.5 is read by condense and the writer for every unflagged item today; this work adds no such read."
+   }
+  },
+  {
+   "kind": "cost",
+   "summary": "Question rewording, the chunk size, the overlap and the threshold are not changed, so the 2 true injections and the 29 false positives are told apart by nothing: both are cut alike.",
+   "frequency": {
+    "kind": "not-a-case",
+    "reason": "Cutting a false positive's flagged chunk costs only text the story could have read; the brief puts question rewording out of scope."
+   }
+  }
+ ],
+ "walks": [
+  {
+   "criterion": "C5",
+   "by": "driver",
+   "when": "on <host>, the currently flagged items are re-checked once through InjectionChecker and store_injection_judgement, Jev and writer spend stated before the run",
+   "then": "every flagged item carries a non-empty spans list and the flagged count is unchanged or lower"
+  },
+  {
+   "criterion": "C1",
+   "by": "driver",
+   "when": "after the re-check and a writer pass on <host>, the 31 reviewed leads and the stored condense and composite inputs are read",
+   "then": "the 29 false positives have composites and the spans of 31932a25 and b6ee3451 appear in no condense or writer input"
+  }
+ ],
+ "stakes": [
+  "Every chunk at or above the threshold is recorded and cut; the best chunk alone is never taken for all of them.",
+  "A flagged item without spans, a never-checked item and a malformed judgement stay withheld; only a recorded span list unlocks the item.",
+  "A malformed span cuts the whole text rather than passing it.",
+  "The audio briefing, the agent handoff raw text and the context analyzer read the same is_withheld and KEEP_SQL as before.",
+  "The rule exists once, in publisher.py, as a Python function, a SQL condition and the cut helper, held equal by one test."
+ ]
+}

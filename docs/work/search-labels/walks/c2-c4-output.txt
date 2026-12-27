@@ -1,0 +1,8 @@
+# Walk C2 and C4, 2026-12-27: merged main (11f58b0) in-process over a read-only snapshot of the production DB taken that day; one real row per label
+# command: uv run --locked python walk-c2-c4.py <snapshot.db>  (from daemon/)
+C4 open a3e54cee expected=story layout.label=story layout.title_present=True
+C2 search a3e54cee expected=story label=story url_kept=True source_kept=True text_present={'title': True, 'display_title': True, 'summary': True, 'content': True, 'analysis': True}
+C4 open f428af51 expected=pre-story layout.label=pre-story layout.title_present=True
+C2 search f428af51 expected=pre-story label=pre-story url_kept=True source_kept=True text_present={'title': True, 'display_title': True, 'summary': True, 'content': True, 'analysis': True}
+C4 open d1f6b7d3 expected=withheld layout.label=withheld layout.title_present=True
+C2 search d1f6b7d3 expected=withheld label=withheld url_kept=True source_kept=True text_present={'title': False, 'display_title': False, 'summary': False, 'content': False, 'analysis': False}

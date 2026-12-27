@@ -1,4 +1,4 @@
-# cerebro read-only, 2026-12-27: m.py then m2.py (rows: story lead, rung NULL or 1-3)
+# <host> read-only, 2026-12-27: m.py then m2.py (rows: story lead, rung NULL or 1-3)
 ('composite', 'clean', 478)
 ('legacy', 'clean', 2924)
 ('legacy', 'flagged', 56)

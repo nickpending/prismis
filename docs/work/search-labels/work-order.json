@@ -10,7 +10,9 @@
       "then": "it returns withheld for the flagged, the unchecked new-pipeline and the malformed rows; story for the composite; pre-story for both legacy rows; pre-story for every row when check_enabled is false; and on every row that holds an interest object or an injection key and has no composite it returns withheld exactly when is_withheld does",
       "unit": "daemon/src/prismis_daemon/publisher.py",
       "atBase": "item_label does not exist in publisher.py, so the import in the test fails at base; the production change is the helper.",
-      "proof": ["daemon/tests/unit/test_publisher_unit.py"]
+      "proof": [
+        "daemon/tests/unit/test_publisher_unit.py"
+      ]
     },
     {
       "id": "C2",
@@ -19,16 +21,20 @@
       "then": "the flagged hit has label withheld and carries no title, display_title, summary, content or analysis text while keeping its id, url and source_name; the story hit has label story and the legacy hit has label pre-story, each with its text; compact hits carry label",
       "unit": "daemon/src/prismis_daemon/api.py",
       "atBase": "At base no hit has a label key and the flagged hit returns its summary and content; the production change is the label and the redaction in semantic_search.",
-      "proof": ["daemon/tests/integration/test_api_search_label_integration.py"]
+      "proof": [
+        "daemon/tests/integration/test_api_search_label_integration.py"
+      ]
     },
     {
       "id": "C3",
-      "given": "a database whose story lead rows include a legacy lead with rung NULL and a lead the lists' condition would not list, and STORY_VISIBLE_SQL narrowed to a condition that excludes the legacy lead",
+      "given": "a database holding a never-checked legacy story lead with rung NULL that matches a query, and STORY_VISIBLE_SQL narrowed to a condition that excludes that lead",
       "when": "Storage.search_content runs for a query matching both",
-      "then": "both leads are still returned, so the hits equal those returned with STORY_VISIBLE_SQL at its present value",
+      "then": "the legacy lead is still returned, so the hits equal those returned with STORY_VISIBLE_SQL at its present value",
       "unit": "daemon/src/prismis_daemon/storage.py",
       "atBase": "At base search_content reads STORY_VISIBLE_SQL, so the narrowed constant drops the legacy lead; the production change is search's own condition constant.",
-      "proof": ["daemon/tests/unit/test_search_label_condition_unit.py"]
+      "proof": [
+        "daemon/tests/unit/test_search_label_condition_unit.py"
+      ]
     },
     {
       "id": "C4",
@@ -37,7 +43,9 @@
       "then": "each response's layout carries label story, pre-story and withheld respectively, and the flagged item's layout sections are the same as at base",
       "unit": "daemon/src/prismis_daemon/api.py",
       "atBase": "At base the layout has no label key; the production change is attaching the label to the layout in get_entry_summary.",
-      "proof": ["daemon/tests/integration/test_api_entry_label_integration.py"]
+      "proof": [
+        "daemon/tests/integration/test_api_entry_label_integration.py"
+      ]
     },
     {
       "id": "C5",
@@ -46,7 +54,9 @@
       "then": "the table has a Label column showing story, pre-story and withheld for each hit, and a dash for the hit with none",
       "unit": "cli/src/cli/search.py",
       "atBase": "At base the table has no Label column; the production change is the column.",
-      "proof": ["cli/tests/unit/test_search_label_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_search_label_unit.py"
+      ]
     },
     {
       "id": "C6",
@@ -55,7 +65,9 @@
       "then": "the first prints a line naming the label and the second prints none",
       "unit": "cli/src/cli/get.py",
       "atBase": "At base get prints no label line; the production change is the line beside the composite mark.",
-      "proof": ["cli/tests/unit/test_get_command_unit.py"]
+      "proof": [
+        "cli/tests/unit/test_get_command_unit.py"
+      ]
     },
     {
       "id": "C7",
@@ -64,7 +76,9 @@
       "then": "the first two show their label and the third shows none",
       "unit": "tui/internal/ui/feed.go",
       "atBase": "At base the Layout struct has no Label and the header shows only the composite mark; the production change is the field and its render.",
-      "proof": ["tui/internal/ui/feed_test.go"]
+      "proof": [
+        "tui/internal/ui/feed_test.go"
+      ]
     },
     {
       "id": "C8",
@@ -73,29 +87,56 @@
       "then": "the first shows its label in the detail header and the second shows no label element",
       "unit": "daemon/src/prismis_daemon/static/index.html",
       "atBase": "At base the detail view shows only the composite line; the production change is the label element.",
-      "proof": ["daemon/tests/unit/test_web_label_unit.py"]
+      "proof": [
+        "daemon/tests/unit/test_web_label_unit.py"
+      ]
     }
   ],
   "outOfScope": [
     {
       "kind": "cost",
       "summary": "Opening a withheld item by id (GET /api/entries/{id}, CLI get, TUI, web) still returns its text as today, now labelled withheld; only search hits are redacted.",
-      "frequency": {"kind": "measured", "command": "ssh <host> python3 over prismis.db read-only (docs/work/search-labels/evidence/label-classes.txt): story leads with a flagged judgement or a new-pipeline row never judged", "records": "story leads, rung NULL or 1-3, <host> 2026-12-27", "count": 70, "total": 46319}
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> python3 over prismis.db read-only (docs/work/search-labels/evidence/label-classes.txt): story leads with a flagged judgement or a new-pipeline row never judged",
+        "records": "story leads, rung NULL or 1-3, <host> 2026-12-27",
+        "count": 70,
+        "total": 46319
+      }
     },
     {
       "kind": "cost",
       "summary": "A withheld hit's title is hidden too, so rudy reviewing false flags identifies a hit by id, url and source, not by title.",
-      "frequency": {"kind": "measured", "command": "ssh <host> python3 over prismis.db read-only (docs/work/search-labels/evidence/label-classes.txt): story leads with a flagged judgement or a new-pipeline row never judged", "records": "story leads, rung NULL or 1-3, <host> 2026-12-27", "count": 70, "total": 46319}
+      "frequency": {
+        "kind": "measured",
+        "command": "ssh <host> python3 over prismis.db read-only (docs/work/search-labels/evidence/label-classes.txt): story leads with a flagged judgement or a new-pipeline row never judged",
+        "records": "story leads, rung NULL or 1-3, <host> 2026-12-27",
+        "count": 70,
+        "total": 46319
+      }
     },
     {
       "kind": "cost",
       "summary": "No TUI or web search view is built; the label shows on a hit only in the API and the CLI table, and on an opened item in the CLI, TUI and web.",
-      "frequency": {"kind": "not-a-case", "reason": "The TUI and web have no search view today (grep for api/search finds only cli/src/cli/api_client.py and the daemon), so there is no hit there to label."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "The TUI and web have no search view today (grep for api/search finds only cli/src/cli/api_client.py and the daemon), so there is no hit there to label."
+      }
     }
   ],
   "walks": [
-    {"criterion": "C2", "when": "after merge and deploy to a copy of <host>'s data, a real story, a real never-checked legacy item and a real flagged item are searched through GET /api/search", "then": "the three hits read story, pre-story and withheld, and the withheld one carries no text", "by": "driver"},
-    {"criterion": "C4", "when": "the same three real rows are opened through GET /api/entries/{id}", "then": "their layouts read story, pre-story and withheld", "by": "driver"}
+    {
+      "criterion": "C2",
+      "when": "after merge and deploy to a copy of <host>'s data, a real story, a real never-checked legacy item and a real flagged item are searched through GET /api/search",
+      "then": "the three hits read story, pre-story and withheld, and the withheld one carries no text",
+      "by": "driver"
+    },
+    {
+      "criterion": "C4",
+      "when": "the same three real rows are opened through GET /api/entries/{id}",
+      "then": "their layouts read story, pre-story and withheld",
+      "by": "driver"
+    }
   ],
   "stakes": [
     "The label is computed at read time from what the pipeline writes (composite, interest, injection), never from rung.",

@@ -15,23 +15,23 @@ Lists are moving to curated-only, so the old items live on only in search; rudy 
 
 ## Form
 
-publisher.py (beside is_withheld, line 23) gains item_label(analysis, check_enabled) returning 'story' when analysis.composite is an object; else 'pre-story' when the row carries neither an analysis.interest object nor an analysis.injection key (a legacy row never checked) ; else 'withheld' when is_withheld(analysis, check_enabled) holds; else 'pre-story'. It calls is_withheld for every row it withholds, so the injection shape stays read in one place. api.py semantic_search (line 1381 loop) sets item['label'] from the full analysis, then, for a withheld hit, blanks title, display_title, summary, content and analysis (keeping id, url, source, priority, kind, score, dates) before compact filtering; ContentItemModel (api_models.py line 239 area) gains label; _SEARCH_COMPACT_FIELDS gains label. api.py get_entry_summary (line 1455) passes the label's check flag to layout(), whose result gains a 'label' key (layout.py line 320; no section changes, adr-006 untouched). storage.py gets SEARCH_LEAD_SQL, the literal of today's STORY_VISIBLE_SQL, and _lead_condition (line 3567) starts from it, so a curated-lists change to STORY_VISIBLE_SQL cannot narrow search. Renderers: cli/src/cli/search.py adds a Label column; cli/src/cli/get.py prints 'label: <label>' beside the composite mark; tui/internal/api/client.go Layout gains Label and tui/internal/ui/feed.go shows it where compositeMark shows; static/index.html shows it where it shows the composite line. The TUI and web have no search view, so their label appears on an opened item.
+publisher.py (beside is_withheld, line 23) gains item_label(analysis, check_enabled): 'story' when analysis.composite is an object; else 'pre-story' when the row carries neither an analysis.interest object nor an analysis.injection key (a legacy row never checked); else 'withheld' when is_withheld(analysis, check_enabled) holds; else 'pre-story'. Every row that carries interest or injection is decided by is_withheld itself, so the injection shape stays read in one place. api.py: semantic_search and get_entry_summary each take config: Config = Depends(get_config), as analyze_context does (line 1930), and use check_enabled = bool(config.llm_kind_service). semantic_search (line 1381 loop) sets item['label'] from the full analysis, then, for a withheld hit, blanks title, display_title, summary, content and analysis (keeping id, url, source, priority, kind, score, dates) before compact filtering; ContentItemModel (api_models.py near line 239) gains label; _SEARCH_COMPACT_FIELDS gains label. get_entry_summary (line 1455) sets entry['layout']['label'] after layout() returns, so layout.py is untouched and its sections are unchanged (adr-006). storage.py gets SEARCH_LEAD_SQL, a literal equal to today's STORY_VISIBLE_SQL, and _lead_condition (line 3567) starts from it, so a curated-lists change to STORY_VISIBLE_SQL cannot narrow search. Renderers: cli/src/cli/search.py adds a Label column (a dash for a hit from an older daemon); cli/src/cli/get.py prints a label line beside the composite mark; tui/internal/api/client.go Layout gains Label and tui/internal/ui/feed.go shows it where compositeMark shows; static/index.html shows it where it shows the composite line. API.md names the label on GET /api/search and GET /api/entries/{id}. The TUI and web have no search view, so their label appears on an opened item.
 
 Acts on the gap: Adds the missing discriminator as a computed label on every search hit and on the opened item's layout, and redacts withheld hits, so each hit says story, pre-story or withheld.
 
 ## Size
 
-Net product lines: +130
+Net product lines: +120
 
 - extends `daemon/src/prismis_daemon/publisher.py`
 - extends `daemon/src/prismis_daemon/api.py`
 - extends `daemon/src/prismis_daemon/api_models.py`
-- extends `daemon/src/prismis_daemon/layout.py`
 - extends `daemon/src/prismis_daemon/storage.py`
 - extends `cli/src/cli/search.py`
 - extends `cli/src/cli/get.py`
 - extends `tui/internal/ui/feed.go`
 - extends `daemon/src/prismis_daemon/static/index.html`
+- extends `API.md`
 
 ## Commitments
 

@@ -10,7 +10,9 @@
       "then": "each returns only the written lead, and count_content_list equals the number of rows iter_content_list yields",
       "reproduces": true,
       "atBase": "at base both lists return all three leads because STORY_VISIBLE_SQL tests only story leadership and rung; the production change is selecting from listed_leads in get_content_since and _content_list_where",
-      "proof": ["daemon/tests/unit/test_listed_leads_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -19,7 +21,9 @@
       "when": "init_db opens each",
       "then": "the view listed_leads exists on both, selecting from it raises nothing on the invalid-JSON row, and it returns exactly the composite lead",
       "atBase": "at base init_db creates no view, so selecting from listed_leads fails with no such table; the production change is the migration and the new-database DDL in init_db",
-      "proof": ["daemon/tests/unit/test_listed_leads_migration_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_migration_unit.py"
+      ],
       "unit": "daemon/src/prismis_daemon/database.py"
     },
     {
@@ -27,9 +31,12 @@
       "given": "file-source leads with no composite at rung NULL, at rung 2 and at rung 4, and an archived written lead",
       "when": "get_content_since reads with and without include_archived",
       "then": "the rung NULL and rung 2 file leads are listed, the rung 4 file lead is not, and the archived lead appears only with include_archived",
-      "atBase": "at base the rung 4 file lead is excluded already but a view-based reader would drop the others; the file arm and the archive filter staying in the reader are the production change, and base lists the rung NULL file lead only because every rung NULL row is listed",
-      "proof": ["daemon/tests/unit/test_listed_leads_unit.py"],
-      "unit": "daemon/src/prismis_daemon/storage.py"
+      "atBase": "base already lists the rung NULL and rung 2 file leads, excludes the rung 4 file lead and filters the archived lead unless include_archived, because STORY_VISIBLE_SQL and the reader's own archived clause do; the view must keep each",
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ],
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "holds": true
     },
     {
       "id": "C4",
@@ -37,7 +44,9 @@
       "when": "get_distinct_kinds and count_by_read_status read the database",
       "then": "the kinds list holds only the written lead's kind and the read-status counts count only listed unarchived leads",
       "atBase": "at base get_distinct_kinds offers the old lead's kind and count_by_read_status counts every unarchived row; the production change is reading through listed_leads",
-      "proof": ["daemon/tests/unit/test_listed_leads_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -47,7 +56,9 @@
       "then": "get_flagged_items returns the upvoted legacy lead and search_content finds the legacy lead",
       "holds": true,
       "atBase": "base already returns the upvoted legacy lead from get_flagged_items and finds it in search because both keep STORY_VISIBLE_SQL, which the change leaves in place",
-      "proof": ["daemon/tests/unit/test_listed_leads_unit.py"],
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ],
       "unit": "daemon/src/prismis_daemon/storage.py"
     },
     {
@@ -56,7 +67,9 @@
       "when": "GET /api/archive/status is requested",
       "then": "active_items counts every stored unarchived row and listed_items counts the written unarchived leads",
       "atBase": "at base the response has no listed_items key; the production change adds it from the view",
-      "proof": ["daemon/tests/integration/test_api_archive_status_integration.py"],
+      "proof": [
+        "daemon/tests/integration/test_api_archive_status_integration.py"
+      ],
       "unit": "daemon/src/prismis_daemon/api.py"
     },
     {
@@ -65,7 +78,9 @@
       "when": "the CLI archive status command prints it",
       "then": "the output has a Listed line carrying listed_items, and a payload from an older daemon without the key prints no Listed line and does not fail",
       "atBase": "at base no Listed line is printed; the production change is the added line in cli/src/cli/archive.py",
-      "proof": ["cli/tests/unit/test_archive_status_unit.py"],
+      "proof": [
+        "cli/tests/unit/test_archive_status_unit.py"
+      ],
       "unit": "cli/src/cli/archive.py"
     },
     {
@@ -74,7 +89,9 @@
       "when": "the TUI's list, count and kinds queries read each",
       "then": "on the migrated database they return only the written lead and its kind, and on the older one they fall back and return both leads without error",
       "atBase": "at base the migrated database's queries return both leads; the production change is the from-table tier in listSchemas and the no such table fallback",
-      "proof": ["tui/internal/db/listed_leads_test.go"],
+      "proof": [
+        "tui/internal/db/listed_leads_test.go"
+      ],
       "unit": "tui/internal/db/queries.go"
     }
   ],
@@ -82,22 +99,34 @@
     {
       "kind": "cost",
       "summary": "A rung 1-3 story whose write fails is unlisted until the writer's next successful pass, so a writer outage empties the list of new stories.",
-      "frequency": {"kind": "not-a-case", "reason": "Not a usage case: the writer runs in the same end-of-cycle pass that ranks (orchestrator.py), so a story is unlisted only between its promotion and a failed write; no failed-write measurement exists on this Mac, and the release Changes text states it."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: the writer runs in the same end-of-cycle pass that ranks (orchestrator.py), so a story is unlisted only between its promotion and a failed write; no failed-write measurement exists on this Mac, and the release Changes text states it."
+      }
     },
     {
       "kind": "cost",
       "summary": "The archival status's active count counts stored rows and so differs from the lists' count by design; listed_items is added beside it.",
-      "frequency": {"kind": "not-a-case", "reason": "Not a usage case: the only consumer is `prismis-cli archive status`, read by an operator who now sees both Active (stored) and Listed lines."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: the only consumer is `prismis-cli archive status`, read by an operator who now sees both Active (stored) and Listed lines."
+      }
     },
     {
       "kind": "cost",
       "summary": "A TUI pointed at a database the daemon has not migrated lists every story lead as before until the daemon starts.",
-      "frequency": {"kind": "not-a-case", "reason": "Not a usage case: the daemon migrates on start and the release upgrades daemon and TUI together on the one host that runs both; before the migration the TUI shows what it showed before."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: the daemon migrates on start and the release upgrades daemon and TUI together on the one host that runs both; before the migration the TUI shows what it showed before."
+      }
     },
     {
       "kind": "cost",
       "summary": "Search labels, injection-span excision and the re-check of flagged leads are not built here (WO2 search-labels and WO3 injection-excise); until they land and ship, the 31 flagged leads are unlisted.",
-      "frequency": {"kind": "not-a-case", "reason": "Not a usage case: the three work orders ship in one release cut after the last closes."}
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: the three work orders ship in one release cut after the last closes."
+      }
     }
   ],
   "walks": [

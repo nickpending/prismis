@@ -119,6 +119,12 @@ def get(
             ):
                 console.print(DISCUSSION_BASIS_NOTICE)
 
+            # What kind of item this is (story, pre-story or withheld), as the daemon
+            # labels its layout; a daemon older than the label sends none
+            label = layout.get("label") if isinstance(layout, dict) else None
+            if label:
+                console.print(Text(f"Label: {label}"))
+
             # A composite says what it was written from; a story of more than one
             # member points at the command that lists them
             mark = composite_mark(layout)

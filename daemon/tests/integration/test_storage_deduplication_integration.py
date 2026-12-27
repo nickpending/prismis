@@ -3533,6 +3533,11 @@ def test_a_member_changed_during_its_condense_leaves_the_story_unwritten(
     assert not [b for b in messages_server.requests if is_composite(b)]
 
 
+# --- injection-excise C1, C2, C9: the writer reads a member flagged with spans cut, and
+# withholds one with no usable spans. C6, story placement, is with the grouping tests
+# above (PLANTED_LINE, _planted).
+
+
 def test_a_story_of_one_member_flagged_with_spans_is_written_from_its_cut_text(
     test_db: Path,
     writer: WriterServices,

@@ -9,6 +9,8 @@ Protects:
   points at `members` only for a story of more than one member; the composite mark
   counts the SOURCES lines its layout renders, and is the bare 'composite' when the
   layout has no sources list.
+- `get` prints a 'Label: <label>' line for a layout that carries a label, and none
+  for one that does not (search-labels C6).
 - `get` prints publisher text with its brackets as written and links nothing.
 - `format.layout_lines` prints SUMMARY, THE STORY (each section's title before its
   text), DEEP SYNTHESIS, QUOTES, LINKS ("- title — url"), TOOLS and SOURCES (one line
@@ -209,6 +211,31 @@ def test_composite_mark_counts_the_sources_lines_the_layout_renders(
     assert result.exit_code == 0, result.output
     marks = [line for line in result.output.splitlines() if "composite" in line]
     assert marks == [mark], result.output
+
+
+def test_get_prints_the_layouts_label_and_none_without_one(entry_server: str) -> None:
+    """
+    search-labels C6: an entry whose layout is labelled pre-story prints the line
+    'Label: pre-story', and one whose layout carries no label (an older daemon's)
+    prints no label line.
+    BREAKS: `get` cannot say what kind of item it opened, or prints 'Label: None'.
+    """
+    outputs = []
+    for layout in (
+        {"title": "Entry", "summary": "S.", "label": "pre-story"},
+        {"title": "Entry", "summary": "S."},
+    ):
+        _Handler.extra = {"layout": layout}
+        result = runner.invoke(_app, [_ENTRY_ID])
+        assert result.exit_code == 0, result.output
+        outputs.append(result.output)
+
+    labelled, unlabelled = (
+        [line for line in output.splitlines() if line.startswith("Label")]
+        for output in outputs
+    )
+    assert labelled == ["Label: pre-story"], outputs[0]
+    assert unlabelled == [], outputs[1]
 
 
 # ---------------------------------------------------------------------------

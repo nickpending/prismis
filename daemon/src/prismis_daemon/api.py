@@ -56,6 +56,7 @@ from .interest import substantive_row
 from .kind_classifier import KINDS
 from .layout import layout
 from .observability import log as obs_log
+from .publisher import item_label
 from .reports import ReportGenerator
 from .storage import ContentListFilters, Storage
 from .validator import SourceValidator
@@ -909,7 +910,17 @@ _COMPACT_FIELDS = frozenset(
     }
 )
 _ENTRIES_COMPACT_FIELDS = _COMPACT_FIELDS | {"duplicate_count", "duplicate_sources"}
-_SEARCH_COMPACT_FIELDS = _COMPACT_FIELDS | {"relevance_score"}
+_SEARCH_COMPACT_FIELDS = _COMPACT_FIELDS | {"relevance_score", "label"}
+
+# The publisher text a withheld search hit is served without (publisher's item_label):
+# its id, url, source, priority, kind, score and dates still say which item it is.
+_WITHHELD_HIT_TEXT = {
+    "title": "",
+    "display_title": None,
+    "summary": None,
+    "content": None,
+    "analysis": None,
+}
 
 
 def _json_text(value: dict[str, Any]) -> str:
@@ -1329,13 +1340,16 @@ async def semantic_search(
         False, description="Return compact format (excludes content and analysis)"
     ),
     storage: Storage = Depends(get_storage),
+    config: Config = Depends(get_config),
 ) -> dict:
     """Search across all content by meaning and by words (Storage.search_content).
 
     Story leads come from two lists, the rows whose row vectors are nearest the query
     and the rows whose full text best matches its words, ordered by each lead's best
     rank in either. Each is scored 80% semantic match (its story's best row vector) +
-    10% priority + 10% authority.
+    10% priority + 10% authority. Each hit carries its label (publisher's item_label):
+    story, pre-story or withheld; a withheld hit carries no title, display_title,
+    summary, content or analysis.
 
     Args:
         q: Search query text
@@ -1351,9 +1365,11 @@ async def semantic_search(
             kind; an item with no stored author never matches.
         compact: Return compact format for LLM consumption
         storage: Storage instance injected by FastAPI
+        config: Config instance injected by FastAPI; its kind service decides
+            whether the injection check is configured
 
     Returns:
-        JSON response with ranked search results including relevance_score
+        JSON response with ranked search results including relevance_score and label
     """
     # Parse and validate kind parameter (SC-3). Kept outside the try/except below,
     # like /api/entries' identical check, so a bad value reaches the client as its
@@ -1377,12 +1393,17 @@ async def semantic_search(
 
         # SC-3/SC-5: mirror kind onto the top level the way /api/entries already
         # does -- kind has no column of its own, so it comes out of analysis here.
+        # The label is read from the full analysis before a withheld hit loses it.
+        check_enabled = bool(config.llm_kind_service)
         for item in results:
             item["kind"] = _item_kind(item)
             item["title_only"] = _item_title_only(item)
             item["title_only_reason"] = _item_title_only_reason(item)
             item["has_deep_extraction"] = _item_has_deep_extraction(item)
             item["has_composite"] = _item_has_composite(item)
+            item["label"] = item_label(item.get("analysis"), check_enabled)
+            if item["label"] == "withheld":
+                item.update(_WITHHELD_HIT_TEXT)
 
         # Filter to compact fields if requested
         if compact:
@@ -1421,6 +1442,7 @@ async def get_entry_summary(
     content_id: str,
     include: str | None = Query(None),
     storage: Storage = Depends(get_storage),
+    config: Config = Depends(get_config),
 ) -> dict:
     """Get a single content entry by ID.
 
@@ -1431,11 +1453,14 @@ async def get_entry_summary(
         content_id: UUID of the content entry
         include: Optional fields to include ('content' for full entry)
         storage: Storage instance injected by FastAPI
+        config: Config instance injected by FastAPI; its kind service decides
+            whether the injection check is configured
 
     Returns:
         JSON response with entry metadata (excludes content field by default)
         or full entry when include=content, carrying its display_title and the
-        layout every surface renders it in (layout.py)
+        layout every surface renders it in (layout.py), labelled story, pre-story
+        or withheld (publisher's item_label). A withheld entry keeps its text.
 
     Raises:
         NotFoundError: If entry with given ID doesn't exist
@@ -1453,6 +1478,9 @@ async def get_entry_summary(
         entry["has_deep_extraction"] = _item_has_deep_extraction(entry)
         entry["has_composite"] = _item_has_composite(entry)
         entry["layout"] = layout(entry, storage.members_of(content_id) or [])
+        entry["layout"]["label"] = item_label(
+            entry.get("analysis"), bool(config.llm_kind_service)
+        )
 
         # INV-API-TS-4: route through ContentItemModel so @field_serializer emits RFC3339 datetimes
         if include == "content":

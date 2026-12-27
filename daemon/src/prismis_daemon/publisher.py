@@ -15,6 +15,8 @@ data. With the injection check configured, two rules read an item's stored judge
   one whose judgement is malformed stay withheld.
 
 daemon/tests/unit/test_publisher_unit.py holds each rule's two renderings equal.
+`item_label` names an item story, pre-story or withheld for search hits and opened
+items, deciding withheld by `is_withheld` alone.
 
 `publisher_text` is a copy of cli/src/cli/agent.py's: the CLI's `open` runs without the
 daemon installed and the daemon never imports the CLI, so each keeps its own, and
@@ -139,6 +141,22 @@ def story_text(content: str, judgement: object) -> str:
         kept.append(f"{content[at:start]}\n{REMOVED}\n")
         at = end
     return "".join(kept) + content[at:]
+
+
+def item_label(analysis: object, check_enabled: bool) -> str:
+    """What kind of item a row is, read from what the pipeline wrote on its analysis.
+
+    'story' when the analysis carries a written composite. 'pre-story' when it carries
+    neither an `interest` object nor an `injection` key: a legacy row, never checked,
+    which stays readable as it always was. Any other row is 'withheld' exactly when
+    `is_withheld` withholds it, else 'pre-story'.
+    """
+    fields = analysis if isinstance(analysis, dict) else {}
+    if isinstance(fields.get("composite"), dict):
+        return "story"
+    if not isinstance(fields.get("interest"), dict) and "injection" not in fields:
+        return "pre-story"
+    return "withheld" if is_withheld(analysis, check_enabled) else "pre-story"
 
 
 def publisher_text(value: str | None) -> str:

@@ -11,6 +11,8 @@ Protects:
   for an item that carries no kind (unclassified), never crashing on the missing key.
 - INV: a written lead's row shows its display title (its story's headline), not its
   article title, with every bracket in it printed as written.
+- INV: the Label column shows each hit's label, and a dash for a hit from a daemon
+  older than the label (search-labels C5).
 
 Per the constitution's tests-prove-logic article ("Internal code ... never faked ... a test against a mock proves
 the mock, not the system"), every test here drives the real APIClient / the real
@@ -33,6 +35,7 @@ import threading
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any, ClassVar
 
 import httpx
 import pytest
@@ -162,17 +165,46 @@ runner = CliRunner()
 _BRACKETED_HEADLINE = "[b]The Written Story's Headline[/b] [/x]"
 
 
-class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
-    """Serves /api/search: records the received query, returns fixed items.
+# One item carries a `kind`; one carries none (the unclassified case); one is a
+# written lead, whose display title is its story's headline, holding Rich markup and a
+# stray closing tag as a hostile publisher might write it.
+_KIND_ITEMS: list[dict[str, Any]] = [
+    {
+        "id": "11111111-aaaa-bbbb-cccc-000000000001",
+        "title": "A Release Item",
+        "priority": "high",
+        "kind": "release",
+        "relevance_score": 0.91,
+        "published_at": "2026-01-01 00:00",
+    },
+    {
+        "id": "22222222-aaaa-bbbb-cccc-000000000002",
+        "title": "An Unclassified Item",
+        "priority": "low",
+        "relevance_score": 0.42,
+        "published_at": "2026-01-02 00:00",
+    },
+    {
+        "id": "33333333-aaaa-bbbb-cccc-000000000003",
+        "title": "One member's article title",
+        "display_title": _BRACKETED_HEADLINE,
+        "priority": "medium",
+        "kind": "news",
+        "relevance_score": 0.3,
+        "published_at": "2026-01-03 00:00",
+    },
+]
 
-    One item carries a `kind`; one carries none (the unclassified case); one is a
-    written lead, whose display title is its story's headline, holding Rich markup
-    and a stray closing tag as a hostile publisher might write it. Class
-    attribute `received_query` is read by the test after invoking the command —
-    there is only ever one request in flight per test here.
+
+class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
+    """Serves /api/search: records the received query, returns the class attribute
+    `items` (_KIND_ITEMS unless a test lays its own). Class attribute
+    `received_query` is read by the test after invoking the command — there is only
+    ever one request in flight per test here.
     """
 
     received_query: str = ""
+    items: ClassVar[list[dict[str, Any]]] = _KIND_ITEMS
 
     def log_message(
         self, format: str, *args: object
@@ -181,37 +213,7 @@ class _SearchResultsHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         type(self).received_query = urllib.parse.urlparse(self.path).query
-        payload = {
-            "success": True,
-            "data": {
-                "items": [
-                    {
-                        "id": "11111111-aaaa-bbbb-cccc-000000000001",
-                        "title": "A Release Item",
-                        "priority": "high",
-                        "kind": "release",
-                        "relevance_score": 0.91,
-                        "published_at": "2026-01-01 00:00",
-                    },
-                    {
-                        "id": "22222222-aaaa-bbbb-cccc-000000000002",
-                        "title": "An Unclassified Item",
-                        "priority": "low",
-                        "relevance_score": 0.42,
-                        "published_at": "2026-01-02 00:00",
-                    },
-                    {
-                        "id": "33333333-aaaa-bbbb-cccc-000000000003",
-                        "title": "One member's article title",
-                        "display_title": _BRACKETED_HEADLINE,
-                        "priority": "medium",
-                        "kind": "news",
-                        "relevance_score": 0.3,
-                        "published_at": "2026-01-03 00:00",
-                    },
-                ]
-            },
-        }
+        payload = {"success": True, "data": {"items": type(self).items}}
         body = json.dumps(payload).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -241,6 +243,7 @@ def search_results_probe(
     """
     monkeypatch.setenv("COLUMNS", "200")
     _SearchResultsHandler.received_query = ""
+    _SearchResultsHandler.items = _KIND_ITEMS
     server = http.server.HTTPServer(("127.0.0.1", 0), _SearchResultsHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -375,3 +378,52 @@ def test_search_command_prints_a_bracketed_headline_as_written(
 
     assert result.exit_code == 0, result.output
     assert _BRACKETED_HEADLINE in result.output, result.output
+
+
+# A hit of each label, as the daemon sends them (a withheld hit with no title), and one
+# from a daemon older than the label, which sends none.
+_LABELLED_ITEMS: list[dict[str, Any]] = [
+    {"id": f"{label}-hit", "title": title, "label": label, "relevance_score": 0.5}
+    for label, title in (
+        ("story", "The written story"),
+        ("pre-story", "An older item"),
+        ("withheld", ""),
+    )
+] + [{"id": "older-daemon", "title": "From an older daemon", "relevance_score": 0.5}]
+
+
+def _cells(output: str) -> dict[str, dict[str, str]]:
+    """Each table row's cells by column header, keyed by the row's ID cell. Rich draws
+    the header row between ┃ and each body row between │."""
+
+    def cells(line: str, edge: str) -> list[str]:
+        return [cell.strip() for cell in line.split(edge)[1:-1]]
+
+    lines = output.splitlines()
+    (header,) = [cells(line, "┃") for line in lines if line.startswith("┃")]
+    rows = [cells(line, "│") for line in lines if line.startswith("│")]
+    return {row[0]: dict(zip(header, row, strict=True)) for row in rows}
+
+
+def test_search_command_shows_each_hits_label_and_a_dash_for_none(
+    search_results_probe: str,
+) -> None:
+    """
+    search-labels C5: hits labelled story, pre-story and withheld, and one from an
+    older daemon with no label: the table's Label column reads each hit's label, and
+    a dash for the hit with none.
+    BREAKS: the operator cannot tell a story from a pre-story or a withheld hit, or a
+            daemon older than the label prints 'None' or crashes the table.
+    """
+    _SearchResultsHandler.items = _LABELLED_ITEMS
+
+    result = runner.invoke(_app, ["prompt injection"])
+
+    assert result.exit_code == 0, result.output
+    labels = {row_id: row.get("Label") for row_id, row in _cells(result.output).items()}
+    assert labels == {
+        "story-hi": "story",
+        "pre-stor": "pre-story",
+        "withheld": "withheld",
+        "older-da": "-",
+    }, result.output

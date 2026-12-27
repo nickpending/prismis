@@ -755,3 +755,44 @@ func TestReaderCompositeMarkCountsTheLayoutsSources(t *testing.T) {
 		})
 	}
 }
+
+// TestReaderHeaderShowsTheLayoutsLabel (search-labels C7): a loaded layout labelled
+// pre-story and one labelled withheld each put their label on the reader header's last
+// line, under the source line, and a layout with no label (an older daemon's) leaves
+// the source line last.
+// BREAKS: an opened item cannot say whether it is a pre-story or withheld, or a layout
+// with no label prints an empty label line.
+func TestReaderHeaderShowsTheLayoutsLabel(t *testing.T) {
+	for _, label := range []string{"pre-story", "withheld", ""} {
+		name := label
+		if name == "" {
+			name = "none"
+		}
+		t.Run(name, func(t *testing.T) {
+			layout := &api.Layout{Title: "Headline", Summary: "S.", Label: label}
+			m := Model{items: []db.ContentItem{{ID: "s", Title: "Headline", SourceName: "Feed"}},
+				view: "reader", width: 120, height: 40, theme: CleanCyberTheme, viewport: viewport.New(80, 30),
+				hydrated: map[string]hydratedFields{"s": {Layout: layout}}}
+			m.updateReaderContent()
+
+			// The header's lines down to the blank line above its divider.
+			var header []string
+			for _, line := range paneLines(m.View()) {
+				if strings.Contains(line, "───") {
+					break
+				}
+				header = append(header, strings.TrimSpace(line))
+			}
+			if len(header) < 2 || header[len(header)-1] != "" {
+				t.Fatalf("the reader header is %q, want it to end in a blank line", header)
+			}
+			last := header[len(header)-2]
+			if label != "" && last != label {
+				t.Errorf("the header's last line is %q, want the label %q: %q", last, label, header)
+			}
+			if label == "" && !strings.HasPrefix(last, "Feed") {
+				t.Errorf("the header's last line is %q, want the source line: %q", last, header)
+			}
+		})
+	}
+}

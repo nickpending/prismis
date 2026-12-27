@@ -817,9 +817,16 @@ func readerHeader(m Model, width int, theme StyleTheme) string {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Orange).Render(discussionBasisNotice))
 	}
 
+	// Label: what kind of item this is (story, pre-story or withheld), as the daemon
+	// labels the loaded layout. On its own line; a layout with none shows none.
+	layout := m.layoutOf(item.ID)
+	if layout != nil && layout.Label != "" {
+		content.WriteString("\n" + metaStyle.Render(layout.Label))
+	}
+
 	// Composite mark: the text is a story written from several articles, not one
 	// article's summary. On its own line, like the discussion notice.
-	if mark := compositeMark(m.layoutOf(item.ID)); mark != "" {
+	if mark := compositeMark(layout); mark != "" {
 		content.WriteString("\n" + lipgloss.NewStyle().Foreground(theme.Cyan).Render(mark))
 	}
 

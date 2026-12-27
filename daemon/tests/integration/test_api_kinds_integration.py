@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 
 def _client_for(storage: Storage) -> Generator[TestClient, None, None]:
@@ -111,7 +111,7 @@ def kinds_storage(test_db: Path) -> Storage:
         ),
     ]
     for item in items:
-        add_new_content(storage, item)
+        add_listed_content(storage, item)
 
     _archive(storage, "archived-incident-1")
 
@@ -165,7 +165,7 @@ def test_since_hours_holds_a_lead_from_its_surfacing(
     BREAKS: the web page's kind filter never offers the kind of a story the ladder
     raised, though its window lists the story.
     """
-    content_id = add_new_content(
+    content_id = add_listed_content(
         kinds_storage,
         ContentItem(
             source_id=kinds_storage.get_all_sources()[0]["id"],

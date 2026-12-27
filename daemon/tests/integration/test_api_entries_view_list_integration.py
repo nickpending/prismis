@@ -2,7 +2,8 @@
 default (memory-footprint work order, SC-3).
 
 Real FastAPI app over a real sealed test database holding classified, title-only,
-deep-extracted and plain items.
+deep-extracted and plain items, each from a file source (listed_leads lists a file
+lead with no composite), and a written item from an rss source.
 """
 
 import re
@@ -16,9 +17,10 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content, story_row, unit_vector
+from conftest import TEST_API_KEY, add_new_content, story_row, unit_vector, written
 
 HEADERS = {"X-API-Key": TEST_API_KEY}
+FILE_SOURCE = "Notes"
 LIST_ANALYSIS_KEYS = {
     "kind",
     "kind_confidence",
@@ -37,7 +39,8 @@ RFC3339_RE = re.compile(
 @pytest.fixture
 def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
     storage = Storage(test_db)
-    source_id = storage.add_source("https://example.com/rss", "rss", "RSS Source")
+    rss = storage.add_source("https://example.com/rss", "rss", "RSS Source")
+    files = storage.add_source("file:///notes.txt", "file", FILE_SOURCE)
     now = datetime.now(timezone.utc)
     specs: dict[str, dict[str, object]] = {
         "classified": {
@@ -68,7 +71,7 @@ def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
         ids[name] = add_new_content(
             storage,
             ContentItem(
-                source_id=source_id,
+                source_id=rss if name == "written" else files,
                 external_id=name,
                 title=f"Item {name}",
                 url=f"https://example.com/{name}",
@@ -90,8 +93,8 @@ def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
 
 
 def _story_of_one(content_id: str) -> dict[str, object]:
-    """The story record of a lead with no copies: itself, from its one source."""
-    return {"members": [content_id], "sources": ["RSS Source"], "source_count": 1}
+    """The story record of a file lead with no copies: itself, from its one source."""
+    return {"members": [content_id], "sources": [FILE_SOURCE], "source_count": 1}
 
 
 def _items(client: TestClient, query: str) -> dict[str, dict]:
@@ -253,9 +256,13 @@ def test_every_entry_carries_its_storys_source_types(test_db: Path, view: str) -
     reddit = storage.add_source("https://reddit.com/r/test", "reddit", "Reddit")
     demoted = storage.add_source("https://demoted.example/rss", "rss", "Demoted")
     storage.set_source_standing(demoted, "demoted")
-    mixed = story_row(storage, rss, "mixed", story="lead", priority="high")
+    mixed = story_row(
+        storage, rss, "mixed", story="lead", priority="high", analysis=written()
+    )
     story_row(storage, reddit, "mixed-copy", story=mixed)
-    all_demoted = story_row(storage, demoted, "all-demoted", story="lead")
+    all_demoted = story_row(
+        storage, demoted, "all-demoted", story="lead", analysis=written()
+    )
     story_row(storage, demoted, "all-demoted-copy", story=all_demoted)
 
     def override_get_storage() -> Generator[Storage]:

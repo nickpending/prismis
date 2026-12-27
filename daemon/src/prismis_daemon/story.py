@@ -12,16 +12,19 @@ arrival order:
   checked, or malformed) leads a story of its own, unasked and with no story vectors:
   its text never reaches a same_story question, and open_story_members never offers it
   as a candidate. A row flagged with spans is placed like any other, but every text of
-  it a model reads -- its interest re-ask and its same_story lead, as the row asked
-  about and as a member asked against -- is its content with the spans cut out
-  (publisher's story_text);
+  it a model reads -- its interest re-ask and its same_story title and lead, as the
+  row asked about and as a member asked against -- is cut: its content with the spans
+  cut out (publisher's story_text), and its title '[text removed]' unless the check's
+  title-alone judgement clears it (publisher's story_title). Where the title is cut
+  the same_story lead is empty; where it is kept the lead is the cut content, never a
+  youtube row's stored summary, which the check never reads;
 - a title-only row stays pending, so a placeholder is never compared;
 - a row whose interest ask failed (analysis.interest with no answers) is asked again
   over the latest stored set before anything else, and stays pending while that fails:
   the ladder ranks a story by its members' answers, so a row is never placed without
   them;
 - any other row gets its story vectors (MiniLM over the title, and over the first
-  OPENING_CHARS characters of its stored content, uncut) and is compared with every
+  OPENING_CHARS characters of its stored content, both uncut) and is compared with every
   member of every open story (one whose newest member was fetched within
   STORY_OPEN_DAYS) that story_withheld does not withhold.
   Similarity only proposes: a story with any member whose title cosine reaches
@@ -52,7 +55,13 @@ from typing import TYPE_CHECKING, Any
 from . import kind_classifier
 from .interest import interest_fields, lead
 from .observability import log as obs_log
-from .publisher import story_text, story_withheld
+from .publisher import (
+    story_cuts,
+    story_text,
+    story_title,
+    story_title_cut,
+    story_withheld,
+)
 from .storage import Storage
 
 if TYPE_CHECKING:
@@ -147,14 +156,39 @@ def _content(row: dict[str, Any]) -> str:
     )
 
 
-def _item(row: dict[str, Any]) -> tuple[str, str, str]:
-    """A row's title, source name and lead, the text Jev reads for it, its lead read
-    from its content with any flagged spans cut (_content)."""
-    return (
-        row.get("title") or "",
-        row.get("source_name") or "",
-        lead(_content(row), row.get("source_type") or "", row.get("summary")),
+def _title(row: dict[str, Any]) -> str:
+    """A row's title as story placement reads it: publisher's story_title, so a
+    flagged row's title is cut unless its own judgement clears it."""
+    return story_title(
+        row.get("title") or "", (row.get("analysis") or {}).get("injection")
     )
+
+
+def _item(row: dict[str, Any]) -> tuple[str, str, str]:
+    """A row's title, source name and lead, the text Jev reads for it, as a row asked
+    about and as a member asked against.
+
+    An unflagged row's title and lead are read as they are stored. A flagged row's
+    title is _title's. Its lead is empty when that title is cut, and otherwise its
+    content with the spans cut (_content), for a youtube row too: the stored summary
+    the lead reads for youtube is text the check never read, so a flagged row's lead
+    never takes it. The two cuts meet here: the cut content is the lead wherever a
+    flagged row's title is kept, as it is the interest re-ask's content, and the lead
+    is empty exactly where the title is cut, so a row whose title the check could not
+    clear reaches Jev by its source alone.
+    """
+    judgement = (row.get("analysis") or {}).get("injection")
+    source_type = row.get("source_type") or ""
+    title = _title(row)
+    if not story_cuts(judgement):
+        lead_text = lead(row.get("content") or "", source_type, row.get("summary"))
+    elif story_title_cut(judgement):
+        lead_text = ""
+    else:
+        cut = _content(row)
+        # The cut content stands in for a youtube row's summary.
+        lead_text = lead(cut, source_type, cut)
+    return title, row.get("source_name") or "", lead_text
 
 
 def _score(answers: dict[str, Any]) -> float:
@@ -257,7 +291,7 @@ def group_pending(
         if isinstance(interest, dict) and "answers" not in interest:
             fields, reason = interest_fields(
                 storage.latest_interest_set(),
-                title=row.get("title") or "",
+                title=_title(row),
                 content=_content(row),
                 source_type=row.get("source_type") or "",
                 service=service,
@@ -272,9 +306,10 @@ def group_pending(
 
         vectors = storage.story_vectors(content_id)
         if vectors is None:
-            # The opening vector embeds the raw content, flagged spans included: MiniLM
-            # follows no instruction, the vector only proposes candidates whose ask
-            # reads the cut text, and every stored member's vector was embedded raw.
+            # Both vectors embed the raw title and content, a flagged row's spans and
+            # cut title included: MiniLM is a local embedding that follows no
+            # instruction, a vector only proposes candidates whose ask reads the cut
+            # text, and every stored member's vectors were embedded raw.
             try:
                 vectors = (
                     embedder.generate_embedding(row.get("title") or ""),

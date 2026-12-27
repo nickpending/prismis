@@ -28,7 +28,13 @@ from prismis_daemon.api import app, get_storage
 from prismis_daemon.layout import layout
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content, add_pending_content
+from conftest import (
+    TEST_API_KEY,
+    add_listed_content,
+    add_new_content,
+    add_pending_content,
+    written,
+)
 
 # RFC3339 pattern: T separator, explicit offset (Z or ±HH:MM), optional fractional seconds.
 RFC3339_RE = re.compile(
@@ -83,7 +89,7 @@ def storage_with_naive_fetched_at(test_db: Path) -> Storage:
         priority="high",
         published_at=None,
     )
-    add_new_content(storage, item)
+    add_listed_content(storage, item)
     return storage
 
 
@@ -518,6 +524,7 @@ def client(storage: Storage) -> Generator[TestClient]:
 
 
 def _row(storage: Storage, source_id: str, title: str, *, minutes_ago: int = 0) -> str:
+    """A pending written row: a lead of it is listed once the test places it."""
     fetched = datetime.now(UTC) - timedelta(minutes=minutes_ago)
     return add_pending_content(
         storage,
@@ -528,6 +535,7 @@ def _row(storage: Storage, source_id: str, title: str, *, minutes_ago: int = 0) 
             "url": f"https://e.com/{source_id}/{minutes_ago}",
             "priority": "high",
             "fetched_at": fetched,
+            "analysis": written(),
         },
     )
 

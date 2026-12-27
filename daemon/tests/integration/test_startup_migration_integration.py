@@ -8,7 +8,8 @@ Invariant protected:
 
 Success criteria covered: SC-4. Also piece-search C4 and C5, through init_db: migration
 10 fills the keyword search's text for a version-9 database, and a fresh database has
-the same tables.
+the same tables. And curated-lists C2: migration 11 and a fresh database both carry the
+listed_leads view.
 
 Driven through the real typer app in `prismis_daemon.__main__`, not by calling init_db.
 The only stand-in is the LLM/feed stub server (`local_pipeline_stub`), the one
@@ -18,11 +19,14 @@ none of the rows the fetch produced while the final database does, the migration
 first.
 """
 
+import json
 import os
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 import sqlite_vec
 from typer.testing import CliRunner
 
@@ -279,7 +283,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 ) -> None:
     """
     piece-search C4: init_db on a database at user_version 9 holding pieces and three
-    rows leaves it at user_version 10 with no piece tables, idx_content_search kept,
+    rows leaves it at user_version 11 with no piece tables, idx_content_search kept,
     every row kept, one search_text row per row whose body is piece_text of it, the
     deep word matching its row, AutoModerator's words matching nothing, and an FTS5
     index that passes its integrity check.
@@ -296,7 +300,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
         names = _schema_names(conn)
         assert ("table", "content_pieces") not in names
         assert ("table", "vec_pieces") not in names
@@ -319,7 +323,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 
 def test_a_fresh_database_holds_the_search_text_tables(tmp_path: Path) -> None:
     """
-    piece-search C5: a database init_db creates is at user_version 10 and holds
+    piece-search C5: a database init_db creates is at user_version 11 and holds
     search_text, search_fts, its three triggers and idx_content_search, and no piece
     table.
     BREAKS: a new install has nowhere to write search text, so every write of a row
@@ -331,9 +335,84 @@ def test_a_fresh_database_holds_the_search_text_tables(tmp_path: Path) -> None:
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
         names = _schema_names(conn)
         assert set(_SEARCH_SCHEMA) <= names
         assert {name for _, name in names} & {"content_pieces", "vec_pieces"} == set()
+    finally:
+        conn.close()
+
+
+# The listed leads (curated-lists C2): migration 11 creates the view listed_leads every
+# list reader selects from, and a fresh database is created with it.
+
+
+def _store_three_leads(conn: sqlite3.Connection) -> None:
+    """Three rss story leads: one whose analysis is not JSON, one whose story is
+    written (its composite an object) and one with no composite."""
+    conn.execute(
+        "INSERT INTO sources (id, url, type, name) VALUES"
+        " ('s-rss', 'https://e.com/feed', 'rss', 'Feed')"
+    )
+    for content_id, analysis in (
+        ("invalid-json", "{not json"),
+        ("written", json.dumps({"composite": {"headline": "It shipped"}})),
+        ("unwritten", json.dumps({"kind": "news"})),
+    ):
+        conn.execute(
+            "INSERT INTO content (id, source_id, external_id, title, url, analysis,"
+            " story_id) VALUES (?, 's-rss', ?, ?, 'https://e.com/x', ?, ?)",
+            (content_id, content_id, content_id, analysis, content_id),
+        )
+
+
+def _version_10_database(path: Path) -> None:
+    """A database as it stood at user_version 10, before the listed_leads view,
+    holding the three leads."""
+    init_db(path)
+    conn = _connect(path)
+    conn.execute("DROP VIEW IF EXISTS listed_leads")
+    conn.execute("PRAGMA user_version = 10")
+    _store_three_leads(conn)
+    conn.commit()
+    conn.close()
+
+
+def _fresh_database(path: Path) -> None:
+    """A database init_db creates, then holding the three leads."""
+    init_db(path)
+    conn = _connect(path)
+    _store_three_leads(conn)
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    "build", [_version_10_database, _fresh_database], ids=["version-10", "fresh"]
+)
+def test_init_db_gives_the_database_a_listed_leads_view_holding_the_written_lead(
+    tmp_path: Path, build: Callable[[Path], None]
+) -> None:
+    """
+    curated-lists C2: init_db opens a database at user_version 10, and a fresh one,
+    each holding a lead whose analysis is not JSON, a written lead and an unwritten
+    one: both end at user_version 11 with every content row as it was, and selecting
+    from listed_leads raises nothing and returns the written lead alone.
+    BREAKS: the daemon starts against a database every list reader fails on, or one
+    malformed analysis fails every list read.
+    """
+    db = tmp_path / "prismis.db"
+    build(db)
+    conn = _connect(db)
+    before = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+    conn.close()
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
+        assert conn.execute("SELECT id FROM listed_leads").fetchall() == [("written",)]
     finally:
         conn.close()

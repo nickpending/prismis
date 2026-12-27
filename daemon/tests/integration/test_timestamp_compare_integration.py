@@ -19,6 +19,7 @@ Real API, real Storage, real SQLite; rows are stamped with raw SQL only to repro
 legacy shapes the current writer no longer produces.
 """
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -28,13 +29,15 @@ from prismis_daemon.api import app
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
-from conftest import TEST_API_KEY
+from conftest import TEST_API_KEY, written
 
 
 def _store_listed(storage: Storage, item: ContentItem) -> str:
-    """Store `item` as a fetch does, then place it as the lead of a story of its own,
-    as the grouping pass does with a row it finds no copy of."""
-    item_id, _ = storage.create_or_update_content(item)
+    """Store `item` written (`written`) as a fetch does, then place it as the lead of a
+    story of its own, as the grouping pass does with a row it finds no copy of."""
+    item_id, _ = storage.create_or_update_content(
+        dataclasses.replace(item, analysis=written(item.analysis))
+    )
     assert storage.start_story(item_id), "expected a pending row to place"
     return item_id
 

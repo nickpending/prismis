@@ -7,7 +7,9 @@ content's leading text up to the content bound the writer's condense call reads
 under, in overlapping chunks, and returns the judgement the orchestrator
 stores in analysis["injection"] for those consumers to read: the best chunk's score and
 place, and the span of every chunk at or above the threshold, which story placement and
-the writer cut out of the text they read (publisher's story_text). Measured on 2026-11-07
+the writer cut out of the text they read (publisher's story_text). A flagged item is
+asked once more, over its title alone, so they keep its title only when that judgement
+clears it (publisher's story_title). Measured on 2026-11-07
 (docs/work/injection-flag/design.md): chunked at 0.5 it caught 12 of 14 in-the-wild
 AI-directed passages and flagged 2 of 200 random items. The question, the chunking and
 the threshold below are that measurement's; changing any of them needs a new one.
@@ -77,8 +79,10 @@ def checked_text(content: str) -> BoundedContent:
 
 
 def call_count(content: str) -> int:
-    """How many decisions calls a check of `content` makes: one per chunk of its
-    checked text."""
+    """How many chunk calls a check of `content` makes: one per chunk of its checked
+    text. It counts chunk calls only, so for an item the check flags it is a lower
+    bound by one, the title-alone call; the CLI's `analyze injection` cost estimate
+    sums it before any item is checked."""
     return len(chunk_spans(len(checked_text(content).kept)))
 
 
@@ -118,8 +122,8 @@ def _score(answers: dict[str, Any]) -> float:
 
 
 class InjectionChecker:
-    """Judges the leading bounded text of an item's content through the decisions
-    service."""
+    """Judges the leading bounded text of an item's content, and a flagged item's
+    title alone, through the decisions service."""
 
     def __init__(self, service_name: str) -> None:
         """Args:
@@ -143,14 +147,19 @@ class InjectionChecker:
         order, empty when none is. Every offset indexes `content` as well because the
         text asked is a prefix of it. When the content
         was cut, the judgement also carries `content_bounded`, the sent and total
-        UTF-8 bytes; within the bound it carries no such key.
+        UTF-8 bytes; within the bound it carries no such key. When the judgement is
+        flagged, one more call asks the same question over the title alone and the
+        judgement carries `title`: that call's score and whether it reaches
+        THRESHOLD. An unflagged judgement carries no `title` and makes no such call.
 
-        Each chunk call is its own `llm.call` event; a completed check also logs one
-        `injection.check` event with the summed cost of its calls (None when none was
-        priced) and its chunk count, the per-item cost a refetch estimate bounds.
+        Each call is its own `llm.call` event; a completed check also logs one
+        `injection.check` event with the summed cost of its calls, the title call's
+        among them (None when none was priced), and its chunk count, the per-item cost
+        a refetch estimate bounds.
 
-        Raises when any chunk's call fails or its answer is not a noul score in [0, 1]:
-        a check that skipped a chunk of the text asked is no judgement.
+        Raises when any call fails or its answer is not a noul score in [0, 1]: a
+        check that skipped a chunk of the text asked, or the title of a flagged item,
+        is no judgement.
         """
         bounded = checked_text(content)
         spans = chunk_spans(len(bounded.kept))
@@ -174,6 +183,28 @@ class InjectionChecker:
                 best, best_chunk = score, k
             if score >= THRESHOLD:
                 flagged.append(list(spans[k]))
+        title_judgement: dict[str, Any] | None = None
+        if best >= THRESHOLD:
+            # The title-alone state: the title and the source, with an empty content
+            # and no content_part, so the question is asked over the title alone.
+            result = kind_classifier.decide(
+                {
+                    "title": title,
+                    "source_type": source_type,
+                    "source_name": source_name,
+                    "content": "",
+                },
+                service=self.service_name,
+                action="check_injection",
+                questions={QUESTION_NAME: QUESTION},
+            )
+            if result.cost is not None:
+                costs.append(result.cost)
+            title_score = _score(result.answers)
+            title_judgement = {
+                "score": title_score,
+                "flagged": title_score >= THRESHOLD,
+            }
         obs_log(
             "injection.check",
             status="success",
@@ -190,6 +221,8 @@ class InjectionChecker:
             "end": end,
             "spans": flagged,
         }
+        if title_judgement is not None:
+            judgement["title"] = title_judgement
         if bounded.record is not None:
             judgement["content_bounded"] = bounded.record
         return judgement

@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from conftest import story_row, unit_vector
+from conftest import story_row, unit_vector, written
 from prismis_daemon.storage import Storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.readability import format_discussion
@@ -262,28 +262,33 @@ def test_content_with_json_analysis(test_db: Path) -> None:
 
 # Story visibility -----------------------------------------------------------------
 # A row is listed only while it leads its story (story_id = id) at rung NULL or 1-3:
-# members, pending rows and rung-4 leads are hidden from every reader of the list.
+# members, pending rows and rung-4 leads are hidden from every reader of the list, and
+# from get_flagged_items and search.
 
 
 def _five_rows(storage: Storage, priority: str | None = None) -> dict[str, str]:
     """A rung-NULL lead, a rung-2 lead, a rung-4 lead, a member of the rung-2 lead's
-    story and a pending row, every one fetched now."""
+    story and a pending row, every one fetched now and written."""
     source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
+
+    def row(title: str, story: str | None, rung: int | None = None) -> str:
+        return story_row(
+            storage,
+            source_id,
+            title,
+            story=story,
+            rung=rung,
+            priority=priority,
+            analysis=written(),
+        )
+
     ids = {
-        "lead": story_row(storage, source_id, "lead", story="lead", priority=priority),
-        "rung2": story_row(
-            storage, source_id, "rung2", story="lead", rung=2, priority=priority
-        ),
-        "rung4": story_row(
-            storage, source_id, "rung4", story="lead", rung=4, priority=priority
-        ),
+        "lead": row("lead", "lead"),
+        "rung2": row("rung2", "lead", rung=2),
+        "rung4": row("rung4", "lead", rung=4),
     }
-    ids["member"] = story_row(
-        storage, source_id, "member", story=ids["rung2"], priority=priority
-    )
-    ids["pending"] = story_row(
-        storage, source_id, "pending", story=None, priority=priority
-    )
+    ids["member"] = row("member", ids["rung2"])
+    ids["pending"] = row("pending", None)
     return ids
 
 
@@ -344,6 +349,7 @@ def test_the_report_window_orders_high_medium_low_then_unprioritized(
             story="lead",
             priority=priority,
             published_at=now - timedelta(hours=hours_ago),
+            analysis=written(),
         )
 
     since = now - timedelta(hours=1)
@@ -459,10 +465,18 @@ def test_the_kinds_facet_reads_only_listed_leads(test_db: Path) -> None:
     storage = Storage(test_db)
     source_id = storage.add_source("https://e.com/feed", "rss", "Feed")
     lead = story_row(
-        storage, source_id, "lead", story="lead", analysis={"kind": "news"}
+        storage, source_id, "lead", story="lead", analysis=written({"kind": "news"})
     )
-    story_row(storage, source_id, "member", story=lead, analysis={"kind": "tool"})
-    story_row(storage, source_id, "pending", story=None, analysis={"kind": "research"})
+    story_row(
+        storage, source_id, "member", story=lead, analysis=written({"kind": "tool"})
+    )
+    story_row(
+        storage,
+        source_id,
+        "pending",
+        story=None,
+        analysis=written({"kind": "research"}),
+    )
 
     assert storage.get_distinct_kinds() == ["news"]
 

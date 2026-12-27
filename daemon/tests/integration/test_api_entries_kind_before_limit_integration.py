@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 
 def _client_for(storage: Storage) -> Generator[TestClient, None, None]:
@@ -63,7 +63,7 @@ def unread_only_storage(test_db: Path) -> Storage:
             published_at=now - timedelta(minutes=i),
             analysis={"kind": "news", "kind_confidence": 0.9},
         )
-        add_new_content(storage, item)
+        add_listed_content(storage, item)
 
     for i in range(5):
         item = ContentItem(
@@ -76,7 +76,7 @@ def unread_only_storage(test_db: Path) -> Storage:
             published_at=now - timedelta(days=10, minutes=i),
             analysis={"kind": "question", "kind_confidence": 0.85},
         )
-        add_new_content(storage, item)
+        add_listed_content(storage, item)
 
     return storage
 
@@ -158,7 +158,7 @@ def flagged_storage(test_db: Path) -> Storage:
             fetched_at=now - timedelta(minutes=i),
             analysis={"kind": "news", "kind_confidence": 0.9},
         )
-        content_id = add_new_content(storage, item)
+        content_id = add_listed_content(storage, item)
         storage.update_content_status(content_id, user_feedback="up")
 
     for i in range(2):
@@ -171,7 +171,7 @@ def flagged_storage(test_db: Path) -> Storage:
             fetched_at=now - timedelta(days=10, minutes=i),
             analysis={"kind": "question", "kind_confidence": 0.85},
         )
-        content_id = add_new_content(storage, item)
+        content_id = add_listed_content(storage, item)
         storage.update_content_status(content_id, user_feedback="up")
 
     return storage

@@ -1012,23 +1012,31 @@ Requires audio provider configured in `config.toml`.
 
 **`GET /api/archive/status`**
 
-Get statistics about archived content.
+Get the archival settings and item counts.
 
 **Response:**
 ```json
 {
   "success": true,
+  "message": "Archival status retrieved",
   "data": {
-    "total_archived": 1250,
-    "by_priority": {
-      "high": 100,
-      "medium": 450,
-      "low": 700
-    },
-    "oldest_archived": "2023-06-15T10:00:00Z"
+    "enabled": true,
+    "total_items": 8400,
+    "archived_items": 1250,
+    "active_items": 7150,
+    "listed_items": 380,
+    "windows": {
+      "high_read": 7,
+      "medium_unread": 14,
+      "medium_read": 7,
+      "low_unread": 14,
+      "low_read": 7
+    }
   }
 }
 ```
+
+`active_items` counts every stored unarchived row, which is what archival acts on. `listed_items` counts the unarchived rows the lists show: story leads with a written composite, and file-source leads (the `listed_leads` view). The two differ because old and unwritten rows stay stored and searchable but are listed nowhere. An older daemon omits `listed_items`. `windows` holds the configured archival windows in days (values above are examples).
 
 ---
 

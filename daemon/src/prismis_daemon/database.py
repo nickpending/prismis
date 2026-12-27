@@ -412,6 +412,30 @@ def _migrate_10_search_text(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT INTO search_fts(search_fts) VALUES ('rebuild')")
 
 
+# The one definition of a listed row, which every list reader selects from (aliased `c`,
+# every content column): a story lead at rung NULL or 1-3 whose story is written -- its
+# analysis.composite a JSON object, as storage's DISPLAY_TITLE_SQL reads it -- or whose
+# source is a file, listed with or without a composite. json_valid guards json_type, so
+# a row whose analysis is not JSON is unlisted rather than failing the read. Archived
+# rows stay in it: each reader applies its own archived clause. Not in schema.sql, like
+# _STORY_INDEX_DDL: story_id and rung do not exist on an older content table when
+# schema.sql runs. tui/internal/db/queries.go reads it as its first list tier.
+_LISTED_LEADS_DDL = (
+    "CREATE VIEW IF NOT EXISTS listed_leads AS SELECT c.* FROM content c"
+    " WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+    " AND (CASE WHEN json_valid(c.analysis)"
+    " THEN json_type(c.analysis, '$.composite') END = 'object'"
+    " OR (SELECT s.type FROM sources s WHERE s.id = c.source_id) = 'file')"
+)
+
+
+def _migrate_11_listed_leads(conn: sqlite3.Connection) -> None:
+    """Add the listed_leads view. Additive: no row or table is touched, so every row it
+    leaves out stays stored and searchable. Idempotent, like _migrate_9_search_index.
+    """
+    conn.execute(_LISTED_LEADS_DDL)
+
+
 # Numbered migrations: entry N takes a database from user_version N-1 to N.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_1_tz_aware_timestamps,
@@ -424,6 +448,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migrate_8_content_surfaced_at,
     _migrate_9_search_index,
     _migrate_10_search_text,
+    _migrate_11_listed_leads,
 ]
 
 
@@ -542,6 +567,7 @@ def init_db(db_path: Optional[Path] = None) -> Path:
             # convert, nothing to back up.
             conn.execute(_STORY_INDEX_DDL)
             conn.execute(_SEARCH_INDEX_DDL)
+            conn.execute(_LISTED_LEADS_DDL)
             conn.execute(f"PRAGMA user_version = {len(_MIGRATIONS)}")
             conn.commit()
         else:

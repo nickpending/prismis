@@ -33,7 +33,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from conftest import TEST_API_KEY, add_new_content, story_row
+from conftest import TEST_API_KEY, add_new_content, story_row, written
 from prismis_daemon import __version__
 from prismis_daemon.circuit_breaker import (
     QuotaError,
@@ -149,11 +149,11 @@ def browser(playwright_instance: Playwright) -> Iterator[Browser]:
 
 @pytest.fixture
 def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
-    """Seed the daemon's database through Storage; returns the id of each named item."""
+    """Seed the daemon's database through Storage; returns the id of each named item.
+    The feed is a file source, so the page lists every item, written or not
+    (listed_leads lists a file lead with no composite)."""
     storage = Storage(test_db)
-    source_id = storage.add_source(
-        "https://example.com/feed.xml", "rss", "Browser Feed"
-    )
+    source_id = storage.add_source("file:///browser-feed.md", "file", "Browser Feed")
     now = datetime.now(UTC)
     ids: dict[str, str] = {}
 
@@ -1167,7 +1167,7 @@ def test_the_page_lists_the_items_in_the_apis_order_with_no_must_reads(
             priority="high",
             published_at=now - timedelta(hours=hours_ago),
             fetched_at=now,
-            analysis={"matched_interests": ["a", "b", "c"][:interests]},
+            analysis=written({"matched_interests": ["a", "b", "c"][:interests]}),
         )
     storage.close()
 
@@ -1233,14 +1233,18 @@ class Stories:
 def stories(seeded_ids: dict[str, str], test_db: Path) -> Stories:
     """Seed both stories through Storage beside the shared feed. Each lead's
     analysis.story is written by Storage.refresh_story, as the grouping pass writes it,
-    and the first lead's composite by Storage.store_composite, as the writer does."""
+    and the first lead's composite by Storage.store_composite, as the writer does. The
+    second lead's source is a file, so it is listed unwritten."""
     storage = Storage(test_db)
     now = datetime.now(UTC)
-    names = [*STORY_SOURCES.values(), HOSTILE_LEAD_SOURCE, HOSTILE_SOURCE]
+    names = [*STORY_SOURCES.values(), HOSTILE_SOURCE]
     feeds = {
         name: storage.add_source(f"https://feed{n}.example.com/rss", "rss", name)
         for n, name in enumerate(names)
     }
+    feeds[HOSTILE_LEAD_SOURCE] = storage.add_source(
+        "file:///delta-times.md", "file", HOSTILE_LEAD_SOURCE
+    )
     ids: dict[str, str] = {}
     fetched: dict[str, datetime] = {}
 
@@ -1613,7 +1617,7 @@ def test_the_detail_shows_its_layouts_label_and_none_without_one(
 
 @pytest.fixture
 def member_count_leads(test_db: Path) -> dict[str, str]:
-    """Two stories seeded through Storage, each lead's story record written by
+    """Two written stories seeded through Storage, each lead's story record written by
     Storage.refresh_story: "wide", 36 members spread over the feeds A to F, which
     first appear in that order, and "narrow", 3 members all from r/cybersecurity.
     Returns each story's lead id."""
@@ -1639,6 +1643,7 @@ def member_count_leads(test_db: Path) -> dict[str, str]:
                 priority="medium",
                 published_at=fetched,
                 fetched_at=fetched,
+                analysis=None if lead else written(),
             )
             lead = lead or member
         storage.refresh_story(lead)

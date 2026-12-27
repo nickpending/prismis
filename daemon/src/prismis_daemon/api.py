@@ -1130,8 +1130,8 @@ async def get_content(
         # response never holds `limit` items. The count has to be known before the
         # first byte (the message names it), so it is its own narrow query. The
         # storage connection stays open until the stream ends: FastAPI runs the
-        # get_storage exit after the response is sent. Each row is a story's lead
-        # (storage's STORY_VISIBLE_SQL), its copies counted on its story record.
+        # get_storage exit after the response is sent. Each row is a listed story lead
+        # (the view listed_leads), its copies counted on its story record.
         count = storage.count_content_list(limit, **filters)
         items = storage.iter_content_list(
             limit, view=view, sort_by=effective_sort, **filters
@@ -1694,7 +1694,8 @@ async def extract_entry(
         if story_id in report.withheld:
             raise ValidationError(
                 "Entry's story was not written: every row of it is withheld from the "
-                "writer (flagged, or not yet checked for injected instructions)"
+                "writer (flagged with no usable spans to cut, or not yet checked for "
+                "injected instructions)"
             )
 
         # Read the lead back whatever the outcome: a story the cycle wrote first
@@ -1923,12 +1924,15 @@ async def archive_status(
         config: Config instance injected by FastAPI
 
     Returns:
-        JSON response with archival configuration and item counts
+        JSON response with archival configuration and item counts: active_items
+        counts every stored unarchived row, listed_items the unarchived rows the
+        lists show
     """
     try:
         total = storage.count_active() + storage.count_archived()
         archived = storage.count_archived()
         active = storage.count_active()
+        listed = storage.count_listed()
 
         return {
             "success": True,
@@ -1938,6 +1942,7 @@ async def archive_status(
                 "total_items": total,
                 "archived_items": archived,
                 "active_items": active,
+                "listed_items": listed,
                 "windows": {
                     "high_read": config.archival_high_read,
                     "medium_unread": config.archival_medium_unread,

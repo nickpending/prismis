@@ -23,7 +23,7 @@ from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.observability import get_logger
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 HEADERS = {"X-API-Key": TEST_API_KEY}
 
@@ -34,7 +34,7 @@ def storage(test_db: Path) -> Generator[Storage]:
     source_id = storage.add_source("https://example.com/rss", "rss", "RSS Source")
     now = datetime.now(timezone.utc)
     for i in range(3):
-        add_new_content(
+        add_listed_content(
             storage,
             ContentItem(
                 source_id=source_id,

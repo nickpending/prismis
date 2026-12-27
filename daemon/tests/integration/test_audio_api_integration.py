@@ -19,7 +19,7 @@ from conftest import (
     clean_injection,
     TEST_API_KEY,
     LlmRecorder,
-    add_new_content,
+    add_listed_content,
     configure_local_services,
 )
 
@@ -54,7 +54,7 @@ def test_audio_fails_without_high_priority(
         priority="medium",
         published_at=datetime.now(),
     )
-    add_new_content(storage, item)
+    add_listed_content(storage, item)
     storage.close()
 
     # Call audio endpoint
@@ -132,7 +132,7 @@ def test_audio_generates_with_high_priority(
         published_at=datetime.now(timezone.utc) - timedelta(hours=2, minutes=30),
         analysis=clean_injection(),
     )
-    add_new_content(storage, item)
+    add_listed_content(storage, item)
     storage.close()
 
     # Call audio endpoint (stand-in lspeak writes the audio file)
@@ -184,7 +184,7 @@ def test_a_hung_tts_run_fails_the_briefing_at_the_timeout(
     monkeypatch.setattr(audio, "LSPEAK_TIMEOUT_SECONDS", 1.0)
     storage = Storage(test_db)
     source_id = storage.add_source("https://example.com/feed", "rss", "Test")
-    add_new_content(
+    add_listed_content(
         storage,
         ContentItem(
             source_id=source_id,

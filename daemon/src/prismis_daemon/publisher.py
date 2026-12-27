@@ -12,7 +12,8 @@ data. With the injection check configured, two rules read an item's stored judge
   recorded list of spans, through `story_text`, which cuts every span out of its
   content. `story_withheld` is that rule for Python readers and `STORY_KEEP_SQL` the
   same rule for a query; a flagged item with no usable spans, one never checked and
-  one whose judgement is malformed stay withheld.
+  one whose judgement is malformed stay withheld. `story_title` gives such an item's
+  title, kept only when the check's title-alone judgement clears it.
 
 daemon/tests/unit/test_publisher_unit.py holds each rule's two renderings equal.
 `item_label` names an item story, pre-story or withheld for search hits and opened
@@ -110,22 +111,29 @@ def story_withheld(analysis: object, check_enabled: bool) -> bool:
     return not (judgement.get("flagged") is True and _spans(judgement) is not None)
 
 
+def story_cuts(judgement: object) -> bool:
+    """Whether `story_text` and `story_title` read an item through its judgement: False
+    only for no judgement (an install with no check) and for one whose `flagged` is
+    exactly False, the two that pass an item's text unchanged."""
+    return not (
+        judgement is None
+        or (isinstance(judgement, dict) and judgement.get("flagged") is False)
+    )
+
+
 def story_text(content: str, judgement: object) -> str:
     """An item's content as story placement and the writer read it.
 
-    Unchanged when the judgement's `flagged` is exactly False, or when there is no
-    judgement (an install with no check). When it is exactly True, each run of the
-    union of its spans (overlapping or touching spans being one run) is replaced by
-    one REMOVED line. An empty string -- the whole text cut, never passed -- for a
-    flagged judgement whose spans are missing, empty, malformed or end past the
-    content, and for any other judgement.
+    Unchanged when `story_cuts` is False. When the judgement's `flagged` is exactly
+    True, each run of the union of its spans (overlapping or touching spans being one
+    run) is replaced by one REMOVED line. An empty string -- the whole text cut, never
+    passed -- for a flagged judgement whose spans are missing, empty, malformed or end
+    past the content, and for any other judgement.
     """
-    if judgement is None:
+    if not story_cuts(judgement):
         return content
     if not isinstance(judgement, dict):
         return ""
-    if judgement.get("flagged") is False:
-        return content
     spans = _spans(judgement) if judgement.get("flagged") is True else None
     if spans is None or any(end > len(content) for _, end in spans):
         return ""
@@ -141,6 +149,33 @@ def story_text(content: str, judgement: object) -> str:
         kept.append(f"{content[at:start]}\n{REMOVED}\n")
         at = end
     return "".join(kept) + content[at:]
+
+
+def story_title_cut(judgement: object) -> bool:
+    """Whether `story_title` replaces an item's title by REMOVED.
+
+    False when `story_cuts` is False. For an item whose judgement's `flagged` is
+    exactly True, False only when its `title` judgement, the check's question asked
+    over the title alone, is an object whose `flagged` is exactly False; a title
+    judgement that flags, is missing or is malformed cuts. True too for any other
+    judgement, as story_text cuts the whole content for one.
+    """
+    if not story_cuts(judgement):
+        return False
+    title_judgement = (
+        judgement.get("title")
+        if isinstance(judgement, dict) and judgement.get("flagged") is True
+        else None
+    )
+    return not (
+        isinstance(title_judgement, dict) and title_judgement.get("flagged") is False
+    )
+
+
+def story_title(title: str, judgement: object) -> str:
+    """An item's title as story placement and the writer read it: REMOVED when
+    `story_title_cut`, else unchanged."""
+    return REMOVED if story_title_cut(judgement) else title
 
 
 def item_label(analysis: object, check_enabled: bool) -> str:

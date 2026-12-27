@@ -29,7 +29,7 @@ from typing import Any
 
 import pytest
 
-from conftest import add_new_content, configure_local_services, message_text
+from conftest import add_listed_content, configure_local_services, message_text
 from prismis_daemon import llm_client
 from prismis_daemon.audio import AudioScriptGenerator
 from prismis_daemon.config import Config
@@ -80,7 +80,7 @@ def _seed(
     source_id = storage.add_source(
         f"https://{source.lower().replace(' ', '-')}.example.com/feed", "rss", source
     )
-    add_new_content(
+    add_listed_content(
         storage,
         ContentItem(
             source_id=source_id,
@@ -273,7 +273,7 @@ def _lead(
     source_id = storage.add_source(
         f"https://{len(title)}.example.com/feed", "rss", title
     )
-    content_id = add_new_content(
+    content_id = add_listed_content(
         storage,
         ContentItem(
             source_id=source_id,

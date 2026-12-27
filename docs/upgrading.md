@@ -225,7 +225,7 @@ What you see change:
 ## The database
 
 The daemon migrates the database on its first start, before it fetches anything. From 0.3.16 that is
-migrations 5 to 10; an older 0.3.x runs the ones before them first.
+migrations 5 to 11; an older 0.3.x runs the ones before them first.
 
 | Migration | Adds |
 |---|---|
@@ -235,6 +235,7 @@ migrations 5 to 10; an older 0.3.x runs the ones before them first.
 | 8 | when a story last rose to the top |
 | 9 | the search index |
 | 10 | the full text of every item for search |
+| 11 | the list of written stories, which hides old and unwritten items from every screen but not from search |
 
 Before the first of them it writes a complete copy of the database as it was, with SQLite's
 `VACUUM INTO`, to `prismis.db.bak-tz` in the same directory. If a backup from an earlier upgrade has

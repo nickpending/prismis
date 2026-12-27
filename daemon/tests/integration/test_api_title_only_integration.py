@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 
 def _unit_vector(dim: int, size: int = 384) -> list[float]:
@@ -80,7 +80,7 @@ def title_only_populated_storage(test_db: Path) -> Storage:
         ),
     ]
     for dim, item in enumerate(items):
-        content_id = add_new_content(storage, item)
+        content_id = add_listed_content(storage, item)
         storage.add_embedding(content_id, _unit_vector(dim))
 
     return storage

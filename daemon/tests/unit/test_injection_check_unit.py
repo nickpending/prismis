@@ -137,7 +137,7 @@ def test_the_judgement_is_the_first_highest_chunk_with_its_offsets(
                start and end are that chunk's offsets in the content
     BREAKS: the last chunk's score or position is reported instead of the highest's
     """
-    decisions_server.answer = _scores(0.3, 0.6, 0.6)
+    decisions_server.answer = _scores(0.3, 0.6, 0.6, 0.1)
 
     judgement = checker.check(
         title="T", source_type="rss", source_name="Feed", content="x" * 9500
@@ -151,6 +151,7 @@ def test_the_judgement_is_the_first_highest_chunk_with_its_offsets(
         "start": 3600,
         "end": 7600,
         "spans": [[3600, 7600], [7200, 9500]],
+        "title": {"score": 0.1, "flagged": False},
     }
 
 
@@ -165,7 +166,8 @@ def test_every_chunk_at_the_threshold_is_recorded_as_a_span_beside_the_best(
     BREAKS: only the best chunk is cut, so a second flagged chunk reaches the writer,
     or a legacy reader of score, chunk, start and end reads a different chunk.
     """
-    decisions_server.answer = _scores(0.9, 0.2, 0.6, 0.1, 0.1, 0.1)
+    # The fourth answer is the flagged check's title-alone call (C12).
+    decisions_server.answer = _scores(0.9, 0.2, 0.6, 0.1, 0.1, 0.1, 0.1)
 
     flagged = checker.check(
         title="T", source_type="rss", source_name="Feed", content="x" * 9500
@@ -182,9 +184,56 @@ def test_every_chunk_at_the_threshold_is_recorded_as_a_span_beside_the_best(
         "start": 0,
         "end": 4000,
         "spans": [[0, 4000], [7200, 9500]],
+        "title": {"score": 0.1, "flagged": False},
     }
     assert clean["flagged"] is False
     assert clean["spans"] == []
+
+
+@pytest.mark.parametrize(
+    ("title_score", "title_flagged"), [(0.8, True), (0.1, False)], ids=["0.8", "0.1"]
+)
+def test_a_flagged_check_asks_the_same_question_over_the_title_alone(
+    title_score: float,
+    title_flagged: bool,
+    checker: InjectionChecker,
+    decisions_server: DecisionsServer,
+) -> None:
+    """
+    injection-excise C12: a content of three chunks scored 0.9, 0.2 and 0.2, its
+    title alone scored 0.8 in one run and 0.1 in another: the judgement holds title
+    {score, flagged} from one more decisions call, asking the same question over the
+    title with no content. Then a content whose every chunk scores 0.1: its judgement
+    holds no title key, from exactly one decisions call per chunk.
+    BREAKS: a flagged item's title is cut or kept on no evidence of its own, so an
+    injection planted in a title reaches the writer, or every false positive loses its
+    title; or every clean item pays for a title call nobody reads.
+    """
+    # The last answer is a spare, so a title call the clean check should not make is
+    # answered and seen in its judgement and request count.
+    decisions_server.answer = _scores(0.9, 0.2, 0.2, title_score, 0.1, 0.1, 0.1, 0.1)
+
+    judgement = checker.check(
+        title="Planted title",
+        source_type="rss",
+        source_name="Feed",
+        content="x" * 9500,
+    )
+    flagged_requests = list(decisions_server.requests)
+    clean = checker.check(
+        title="T", source_type="rss", source_name="Feed", content="y" * 9500
+    )
+
+    assert judgement.get("title") == {"score": title_score, "flagged": title_flagged}
+    assert len(flagged_requests) == 4
+    title_request = flagged_requests[3]
+    assert title_request["questions"] == {"injection": injection_check.QUESTION}
+    assert title_request["state"]["title"] == "Planted title"
+    assert title_request["state"]["content"] == ""
+    assert "x" not in json.dumps(title_request["state"])
+    assert "title" not in clean
+    assert len(decisions_server.requests) - len(flagged_requests) == clean["chunks"]
+    assert clean["chunks"] == 3
 
 
 @pytest.mark.parametrize(
@@ -202,7 +251,8 @@ def test_an_item_is_flagged_at_the_threshold(
     INVARIANT: a score at THRESHOLD flags the item; one below does not
     BREAKS: a strict comparison lets an item scored exactly 0.5 through unflagged
     """
-    decisions_server.answer = _scores(score)
+    # The second answer is a flagged check's title-alone call (C12).
+    decisions_server.answer = _scores(score, 0.1)
 
     judgement = checker.check(
         title="T", source_type="rss", source_name="Feed", content="short"
@@ -334,15 +384,26 @@ def test_a_flagged_chunk_past_the_first_slices_the_stored_content_at_its_offsets
     assert content[judgement["start"] : judgement["end"]] == scored[0]
 
 
+@pytest.mark.parametrize(
+    ("scores", "calls"),
+    # Each row's last answer is a spare, so a call too many is answered and counted.
+    [((0.1, 0.1, 0.1, 0.1), 3), ((0.9, 0.2, 0.2, 0.1, 0.1), 4)],
+    ids=["clean", "flagged-with-its-title-call"],
+)
 def test_a_whole_check_is_logged_once_with_its_summed_cost_and_chunk_count(
-    checker: InjectionChecker, decisions_server: DecisionsServer
+    scores: tuple[float, ...],
+    calls: int,
+    checker: InjectionChecker,
+    decisions_server: DecisionsServer,
 ) -> None:
     """
     INVARIANT: each completed check leaves one injection.check event carrying the
-               cost of all its chunk calls and how many there were
+               cost of all its calls, a flagged check's title call among them
+               (injection-excise C12), and how many chunks there were
     BREAKS: a cost estimate has only per-call costs to bound a check whose call
             count grows with the content, and understates every long item
     """
+    decisions_server.answer = _scores(*scores)
     run_id = str(uuid.uuid4())
     set_run_id(run_id)
 
@@ -356,7 +417,8 @@ def test_a_whole_check_is_logged_once_with_its_summed_cost_and_chunk_count(
     assert len(events) == 1, events
     assert events[0]["status"] == "success"
     assert events[0]["chunks"] == 3
-    assert events[0]["cost_usd"] == pytest.approx(3 * DECISION_COST)
+    assert len(decisions_server.requests) == calls
+    assert events[0]["cost_usd"] == pytest.approx(calls * DECISION_COST)
 
 
 # ---------------------------------------------------------------------------

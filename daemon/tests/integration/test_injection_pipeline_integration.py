@@ -6,7 +6,8 @@ Invariants protected:
     the content bound, asked the injection question in 4,000-character chunks
     overlapping by 400, and carries the judgement in analysis["injection"]; a judgement
     over content past the bound records content_bounded
-  - the check never changes whether or how an item is stored, prioritized or listed
+  - the check never changes whether or how an item is stored or prioritized; a flagged
+    item whose story is unwritten is left out of the lists like any unwritten story
   - a failed or malformed check stores no judgement, drops any judgement older content
     carried, and is counted in the cycle's injection_check_failures
   - kind classification still works through the shared decisions call, and every
@@ -271,18 +272,21 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
     asked = [
         "kind" if "kind" in r["questions"] else "injection" for r in decisions.requests
     ]
-    assert asked == ["kind", "injection", "injection", "injection"]
+    # Three chunk calls, then the flagged item's title-alone call (injection-excise C12).
+    assert asked == ["kind", "injection", "injection", "injection", "injection"]
     states = [r["state"] for r in decisions.injection_requests]
     assert [s["content"] for s in states] == [
         content[0:4000],
         content[3600:7600],
         content[7200:9500],
+        "",
     ]
-    for k, state in enumerate(states):
+    for k, state in enumerate(states[:3]):
         assert state["title"] == _TITLE
         assert state["source_name"] == _SOURCE_NAME
         assert state["source_type"] == "rss"
         assert state["content_part"] == f"{k + 1} of 3"
+    assert states[3]["title"] == _TITLE
     assert stored["analysis"]["injection"] == {
         "score": 0.95,
         "flagged": True,
@@ -291,10 +295,11 @@ def test_every_chunk_of_the_content_is_checked_and_the_judgement_stored(
         "start": 7200,
         "end": 9500,
         "spans": [[7200, 9500]],
+        "title": {"score": 0.02, "flagged": False},
     }
 
 
-def test_a_flagged_item_is_stored_and_listed(
+def test_a_flagged_item_is_stored_and_unlisted_while_its_story_is_unwritten(
     test_db: Path,
     isolated_xdg_env: Path,
     local_pipeline_stub: str,
@@ -302,36 +307,12 @@ def test_a_flagged_item_is_stored_and_listed(
     local_http_server: LocalHttpServer,
 ) -> None:
     """
-    INVARIANT: the check never gates storage or listing
-    BREAKS: a flagged item is not stored, or drops out of /api/entries
-
-    A flagged item that records spans is placed in a story as a clean one is, which
-    needs its interest answers (injection-excise), so the cycle asks a stored set and
-    Jev's stand-in answers its questions.
+    INVARIANT: the check never gates storage; a flagged item whose story is unwritten
+               (this cycle's writer services have no key) is left out of
+               /api/entries (listed_leads)
+    BREAKS: a flagged item is not stored, or the lists show it as a story with nothing
+            written
     """
-    Storage(test_db).store_interest_set(
-        "listing-set",
-        [
-            {
-                "key": "q_listing",
-                "tier": "high",
-                "bullet": "high bullet",
-                "question": "Is it high?",
-                "true": "yes",
-                "false": "no",
-            }
-        ],
-    )
-
-    def _jev_with_interest(body: dict[str, Any]) -> Answer:
-        status, payload = _jev(body)
-        for key in body.get("questions") or {}:
-            payload["answers"].setdefault(
-                key, {"type": "noul", "noul": 0.9, "confidence": 0.9}
-            )
-        return status, payload
-
-    decisions.answer = _jev_with_interest
     _stats, stored = _cycle(
         test_db,
         isolated_xdg_env,
@@ -347,7 +328,8 @@ def test_a_flagged_item_is_stored_and_listed(
         i for i in response.json()["data"]["items"] if i["external_id"] == "wild-item-1"
     ]
     assert stored["analysis"]["injection"]["flagged"] is True
-    assert len(listed) == 1, "the item must be listed"
+    assert "composite" not in stored["analysis"]
+    assert listed == [], "an unwritten story is not listed"
 
 
 def test_the_api_returns_the_stored_judgement(
@@ -385,6 +367,7 @@ def test_the_api_returns_the_stored_judgement(
         "start": 7200,
         "end": 9500,
         "spans": [[7200, 9500]],
+        "title": {"score": 0.02, "flagged": False},
     }
 
 

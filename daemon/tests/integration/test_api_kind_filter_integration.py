@@ -21,7 +21,7 @@ from prismis_daemon.api import app, get_storage
 from prismis_daemon.kind_classifier import KINDS
 from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY, add_new_content
+from conftest import TEST_API_KEY, add_listed_content
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def kind_populated_storage(test_db: Path) -> Storage:
         ),
     ]
     for item in test_content:
-        add_new_content(storage, item)
+        add_listed_content(storage, item)
 
     return storage
 

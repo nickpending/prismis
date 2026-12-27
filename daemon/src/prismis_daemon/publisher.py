@@ -9,13 +9,16 @@ data. With the injection check configured, two rules read an item's stored judge
   `is_withheld` is that rule for Python readers and `KEEP_SQL` the same rule for a
   query.
 - The story rule: story placement and the writer also read an item flagged with a
-  recorded list of spans, through `story_text`, which cuts every span out of its
-  content. `story_withheld` is that rule for Python readers and `STORY_KEEP_SQL` the
-  same rule for a query; a flagged item with no usable spans, one never checked and
-  one whose judgement is malformed stay withheld. `story_title` gives such an item's
-  title, kept only when the check's title-alone judgement clears it.
+  recorded list of spans, through `story_text`, which reads only the prefix of its
+  content the check judged and cuts every span out of it. `story_withheld` is that
+  rule for Python readers and `STORY_KEEP_SQL` the same rule for a query; a flagged
+  item with no usable spans, one never checked and one whose judgement is malformed
+  stay withheld. `story_title` gives such an item's title, kept only when the check's
+  title-alone judgement clears it.
 
-daemon/tests/unit/test_publisher_unit.py holds each rule's two renderings equal.
+Both rules and the cut live here once; the size of the judged prefix is llm_call's
+MAX_CONTENT_BYTES, read through its bound_content, the bound the check itself reads
+under. daemon/tests/unit/test_publisher_unit.py holds each rule's two renderings equal.
 `item_label` names an item story, pre-story or withheld for search hits and opened
 items, deciding withheld by `is_withheld` alone.
 
@@ -25,6 +28,8 @@ cli/tests/unit/test_publisher_parity_unit.py holds the two equal.
 """
 
 import unicodedata
+
+from .llm_call import bound_content
 
 # The SQL condition, on a query that aliases the content table `c`, that keeps exactly
 # the rows `is_withheld(analysis, check_enabled=True)` keeps: a judgement whose flagged
@@ -125,16 +130,20 @@ def story_text(content: str, judgement: object) -> str:
     """An item's content as story placement and the writer read it.
 
     Unchanged when `story_cuts` is False. When the judgement's `flagged` is exactly
-    True, each run of the union of its spans (overlapping or touching spans being one
-    run) is replaced by one REMOVED line. An empty string -- the whole text cut, never
-    passed -- for a flagged judgement whose spans are missing, empty, malformed or end
-    past the content, and for any other judgement.
+    True, the text is the prefix the check judged -- llm_call's bound_content `kept`
+    part, the whole content within MAX_CONTENT_BYTES -- with each run of the union of
+    its spans (overlapping or touching spans being one run) replaced by one REMOVED
+    line; nothing past the bound, which the check never judged, is read. An empty
+    string -- the whole text cut, never passed -- for a flagged judgement whose spans
+    are missing, empty, malformed or end past that prefix, and for any other
+    judgement.
     """
     if not story_cuts(judgement):
         return content
     if not isinstance(judgement, dict):
         return ""
     spans = _spans(judgement) if judgement.get("flagged") is True else None
+    content = bound_content(content).kept
     if spans is None or any(end > len(content) for _, end in spans):
         return ""
     runs: list[list[int]] = []

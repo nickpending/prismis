@@ -43,6 +43,8 @@ Net product lines: +140
 - An item flagged on legacy judgement stays withheld from the writer until the one-time re-check records its spans, and a flagged item whose re-check fails stays withheld. (31 of 31 the 31 flagged unwritten leads, none carrying spans)
 - A flagged item whose text a model reads after the cut is read as publisher data with a marker where text was removed, so an injection a chunk scored below 0.5 is read as today for every unflagged item. (not a case: A chunk scored under 0.5 is read by condense and the writer for every unflagged item today; this work adds no such read.)
 - Question rewording, the chunk size, the overlap and the threshold are not changed, so the 2 true injections and the 29 false positives are told apart by nothing: both are cut alike. (not a case: Cutting a false positive's flagged chunk costs only text the story could have read; the brief puts question rewording out of scope.)
+- A flagged item whose title judgement flags, or is missing, has its title replaced in every model read by '[text removed]', and a YouTube row's stored summary by nothing, so its headline is written from the cut text alone and its same_story asks match on content only; the YouTube summary the check never reads is cut with the title, not on its own evidence. (27 of 1735 items the injection check ran over since Dec 11, of which the flagged ones are the upper bound of those whose title is cut)
+- A flagged item costs one more decisions call for its title, about one chunk's price. (27 of 1735 items the injection check ran over since Dec 11, of which the flagged ones each make the extra call)
 
 ## Risk
 

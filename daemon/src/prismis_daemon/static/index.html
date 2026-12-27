@@ -863,6 +863,7 @@
             background: rgba(255, 0, 102, 0.08); border-radius: 4px;
         }
         .detail-composite { color: #00D9FF; font-size: 12px; margin-top: 8px; }
+        .detail-label { color: #888888; font-size: 12px; margin-top: 8px; }
         .detail-back {
             display: block; margin-bottom: 12px;
             background: transparent; border: 1px solid #444444;
@@ -2176,11 +2177,17 @@
                         compositeHtml = `<div class="detail-composite">composite${written}</div>`;
                     }
 
+                    // What kind of item this is (story, pre-story or withheld), as the
+                    // daemon labels its layout; a daemon older than the label sends none.
+                    const labelHtml = text(layout.label)
+                        ? `<div class="detail-label">${this.escapeHtml(text(layout.label))}</div>` : '';
+
                     content.innerHTML = `
                         ${backHtml}
                         <span class="priority-badge badge-${entry.priority || 'none'}">
                             ${(entry.priority || 'none').toUpperCase()}
                         </span>
+                        ${labelHtml}
                         ${compositeHtml}
                         <div class="detail-title">
                             <a href="${this.escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer">

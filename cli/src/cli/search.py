@@ -99,6 +99,7 @@ def search(
         table.add_column("Title", style="bold", width=50)
         table.add_column("Priority", justify="center", width=8)
         table.add_column("Kind", justify="center", width=10)
+        table.add_column("Label", justify="center", width=9)
         table.add_column("Score", justify="right", width=6)
         table.add_column("Published", style="dim", width=19)
 
@@ -122,6 +123,10 @@ def search(
             # Format kind (unclassified items carry no kind; show a dash)
             kind_display = format_kind(result.get("kind"))
 
+            # The hit's label (story, pre-story or withheld); a daemon older than the
+            # label sends none, shown as a dash
+            label_display = escape(result.get("label") or "-")
+
             # Format relevance score
             relevance = result.get("relevance_score", 0.0)
             score_display = f"{relevance:.3f}"
@@ -134,6 +139,7 @@ def search(
                 title,
                 priority_display,
                 kind_display,
+                label_display,
                 score_display,
                 published,
             )

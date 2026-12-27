@@ -39,7 +39,9 @@ def _columns(path: Path) -> list[tuple]:
 
 def _drop_story_schema(conn: sqlite3.Connection) -> None:
     """Remove what migration 6 adds, so a fresh database stands as one from before it,
-    and migration 9's search index, which reads the story columns."""
+    and what reads the story columns: migration 9's search index and migration 11's
+    listed_leads view."""
+    conn.execute("DROP VIEW IF EXISTS listed_leads")
     conn.execute("DROP INDEX IF EXISTS idx_content_search")
     conn.execute("DROP INDEX IF EXISTS idx_content_story")
     conn.execute("DROP TABLE IF EXISTS story_vectors")

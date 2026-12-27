@@ -1374,12 +1374,9 @@ class Storage:
             sqlite3.Error: if the query fails.
         """
         where, params = self._content_list_where(**filters)
+        query = f"SELECT COUNT(*) FROM (SELECT 1{self._LIST_FROM}{where} LIMIT ?)"  # nosec B608 -- from and where are built from fixed fragments with ? placeholders
         try:
-            row = self.conn.execute(
-                f"SELECT COUNT(*) FROM (SELECT 1{self._LIST_FROM}"  # nosec B608 -- from and where are built from fixed fragments with ? placeholders
-                f"{where} LIMIT ?)",
-                (*params, limit),
-            ).fetchone()
+            row = self.conn.execute(query, (*params, limit)).fetchone()
             return int(row[0])
         except sqlite3.Error as e:
             raise sqlite3.Error(f"Failed to count content list: {e}") from e

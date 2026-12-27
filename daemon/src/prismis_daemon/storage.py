@@ -106,11 +106,16 @@ _UPDATE_FETCHED_CONTENT_SQL = (
 STORY_OPEN_DAYS = 7
 
 
-# The one visibility condition every reader of content applies, over the content row
-# aliased `c`: a row is listed only while it leads its story at rung NULL or 1-3. A
+# The visibility condition every reader of content but search applies, over the content
+# row aliased `c`: a row is listed only while it leads its story at rung NULL or 1-3. A
 # pending row (story_id NULL, not yet placed by the grouping pass) and a story's member
 # are listed nowhere. tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+
+# The condition a search hit's story lead meets, over the same alias: search's own,
+# spelled out rather than read from STORY_VISIBLE_SQL, so narrowing the lists never
+# narrows what search can find.
+SEARCH_LEAD_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 
 # The title a content row aliased `c` is listed and opened under: its written story's
 # headline (analysis.composite.headline) when that is non-empty text, else its title.
@@ -3559,12 +3564,13 @@ class Storage:
         author_filter: str | None,
     ) -> tuple[str, list[Any]]:
         """The condition a search hit's story lead (`c`, with its source `s`) must
-        meet, and its params: listed (STORY_VISIBLE_SQL) and matching the source, kind
-        and author filters. Built once per search and applied to the row-vector and
-        keyword lists alike. The kind and author expressions are spelled as idx_content_search
-        spells them (database.py), so the lead is read from that index alone."""
+        meet, and its params: search's own condition (SEARCH_LEAD_SQL) and matching the
+        source, kind and author filters. Built once per search and applied to the
+        row-vector and keyword lists alike. The kind and author expressions are spelled as
+        idx_content_search spells them (database.py), so the lead is read from that index
+        alone."""
         params: list[Any] = []
-        condition = STORY_VISIBLE_SQL
+        condition = SEARCH_LEAD_SQL
         if source_filter:
             condition += " AND LOWER(s.name) LIKE '%' || LOWER(?) || '%'"
             params.append(source_filter)
@@ -3591,7 +3597,7 @@ class Storage:
         place in either.
 
         Two lists of story leads, each under the same condition (`_lead_condition`:
-        STORY_VISIBLE_SQL and the source, kind and author filters, on the lead):
+        SEARCH_LEAD_SQL and the source, kind and author filters, on the lead):
 
         - the row-vector list: the leads of the SEARCH_CANDIDATES rows whose row
           vectors are nearest `query_embedding`, nearest first;

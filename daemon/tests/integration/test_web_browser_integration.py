@@ -1561,6 +1561,56 @@ def test_the_composite_mark_counts_the_sources_lines_not_the_feeds(
     expect(row.locator(".duplicate-badge")).to_have_text("3 sources: Harbour Wire")
 
 
+FLAGGED_TITLE = "Lighthouse keeper logbook digitised"
+
+
+def test_the_detail_shows_its_layouts_label_and_none_without_one(
+    pages: PageFactory, seeded_ids: dict[str, str], test_db: Path
+) -> None:
+    """
+    search-labels C8: an item whose judgement is flagged, so the daemon labels its
+    layout withheld, opens with "withheld" in the detail header; the 'h3' item, its
+    entry answered without the layout's label as a daemon older than the label sends
+    it, opens with no label element.
+    BREAKS: the web page cannot say what kind of item it opened, or a layout with no
+            label prints an empty or 'undefined' label.
+    """
+    storage = Storage(test_db)
+    flagged = add_new_content(
+        storage,
+        ContentItem(
+            source_id=storage.add_source("https://keeper.example/rss", "rss", "Keeper"),
+            external_id="browser-flagged",
+            title=FLAGGED_TITLE,
+            url="https://keeper.example/log",
+            summary="The logbook is online.",
+            analysis={
+                "interest": {"set": "h1", "answers": {"q1": "yes"}},
+                "injection": {"score": 0.97, "flagged": True, "chunk": 0, "chunks": 1},
+            },
+        ),
+    )
+    page = pages.open(fragment=f"#item={flagged}")
+    _expect_detail_title(page, FLAGGED_TITLE)
+    expect(page.locator("#detailContent .detail-label")).to_have_text("withheld")
+
+    older = seeded_ids["h3"]
+    dropped: list[str] = []
+
+    def without_label(route: Route) -> None:
+        response = route.fetch()
+        body = response.json()
+        dropped.append(body["data"]["layout"].pop("label"))
+        route.fulfill(response=response, json=body)
+
+    page.route(lambda url: urlparse(url).path == f"/api/entries/{older}", without_label)
+    page.evaluate(f"location.hash = '#item={older}'")
+
+    _expect_detail_title(page, TITLES["h3"])
+    assert dropped == ["pre-story"]
+    expect(page.locator("#detailContent .detail-label")).to_have_count(0)
+
+
 @pytest.fixture
 def member_count_leads(test_db: Path) -> dict[str, str]:
     """Two stories seeded through Storage, each lead's story record written by

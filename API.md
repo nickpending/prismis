@@ -626,21 +626,22 @@ Mark entry as read, favorite, or flag for context analysis.
 
 **`GET /api/entries/{content_id}`**
 
-Get entry with AI-generated summary.
+Get entry with AI-generated summary, and its `layout` (see Write Entry's Story), labelled
+`story`, `pre-story` or `withheld`.
 
 **Response:**
 ```json
 {
   "success": true,
+  "message": "Entry retrieved successfully",
   "data": {
-    "entry": {
-      "id": "123e4567-e89b-12d3-a456-426614174000",
-      "title": "Understanding CRDTs",
-      "summary": "AI-generated summary...",
-      "priority": "high",
-      "read": false,
-      "favorited": false
-    }
+    "id": "123e4567-e89b-12d3-a456-426614174000",
+    "title": "Understanding CRDTs",
+    "summary": "AI-generated summary...",
+    "priority": "high",
+    "read": false,
+    "favorited": false,
+    "layout": {"title": "Understanding CRDTs", "composite": false, "label": "pre-story"}
   }
 }
 ```
@@ -795,7 +796,8 @@ becomes one `**Label:** text` paragraph per lens, in the order above, separated 
 Its `links` are `{title, url}`, never the entry's own URL; a link stored without a title is
 titled by its host and path. `sources` lists the story's members as the members endpoint does,
 lead first: `id`, `source_name`, `source_type`, `title`, `article_url`, `discussion_url`,
-`comments`, `score` and `views`.
+`comments`, `score` and `views`. `label` says what kind of item it is, as each search hit's
+`label` does: `story`, `pre-story` or `withheld`. A withheld entry opened by id keeps its text.
 
 An unknown id returns 404. An entry not yet placed in a story, or whose every row is flagged for
 text addressed to an AI reader or not yet checked for it, returns 422 and calls no model. An open
@@ -827,9 +829,9 @@ Search content using semantic similarity (embeddings). Results are ranked by
   authors were captured, and RSS entries that name no author) never match. Constrains the
   KNN candidate query like `kind`, and combines with `source` and `kind`.
 - `compact` (boolean, default: false): Compact format for LLM consumption. Each item carries only
-  `id`, `title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`, `relevance_score`,
-  `published_at`, `surfaced_at`, `source_name` and `summary`; every other field (including `read`, `favorited`,
-  `content` and `analysis`) is absent, not defaulted
+  `id`, `title`, `display_title`, `url`, `priority`, `kind`, `title_only`, `title_only_reason`,
+  `relevance_score`, `label`, `published_at`, `surfaced_at`, `source_name` and `summary`; every
+  other field (including `read`, `favorited`, `content` and `analysis`) is absent, not defaulted
 - `kind` (string, optional): Filter by kind(s). Single value (`release`) or
   comma-separated (`release,question`), from the ten kinds declared in
   `kind_classifier.KINDS`. An unknown kind returns a 422 naming the valid kinds --
@@ -855,7 +857,8 @@ Search content using semantic similarity (embeddings). Results are ranked by
         "title_only": false,
         "title_only_reason": null,
         "published_at": "2024-01-15T09:00:00Z",
-        "relevance_score": 0.87
+        "relevance_score": 0.87,
+        "label": "pre-story"
       }
     ],
     "total": 1,
@@ -868,6 +871,15 @@ Search content using semantic similarity (embeddings). Results are ranked by
 Each item carries the same fields as `GET /api/entries`; the example shows a few. Read the score
 from `relevance_score`. Search returns one item per story, its lead, scored with the best
 similarity of any of the story's copies.
+
+Each item's `label`, in full and compact form, says what kind of item it is, read from what the
+pipeline stored on it: `story` for a lead with a written story; `withheld`, with the injection
+check configured, for an item flagged for text addressed to an AI reader, or one the current
+pipeline stored but never checked, or whose check is malformed; and `pre-story` for every other
+item, including one stored before the injection check that was never checked. A withheld hit
+carries no text: its `title` is `""` and its `display_title`, `summary`, `content` and `analysis`
+are null, while its `id`, `url`, `source_name`, `priority`, `kind`, `relevance_score` and dates
+still name it. Opening it with `GET /api/entries/{content_id}` returns its text.
 
 ---
 

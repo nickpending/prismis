@@ -237,6 +237,9 @@ class ContentItemModel(BaseModel):
     updated_at: datetime | None = None
     # Search-only fields (None for non-search paths)
     relevance_score: float | None = None
+    # What kind of item a search hit is: story, pre-story or withheld (publisher's
+    # item_label). An opened item carries its label on its layout instead.
+    label: str | None = None
     # The story's member count and, when it has more than one member, its feeds' names,
     # read off the lead's analysis.story by GET /api/entries and GET
     # /api/entries/{content_id} (None on other paths)

@@ -246,3 +246,36 @@ def test_filters_and_visibility_apply_to_keyword_matches(test_db: Path) -> None:
     assert found(source_filter="Other") == {from_other}
     assert found(author_filter="alice") == {by_alice}
     assert found() == {news, release, from_other, by_alice}
+
+
+def test_search_keeps_its_own_condition_when_the_lists_narrow(
+    test_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    search-labels C3: a never-checked legacy lead at rung NULL and a lead at rung 1,
+    both matching 'quokka': with storage's STORY_VISIBLE_SQL narrowed to rungs 1-3,
+    search still returns both, the same hits as with STORY_VISIBLE_SQL as it is.
+    BREAKS: curating the lists narrows search too, so an old item listed nowhere can
+            no longer be found at all.
+    """
+    storage = Storage(test_db)
+    feed = storage.add_source("https://feed.com/rss", "rss", "Feed")
+    legacy = story_row(
+        storage, feed, "legacy", story="lead", rung=None, content="A quokka."
+    )
+    ranked = story_row(
+        storage, feed, "ranked", story="lead", rung=1, content="A quokka."
+    )
+
+    def found() -> set[str]:
+        results = storage.search_content(_query_embedding(), "quokka", min_score=0.0)
+        return {r["id"] for r in results}
+
+    today = found()
+    monkeypatch.setattr(
+        "prismis_daemon.storage.STORY_VISIBLE_SQL",
+        "c.story_id = c.id AND c.rung BETWEEN 1 AND 3",
+    )
+
+    assert today == {legacy, ranked}
+    assert found() == today

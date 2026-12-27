@@ -133,6 +133,9 @@ type Layout struct {
 	Links         []LayoutLink    `json:"links"`
 	Tools         []string        `json:"tools"`
 	Sources       []LayoutSource  `json:"sources"`
+	// Label is what kind of item this is: "story", "pre-story" or "withheld" (the
+	// daemon's item_label in publisher.py); "" from an older daemon.
+	Label string `json:"label"`
 }
 
 // LayoutSection is one section of THE STORY: its title ("" for an untitled section)

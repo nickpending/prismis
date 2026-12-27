@@ -137,6 +137,17 @@
     "daemon/tests/unit/test_injection_check_unit.py"
    ],
    "unit": "daemon/src/prismis_daemon/injection_check.py"
+  },
+  {
+   "id": "C13",
+   "given": "a flagged judgement whose spans cover an early chunk, and content longer than the content bound (MAX_CONTENT_BYTES) with a planted line just past the bound",
+   "when": "story_text runs over it, and write_stories reads the item through it",
+   "then": "the returned text is the bounded prefix the check judged with the spans cut, so the planted line past the bound is absent, a span ending inside the prefix is accepted, and no condense request carries the planted line; content within the bound is returned as before",
+   "atBase": "At base the text after the last cut is the whole remaining content, so cutting a span moves bytes past the bound into condense's window; the test sees the planted line in the condense request.",
+   "proof": [
+    "daemon/tests/unit/test_publisher_unit.py"
+   ],
+   "unit": "daemon/src/prismis_daemon/publisher.py"
   }
  ],
  "issues": [],

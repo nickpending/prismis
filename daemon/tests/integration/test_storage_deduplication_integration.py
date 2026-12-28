@@ -3508,6 +3508,34 @@ def test_an_unwritten_file_lead_is_written_and_a_summarized_one_is_left(
         assert "old notes" not in _texts(body)
 
 
+def test_a_file_lead_is_selected_until_it_is_written_and_then_listed(
+    test_db: Path, writer: WriterServices, messages_server: MessagesServer
+) -> None:
+    """
+    written-file-leads C3: an unwritten file-source lead with no summary:
+    stories_to_write selects it, selects it again after a writer pass whose composite
+    call failed, and get_content_since lists it once a pass stores its composite.
+    BREAKS: a file item whose first write fails is never written, so never listed.
+    """
+    storage = Storage(test_db)
+    notes = storage.add_source("file:///notes/plan.md", "file", "plan.md")
+    lead = _row(storage, notes, "plan", THREE_TEXTS[0])
+    assert storage.start_story(lead)
+    assert storage.stories_to_write() == [lead]
+
+    messages_server.answer = writer_answer(
+        composite=lambda body: messages_reply("not json", model=body["model"])
+    )
+    failed = write_stories(storage, WRITTEN_AT, services=writer)
+    assert len(failed.failed) == 1
+    assert "composite" not in _stored(storage, lead)["analysis"]
+    assert storage.stories_to_write() == [lead]
+
+    messages_server.answer = writer_answer()
+    write_stories(storage, WRITTEN_AT, services=writer)
+    assert [row["id"] for row in storage.get_content_since()] == [lead]
+
+
 def test_a_written_lead_is_reclassified_from_its_composite(
     test_db: Path,
     writer: WriterServices,

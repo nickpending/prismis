@@ -44,9 +44,9 @@ from prismis_daemon.models import ContentItem
 from prismis_daemon.storage import Storage
 
 # Seeded feed: known per-priority counts, some read.
-# The three markdown items ('markdown', 'titled', 'hostile') are low priority and read, so
-# they raise LOW and TOTAL and leave UNREAD alone.
-HIGH, MEDIUM, LOW = 3, 2, 4
+# The three pre-story items ('markdown', 'titled', 'hostile') are listed nowhere, so no
+# count holds them: a test opens one through its item link.
+HIGH, MEDIUM, LOW = 3, 2, 1
 TOTAL = HIGH + MEDIUM + LOW
 UNREAD = 4
 
@@ -150,8 +150,8 @@ def browser(playwright_instance: Playwright) -> Iterator[Browser]:
 @pytest.fixture
 def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
     """Seed the daemon's database through Storage; returns the id of each named item.
-    The feed is a file source, so the page lists every item, written or not
-    (listed_leads lists a file lead with no composite)."""
+    An item is written (`written`), so the page lists it, unless its analysis holds a
+    pre-story item's reading summary and no composite."""
     storage = Storage(test_db)
     source_id = storage.add_source("file:///browser-feed.md", "file", "Browser Feed")
     now = datetime.now(UTC)
@@ -166,6 +166,9 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
         summary: str | None = None,
         analysis: dict[str, Any] | None = None,
     ) -> None:
+        analysis = analysis or {}
+        if not analysis.keys() & {"composite", "reading_summary"}:
+            analysis = written(analysis)
         ids[name] = add_new_content(
             storage,
             ContentItem(
@@ -175,7 +178,7 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
                 url=f"https://example.com/{name}",
                 content=f"Body of {name}",
                 summary=summary or f"{TITLES[name]}: a short summary.",
-                analysis=analysis or {},
+                analysis=analysis,
                 priority=priority,
                 published_at=now,
                 fetched_at=now,
@@ -190,13 +193,17 @@ def seeded_ids(live_web_app: str, test_db: Path) -> dict[str, str]:
         summary=f"Long {TOKEN['summary']}",
         analysis={
             "kind": "release",
-            "quotes": [f"Quote {TOKEN['quote']}"],
-            "deep_extraction": {
-                "synthesis": (
+            "composite": {
+                "headline": "",
+                "summary": f"Long {TOKEN['summary']}",
+                "deep_synthesis": (
                     f"### Why it matters\nBody {TOKEN['synthesis']}\n\n"
                     "### Caveats\nSecond paragraph.\n\nThird paragraph."
                 ),
-                "quotables": ["A second, ordinary quote."],
+                "quotes": [
+                    {"text": f"Quote {TOKEN['quote']}", "source": "Browser Feed"},
+                    {"text": "A second, ordinary quote.", "source": "Browser Feed"},
+                ],
             },
         },
     )
@@ -855,6 +862,13 @@ def _open_detail(page: Page, item_id: str) -> None:
     expect(page.locator("#detailContent .detail-summary")).to_be_visible()
 
 
+def _open_linked(page: Page, item_id: str) -> None:
+    """Open an item the feed does not list through its item link."""
+    _loaded(page)
+    page.evaluate(f"location.hash = '#item={item_id}'")
+    expect(page.locator("#detailContent .detail-summary")).to_be_visible()
+
+
 def test_a_reading_summary_renders_as_markdown_without_the_leading_title(
     pages: PageFactory, seeded_ids: dict[str, str]
 ) -> None:
@@ -869,7 +883,7 @@ def test_a_reading_summary_renders_as_markdown_without_the_leading_title(
             summary's own headings folded into one block
     """
     page = pages.open()
-    _open_detail(page, seeded_ids["markdown"])
+    _open_linked(page, seeded_ids["markdown"])
 
     story = page.locator("#detailContent .detail-story")
     expect(story.locator("h4")).to_have_text(["Overview", "Steps"])
@@ -950,7 +964,7 @@ def test_leading_title_h1_is_dropped_even_when_rewritten(
     BREAKS: the panel shows two different headlines for one article
     """
     page = pages.open()
-    _open_detail(page, seeded_ids["titled"])
+    _open_linked(page, seeded_ids["titled"])
 
     story = page.locator("#detailContent .detail-story")
     expect(story.locator("h4")).to_have_text(["Overview"])
@@ -971,7 +985,7 @@ def test_hostile_summary_is_sanitized_and_runs_nothing(
             the API key
     """
     page = pages.open()
-    _open_detail(page, seeded_ids["hostile"])
+    _open_linked(page, seeded_ids["hostile"])
 
     story = page.locator("#detailContent .detail-story")
     expect(story.locator("h4")).to_have_text(["Safe heading"])
@@ -1234,17 +1248,14 @@ def stories(seeded_ids: dict[str, str], test_db: Path) -> Stories:
     """Seed both stories through Storage beside the shared feed. Each lead's
     analysis.story is written by Storage.refresh_story, as the grouping pass writes it,
     and the first lead's composite by Storage.store_composite, as the writer does. The
-    second lead's source is a file, so it is listed unwritten."""
+    second lead is stored already written (`written`)."""
     storage = Storage(test_db)
     now = datetime.now(UTC)
-    names = [*STORY_SOURCES.values(), HOSTILE_SOURCE]
+    names = [*STORY_SOURCES.values(), HOSTILE_SOURCE, HOSTILE_LEAD_SOURCE]
     feeds = {
         name: storage.add_source(f"https://feed{n}.example.com/rss", "rss", name)
         for n, name in enumerate(names)
     }
-    feeds[HOSTILE_LEAD_SOURCE] = storage.add_source(
-        "file:///delta-times.md", "file", HOSTILE_LEAD_SOURCE
-    )
     ids: dict[str, str] = {}
     fetched: dict[str, datetime] = {}
 
@@ -1256,6 +1267,7 @@ def stories(seeded_ids: dict[str, str], test_db: Path) -> Stories:
             title,
             story=story,
             summary=EARLY_SUMMARY if name == "early" else f"{title}: a summary.",
+            analysis=written() if name == "hostile_lead" else None,
             priority="medium",
             published_at=fetched[name],
             fetched_at=fetched[name],
@@ -1488,7 +1500,7 @@ def test_a_layout_story_shows_its_headline_sections_and_mark_only_when_composite
             expect(mark).to_have_count(0)
         page.locator("#detailClose").click()
 
-    _summary_of(page, seeded_ids["titled"]).click()
+    page.evaluate(f"location.hash = '#item={seeded_ids['titled']}'")
     _expect_detail_title(page, TITLES["titled"])
     expect(page.locator("#detailContent")).not_to_contain_text("composite")
 
@@ -1611,7 +1623,7 @@ def test_the_detail_shows_its_layouts_label_and_none_without_one(
     page.evaluate(f"location.hash = '#item={older}'")
 
     _expect_detail_title(page, TITLES["h3"])
-    assert dropped == ["pre-story"]
+    assert dropped == ["story"]
     expect(page.locator("#detailContent .detail-label")).to_have_count(0)
 
 

@@ -109,9 +109,9 @@ STORY_OPEN_DAYS = 7
 # The story condition, over the content row aliased `c`: the row leads its story at rung
 # NULL or 1-3. A pending row (story_id NULL, not yet placed by the grouping pass) and a
 # story's member never meet it. The lists read the narrower view listed_leads
-# (database.py's _LISTED_LEADS_DDL), which adds that the story is written or the source
-# a file; get_flagged_items applies this condition alone, so an upvoted row from before
-# the writer is still found, and search applies its own SEARCH_LEAD_SQL below.
+# (database.py's _LISTED_LEADS_DDL), which adds that the story is written;
+# get_flagged_items applies this condition alone, so an upvoted row from before the
+# writer is still found, and search applies its own SEARCH_LEAD_SQL below.
 # tui/internal/db/queries.go carries the same text as storyVisible.
 STORY_VISIBLE_SQL = "c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
 

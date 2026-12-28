@@ -1036,7 +1036,7 @@ Get the archival settings and item counts.
 }
 ```
 
-`active_items` counts every stored unarchived row, which is what archival acts on. `listed_items` counts the unarchived rows the lists show: story leads with a written composite, and file-source leads (the `listed_leads` view). The two differ because old and unwritten rows stay stored and searchable but are listed nowhere. An older daemon omits `listed_items`. `windows` holds the configured archival windows in days (values above are examples).
+`active_items` counts every stored unarchived row, which is what archival acts on. `listed_items` counts the unarchived rows the lists show: story leads with a written composite, whatever their source (the `listed_leads` view). The two differ because old and unwritten rows stay stored and searchable but are listed nowhere. An older daemon omits `listed_items`. `windows` holds the configured archival windows in days (values above are examples).
 
 ---
 

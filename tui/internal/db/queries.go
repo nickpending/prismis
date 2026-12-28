@@ -57,10 +57,10 @@ func contentSelect(s listSchema) string {
 	          WHERE 1=1`
 }
 
-// listedLeads is the daemon's view of the rows its lists show (migration 11,
+// listedLeads is the daemon's view of the rows its lists show (migrations 11 and 12,
 // _LISTED_LEADS_DDL in daemon/src/prismis_daemon/database.py), aliased c: story leads at
-// rung NULL or 1-3 whose story is written or whose source is a file. It carries every
-// content column, so a read of it needs no condition of its own.
+// rung NULL or 1-3 whose story is written. It carries every content column, so a read of
+// it needs no condition of its own.
 const listedLeads = "listed_leads c"
 
 // storyVisible is the condition a row of `content c` is listed under on a database

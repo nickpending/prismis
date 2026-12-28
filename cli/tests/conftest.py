@@ -119,8 +119,8 @@ class LiveDaemon:
 
 
 # A written story's composite with no headline, so its lead is still listed under its
-# own title: the lists (the daemon's listed_leads view) show a lead whose source is not
-# a file only once its story is written.
+# own title: the lists (the daemon's listed_leads view) show a lead only once its story
+# is written.
 WRITTEN_COMPOSITE: dict[str, Any] = {"headline": "", "summary": "Written.", "body": []}
 
 
@@ -146,10 +146,9 @@ def seed_content(
     documents the assumption instead of leaving it implicit.
 
     The row leads a story of its own, which `GET /api/entries` lists once the story
-    is written (`written` stores WRITTEN_COMPOSITE in its analysis) or when its
-    source is a file; with `join` it becomes a member of the story that row leads
-    instead, as the grouping pass places a copy, and storage rewrites that lead's
-    story record.
+    is written (`written` stores WRITTEN_COMPOSITE in its analysis); with `join` it
+    becomes a member of the story that row leads instead, as the grouping pass places
+    a copy, and storage rewrites that lead's story record.
 
     `published_at` controls the order `GET /api/entries` returns same-priority
     items in (`ORDER BY c.published_at DESC` — storage.py's

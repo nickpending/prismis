@@ -435,11 +435,11 @@ def test_list_view_has_no_content_and_cuts_analysis_to_list_keys(
     assert row["read"] is False
 
 
-def test_list_view_invalid_or_missing_analysis_gives_empty_analysis(
+def test_invalid_or_missing_analysis_is_unlisted_and_no_list_key_gives_empty_analysis(
     storage: Storage,
 ) -> None:
     c = storage.conn
-    # A file-source lead is listed whatever its analysis holds.
+    listed = set(_ids(_read(storage, 100)))
     src = storage.add_source("file:///notes.txt", "file", "Notes")
     _plant(
         c,
@@ -458,11 +458,14 @@ def test_list_view_invalid_or_missing_analysis_gives_empty_analysis(
         published_hours_ago=7,
         raw_analysis="[1, 2]",
     )
+    c.execute("UPDATE content SET analysis = NULL WHERE id = 'no-analysis'")
+    _plant(c, src, "no-list-key", priority="low", published_hours_ago=8)
     c.commit()
-    rows = {r["id"]: r for r in _read(storage, 100, view="list")}
-    for rid in ("bad-json", "no-analysis", "array-analysis"):
-        assert rows[rid]["analysis"] == {}, rid
-        assert rows[rid]["has_deep_extraction"] is False, rid
+    for view in ("full", "list"):
+        rows = {r["id"]: r for r in _read(storage, 100, view=view)}
+        assert set(rows) == listed | {"no-list-key"}, view
+        assert rows["no-list-key"]["has_deep_extraction"] is False, view
+    assert rows["no-list-key"]["analysis"] == {}
 
 
 def test_full_view_carries_content_and_whole_analysis(storage: Storage) -> None:
@@ -590,22 +593,44 @@ def test_the_lists_hold_only_written_leads(test_db: Path) -> None:
     assert storage.count_content_list(100) == len(_read(storage, 100)) == 1
 
 
-def test_file_leads_stay_listed_and_an_archived_lead_needs_include_archived(
-    test_db: Path,
-) -> None:
+def test_a_file_lead_is_listed_and_counted_only_once_written(test_db: Path) -> None:
     """
-    curated-lists C3: file-source leads with no composite at rung NULL, 2 and 4, and an
-    archived written lead: get_content_since lists the rung NULL and rung 2 file leads,
-    never the rung 4 one, and the archived lead only with include_archived.
-    BREAKS: a local file the operator added drops out of every list because nothing
-    writes a composite for it, or archived stories vanish from the archive view.
+    written-file-leads C1: a written file-source lead, a written rss lead, and unwritten
+    file-source leads at rung NULL and at rung 2 that carry a summary:
+    get_content_since lists the two written leads, and count_content_list and
+    count_by_read_status count those two.
+    BREAKS: hundreds of old file notices no story was written for fill the lists beside
+    the written file stories.
     """
     storage = Storage(test_db)
     filed = storage.add_source("file:///notes.txt", "file", "Notes")
     rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
-    file_null = _lead(storage, filed, "file-null")
-    file_2 = _lead(storage, filed, "file-2", rung=2)
-    _lead(storage, filed, "file-4", rung=4)
+    file_written = _lead(storage, filed, "file-written", analysis=WRITTEN)
+    rss_written = _lead(storage, rss, "rss-written", rung=2, analysis=WRITTEN)
+    _lead(storage, filed, "file-null", summary="A change notice.")
+    _lead(storage, filed, "file-2", rung=2, summary="A change notice.")
+
+    assert set(_ids(storage.get_content_since())) == {file_written, rss_written}
+    assert storage.count_content_list(100) == 2
+    assert storage.count_by_read_status() == {"read": 0, "unread": 2}
+
+
+def test_a_rung_4_file_lead_is_unlisted_and_an_archived_lead_needs_include_archived(
+    test_db: Path,
+) -> None:
+    """
+    curated-lists C3: written file-source leads at rung NULL, 2 and 4, and an archived
+    written lead: get_content_since lists the rung NULL and rung 2 file leads, never the
+    rung 4 one, and the archived lead only with include_archived.
+    BREAKS: a file story drops out of every list, one the ladder put on rung 4 is
+    listed, or archived stories vanish from the archive view.
+    """
+    storage = Storage(test_db)
+    filed = storage.add_source("file:///notes.txt", "file", "Notes")
+    rss = storage.add_source("https://alpha.example/rss", "rss", "Alpha Feed")
+    file_null = _lead(storage, filed, "file-null", analysis=WRITTEN)
+    file_2 = _lead(storage, filed, "file-2", rung=2, analysis=WRITTEN)
+    _lead(storage, filed, "file-4", rung=4, analysis=WRITTEN)
     archived = _lead(storage, rss, "archived", rung=2, analysis=WRITTEN)
     storage.conn.execute(
         "UPDATE content SET archived_at = ? WHERE id = ?", (NOW.isoformat(), archived)
@@ -665,3 +690,22 @@ def test_flagged_items_and_both_search_lists_still_find_an_upvoted_legacy_lead(
     assert _ids(storage.search_content(unit_vector(0), "zircon")) == [legacy]
     storage.add_embedding(legacy, unit_vector(0))
     assert _ids(storage.search_content(unit_vector(0), "")) == [legacy]
+
+
+def test_search_finds_an_unwritten_file_lead(test_db: Path) -> None:
+    """
+    written-file-leads C4: an unwritten file-source lead with a summary: search_content
+    for a word of its text finds it.
+    BREAKS: a file notice the lists leave out can no longer be found at all.
+    """
+    storage = Storage(test_db)
+    filed = storage.add_source("file:///notes.txt", "file", "Notes")
+    notice = _lead(
+        storage,
+        filed,
+        "notice",
+        summary="A change notice.",
+        content="The zircon section changed.",
+    )
+
+    assert _ids(storage.search_content(unit_vector(0), "zircon")) == [notice]

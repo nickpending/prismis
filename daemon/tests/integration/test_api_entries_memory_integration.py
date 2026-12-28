@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from prismis_daemon.api import app, get_storage
 from prismis_daemon.storage import Storage
-from conftest import TEST_API_KEY
+from conftest import TEST_API_KEY, written
 
 ROW_COUNT = 2000
 BLOB = "x" * 50_000
@@ -37,7 +37,7 @@ def big_client(test_db: Path) -> Generator[TestClient]:
     storage = Storage(test_db)
     source_id = storage.add_source("https://example.com/files", "file", "Files")
     now = datetime.now(timezone.utc)
-    analysis = json.dumps({"kind": "reference", "full_text": BLOB})
+    analysis = json.dumps(written({"kind": "reference", "full_text": BLOB}))
     storage.conn.executemany(
         """
         INSERT INTO content (id, story_id, source_id, external_id, title, url, content,

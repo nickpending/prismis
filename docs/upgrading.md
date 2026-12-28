@@ -188,6 +188,7 @@ which `compile_service` still names.
 | 0.7.0 | default `condense` and `writer` services move to OpenRouter; `hosts` and `fallback_model` added | nothing new | 10 |
 | 0.8.0 to 0.12.1 | nothing | nothing | 10 |
 | 0.13.0 | nothing | nothing | 11 |
+| 0.13.1 | nothing | nothing | 12 |
 
 What you see change:
 
@@ -227,11 +228,14 @@ What you see change:
   unlisted until the writer's next successful pass. Search results and opened items say whether they
   are a story, a pre-story item or withheld. A passage flagged as aimed at AI readers is cut from an
   item instead of the whole item being withheld from the writer.
+- **0.13.1: file sources are listed once written.** Old changelog notices that no story was written
+  for leave the lists; they stay stored and searchable. A new file item is listed once the writer has
+  written it. `prismis-cli extract` takes its items from the lists, so it has nothing left to write.
 
 ## The database
 
 The daemon migrates the database on its first start, before it fetches anything. From 0.3.16 that is
-migrations 5 to 11; an older 0.3.x runs the ones before them first.
+migrations 5 to 12; an older 0.3.x runs the ones before them first.
 
 | Migration | Adds |
 |---|---|
@@ -242,6 +246,7 @@ migrations 5 to 11; an older 0.3.x runs the ones before them first.
 | 9 | the search index |
 | 10 | the full text of every item for search |
 | 11 | the list of written stories, which hides old and unwritten items from every screen but not from search |
+| 12 | nothing new: the same list, now without file-source items no story was written for |
 
 Before the first of them it writes a complete copy of the database as it was, with SQLite's
 `VACUUM INTO`, to `prismis.db.bak-tz` in the same directory. If a backup from an earlier upgrade has

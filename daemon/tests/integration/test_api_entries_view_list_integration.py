@@ -1,9 +1,9 @@
 """GET /api/entries `view` parameter: the slim list shape beside the unchanged
 default (memory-footprint work order, SC-3).
 
-Real FastAPI app over a real sealed test database holding classified, title-only,
-deep-extracted and plain items, each from a file source (listed_leads lists a file
-lead with no composite), and a written item from an rss source.
+Real FastAPI app over a real sealed test database holding written classified,
+title-only, deep-extracted and plain items from a file source, a written item with a
+headline from an rss source, and an unwritten one, which listed_leads leaves out.
 """
 
 import re
@@ -61,11 +61,13 @@ def seeded(test_db: Path) -> Generator[tuple[TestClient, dict[str, str]]]:
             "deep_extraction": {"synthesis": "S"},
         },
         "plain": {"full_text": "FULLTEXT plain"},
-        "written": {
-            "full_text": "FULLTEXT written",
-            "composite": {"headline": "H", "quotes": [], "urls": [], "members": []},
-        },
     }
+    specs = {name: written(analysis) for name, analysis in specs.items()}
+    specs["written"] = {
+        "full_text": "FULLTEXT written",
+        "composite": {"headline": "H", "quotes": [], "urls": [], "members": []},
+    }
+    specs["unwritten"] = {"full_text": "FULLTEXT unwritten"}
     ids: dict[str, str] = {}
     for i, (name, analysis) in enumerate(specs.items()):
         ids[name] = add_new_content(
@@ -139,28 +141,31 @@ def test_view_list_mirrors_kind_title_only_and_has_deep_extraction(seeded) -> No
 
 def test_list_items_say_whether_their_story_is_written(seeded) -> None:  # type: ignore[no-untyped-def]
     """
-    story-writing C33: a lead with analysis.composite and rows without one: GET
-    /api/entries lists the first with has_composite true and the others false, in the
-    list view and the full one.
+    story-writing C33: leads with analysis.composite and a file-source lead without
+    one: GET /api/entries lists each of the first with has_composite true, in the list
+    view and the full one, and never the other, whose own entry says false.
     BREAKS: a list reader (the CLI's extract, the TUI) cannot tell a written story from
             an unwritten one without fetching every entry, and pays to write it again
     """
-    client, _ = seeded
+    client, ids = seeded
     for query in ("view=list", ""):
         items = _items(client, query)
-        assert items["written"].get("has_composite") is True, query
-        for name in ("classified", "deep", "plain"):
-            assert items[name].get("has_composite") is False, (query, name)
+        assert "unwritten" not in items, query
+        for name in ("written", "classified", "deep", "plain"):
+            assert items[name].get("has_composite") is True, (query, name)
+    response = client.get(f"/api/entries/{ids['unwritten']}", headers=HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["has_composite"] is False
 
 
 def test_every_listing_titles_a_written_lead_by_its_headline(
     seeded, test_db: Path
 ) -> None:  # type: ignore[no-untyped-def]
     """
-    C5: a lead whose composite has the headline "H" and an unwritten lead: every row
-    of GET /api/entries in the list view, the full view and compact form, and of GET
-    /api/search, carries display_title "H" for the written lead and its title for
-    the other.
+    C5: a lead whose composite has the headline "H" and one whose headline is empty:
+    every row of GET /api/entries in the list view, the full view and compact form, and
+    of GET /api/search, carries display_title "H" for the first and its title for the
+    other.
     BREAKS: a surface lists a written story under one member's article title.
     """
     client, ids = seeded

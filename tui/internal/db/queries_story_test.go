@@ -33,16 +33,15 @@ const (
 	beforeStanding                     // story_id and rung, no sources.standing (migration 6)
 	beforeSurfacing                    // story_id, rung and sources.standing, no surfaced_at (migration 7)
 	currentSchema                      // story_id, rung, sources.standing and surfaced_at (migration 8)
-	listedSchema                       // currentSchema and the listed_leads view (migration 11)
+	listedSchema                       // currentSchema and the listed_leads view (migrations 11 and 12)
 )
 
-// listedLeadsView is the view migration 11 creates (the daemon's _LISTED_LEADS_DDL in
+// listedLeadsView is the view migration 12 creates (the daemon's _LISTED_LEADS_DDL in
 // daemon/src/prismis_daemon/database.py): story leads at rung NULL or 1-3 whose story is
-// written or whose source is a file.
+// written.
 const listedLeadsView = `CREATE VIEW listed_leads AS SELECT c.* FROM content c
 	WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)
-	AND (CASE WHEN json_valid(c.analysis) THEN json_type(c.analysis, '$.composite') END = 'object'
-		OR (SELECT s.type FROM sources s WHERE s.id = c.source_id) = 'file')`
+	AND CASE WHEN json_valid(c.analysis) THEN json_type(c.analysis, '$.composite') END = 'object'`
 
 // storyDB builds a SQLite file whose content and sources tables have the columns schema
 // names, holding rows, and points the package's pool at it. Its sources are "s" (rss),
@@ -581,5 +580,26 @@ func TestListedLeadsAreReadFromTheViewAndWithoutItAsBefore(t *testing.T) {
 		if got := memberRows(t, "written"); !slices.Equal(got, []string{"written*", "written-copy"}) {
 			t.Errorf("schema %d: members of written = %v, want [written* written-copy]", tc.schema, got)
 		}
+	}
+}
+
+// written-file-leads C5: a written file-source lead and an unwritten one on a database
+// with the daemon's listed_leads view: the list read returns only the written one.
+// BREAKS: local mode lists every unwritten file notice the daemon's own lists left out.
+func TestStoryListHoldsAFileLeadOnlyOnceWritten(t *testing.T) {
+	storyDB(t, listedSchema, []storyRow{
+		{id: "written", storyID: "written", priority: "high", source: "file",
+			analysis: `{"composite": {"headline": "The file changed"}}`},
+		{id: "unwritten", storyID: "unwritten", priority: "high", source: "file",
+			summary: "A change notice."},
+	})
+
+	items, err := GetAllContent(false)
+	if err != nil {
+		t.Fatalf("GetAllContent: %v", err)
+	}
+
+	if got := listedIDs(t, items); !slices.Equal(got, []string{"written"}) {
+		t.Errorf("listed %v, want [written]", got)
 	}
 }

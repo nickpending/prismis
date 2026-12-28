@@ -52,9 +52,18 @@ from prismis_daemon.storage import Storage
 _CLEAN = {"injection": {"score": 0.02, "flagged": False, "chunk": 0, "chunks": 1}}
 
 
-def _file_source(storage: Storage) -> str:
-    """A file source: the lists (listed_leads) show its unwritten leads, the only
-    unwritten leads they show, so its rows are the ones extract can find to write."""
+def _source_listed_unwritten(storage: Storage) -> str:
+    """A source whose unwritten leads the daemon lists, as extract needs to find a row
+    to write. Today's lists (listed_leads) show written stories only, so the database is
+    given the view an older daemon, which the CLI may still talk to, lists from: every
+    file-source lead, written or not."""
+    storage.conn.execute("DROP VIEW listed_leads")
+    storage.conn.execute(
+        "CREATE VIEW listed_leads AS SELECT c.* FROM content c"
+        " JOIN sources s ON s.id = c.source_id"
+        " WHERE c.story_id = c.id AND s.type = 'file'"
+    )
+    storage.conn.commit()
     return storage.add_source("file:///notes/example.md", "file", "Example")
 
 
@@ -121,7 +130,7 @@ def test_client_filter_excludes_already_extracted_items(
     "2 written" instead of "1 written, 0 failed".
     """
     storage = Storage(live_daemon_writer.db_path)
-    source_id = _file_source(storage)
+    source_id = _source_listed_unwritten(storage)
     seed_content(
         storage,
         source_id,
@@ -298,7 +307,7 @@ def test_per_item_failure_does_not_abort_batch(live_daemon_writer: LiveDaemon) -
     All three items must still be attempted.
     """
     storage = Storage(live_daemon_writer.db_path)
-    source_id = _file_source(storage)
+    source_id = _source_listed_unwritten(storage)
     now = datetime.now(UTC)
     seed_content(
         storage, source_id, title="Article One", published_at=now, analysis=_CLEAN
@@ -341,7 +350,7 @@ def test_a_bracketed_title_prints_as_written_and_the_batch_runs(
     """
     title = "[b]Bracketed[/b] title [/x]"
     storage = Storage(live_daemon_writer.db_path)
-    source_id = _file_source(storage)
+    source_id = _source_listed_unwritten(storage)
     seed_content(storage, source_id, title=title, analysis=_CLEAN)
     storage.close()
 

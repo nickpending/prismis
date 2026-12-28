@@ -8,8 +8,8 @@ Invariant protected:
 
 Success criteria covered: SC-4. Also piece-search C4 and C5, through init_db: migration
 10 fills the keyword search's text for a version-9 database, and a fresh database has
-the same tables. And curated-lists C2: migration 11 and a fresh database both carry the
-listed_leads view.
+the same tables. And curated-lists C2 and written-file-leads C2: a migrated and a fresh
+database both carry the listed_leads view, which lists only written leads.
 
 Driven through the real typer app in `prismis_daemon.__main__`, not by calling init_db.
 The only stand-in is the LLM/feed stub server (`local_pipeline_stub`), the one
@@ -283,7 +283,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 ) -> None:
     """
     piece-search C4: init_db on a database at user_version 9 holding pieces and three
-    rows leaves it at user_version 11 with no piece tables, idx_content_search kept,
+    rows leaves it at the latest user_version with no piece tables, idx_content_search kept,
     every row kept, one search_text row per row whose body is piece_text of it, the
     deep word matching its row, AutoModerator's words matching nothing, and an FTS5
     index that passes its integrity check.
@@ -300,7 +300,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         names = _schema_names(conn)
         assert ("table", "content_pieces") not in names
         assert ("table", "vec_pieces") not in names
@@ -323,7 +323,7 @@ def test_migration_10_fills_the_search_text_of_a_version_9_database(
 
 def test_a_fresh_database_holds_the_search_text_tables(tmp_path: Path) -> None:
     """
-    piece-search C5: a database init_db creates is at user_version 11 and holds
+    piece-search C5: a database init_db creates is at the latest user_version and holds
     search_text, search_fts, its three triggers and idx_content_search, and no piece
     table.
     BREAKS: a new install has nowhere to write search text, so every write of a row
@@ -335,7 +335,7 @@ def test_a_fresh_database_holds_the_search_text_tables(tmp_path: Path) -> None:
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         names = _schema_names(conn)
         assert set(_SEARCH_SCHEMA) <= names
         assert {name for _, name in names} & {"content_pieces", "vec_pieces"} == set()
@@ -396,7 +396,7 @@ def test_init_db_gives_the_database_a_listed_leads_view_holding_the_written_lead
     """
     curated-lists C2: init_db opens a database at user_version 10, and a fresh one,
     each holding a lead whose analysis is not JSON, a written lead and an unwritten
-    one: both end at user_version 11 with every content row as it was, and selecting
+    one: both end at the latest user_version with every content row as it was, and selecting
     from listed_leads raises nothing and returns the written lead alone.
     BREAKS: the daemon starts against a database every list reader fails on, or one
     malformed analysis fails every list read.
@@ -411,8 +411,66 @@ def test_init_db_gives_the_database_a_listed_leads_view_holding_the_written_lead
 
     conn = _connect(db)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(_MIGRATIONS)
         assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
         assert conn.execute("SELECT id FROM listed_leads").fetchall() == [("written",)]
+    finally:
+        conn.close()
+
+
+# The listed_leads view as migration 11 first created it, which also listed a
+# file-source lead with no composite.
+_VERSION_11_VIEW = (
+    "CREATE VIEW listed_leads AS SELECT c.* FROM content c"
+    " WHERE c.story_id = c.id AND (c.rung IS NULL OR c.rung BETWEEN 1 AND 3)"
+    " AND (CASE WHEN json_valid(c.analysis)"
+    " THEN json_type(c.analysis, '$.composite') END = 'object'"
+    " OR (SELECT s.type FROM sources s WHERE s.id = c.source_id) = 'file')"
+)
+
+
+def test_migration_12_drops_the_unwritten_file_lead_from_the_listed_leads_view(
+    tmp_path: Path,
+) -> None:
+    """
+    written-file-leads C2: init_db on a database at user_version 11 whose listed_leads
+    view lists every file-source lead, holding a written file lead and an unwritten one:
+    the view returns only the written lead, user_version is 12, and every content row is
+    as it was.
+    BREAKS: an upgraded daemon keeps the stored view, so its lists still hold every
+    unwritten file notice, or the upgrade changes or drops the notices themselves.
+    """
+    db = tmp_path / "prismis.db"
+    init_db(db)
+    conn = _connect(db)
+    conn.execute("DROP VIEW listed_leads")
+    conn.execute(_VERSION_11_VIEW)
+    conn.execute(
+        "INSERT INTO sources (id, url, type, name) VALUES"
+        " ('s-file', 'file:///notes.txt', 'file', 'Notes')"
+    )
+    for content_id, analysis in (
+        ("written", json.dumps({"composite": {"headline": "It shipped"}})),
+        ("unwritten", json.dumps({"kind": "news"})),
+    ):
+        conn.execute(
+            "INSERT INTO content (id, source_id, external_id, title, url, summary,"
+            " analysis, story_id) VALUES"
+            " (?, 's-file', ?, ?, 'file:///notes.txt', 'A notice.', ?, ?)",
+            (content_id, content_id, content_id, analysis, content_id),
+        )
+    conn.execute("PRAGMA user_version = 11")
+    conn.commit()
+    before = conn.execute("SELECT * FROM content ORDER BY id").fetchall()
+    assert len(conn.execute("SELECT id FROM listed_leads").fetchall()) == 2
+    conn.close()
+
+    init_db(db)
+
+    conn = _connect(db)
+    try:
+        assert conn.execute("SELECT id FROM listed_leads").fetchall() == [("written",)]
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 12
+        assert conn.execute("SELECT * FROM content ORDER BY id").fetchall() == before
     finally:
         conn.close()

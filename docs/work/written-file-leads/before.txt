@@ -1,0 +1,17 @@
+Read-only sqlite3 -readonly on the live daemon database (v0.13.0), 2026-12-28. Query:
+.mode list
+SELECT 'listed', COUNT(*) FROM listed_leads WHERE archived_at IS NULL;
+SELECT 'file_written', SUM(CASE WHEN json_type(c.analysis,'$.composite') IS 'object' THEN 1 ELSE 0 END) w, 'file_unwritten', SUM(CASE WHEN json_type(c.analysis,'$.composite') IS 'object' THEN 0 ELSE 1 END) u FROM listed_leads c JOIN sources s ON s.id=c.source_id WHERE s.type='file' AND c.archived_at IS NULL;
+SELECT 'unwritten_file_by', COALESCE(c.summary,'')='' AS nosummary, COALESCE(json_type(c.analysis,'$.injection'),'none') inj, c.analysis->>'$.injection.flagged', COUNT(*), MIN(c.fetched_at), MAX(c.fetched_at) FROM content c JOIN sources s ON s.id=c.source_id WHERE s.type='file' AND c.story_id=c.id AND json_type(c.analysis,'$.composite') IS NULL GROUP BY 1,2,3,4;
+SELECT 'written_file_recent', COUNT(*), MIN(c.fetched_at), MAX(c.fetched_at) FROM content c JOIN sources s ON s.id=c.source_id WHERE s.type='file' AND json_type(c.analysis,'$.composite')='object';
+SELECT 'file_rows_over50k_full', COUNT(*) FROM content c JOIN sources s ON s.id=c.source_id WHERE s.type='file' AND length(c.content)>50000 AND c.content NOT LIKE '---%';
+SELECT 'pending_file', COUNT(*) FROM content c JOIN sources s ON s.id=c.source_id WHERE s.type='file' AND c.story_id IS NULL;
+
+Output:
+listed|891
+file_written|29|file_unwritten|512
+unwritten_file_by|0|none||495|2025-11-06T17:32:30.935030+00:00|2026-11-06T19:00:51.581714+00:00
+unwritten_file_by|0|object|0|42|2026-01-30T23:30:21.234443+00:00|2026-12-12T02:33:33.458156+00:00
+written_file_recent|29|2026-12-14T20:51:18.392815+00:00|2026-12-24T05:52:30.545857+00:00
+file_rows_over50k_full|0
+pending_file|0

@@ -90,6 +90,17 @@
         "kind": "not-a-case",
         "reason": "Not a usage case: the daemon migrates on start and the one host running the TUI against a local database upgrades both together."
       }
+    },
+    {
+      "kind": "cost",
+      "summary": "prismis-cli extract takes its candidates from the lists, so once no listed row is unwritten it finds nothing to write; the dropped notices are not written in bulk, and the daemon's writer still writes new items.",
+      "frequency": {
+        "kind": "measured",
+        "command": "the queries in docs/work/written-file-leads/before.txt over the live database",
+        "records": "the unwritten rows extract can reach today: listed rows with no composite, all file-source",
+        "count": 512,
+        "total": 891
+      }
     }
   ],
   "walks": [

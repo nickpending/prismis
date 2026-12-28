@@ -1,0 +1,115 @@
+{
+  "workOrder": "written-file-leads",
+  "what": "The listed_leads view lists only story leads with a written composite, file-source leads included: migration 12 drops and recreates the view, a new database gets the same definition, and the comments and the TUI's test copy of the view that describe the file-source exception follow it.",
+  "why": "Lists on the live database hold 512 unwritten file-source notices beside 29 written file stories (docs/work/written-file-leads/shape/problem.json).",
+  "criteria": [
+    {
+      "id": "C1",
+      "given": "an initialized database holding a written file-source lead, a written rss lead, and unwritten file-source leads at rung NULL and at rung 2 that carry a summary",
+      "when": "get_content_since, count_content_list and count_by_read_status read it",
+      "then": "the unwritten file leads are in none of them and both written leads are listed and counted",
+      "reproduces": true,
+      "atBase": "at base the view's file-source arm lists and counts both unwritten file leads; the production change is removing that arm from _LISTED_LEADS_DDL",
+      "unit": "daemon/src/prismis_daemon/database.py",
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ]
+    },
+    {
+      "id": "C2",
+      "given": "a database at user_version 11 whose listed_leads view holds the file-source arm, with an unwritten file-source lead and a written one",
+      "when": "init_db opens it",
+      "then": "listed_leads returns only the written lead, user_version is 12, and the content table holds the same rows with the same values",
+      "atBase": "at base there is no migration 12, so the stored view keeps listing the unwritten file lead; the production change is the new migration",
+      "unit": "daemon/src/prismis_daemon/database.py",
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_migration_unit.py"
+      ]
+    },
+    {
+      "id": "C3",
+      "given": "an unwritten file-source lead with no summary, as ingest stores a new file item",
+      "when": "stories_to_write selects the writer's work, selects it again after a write that stored nothing, and get_content_since reads after a composite is stored on it",
+      "then": "both selections hold the lead and the written lead is listed",
+      "holds": true,
+      "atBase": "base already selects an unwritten file lead with no summary on every unscoped pass and lists it once written; the change must keep both",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ]
+    },
+    {
+      "id": "C4",
+      "given": "an unwritten file-source lead with a summary",
+      "when": "search_content searches for its text",
+      "then": "the lead is found",
+      "holds": true,
+      "atBase": "base already finds it through SEARCH_LEAD_SQL, which does not read the view",
+      "unit": "daemon/src/prismis_daemon/storage.py",
+      "proof": [
+        "daemon/tests/unit/test_listed_leads_unit.py"
+      ]
+    },
+    {
+      "id": "C5",
+      "given": "a database carrying the daemon's current listed_leads view with a written file-source lead and an unwritten one",
+      "when": "the TUI's list query reads it",
+      "then": "it returns the written file lead and not the unwritten one",
+      "holds": true,
+      "atBase": "base TUI reads whatever the view holds, so it already returns only the written lead over this view; the change keeps the TUI reading the view and updates its copy of it",
+      "unit": "tui/internal/db/queries.go",
+      "proof": [
+        "tui/internal/db/queries_story_test.go"
+      ]
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "cost",
+      "summary": "A new file item whose write fails is unlisted until a later writer pass writes it; the writer selects it again on every pass, and search finds it meanwhile.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: it is the failed-write behaviour every other story already has under the lists, now the same for file items."
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A file item the writer withholds (stored with no injection judgement: a first fetch over 50,000 bytes, or a failed check) is never written, so never listed, until it is checked or the file next changes.",
+      "frequency": {
+        "kind": "measured",
+        "command": "sqlite3 -readonly over the live database: file-source rows over 50,000 bytes that are not diffs, and unwritten file leads with no summary (the queries in docs/work/written-file-leads/before.txt)",
+        "records": "the live daemon database's file-source story leads",
+        "count": 0,
+        "total": 566
+      }
+    },
+    {
+      "kind": "cost",
+      "summary": "A TUI reading a database without the view still lists every story lead, unwritten file leads included, until the daemon migrates it.",
+      "frequency": {
+        "kind": "not-a-case",
+        "reason": "Not a usage case: the daemon migrates on start and the one host running the TUI against a local database upgrades both together."
+      }
+    }
+  ],
+  "walks": [
+    {
+      "criterion": "C1",
+      "when": "the released daemon has migrated the live database on <host> and the lists are read",
+      "then": "the listed count is lower than before by the unwritten file rows (891 with 512 unwritten file rows before), no listed file lead is unwritten, and search still finds one of the dropped notices",
+      "by": "driver"
+    },
+    {
+      "criterion": "C3",
+      "when": "the live daemon next fetches a changed file source and runs its writer pass",
+      "then": "the new file item has a composite and is listed",
+      "by": "driver"
+    }
+  ],
+  "stakes": [
+    "Listed means written, for every source type, in one SQL definition.",
+    "No content row is changed, archived or deleted.",
+    "Search and get_flagged_items keep their own story-lead conditions."
+  ],
+  "issues": []
+}
